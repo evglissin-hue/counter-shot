@@ -56,6 +56,16 @@ export interface PathHit {
   nz: number;
 }
 
+/** Quality pass: the picture settings as numbers (ui/picture.ts makes them): tone mapping exposure, the grade's four and the fog's density. */
+export interface Picture {
+  exposure: number;
+  saturation: number;
+  contrast: number;
+  vignette: number;
+  grain: number;
+  fogDensity: number;
+}
+
 /** Where the camera is, for sound: position, right and forward unit vectors. */
 export interface Listener {
   x: number;
@@ -178,6 +188,8 @@ export interface GameRendererApi {
   setStorm(castle: number, progress: number, holding: boolean): void;
   /** 3.5: a castle's bell ringing: seconds since it began (the page's organ watch), or -1 while it hangs still. The bell swings while it rings. */
   setBellRinging(castle: number, seconds: number): void;
+  /** Quality pass: brightness and the colour variant (exposure, grade, fog density) at once, to the main view and the impact cam's inset; no pipeline rebuild. */
+  setPicture(p: Picture): void;
 
   /**
    * S3: a picture of the renderer's world (every part's state and the last frame applied) that `apply` can put back.

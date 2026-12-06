@@ -34,6 +34,7 @@ import { ao } from "three/addons/tsl/display/GTAONode.js";
 import { bloom } from "three/addons/tsl/display/BloomNode.js";
 import { fxaa } from "three/addons/tsl/display/FXAANode.js";
 import { smaa } from "three/addons/tsl/display/SMAANode.js";
+import type { Picture } from "./api";
 import type { StylePreset } from "./styles";
 import type { N } from "./tslUtils";
 
@@ -88,6 +89,15 @@ export class Grade {
     u.gain.value.set(...style.grade.gain);
     u.vignette.value = style.grade.vignette;
     u.grain.value = style.grade.grain;
+  }
+
+  /** Quality pass: the picture settings' share of the grade (plain uniforms, no rebuild). */
+  setPicture(p: Picture) {
+    const u = this.u;
+    u.saturation.value = p.saturation;
+    u.contrast.value = p.contrast;
+    u.vignette.value = p.vignette;
+    u.grain.value = p.grain;
   }
 
   node(input: N, uvNode: N): N {
@@ -200,6 +210,11 @@ export class Post {
       });
       return c;
     })();
+  }
+
+  /** Quality pass: the picture settings' grade for the main view (call after `build`, which applies the style's own). */
+  setPicture(p: Picture) {
+    this.grade.setPicture(p);
   }
 
   /** L1.6: the gunner's glass for the main view (0..1). */
