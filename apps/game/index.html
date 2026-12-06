@@ -654,6 +654,7 @@ body.photoing #replay { visibility: hidden; }
 .weapon .wstat .target { text-align: left; font: 500 13px/18px var(--mono); }
 .weapon .wstat .men { height: 18px; }
 /* The match bar: the coin before the gold, the word after the powder's number. */
+.matchbar #gold { min-width: 0; text-align: left; }
 .matchbar .gold-ico { display: inline-flex; color: var(--brass); font-size: 16px; margin-right: -6px; align-self: center; }
 .matchbar .powder .pw::after { content: " powder"; font-weight: 500; font-size: 11.5px; color: var(--ink-dim); }
 .matchbar .powder .pr { font: 500 12px/1 var(--mono); color: var(--ink-dim); }
@@ -743,7 +744,7 @@ body.photoing #replay { visibility: hidden; }
       <div class="wstat" id="ws-aim" title="The barrel's elevation in degrees: higher lobs the shot further"><span class="cap-label" id="w-target-cap">Elevation</span><span class="target" id="w-target"></span></div>
       <div class="wcrew" id="w-crew" hidden>
         <div class="wstat" id="ws-men" title="Crew: two men work a gun. With one the gun reloads slower; with none it fires only by your own hand"><span class="cap-label">Crew</span><span class="men" id="w-men" role="img" aria-label="Crew"></span></div>
-        <div class="wstat" id="ws-skill" title="Crew skill: grows with the shots its gun fires (green, trained, seasoned, veteran). A seasoned crew reloads faster and lays truer; a bought gun's crew starts green"><span class="cap-label">Skill</span><span class="skill" id="w-skill" role="img" aria-label="Crew skill"></span></div>
+        <div class="wstat" id="ws-skill" title="Crew skill: grows with the shots the gun fires (green, trained, seasoned, veteran). A seasoned crew reloads faster and lays truer"><span class="cap-label">Skill</span><span class="skill" id="w-skill" role="img" aria-label="Crew skill"></span></div>
       </div>
     </div>
     <div class="crewnote" id="w-crew-note" hidden></div>

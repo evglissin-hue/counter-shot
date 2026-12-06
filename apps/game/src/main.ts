@@ -2087,7 +2087,7 @@ function setCrewCard(c: CrewReport | null) {
   $("ws-skill").title = `${skillName(c.level)[0].toUpperCase()}${skillName(c.level).slice(1)} crew. ${SKILL_TIP}`;
 }
 const CREW_TIP = "Two men work a gun; with one it reloads slower, and with none it fires only by your own hand";
-const SKILL_TIP = "A crew's skill grows with the shots its gun fires (green, trained, seasoned, veteran): a seasoned crew reloads faster and lays truer. A bought gun's crew starts green";
+const SKILL_TIP = "Skill grows with the shots the gun fires: green, trained, seasoned, veteran. A seasoned crew reloads faster and lays truer";
 
 // ---- HUD -------------------------------------------------------------------------
 const hud = {
