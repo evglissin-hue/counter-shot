@@ -73,6 +73,11 @@ export function labelBox(p: { x: number; y: number }, text: string): ScreenBox {
   return { left: p.x - half, right: p.x + half, top: p.y - 46, bottom: p.y };
 }
 
+/** The whole label on screen (a label half off the edge hides rather than being cut or clamped). */
+export function boxFits(b: ScreenBox, w: number, h: number): boolean {
+  return b.left >= 0 && b.top >= 0 && b.right <= w && b.bottom <= h;
+}
+
 export function boxesMeet(a: ScreenBox, b: ScreenBox): boolean {
   return a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
 }
@@ -146,7 +151,10 @@ export class WorldLabels {
 
   private place(e: WorldLabels["els"][number], l: LabelOut, at: Point3, colour: string, f: LabelsFrame) {
     let p = l.show ? onScreen(f.project(at.x, at.y, at.z), f.w, f.h) : null;
-    if (p && f.avoid && boxesMeet(labelBox(p, l.text), f.avoid)) p = null;
+    if (p) {
+      const box = labelBox(p, l.text);
+      if (!boxFits(box, f.w, f.h) || (f.avoid && boxesMeet(box, f.avoid))) p = null;
+    }
     if (!p) {
       this.show(e, false);
       return;

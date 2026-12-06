@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { DIST } from "@keepfall/content";
-import { WORLD_LABELS, boxesMeet, keepTop, labelBox, labelsFor, onScreen, type LabelsInput } from "../src/ui/worldLabels";
+import { WORLD_LABELS, boxFits, boxesMeet, keepTop, labelBox, labelsFor, onScreen, type LabelsInput } from "../src/ui/worldLabels";
 
 const enemy = keepTop(0), own = keepTop(1);
 const base: LabelsInput = { t: 1, view: "sight", sinceOverview: Infinity, blocked: false, enemy, own, gun: { x: 0, z: -DIST + 60 } };
@@ -74,4 +74,8 @@ test("off screen or behind the camera: hidden, never clamped", () => {
   assert.equal(onScreen({ x: 10, y: 601 }, 800, 600), null);
   assert.equal(onScreen({ x: Number.NaN, y: 10 }, 800, 600), null);
   assert.deepEqual(onScreen({ x: 400, y: 300 }, 800, 600), { x: 400, y: 300 });
+  // A label whose pill would run off an edge hides too.
+  assert.equal(boxFits(labelBox({ x: 400, y: 300 }, "Your keep"), 800, 600), true);
+  assert.equal(boxFits(labelBox({ x: 790, y: 300 }, "Your keep"), 800, 600), false);
+  assert.equal(boxFits(labelBox({ x: 400, y: 20 }, "Your keep"), 800, 600), false);
 });
