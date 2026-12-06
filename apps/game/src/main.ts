@@ -120,6 +120,9 @@ import { drawTrail, isUnderFireNote, noteTone, NoteTrail, pulseUnderFire, UnderF
 import { flashHit, HitGate, type HitKind } from "./ui/hitmark";
 import { KeyHints } from "./ui/keyhints";
 import { HelpPanel } from "./ui/helpPanel";
+import { loadRecords, saveRecords, recordResult, recordLine, outcomeOf, OnceGuard, type Level, type News } from "./ui/records";
+import { tipsFor, shuffled, TipLine } from "./ui/tips";
+import { tiles, adviceFor, fillIcons, renderTiles, renderTable, renderNews, type TableRow } from "./ui/endScreen";
 import { EYE_KEY, fallShake, holdsClass, landing as fallLanding, structureWords } from "./eye";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -305,6 +308,8 @@ let matchInfo: MatchInfo | null = null;
 /** Test only: fields laid over every match report (a test sets the tutor's stage, a storm, a result). */
 let matchPatch: Partial<MatchInfo> | null = null;
 let endShownFor = -1;
+/** The quality pass: the AI level this match was started at (the menu's level buttons can change `difficulty` mid match). */
+let matchLevel: Difficulty = "knight";
 let endTimer: ReturnType<typeof setTimeout> | undefined;
 /**
  * S4: a match ended against the AI by a blow (the keep, the courtyard): the end screen waits while the world settles in front of
@@ -2457,6 +2462,7 @@ function startMode(m: Mode, net?: OnlineStart, replay?: ReplayFile) {
   powderBar.reset();
   dryNotes.reset();
   endShownFor = -1;
+  matchLevel = difficulty;
   clearTimeout(endTimer);
   bridgesOpen = layout.bridges.map(() => true);
   moments.reset();
@@ -2659,6 +2665,28 @@ const levelBtns = [...document.querySelectorAll<HTMLButtonElement>("[data-level]
 function showLevels() {
   levelBtns.forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.level === difficulty)));
   $("level-blurb").textContent = AI_LEVELS[difficulty].blurb;
+  showRecords();
+}
+/** The quality pass: the records on the menu (a crown on each level won, the chosen level's line, the friend line) and its lead choice. */
+function showRecords() {
+  const rec = loadRecords();
+  for (const b of levelBtns) {
+    if (!b.querySelector(".lvl-crown")) b.insertAdjacentHTML("beforeend", icon("crown", "lvl-crown"));
+    const won = rec.levels[b.dataset.level as Level]?.wins > 0;
+    b.querySelector(".lvl-crown")!.classList.toggle("on", won);
+  }
+  const line = recordLine(rec.levels[difficulty]);
+  $("level-record").textContent = line ? `Your record: ${line}` : "";
+  $("level-record").hidden = !line;
+  const friend = recordLine(rec.friend);
+  $("friend-record").textContent = friend;
+  $("friend-record").hidden = !friend;
+  let guidedWon = false;
+  try {
+    guidedWon = localStorage.getItem("keepfall.guided") === "won";
+  } catch {}
+  $("guided-go").classList.toggle("lead", !guidedWon);
+  document.querySelector("#choices .choice.versus")?.classList.toggle("lead", guidedWon);
 }
 levelBtns.forEach((b) =>
   b.addEventListener("click", (ev) => {
@@ -2723,6 +2751,27 @@ $("menu-back").addEventListener("click", () => {
   $("menu").hidden = true;
   setPause(false);
 });
+// The quality pass: each time the menu opens, its records and its "Paused" line; a tip that changes every 9 s while it shows, and every 6 s on the loading screen.
+fillIcons($("menu"));
+fillIcons($("end"));
+const tipSeed = Date.now() % 100000;
+const menuTip = new TipLine($("menu-tip-text"), shuffled(tipsFor("menu"), tipSeed).map((t) => t.text), 9000, () => !$("menu").hidden);
+const loadTip = new TipLine($("loading-tip"), shuffled(tipsFor("loading"), tipSeed + 1).map((t) => t.text), 6000, () => !$("loading").hidden);
+function onMenuShown() {
+  showRecords();
+  const paused = $("menu-paused");
+  paused.hidden = $("menu-back").hidden || !!matchInfo?.result;
+  paused.textContent = mode === "online" ? "The match goes on" : "Paused";
+  menuTip.show();
+}
+const onShown = (el: HTMLElement, fn: () => void) => {
+  new MutationObserver(() => {
+    if (!el.hidden) fn();
+  }).observe(el, { attributes: true, attributeFilter: ["hidden"] });
+  if (!el.hidden) fn();
+};
+onShown($("menu"), onMenuShown);
+onShown($("loading"), () => loadTip.show());
 $("end-again").addEventListener("click", () => {
   if (mode === "guided") {
     // A win moves on to Versus AI at the Squire; a loss or a draw tries the guided match again.
@@ -3306,6 +3355,9 @@ function endLine(r: NonNullable<MatchInfo["result"]>): { short: string; long: st
 /** 3.6: people of a side's household lost (TeamStats.householdLost; "" until the match's stats carry it). */
 const householdLost = (s: { householdLost: number }): number => s.householdLost;
 
+/** The quality pass: a match goes into the records once (keyed on its world and its result's tick), and its news stays with its end screen. */
+const endOnce = new OnceGuard();
+let endNews: News[] = [];
 function showEnd() {
   const info = matchInfo;
   if (!info || !info.result || !playing()) return;
@@ -3331,13 +3383,29 @@ function showEnd() {
   const mas = info.masonry ?? info.down;
   const st = info.stats;
   const [a, b] = [ME, FOE];
-  const rows: Array<[string, string | number, string | number]> = [
+  // The quality pass: the outcome's colour, the records (once a match), the tiles and one line of advice.
+  const outcome = outcomeOf(r, ME);
+  const endEl = $("end");
+  endEl.classList.remove("won", "lost", "draw");
+  endEl.classList.add(outcome);
+  if (endOnce.take(`${gen}:${r.tick}`)) {
+    const out = recordResult(loadRecords(), { mode: mode ?? "", level: matchLevel, outcome, ticks: r.tick });
+    saveRecords(out.records);
+    endNews = out.news;
+    for (const d of ["end-details", "end-log-box"]) $<HTMLDetailsElement>(d).open = false;
+  }
+  renderNews($("end-news"), endNews);
+  const themName = mode === "online" ? friendName : "Enemy";
+  renderTiles($("end-tiles"), tiles({ masonry: mas, fallen: info.fallen, shots: info.shots, stats: st }, ME, FOE), themName);
+  $("end-tip").textContent = adviceFor({ outcome, reason: r.reason, mode: mode ?? "", level: matchLevel, ticks: r.tick, wavesMine: info.waves[ME], wavesTheirs: info.waves[FOE], goldLeft: info.gold[ME], gunsSilenced: st ? st[ME].gunsSilenced : null, gunsLost: st ? st[ME].gunsLost : null });
+  const trickCount = (t: number[]) => t.reduce((s, n) => s + (n ?? 0), 0);
+  const rows: TableRow[] = [
     ["Masonry lost", mas ? mas[a] : "", mas ? mas[b] : ""],
     ["Stones rebuilt", st ? st[a].stonesRebuilt : "", st ? st[b].stonesRebuilt : ""],
     ["Gold earned", st ? st[a].goldEarned : "", st ? st[b].goldEarned : ""],
     ["Gold spent", st ? st[a].goldSpent : "", st ? st[b].goldSpent : ""],
     // M3: trick shots by kind.
-    ["Trick shots", trickText(info.tricks[a]), trickText(info.tricks[b])],
+    ["Trick shots", trickText(info.tricks[a]), trickText(info.tricks[b]), trickCount(info.tricks[a]), trickCount(info.tricks[b])],
     // After M5: guns knocked out.
     ["Guns silenced", st ? st[a].gunsSilenced : "", st ? st[b].gunsSilenced : ""],
     ["Men lost", info.fallen[a], info.fallen[b]],
@@ -3347,20 +3415,11 @@ function showEnd() {
     ["Storms begun", st ? st[a].stormsBegun : "", st ? st[b].stormsBegun : ""],
     ["Shots fired", info.shots[a], info.shots[b]],
   ];
-  const table = $("end-table");
-  table.textContent = "";
-  for (const [label, you, them] of rows) {
-    const tr = document.createElement("tr");
-    for (const v of [label, you, them]) {
-      const td = document.createElement("td");
-      td.textContent = String(v);
-      tr.appendChild(td);
-    }
-    table.appendChild(tr);
-  }
+  renderTable($("end-table"), rows);
   const log = $("end-log");
   log.textContent = "";
   log.hidden = matchLog.length === 0;
+  $("end-log-box").hidden = log.hidden;
   for (const m of matchLog) {
     const li = document.createElement("li");
     if (m.bad) li.className = "bad";
@@ -3463,13 +3522,18 @@ function showMachineToast(text: string) {
 
 /** The book of feats: earned ones with their date and best, the rest dimmed with their hint. */
 function showBook() {
+  // The quality pass: earned feats first, a lock on the rest, a brass bar under the count.
   const rows = feats.list();
-  $("book-count").textContent = `${feats.earned()} of ${rows.length} feats`;
+  rows.sort((x, y) => Number(!!y.record) - Number(!!x.record));
+  const got = feats.earned();
+  $("book-count").textContent = `${got} of ${rows.length} feats`;
+  $("book-bar-fill").style.width = `${rows.length ? (100 * got) / rows.length : 0}%`;
   const list = $("book-list");
   list.textContent = "";
   for (const { def, record } of rows) {
     const li = document.createElement("li");
     li.className = record ? "got" : "not";
+    if (!record) li.insertAdjacentHTML("afterbegin", icon("lock", "lock"));
     const name = document.createElement("b");
     name.textContent = def.name;
     const hint = document.createElement("span");
@@ -3481,11 +3545,19 @@ function showBook() {
   }
   $("menu").classList.add("behind");
   $("book").hidden = false;
+  $<HTMLButtonElement>("book-close").focus({ preventScroll: true });
 }
 $("book-open").addEventListener("click", showBook);
-$("book-close").addEventListener("click", () => {
+function closeBook() {
   $("book").hidden = true;
   $("menu").classList.remove("behind");
+}
+$("book-close").addEventListener("click", closeBook);
+$("book").addEventListener("keydown", (ev) => {
+  if (ev.key !== "Escape") return;
+  ev.stopPropagation();
+  closeBook();
+  $<HTMLButtonElement>("book-open").focus({ preventScroll: true });
 });
 
 let noteTimer: ReturnType<typeof setTimeout> | undefined;

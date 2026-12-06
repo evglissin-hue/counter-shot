@@ -845,6 +845,139 @@ body:has(#help:not([hidden])) #paused.pausecard { left: calc((100% - min(440px, 
 </style>
 <style id="q-screens">
 /* Quality pass: the title screen, loading, the end screen, the book of feats. One task owns this block. */
+/* The front door: the title, its rule and tagline, the choices as rows with an icon, the lead choice, the tip. */
+#menu .card { width: min(600px, 100%); gap: 12px; box-sizing: border-box; }
+#menu-title { font-size: 52px; letter-spacing: 0.02em; }
+body.title-screen #menu-title { font-size: 76px; line-height: 0.95; }
+#menu-title::after { content: ""; display: block; width: 112px; height: 1px; margin-top: 12px; background: var(--brass); opacity: 0.85; }
+#menu .tagline { font: 400 16px/1.35 var(--ui); color: var(--ink-dim); }
+.menu-paused { font: 600 12px/1 var(--ui) !important; letter-spacing: 0.18em; text-transform: uppercase; color: var(--brass) !important; }
+#menu .choices { gap: 8px; }
+#menu .choice, #menu .choice-go { grid-template-columns: 24px minmax(0, 1fr) auto; column-gap: 12px; row-gap: 3px; align-items: start; padding: 11px 14px; }
+#menu .choice.versus { grid-template-columns: minmax(0, 1fr); padding: 0; row-gap: 0; }
+#menu .choice-go { border-radius: 10px 10px 0 0; padding-bottom: 6px; }
+#menu .ch-ico { grid-column: 1; grid-row: 1 / span 2; width: 22px; height: 22px; margin-top: 1px; color: var(--brass); }
+#menu .choice > b, #menu .choice-go > b { grid-column: 2; grid-row: 1; font-size: 23px; }
+#menu .choice > span:not(.ch-status), #menu .choice-go > span { grid-column: 2; grid-row: 2; font-size: 13.5px; }
+#menu .ch-status { grid-column: 3; grid-row: 1 / span 2; align-self: center; font: 500 12px/1.2 var(--mono) !important; color: var(--ink-dim); white-space: nowrap; }
+#menu .choice.lead { border-left: 3px solid var(--brass); background: rgba(201, 154, 70, 0.07); }
+#menu .choice.lead:not(.versus) { padding-left: 12px; }
+#menu .choice.lead.versus .choice-go { padding-left: 12px; }
+#menu .choice.lead.versus .levels { padding-left: 50px; }
+#menu .levels { padding: 2px 14px 11px 52px; gap: 6px 6px; }
+#menu .levels button { display: inline-flex; align-items: center; gap: 5px; padding: 6px 10px; }
+.lvl-crown { display: none; width: 12px; height: 12px; }
+.lvl-crown.on { display: inline-block; }
+#level-blurb { line-height: 1.3; }
+#level-record { flex: 1 0 100%; font: 500 12px/1.2 var(--mono); color: var(--brass); }
+.menu-tip { display: flex; gap: 10px; align-items: baseline; padding-top: 10px; border-top: 1px solid var(--line); min-height: 2.7em; font: 400 14px/1.35 var(--ui); color: var(--ink) !important; }
+.menu-tip .cap-label { color: var(--brass); flex: none; }
+#menu-tip-text.tip-in, #loading-tip.tip-in { animation: tip-in 0.5s ease-out; }
+@keyframes tip-in { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { #menu-tip-text.tip-in, #loading-tip.tip-in { animation: none; } }
+.menu-foot { margin-top: -4px !important; }
+@media (max-height: 880px) {
+  body.title-screen #menu-title { font-size: 60px; }
+  #menu-title { font-size: 46px; }
+  #menu-title::after { margin-top: 8px; }
+  #menu .card { padding: 18px 22px 14px; gap: 9px; }
+  #menu .choices { gap: 7px; }
+  #menu .choice, #menu .choice-go { padding-block: 8px; }
+  #menu .choice-go { padding-bottom: 4px; }
+  #menu .levels { padding-bottom: 8px; }
+  #menu .choice > b, #menu .choice-go > b { font-size: 21px; }
+  #menu .choice > span:not(.ch-status), #menu .choice-go > span { font-size: 13px; line-height: 1.3; }
+  .menu-tip { padding-top: 8px; min-height: 0; }
+}
+@media (max-height: 700px) {
+  body.title-screen #menu-title { font-size: 46px; }
+  #menu-title { font-size: 40px; }
+  #menu-title::after { margin-top: 6px; }
+  #menu .tagline { font-size: 14px; }
+  #menu .card { padding: 14px 20px 12px; gap: 7px; }
+  #menu .choices { gap: 6px; }
+  #menu .choice, #menu .choice-go { padding-block: 6px; row-gap: 1px; }
+  #menu .choice > b, #menu .choice-go > b { font-size: 19px; }
+  #menu .ch-ico { width: 18px; height: 18px; }
+  /* Short screens: each choice's line on one row (its whole text is in the element; the guided match keeps its line). */
+  #menu .choice:not(#guided-go) > span:not(.ch-status), #menu .choice-go > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #menu .levels { padding-top: 0; padding-bottom: 6px; }
+  #menu .levels button { padding: 5px 9px; }
+  .menu-foot { display: none; }
+}
+@media (max-width: 640px) { body.title-screen #menu-title { font-size: 52px; } #menu .ch-status { display: none; } }
+
+/* Loading: the line, a brass bar that sweeps, a tip under it. */
+#loading > .loadcard::after { content: none; }
+#loading .loadcard { display: grid; gap: 12px; justify-items: center; width: min(460px, calc(100vw - 48px)); box-sizing: border-box; padding: 18px 24px 14px; text-align: center; }
+.load-title { font: 22px/1.2 var(--display); color: var(--ink); }
+.load-bar { position: relative; display: block; width: 100%; height: 2px; overflow: hidden; border-radius: 1px; background: rgba(201, 154, 70, 0.18); }
+.load-bar::after { content: ""; position: absolute; inset: 0 auto 0 0; width: 30%; background: var(--brass); animation: load-sweep 1.6s ease-in-out infinite; }
+@keyframes load-sweep { from { transform: translateX(-100%); } to { transform: translateX(340%); } }
+@media (prefers-reduced-motion: reduce) { .load-bar::after { animation: none; width: 100%; opacity: 0.55; } }
+.load-tip { margin: 0; min-height: 2.8em; font: 400 14px/1.4 var(--ui); color: var(--ink-dim); }
+
+/* The end screen: the headline by outcome, news, four tiles, one line of advice, the rest folded away. */
+#end .endcard { width: min(640px, 100%); max-height: calc(100dvh - 32px); box-sizing: border-box; overflow-y: auto; scrollbar-width: thin; gap: 12px; }
+#end-title { font-size: 50px; line-height: 1; }
+#end.won #end-title { color: var(--brass); }
+#end.lost #end-title { color: #c98c7c; }
+#end.draw #end-title { color: var(--ink); }
+#end-line { margin-top: -4px !important; }
+.end-news { display: flex; flex-wrap: wrap; gap: 4px 18px; font: 500 14px/1.3 var(--ui); color: var(--brass) !important; }
+.end-news span { display: inline-flex; gap: 6px; align-items: center; }
+.end-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(124px, 1fr)); gap: 8px; }
+.end-tiles:empty { display: none; }
+.end-tile { display: grid; grid-template-rows: auto 1fr auto; gap: 7px; padding: 10px 11px 11px; border: 1px solid var(--line); border-radius: 8px; background: rgba(236, 228, 210, 0.04); }
+.end-tile .cap-label { line-height: 1.25; }
+.tile-nums { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; align-self: end; }
+.tile-nums b { font: 500 21px/1 var(--mono); color: var(--brass); }
+.tile-nums span { font: 500 14px/1 var(--mono); color: var(--ink-dim); }
+.tile-bar { display: flex; height: 4px; overflow: hidden; border-radius: 2px; background: rgba(181, 171, 149, 0.42); }
+.tile-bar i { display: block; height: 100%; background: var(--brass); box-shadow: 1px 0 0 rgba(14, 12, 10, 0.9); }
+.tile-bar.empty { background: rgba(236, 228, 210, 0.08); }
+#end .end-tip { padding: 8px 12px; border-left: 2px solid var(--brass); border-radius: 0 6px 6px 0; background: rgba(201, 154, 70, 0.07); font: 400 15px/1.4 var(--ui); color: var(--ink); }
+.end-more { border-top: 1px solid var(--line); padding-top: 8px; }
+.end-more summary { display: flex; align-items: center; gap: 8px; cursor: pointer; list-style: none; font: 600 11.5px/1.3 var(--ui); letter-spacing: 0.12em; text-transform: uppercase; color: var(--ink-dim); border-radius: 4px; }
+.end-more summary::-webkit-details-marker { display: none; }
+.end-more summary::before { content: "\203A"; display: inline-block; width: 0.6em; color: var(--brass); font-size: 17px; line-height: 1; transition: transform 0.15s; }
+.end-more[open] summary::before { transform: rotate(90deg); }
+.end-more summary:hover { color: var(--ink); }
+.end-more summary:focus-visible { outline: 2px solid var(--brass); outline-offset: 2px; }
+.end-more[open] > :not(summary) { margin-top: 8px; }
+#end .versus td.better { color: var(--ink); }
+#end .versus td.worse { color: var(--ink-dim); }
+#end .log { max-height: 230px; padding-right: 4px; scrollbar-width: thin; }
+#end .log li.bad { color: var(--bad); }
+#end .actions { gap: 8px; }
+#end .end-main #end-again { padding: 12px 28px; font-size: 17px; }
+#end .end-files button { display: inline-flex; align-items: center; gap: 7px; padding: 7px 11px; border-color: transparent; background: rgba(236, 228, 210, 0.05); color: var(--ink-dim); font-size: 13.5px; }
+#end .end-files button:hover { color: var(--ink); background: rgba(236, 228, 210, 0.1); }
+#end .end-files .ico { color: var(--brass); }
+#end .end-links { gap: 2px 18px; margin-top: -2px; }
+#end .end-links button { padding: 5px 2px; border: 0; color: var(--ink-dim); text-decoration: underline; text-decoration-color: rgba(201, 154, 70, 0.55); text-underline-offset: 3px; }
+#end .end-links button:hover { background: none; color: var(--ink); }
+@media (max-width: 600px) { .end-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } #end-title { font-size: 40px; } }
+@media (max-height: 640px) { #end .endcard { padding: 16px 20px 14px; gap: 9px; } #end-title { font-size: 40px; } }
+
+/* The book of feats: a grid of cards, earned ones first and lit, the rest locked but readable. */
+#book .bookcard { width: min(740px, 100%); box-sizing: border-box; }
+.book-head { display: grid; gap: 7px; }
+#book-count { font: 500 13px/1 var(--mono); color: var(--ink-dim); }
+.book-bar { width: min(280px, 100%); height: 3px; overflow: hidden; border-radius: 2px; background: rgba(236, 228, 210, 0.1); }
+.book-bar i { display: block; height: 100%; width: 0; background: var(--brass); }
+#book .feats { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; max-height: min(62vh, 560px); padding-right: 4px; scrollbar-width: thin; }
+#book .feats li { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "n m" "h h" "x x"; align-content: start; gap: 3px 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: rgba(236, 228, 210, 0.03); }
+#book .feats li b { grid-area: n; }
+#book .feats li span { grid-area: h; grid-column: auto; line-height: 1.35; }
+#book .feats li i { grid-area: x; grid-row: auto; align-self: start; text-align: left; font-size: 11.5px; }
+#book .feats li i:empty { display: none; }
+#book .feats li .lock { grid-area: m; align-self: start; width: 14px; height: 14px; color: var(--ink-dim); opacity: 0.7; }
+#book .feats li.got { border-color: rgba(201, 154, 70, 0.45); background: rgba(201, 154, 70, 0.08); }
+#book .feats li.not { opacity: 1; }
+#book .feats li.not b { color: var(--ink-dim); font-weight: 500; }
+@media (min-width: 1300px) { #book .bookcard { width: min(1060px, 100%); } #book .feats { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 620px) { #book .feats { grid-template-columns: minmax(0, 1fr); } }
 </style>
 <style id="q-look">
 /* Quality pass: the reticles and anything the look task adds to the page. One task owns this block. */
@@ -1122,25 +1255,27 @@ body:has(#help:not([hidden])) #paused.pausecard { left: calc((100% - min(440px, 
     </div>
   </div>
   <div id="build" class="wheel glass" hidden role="dialog" aria-label="Build"></div>
-  <div id="loading" class="center" hidden><div class="glass">Raising the walls...</div></div>
+  <div id="loading" class="center" hidden><div class="glass loadcard"><span class="load-title">Raising the walls...</span><i class="load-bar" aria-hidden="true"></i><p class="load-tip" id="loading-tip"></p></div></div>
   <div id="menu" class="overlay">
     <div class="card glass" role="dialog" aria-labelledby="menu-title">
       <h1 id="menu-title">Keepfall</h1>
-      <p>Two castles across a valley. Man the siege guns and bring down the enemy keep.</p>
+      <p class="tagline">Two castles across a valley. Man the siege guns and bring down the enemy keep.</p>
+      <p class="menu-paused" id="menu-paused" hidden>Paused</p>
       <div class="choices" id="choices">
-        <button class="choice" id="guided-go"><b>Guided match <span class="tag" id="guided-tag">Start here</span></b><span>New here? A real match against a castle that wakes up slowly. Prompts show you each thing as you need it.</span></button>
-        <button class="choice" data-mode="practice"><b>Practice range</b><span>Every gun against a target castle and a patrol of pikemen. No clock, no enemy.</span></button>
+        <button class="choice" id="guided-go"><svg class="ico ch-ico" data-icon="target" aria-hidden="true"></svg><b>Guided match <span class="tag" id="guided-tag">Start here</span></b><span>New here? A real match against a castle that wakes up slowly. Prompts show you each thing as you need it.</span></button>
+        <button class="choice" data-mode="practice"><svg class="ico ch-ico" data-icon="gun" aria-hidden="true"></svg><b>Practice range</b><span>Every gun against a target castle and a patrol of pikemen. No clock, no enemy.</span></button>
         <div class="choice versus">
-          <button class="choice-go" id="versus-go"><b>Versus AI</b><span>A full match against a castle that builds, fires and sends waves. Bring down its keep or storm its courtyard.</span></button>
+          <button class="choice-go" id="versus-go"><svg class="ico ch-ico" data-icon="keep" aria-hidden="true"></svg><b>Versus AI</b><span>A full match against a castle that builds, fires and sends waves. Bring down its keep or storm its courtyard.</span></button>
           <div class="levels" role="group" aria-label="Difficulty">
             <button data-level="squire">Squire</button><button data-level="knight">Knight</button><button data-level="warlord">Warlord</button>
             <span class="small" id="level-blurb"></span>
+            <span class="small" id="level-record" hidden></span>
           </div>
         </div>
-        <button class="choice" id="replay-go"><b>Watch a replay</b><span>Open a saved match file and watch it again, from either castle or the overview, at up to four times speed.</span></button>
+        <button class="choice" id="replay-go"><svg class="ico ch-ico" data-icon="clock" aria-hidden="true"></svg><b>Watch a replay</b><span>Open a saved match file and watch it again, from either castle or the overview, at up to four times speed.</span></button>
         <p class="small" id="replay-why" role="alert" hidden></p>
         <input type="file" id="replay-file" accept=".json,application/json" hidden>
-        <button class="choice" id="online-go"><b>Play a friend</b><span>The same match against a friend on their own laptop: one hosts, the other joins.</span></button>
+        <button class="choice" id="online-go"><svg class="ico ch-ico" data-icon="men" aria-hidden="true"></svg><b>Play a friend</b><span>The same match against a friend on their own laptop: one hosts, the other joins.</span><span class="ch-status" id="friend-record" hidden></span></button>
       </div>
       <div id="online" class="online" hidden>
         <p id="online-status" class="small">Looking for the room...</p>
@@ -1149,35 +1284,49 @@ body:has(#help:not([hidden])) #paused.pausecard { left: calc((100% - min(440px, 
         <div class="actions"><button class="primary" id="online-host">Host a match</button><button id="online-cancel">Cancel</button><button id="online-back">Back</button></div>
         <p class="small">The host plays the oxblood castle, the friend who joins the green one. Both of you open this game's claude.ai link, signed in: share it with your friend from the artifact's Share menu.</p>
       </div>
-      <div class="actions"><button id="book-open">Book of feats</button><button id="menu-save" hidden>Save the replay</button><button id="menu-back" hidden>Back to the game</button><button id="menu-surrender" hidden>Surrender</button></div>
-      <p class="small">Keyboard and mouse or a gamepad. H shows every control.</p>
+      <div class="actions"><button class="primary" id="menu-back" hidden>Back to the game</button><button id="book-open">Book of feats</button><button id="menu-save" hidden>Save the replay</button><button id="menu-surrender" hidden>Surrender</button></div>
+      <p class="menu-tip" id="menu-tip"><span class="cap-label">Tip</span><span id="menu-tip-text"></span></p>
+      <p class="small menu-foot">Keyboard and mouse or a gamepad. H shows every control.</p>
     </div>
   </div>
   <div id="book" class="overlay" hidden>
-    <div class="card glass" role="dialog" aria-labelledby="book-title">
+    <div class="card glass bookcard" role="dialog" aria-labelledby="book-title">
       <h2 id="book-title">Book of feats</h2>
-      <p id="book-count" class="small"></p>
+      <div class="book-head"><p id="book-count" class="small"></p><div class="book-bar" aria-hidden="true"><i id="book-bar-fill"></i></div></div>
       <ul class="feats" id="book-list" aria-label="Feats"></ul>
-      <div class="actions"><button class="primary" id="book-close">Close</button></div>
+      <div class="actions"><button class="primary" id="book-close" title="Close (Esc)">Close</button></div>
     </div>
   </div>
   <div id="end" class="overlay" hidden>
-    <div class="card glass" role="dialog" aria-labelledby="end-title">
+    <div class="card glass endcard" role="dialog" aria-labelledby="end-title">
       <h2 id="end-title">Victory</h2>
       <p id="end-line"></p>
-      <table class="versus" aria-label="The match, side by side">
-        <thead><tr><th></th><th>You</th><th id="end-them">Enemy</th></tr></thead>
-        <tbody id="end-table"></tbody>
-      </table>
-      <ul class="log" id="end-log" aria-label="What happened"></ul>
+      <p id="end-news" class="end-news" hidden></p>
+      <div id="end-tiles" class="end-tiles"></div>
+      <p id="end-tip" class="end-tip"></p>
+      <details id="end-details" class="end-more">
+        <summary>All the numbers</summary>
+        <table class="versus" aria-label="The match, side by side">
+          <thead><tr><th></th><th>You</th><th id="end-them">Enemy</th></tr></thead>
+          <tbody id="end-table"></tbody>
+        </table>
+      </details>
+      <details id="end-log-box" class="end-more">
+        <summary>The match, minute by minute</summary>
+        <ul class="log" id="end-log" aria-label="What happened"></ul>
+      </details>
       <p class="small" id="film-status" role="status" hidden></p>
-      <div class="actions">
+      <div class="actions end-main">
         <button class="primary" id="end-again">Play again</button>
+      </div>
+      <div class="actions end-files">
+        <button id="end-save" title="Save the match as a file to watch again from the menu"><svg class="ico" data-icon="note" aria-hidden="true"></svg>Save the replay</button>
+        <button id="end-film" hidden title="The match's big moments, cut together"><svg class="ico" data-icon="clock" aria-hidden="true"></svg>Watch the film</button>
+        <button id="end-film-save" hidden title="Save the film as a video file"><svg class="ico" data-icon="check" aria-hidden="true"></svg>Save the film</button>
+      </div>
+      <div class="actions end-links">
         <button id="end-guided" hidden>Play the guided match again</button>
         <button id="end-practice">Practice range</button>
-        <button id="end-save">Save the replay</button>
-        <button id="end-film" hidden>Watch the film</button>
-        <button id="end-film-save" hidden>Save the film</button>
         <button id="end-look">Look around</button>
       </div>
     </div>
