@@ -4,7 +4,8 @@
 // free plot), a gun for an empty slot, an upgrade, the rebuilding of a ruin.
 // A number picks from the list; the map of your courtyard beside it picks a
 // plot to build on exactly there (or to set a barracks' mix and route).
-// Backspace goes back, B or Esc closes it, and everything can be clicked. It
+// Backspace goes back, Esc goes back from a plot's page and closes the list, B
+// closes it, and everything can be clicked. It
 // only sends inputs: the match decides (and refuses what cannot be paid for).
 
 import {
