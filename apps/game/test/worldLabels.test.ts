@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { DIST } from "@keepfall/content";
-import { WORLD_LABELS, keepTop, labelsFor, onScreen, type LabelsInput } from "../src/ui/worldLabels";
+import { WORLD_LABELS, boxesMeet, keepTop, labelBox, labelsFor, onScreen, type LabelsInput } from "../src/ui/worldLabels";
 
 const enemy = keepTop(0), own = keepTop(1);
 const base: LabelsInput = { t: 1, view: "sight", sinceOverview: Infinity, blocked: false, enemy, own, gun: { x: 0, z: -DIST + 60 } };
@@ -52,6 +52,19 @@ test("hidden while a menu, the build menu or photo mode is up", () => {
 
 test("no gun, no range", () => {
   assert.equal(labelsFor({ ...base, gun: null }).enemy.text, "Enemy keep");
+});
+
+test("a label that would meet the opening card waits; one clear of it shows", () => {
+  const card = { left: 300, top: 160, right: 660, bottom: 280 };
+  assert.equal(boxesMeet(labelBox({ x: 480, y: 230 }, "Enemy keep, 138 m"), card), true);
+  // Just under the card: the pill (46 px over its foot) reaches into it.
+  assert.equal(boxesMeet(labelBox({ x: 480, y: 300 }, "Enemy keep"), card), true);
+  assert.equal(boxesMeet(labelBox({ x: 480, y: 330 }, "Enemy keep"), card), false);
+  assert.equal(boxesMeet(labelBox({ x: 100, y: 230 }, "Your keep"), card), false);
+  const b = labelBox({ x: 200, y: 100 }, "Your keep");
+  assert.equal(b.bottom, 100);
+  assert.equal(b.top, 54);
+  assert.ok(b.left < 200 && b.right > 200);
 });
 
 test("off screen or behind the camera: hidden, never clamped", () => {

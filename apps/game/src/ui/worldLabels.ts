@@ -3,7 +3,7 @@
 // do not show for a keep behind the camera or off the screen. Page code, not physics: nothing here feeds the match.
 
 import { CASTLE_SHAPE, KEEP_STOREYS, mirrorZ } from "@keepfall/content";
-import { TEAM_COLOURS } from "./intro";
+import { TEAM_COLOURS, type ScreenBox } from "./intro";
 
 export const WORLD_LABELS = {
   /** Seconds the labels show as a match comes up. */
@@ -67,6 +67,16 @@ export function onScreen(p: { x: number; y: number } | null, w: number, h: numbe
   return p;
 }
 
+/** About where a label drawn at `p` (its stem's foot) sits: the pill over a 22 px stem (CSS px). */
+export function labelBox(p: { x: number; y: number }, text: string): ScreenBox {
+  const half = (text.length * 7 + 20) / 2;
+  return { left: p.x - half, right: p.x + half, top: p.y - 46, bottom: p.y };
+}
+
+export function boxesMeet(a: ScreenBox, b: ScreenBox): boolean {
+  return a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+}
+
 /** What the page gives the labels each frame. */
 export interface LabelsFrame {
   /** The match is up (loaded, drawing) in a mode with labels. */
@@ -80,6 +90,8 @@ export interface LabelsFrame {
   project: (x: number, y: number, z: number) => { x: number; y: number } | null;
   w: number;
   h: number;
+  /** A box the labels keep off (the opening card while it shows): a label that would meet it waits. */
+  avoid?: ScreenBox | null;
 }
 
 /** The two labels on the page (`#world-labels`): per frame only a class, a transform and (when it changes) a text. */
@@ -133,7 +145,8 @@ export class WorldLabels {
   }
 
   private place(e: WorldLabels["els"][number], l: LabelOut, at: Point3, colour: string, f: LabelsFrame) {
-    const p = l.show ? onScreen(f.project(at.x, at.y, at.z), f.w, f.h) : null;
+    let p = l.show ? onScreen(f.project(at.x, at.y, at.z), f.w, f.h) : null;
+    if (p && f.avoid && boxesMeet(labelBox(p, l.text), f.avoid)) p = null;
     if (!p) {
       this.show(e, false);
       return;

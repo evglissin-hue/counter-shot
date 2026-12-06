@@ -44,6 +44,14 @@ export function introLines(i: IntroInput): IntroLines | null {
 
 export type IntroPhase = "wait" | "show" | "fade" | "gone";
 
+/** A box on screen (CSS px). */
+export interface ScreenBox {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+
 /** Where the card is, `t` seconds after the match came up (negative: not yet), or gone once dismissed. */
 export function introPhase(t: number, dismissed: boolean): IntroPhase {
   if (dismissed) return "gone";
@@ -104,11 +112,24 @@ export class Intro {
     this.set("gone");
   }
 
+  /** The card's box on screen while it shows (measured once as it comes up), else null: the keep labels keep off it. */
+  box(): ScreenBox | null {
+    if (this.phase !== "show" && this.phase !== "fade") return null;
+    if (!this.measured) {
+      const r = this.el.getBoundingClientRect();
+      this.measured = { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
+    }
+    return this.measured;
+  }
+
+  private measured: ScreenBox | null = null;
+
   private set(p: IntroPhase) {
     if (p === this.phase) return;
     this.phase = p;
     const on = p === "show" || p === "fade";
     this.el.hidden = !on;
     this.el.classList.toggle("fading", p === "fade");
+    if (!on) this.measured = null;
   }
 }

@@ -183,7 +183,7 @@ const opening = (() => {
       const menu = blocked || !$("help").hidden || estate.wheelOpen || !!photo || userPause || !!matchInfo?.result;
       intro.frame(now, { ready: up, dismiss: menu || !!charging || now < firedAt.until });
       const e = EMP[current];
-      labels.frame(now, { ready: up, view, blocked: menu || !up, me: ME, floors: keepsShown, gun: e ? { x: e.x, z: e.z } : null, project: (x, y, z) => renderer.project(x, y, z), w: canvas.clientWidth, h: canvas.clientHeight });
+      labels.frame(now, { ready: up, view, blocked: menu || !up, me: ME, floors: keepsShown, gun: e ? { x: e.x, z: e.z } : null, project: (x, y, z) => renderer.project(x, y, z), w: canvas.clientWidth, h: canvas.clientHeight, avoid: intro.box() });
     },
   };
 })();
