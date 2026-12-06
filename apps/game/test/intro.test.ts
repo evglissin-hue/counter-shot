@@ -11,7 +11,7 @@ test("the card's lines for each kind of match", () => {
   assert.equal(o?.colour, TEAM_COLOURS[0]);
   assert.equal(o?.colour, "#c8d43a");
   assert.equal(introLines({ mode: "guided", team: 1 })?.title, "Guided match");
-  assert.equal(INTRO_GOAL, "Bring down the enemy keep, or hold its courtyard for 20 s");
+  assert.equal(INTRO_GOAL, "Bring down the enemy keep, or hold its courtyard for 20\u00a0s");
 });
 
 test("no card in the Practice range, a replay or with no mode", () => {

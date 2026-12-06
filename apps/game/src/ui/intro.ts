@@ -30,7 +30,7 @@ export interface IntroLines {
   colour: string;
 }
 
-export const INTRO_GOAL = "Bring down the enemy keep, or hold its courtyard for 20 s";
+export const INTRO_GOAL = "Bring down the enemy keep, or hold its courtyard for 20\u00a0s";
 
 /** The card's lines, or null where no card shows (the Practice range, a replay, no mode). */
 export function introLines(i: IntroInput): IntroLines | null {
