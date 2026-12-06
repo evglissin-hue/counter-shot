@@ -3058,7 +3058,7 @@ function momentsOf(prev: MatchInfo, info: MatchInfo) {
     logMoment("Your men began to storm the enemy courtyard");
     sound.horn(true);
   } else if (prev.storm[FOE] && !info.storm[FOE]) {
-    showNote("Your storm was beaten off", 3500, "good");
+    showNote("Your storm was beaten off", 3500, "bad");
     logMoment("The enemy beat your storm off", true);
   }
   if (!prev.storm[ME] && info.storm[ME]) {
