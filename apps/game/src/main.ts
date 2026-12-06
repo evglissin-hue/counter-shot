@@ -124,6 +124,10 @@ import { loadRecords, saveRecords, recordResult, recordLine, outcomeOf, OnceGuar
 import { tipsFor, shuffled, TipLine } from "./ui/tips";
 import { tiles, adviceFor, fillIcons, renderTiles, renderTable, renderNews, type TableRow } from "./ui/endScreen";
 import { ARC_SHARE, KNOCK_NOTE, KNOCK_SECONDS, KNOCK_TOLD_KEY, knockEase, knockFor, knockScale, marksHold, parseAimHelp, type AimHelp } from "./ui/aimKnock";
+import { GRITTY } from "./render/styles";
+import { brightnessToSlider, loadPicture, pictureFor, savePicture, sliderToBrightness, parseColour } from "./ui/picture";
+import { Intro, introLines } from "./ui/intro";
+import { WorldLabels } from "./ui/worldLabels";
 import { EYE_KEY, fallShake, holdsClass, landing as fallLanding, structureWords } from "./eye";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -143,6 +147,50 @@ const layout = buildLayout(1, GAME_LAYOUT);
 const STRUCTS = structureList(layout);
 /** 3.4: the mason's eye on the page: the structures as last reported, what to show, the labels. */
 const eyeHud = new EyeHud(renderer, document.getElementById("eye-labels") as HTMLElement, (t, ms) => showNote(t, ms));
+// Quality pass: the picture settings (brightness, Gritty or Vivid), stored and given to the renderer before its first frame;
+// the match's opening card and the labels on the two keeps.
+const opening = (() => {
+  let store: Storage | null = null;
+  try {
+    store = window.localStorage;
+  } catch {}
+  const pic = loadPicture(store);
+  const bright = $<HTMLInputElement>("brightness"), colour = $<HTMLSelectElement>("colour");
+  bright.value = String(brightnessToSlider(pic.brightness));
+  colour.value = pic.colour;
+  const apply = () => {
+    renderer.setPicture(pictureFor(GRITTY, pic));
+    savePicture(store, pic);
+  };
+  renderer.setPicture(pictureFor(GRITTY, pic));
+  bright.addEventListener("input", () => {
+    pic.brightness = sliderToBrightness(bright.value);
+    apply();
+  });
+  colour.addEventListener("change", () => {
+    pic.colour = parseColour(colour.value);
+    apply();
+  });
+  const introEl = $("intro");
+  introEl.classList.add("glass");
+  // In the notes' column, above them: the card sits below the match bar and a note never lands on it.
+  $("msgs").prepend(introEl);
+  const intro = new Intro(introEl);
+  const labels = new WorldLabels($("world-labels"));
+  return {
+    start(m: Mode) {
+      intro.start(introLines({ mode: m, level: AI_LEVELS[difficulty].name, friend: friendName, team: ME }));
+      labels.start(m === "versus" || m === "online" || m === "guided");
+    },
+    frame(now: number, blocked: boolean) {
+      const up = ready && mode !== null && !player.playing && !film.active;
+      const menu = blocked || !$("help").hidden || estate.wheelOpen || !!photo || userPause || !!matchInfo?.result;
+      intro.frame(now, { ready: up, dismiss: menu || !!charging || now < firedAt.until });
+      const e = EMP[current];
+      labels.frame(now, { ready: up, view, blocked: menu || !up, me: ME, floors: keepsShown, gun: e ? { x: e.x, z: e.z } : null, project: (x, y, z) => renderer.project(x, y, z), w: canvas.clientWidth, h: canvas.clientHeight, avoid: intro.box() });
+    },
+  };
+})();
 /** The pointer on the page (CSS pixels), for the eye in the overview. */
 let pointerAt: { x: number; y: number } | null = null;
 window.addEventListener("pointermove", (e) => (pointerAt = { x: e.clientX, y: e.clientY }));
@@ -2589,6 +2637,7 @@ function startMode(m: Mode, net?: OnlineStart, replay?: ReplayFile) {
     else if (m === "guided") showNote("A real match against the Tutor's castle", 4000);
     else showNote(`Versus the ${AI_LEVELS[difficulty].name}${goal}`, 4500);
   }
+  opening.start(m);
   if (m === "online") {
     online.onGone = () => offerTakeover();
     online.onBack = () => friendBack();
@@ -4630,6 +4679,7 @@ function frame(wall: number) {
     groupMarks.place(mode !== null && view === "overview", (x, y, z) => renderer.project(x, y, z), cam, innerWidth, innerHeight, dt);
   }
   eyeHud.update(now, { held: mode !== null && !blocked && !estate.wheelOpen && !film.active && !player.playing && input.down(EYE_KEY), overview: view === "overview", me: ME, mouse: pointerAt, centre: { x: canvas.clientWidth / 2, y: canvas.clientHeight / 2 }, spotter: spotterWorks() });
+  opening.frame(now, blocked);
   // 3.5: the bells swing while they ring (the soundscape rings them; organWatch keeps the time).
   renderer.setBellRinging(0, organWatch.bellRinging(0));
   renderer.setBellRinging(1, organWatch.bellRinging(1));

@@ -10,7 +10,7 @@ import { float, uniform } from "three/tsl";
 import type { CastleLayout, Emplacement, WeaponKind } from "@keepfall/content";
 import { EVENT_STRIDE, EventKind, type FrameData, type TerrainPatch } from "@keepfall/sim";
 import { STREAM } from "@keepfall/content";
-import type { CameraPose, GameRendererApi, InsetPose, InsetRect, Listener, PathHit, QualityTier, RenderStats } from "./api";
+import type { CameraPose, GameRendererApi, InsetPose, InsetRect, Listener, PathHit, Picture, QualityTier, RenderStats } from "./api";
 import { Burst, type FlashLight } from "./bursts";
 import { Haze } from "./haze";
 import { MasonEye } from "./masonEye";
@@ -198,6 +198,8 @@ export class GameRenderer implements GameRendererApi {
   private lastTris = 0;
   private initialized = false;
   private postDirty = true;
+  /** Quality pass: the picture settings (null: the style's own numbers, untouched). */
+  private picture: Picture | null = null;
   private ray = new THREE.Raycaster();
   private ndc = new THREE.Vector2();
   private tmpA = new THREE.Vector3();
@@ -705,6 +707,22 @@ export class GameRenderer implements GameRendererApi {
       this.applyLook();
       this.resize();
     }
+  }
+
+  /** Quality pass: brightness and the colour variant. Uniforms and the renderer's exposure only: nothing is rebuilt. */
+  setPicture(p: Picture): void {
+    this.picture = { ...p };
+    if (this.initialized) this.applyPicture();
+  }
+
+  private applyPicture() {
+    const p = this.picture;
+    if (!p) return;
+    // The main view, the impact cam's inset and the film's frames (a copy of this canvas) share the renderer's exposure.
+    this.renderer.toneMappingExposure = p.exposure;
+    this.post?.setPicture(p);
+    this.inset?.setPicture(p);
+    this.sky.setFogDensity(p.fogDensity);
   }
 
   setGore(on: boolean): void {
@@ -1495,6 +1513,7 @@ export class GameRenderer implements GameRendererApi {
     const post = this.post!;
     if (this.postDirty) {
       post.build(this.scene, cam, TIERS[this.tier], STYLE);
+      if (this.picture) post.setPicture(this.picture);
       post.setScale(this.renderScale);
       this.postDirty = false;
     }
@@ -1739,6 +1758,7 @@ export class GameRenderer implements GameRendererApi {
     this.effects.setStyle(style);
     this.stones?.setStyle(style);
     this.flags?.setStyle(style);
+    this.applyPicture();
     this.postDirty = true;
   }
 }
