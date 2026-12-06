@@ -1,8 +1,10 @@
 // The quality pass: the end screen's story, from the match's own numbers.
-// Pure parts only (main.ts's showEnd puts them on the page): the four tiles,
-// which side of a row did better, and one line of advice.
+// The pure parts (the four tiles, which side of a row did better, one line of
+// advice) are tested; the render helpers at the end put them on the page for
+// main.ts's showEnd.
 
 import { clockOf, type Level, type Outcome } from "./records";
+import { iconEl, ICON_NAMES, type IconName } from "./icons";
 
 /** What the tiles read from the match (MatchInfo's fields, by team). */
 export interface TileSource {
@@ -87,4 +89,84 @@ export function adviceFor(a: AdviceInput): string {
     return "A win. The next one can come sooner.";
   }
   return "Even to the last. Another match settles it.";
+}
+
+// ---- the page (DOM only; main.ts's showEnd calls these) ----
+
+/** Fill each `svg[data-icon]` placeholder under root with its icon, keeping its classes. */
+export function fillIcons(root: ParentNode): void {
+  root.querySelectorAll<SVGElement>("svg[data-icon]").forEach((s) => {
+    const name = s.dataset.icon as IconName;
+    if (!ICON_NAMES.includes(name)) return;
+    const el = iconEl(name, (s.getAttribute("class") ?? "").replace(/\bico\b/, "").trim());
+    el.setAttribute("aria-hidden", "true");
+    s.replaceWith(el);
+  });
+}
+
+const fmt = (n: number): string => String(Math.round(n));
+
+/** The tiles: a caption, your number and theirs, and the split bar of the share (empty when both are 0). */
+export function renderTiles(el: HTMLElement, list: Tile[], themName: string): void {
+  el.textContent = "";
+  for (const t of list) {
+    const tile = document.createElement("div");
+    tile.className = "end-tile";
+    tile.title = `${t.label}: you ${fmt(t.you)}, ${themName} ${fmt(t.them)}`;
+    const cap = document.createElement("span");
+    cap.className = "cap-label";
+    cap.textContent = t.label;
+    const nums = document.createElement("div");
+    nums.className = "tile-nums";
+    const a = document.createElement("b");
+    a.textContent = fmt(t.you);
+    const b = document.createElement("span");
+    b.textContent = fmt(t.them);
+    nums.append(a, b);
+    const bar = document.createElement("div");
+    bar.className = "tile-bar";
+    if (t.share === null) bar.classList.add("empty");
+    else {
+      const mine = document.createElement("i");
+      mine.style.width = `${(t.share * 100).toFixed(1)}%`;
+      bar.append(mine);
+    }
+    tile.append(cap, nums, bar);
+    el.append(tile);
+  }
+}
+
+/** A row of the table: its label, the two cells as shown, and the numbers to compare when the cells are words (Trick shots). */
+export type TableRow = [label: string, you: string | number, them: string | number, youN?: number, themN?: number];
+
+/** The table's rows, the better side of each in ink and the other dimmed. */
+export function renderTable(tbody: HTMLElement, rows: TableRow[]): void {
+  tbody.textContent = "";
+  for (const [label, you, them, youN, themN] of rows) {
+    const side = betterSide(label, youN ?? you, themN ?? them);
+    const tr = document.createElement("tr");
+    const cells: Array<[string | number, string]> = [
+      [label, ""],
+      [you, side === "you" ? "better" : side === "them" ? "worse" : ""],
+      [them, side === "them" ? "better" : side === "you" ? "worse" : ""],
+    ];
+    for (const [v, cls] of cells) {
+      const td = document.createElement("td");
+      td.textContent = String(v);
+      if (cls) td.className = cls;
+      tr.appendChild(td);
+    }
+    tbody.appendChild(tr);
+  }
+}
+
+/** The line of news, each item with a crown; hidden when there is none. */
+export function renderNews(el: HTMLElement, news: Array<{ text: string }>): void {
+  el.textContent = "";
+  el.hidden = news.length === 0;
+  for (const n of news) {
+    const s = document.createElement("span");
+    s.append(iconEl("crown"), document.createTextNode(n.text));
+    el.append(s);
+  }
 }

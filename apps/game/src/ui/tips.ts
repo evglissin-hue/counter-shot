@@ -44,6 +44,7 @@ export const TIPS: Tip[] = [
   { text: "A gun with one of its crew loads slower; with none it fires only by your own hand.", where: "loading" },
   { text: "Alt+1 to 5 turn your masons' repairs on or off: gate, walls, towers, keep, works.", where: "menu" },
   { text: "Hold Shift for fine aim when the shot has to be just so.", where: "menu" },
+  { text: "Press H in a match for every control and the settings.", where: "menu" },
   { text: "The long gun's spin (R) bends a ball's flight: top, back, left or right.", where: "both" },
 ];
 
