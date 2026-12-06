@@ -6,7 +6,7 @@ test("at least 24 tips, each short, plain and ending with a full stop", () => {
   assert.ok(TIPS.length >= 24, `only ${TIPS.length} tips`);
   for (const t of TIPS) {
     assert.ok(t.text.length <= 110, `too long (${t.text.length}): ${t.text}`);
-    assert.ok(!/[–—]/.test(t.text), `a dash: ${t.text}`);
+    assert.ok(!/[\u2013\u2014]/.test(t.text), `a dash: ${t.text}`);
     assert.ok(t.text.endsWith("."), `no full stop: ${t.text}`);
     assert.ok(!t.text.endsWith(".."), `an ellipsis: ${t.text}`);
   }
