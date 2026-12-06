@@ -614,6 +614,30 @@ body.photoing #replay { visibility: hidden; }
 #photo button { padding: 5px 10px; font-size: 12px; border: 1px solid var(--line); }
 #photo-fov { font: 600 12px var(--mono); color: var(--ink); }
 </style>
+<style id="q-base">
+/* Quality pass: shared pieces every task may use (the icon size, the tooltip, small caps labels). One task owns this block. */
+.ico { width: 1em; height: 1em; flex: none; vertical-align: -0.14em; }
+.cap-label { font: 600 10px/1 var(--ui); letter-spacing: 0.14em; text-transform: uppercase; color: var(--ink-dim); }
+:root { --good: #8fcf7a; --warn: #e0a63a; }
+</style>
+<style id="q-hud">
+/* Quality pass: the gun tabs, the weapon card, the match bar. One task owns this block. */
+</style>
+<style id="q-alerts">
+/* Quality pass: notes by tone, the note trail, the under fire cue, the hit mark, key hints. One task owns this block. */
+</style>
+<style id="q-build">
+/* Quality pass: the build menu. One task owns this block. */
+</style>
+<style id="q-panel">
+/* Quality pass: the Controls and Settings sheet, the pause card, full screen. One task owns this block. */
+</style>
+<style id="q-screens">
+/* Quality pass: the title screen, loading, the end screen, the book of feats. One task owns this block. */
+</style>
+<style id="q-look">
+/* Quality pass: the reticles and anything the look task adds to the page. One task owns this block. */
+</style>
 <!-- artifact-head-end -->
 </head>
 <body>
@@ -625,6 +649,8 @@ body.photoing #replay { visibility: hidden; }
   <button id="markhint" hidden title="Mark where your shot landed (T)">T mark</button>
   <div id="impact" class="impact" hidden title="Impact cam: click to swap with the main view, K turns it off"><div class="shade"></div><span class="cap">Impact <kbd>K</kbd></span></div>
   <div id="want" hidden aria-hidden="true"></div>
+  <div id="hitmark" class="hitmark" hidden aria-hidden="true"></div>
+  <div id="underfire" class="underfire" aria-hidden="true"></div>
   <div id="lock-hint" class="hint glass"><kbd>Click</kbd> take the gun <kbd>Esc</kbd> free the mouse</div>
   <div id="ride-hint" class="hint glass ride" hidden>Riding the shell <kbd>Space</kbd> back to the mortar</div>
   <div class="top">
@@ -672,6 +698,7 @@ body.photoing #replay { visibility: hidden; }
   </div>
   <div id="bridges" class="bridges glass" hidden role="status"></div>
   <div class="weapon glass">
+    <div id="keyhints" class="keyhints" hidden aria-hidden="true"></div>
     <div class="title"><b id="w-name">Long gun</b><span id="w-slot">1</span></div>
     <div class="bar"><i id="w-reload-fill"></i></div>
     <div class="wline"><span id="w-reload" aria-live="polite">Ready</span><span class="pips" id="w-pips" hidden></span><span class="target" id="w-target"></span></div>
@@ -751,11 +778,14 @@ body.photoing #replay { visibility: hidden; }
       <label class="check"><input type="checkbox" id="gore" checked> Gore</label>
       <label class="check"><input type="checkbox" id="slowmo"> Slow motion at impacts</label>
       <label class="check"><input type="checkbox" id="navbox"> Where minions can walk (N)</label>
+      <label class="check"><input type="checkbox" id="keyhints-box" checked> Key hints</label>
       <label class="check" id="steward-speak-row" hidden><input type="checkbox" id="steward-speak"> Steward answers aloud</label>
     </div>
     <div class="row group">
       <label class="small" for="volume">Volume</label>
       <input type="range" id="volume" min="0" max="100" step="5" value="80">
+      <label class="small" for="music-volume">Music</label>
+      <input type="range" id="music-volume" min="0" max="100" step="5" value="60">
       <label class="small" for="mousespeed">Mouse speed</label>
       <input type="range" id="mousespeed" min="0.4" max="2.5" step="0.1" value="1">
     </div>
@@ -789,6 +819,7 @@ body.photoing #replay { visibility: hidden; }
   <div id="feat-toast" class="feat-toast glass" hidden role="status"><small id="feat-toast-tag">Feat</small><b id="feat-toast-name"></b><span id="feat-toast-hint"></span></div>
   <div id="msgs" class="msgs">
     <div id="note" class="hint glass" hidden role="status"></div>
+    <div id="note-trail" class="note-trail" aria-hidden="true"></div>
     <div id="trick" class="hint glass trick" hidden role="status"></div>
     <div id="tally" class="hint glass tally" hidden role="status"></div>
   </div>
@@ -868,6 +899,7 @@ body.photoing #replay { visibility: hidden; }
       <div class="actions"><button class="primary" id="gone-ai">Keep playing against the AI</button><button id="gone-menu">Back to the menu</button></div>
     </div>
   </div>
+  <div id="tip" class="tip" hidden role="tooltip"></div>
   <div id="error" hidden role="alert"></div>
   <div id="replay" hidden aria-live="off">
     <canvas id="film-view" hidden></canvas>
