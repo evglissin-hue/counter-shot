@@ -44,8 +44,8 @@ export function hintsFor(s: HintState, used: Uses = {}): Hint[] {
   const all: Hint[] = [];
   if (s.view === "overview") {
     all.push(H("ov-orbit", ["Drag"], "Orbit"));
-    if (s.isMatch) all.push(H("ov-build", ["Click"], "A plot to build"));
     all.push(H("ov-back", ["Tab"], "Back to the gun"));
+    if (s.isMatch) all.push(H("ov-build", ["Click"], "A plot to build"));
     all.push(H("ov-zoom", ["Scroll"], "Zoom"));
   } else if (s.weapon === null) {
     if (s.isMatch) all.push(H("build", ["B"], "Build"));

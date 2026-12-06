@@ -54,10 +54,10 @@ test("the mouse free: no zoom hint", () => {
   assert.ok(!ids({ locked: false }).includes("zoom"));
 });
 
-test("the overview: drag, click a plot (a match), back, then scroll", () => {
-  assert.deepEqual(ids({ view: "overview" }), ["ov-orbit", "ov-build", "ov-back"]);
+test("the overview: drag, back to the gun, click a plot (a match), then scroll", () => {
+  assert.deepEqual(ids({ view: "overview" }), ["ov-orbit", "ov-back", "ov-build"]);
   assert.deepEqual(ids({ view: "overview", isMatch: false }), ["ov-orbit", "ov-back", "ov-zoom"]);
-  assert.deepEqual(ids({ view: "overview" }, { "ov-orbit": 3 }), ["ov-build", "ov-back", "ov-zoom"]);
+  assert.deepEqual(ids({ view: "overview" }, { "ov-orbit": 3 }), ["ov-back", "ov-build", "ov-zoom"]);
 });
 
 test("nothing riding a shell, with a gamepad, paused, building, unticked or suppressed", () => {
