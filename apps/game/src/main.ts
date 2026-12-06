@@ -93,7 +93,7 @@ import {
   shotsGone,
   updateImpactCam,
 } from "./impactCam";
-import { BOY_STRIDE, type FromWorker, type MasonInfo, type MatchInfo, type MatchSetup, type Mode, type RegisterInfo, type StructureInfo, type ToWorker } from "./protocol";
+import { BOY_STRIDE, EARN_STRIDE, type FromWorker, type MasonInfo, type MatchInfo, type MatchSetup, type Mode, type RegisterInfo, type StructureInfo, type ToWorker } from "./protocol";
 import { bearWhy, MarkChips, newestMark, SalvoKeys, salvoLine } from "./marks";
 import { Online, type OnlineStart } from "./online";
 import type { CameraPose, PathHit, QualityTier } from "./render/api";
@@ -110,8 +110,11 @@ import { buildView, createSteward } from "./steward";
 import { FIRST_LABELS, HOUSEHOLD_KEY, HouseholdBook, HouseholdNotes, OUT_HANDS, OUT_HANDS_TEXT, crewOf, crewPosts, crewShortLine, crewTitle, keeperNote, panelModel, skillName, uncrewed, type CrewReport } from "./household";
 import { boxOf, canPay, drawPips, DryNotes, dryNote, dryState, boyServing, KEG_BOY_NOTE, magazineBlewNote, millBlewNote, markTabs, PowderBar } from "./powder";
 import type { MatchInput } from "@keepfall/rules";
-import { StationKind, structureList, type FirstKind } from "@keepfall/content";
+import { Earn, StationKind, structureList, type FirstKind } from "@keepfall/content";
 import { EyeHud } from "./eyeHud";
+import { drawTrail, isUnderFireNote, noteTone, NoteTrail, pulseUnderFire, UnderFire, type NoteTone } from "./ui/alerts";
+import { flashHit, HitGate, type HitKind } from "./ui/hitmark";
+import { KeyHints } from "./ui/keyhints";
 import { EYE_KEY, fallShake, holdsClass, landing as fallLanding, structureWords } from "./eye";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -467,6 +470,12 @@ let tally: Tally | null = null;
 const myShells = new Map<number, { emp: number; x: number; y: number; z: number }>();
 /** Enemies down as of the frame before the one being applied: the other side's fallen in a match, everyone down on the Practice range. */
 const foesDown = () => (isMatch() ? lastFoes : lastDown);
+/** The hit mark at the sight: your shot told (one flash per shot and kind, at most one each 120 ms). */
+const hitGate = new HitGate(() => performance.now());
+function hitMark(kind: HitKind, shot: number | null = tally ? tally.shot : null) {
+  if (view !== "sight" || player.playing || film.active || photo || mode === null || mode === "watch") return;
+  if (hitGate.take(kind, shot)) flashHit($("hitmark"), kind);
+}
 /** Open a shot's tally (the open one, if any, is shown first). */
 function openTally(shot: number, emp: number, x: number, y: number, z: number, landed: boolean, ms: number, r: number) {
   if (tally) showTally();
@@ -693,9 +702,13 @@ function onFrame(f: FrameData) {
     if (id >= 0 && id < everMoved.length && !everMoved[id]) {
       everMoved[id] = 1;
       const st = layout.stones[id];
-      if (tally && tally.landed && Math.hypot(st.x - tally.x, st.y - tally.y, st.z - tally.z) < tally.r) tally.stones++;
+      if (tally && tally.landed && Math.hypot(st.x - tally.x, st.y - tally.y, st.z - tally.z) < tally.r) {
+        tally.stones++;
+        hitMark("stone");
+      }
     }
   }
+  if (tally && foesDown() > tally.down0) hitMark("man");
   if (tally && now > tally.until) showTally();
   flushHouseholdNotes(f.tick);
   // Where loose masonry is moving, for the rumble and clatter.
@@ -1061,7 +1074,7 @@ function powderRefused(): boolean {
   sound.dryClick();
   if (b && dryNotes.take(performance.now())) {
     const p = matchInfo?.powder?.[ME];
-    showNote(dryNote(WEAPONS[EMP[current].weapon].name, b, p?.stock ?? 0, boyServing(matchInfo, ME, gid(current)), !!p && p.magazine < 0), 3000);
+    showNote(dryNote(WEAPONS[EMP[current].weapon].name, b, p?.stock ?? 0, boyServing(matchInfo, ME, gid(current)), !!p && p.magazine < 0), 3000, "bad");
   }
   return true;
 }
@@ -1791,12 +1804,15 @@ function gunKnockedOut(emp: number, cause: number, shot: number) {
   const slot = emp - BASE;
   const name = WEAPONS[e.weapon].name.toLowerCase();
   if (slot >= 0 && slot < EMP.length) {
-    showNote(`Your ${name} is out: ${CAUSE_SHORT[cause]}`, 4000);
+    showNote(`Your ${name} is out: ${CAUSE_SHORT[cause]}`, 4000, "bad");
     if (isMatch()) logMoment(`Your ${name} was knocked out (${CAUSE_SHORT[cause]})`, true);
   } else {
     // Your open tally's shot did it, or the masonry it brought down under the gun.
-    if (tally && (shot === tally.shot || (shot < 0 && tally.landed && Math.hypot(e.x - tally.x, e.z - tally.z) < tally.r + 8))) tally.guns++;
-    showNote(`Enemy ${name} silenced`, 3500);
+    if (tally && (shot === tally.shot || (shot < 0 && tally.landed && Math.hypot(e.x - tally.x, e.z - tally.z) < tally.r + 8))) {
+      tally.guns++;
+      hitMark("gun");
+    }
+    showNote(`Enemy ${name} silenced`, 3500, "good");
     if (isMatch()) logMoment(`You silenced the enemy ${name}`);
   }
 }
@@ -1820,7 +1836,7 @@ function structureEvent(kind: number, structure: number, c: number, d: number, n
   if (kind === EventKind.Strain) {
     sound.structureGroan(s.cx, y, s.cz);
     if (live) {
-      showNote(words.groan, 4000);
+      showNote(words.groan, 4000, mine ? "bad" : "good");
       logMoment(words.groan, mine);
     }
   } else if (kind === EventKind.Saved) {
@@ -1832,12 +1848,12 @@ function structureEvent(kind: number, structure: number, c: number, d: number, n
     fallDir.set(structure | 0, [c, d]);
     sound.structureCreak(s.cx, y, s.cz);
     if (live) {
-      showNote(words.falling, 5000);
+      showNote(words.falling, 5000, mine ? "bad" : "good");
       logMoment(words.falling, mine);
     }
   } else if (kind === EventKind.Crush) {
     if (live) {
-      showNote(words.falling, 5000);
+      showNote(words.falling, 5000, mine ? "bad" : "good");
       logMoment(words.falling, mine);
     }
   } else if (kind === EventKind.Released) {
@@ -1869,14 +1885,14 @@ function powderEvent(kind: number, a: number, b: number, c: number, d: number, n
       sound.magazineBlow(at.x, 2, at.z, c / 120);
       if (notes) {
         const n = magazineBlewNote(mine, c);
-        showNote(n.note, 5000);
+        showNote(n.note, 5000, mine ? "bad" : "good");
         logMoment(n.log, mine);
       }
     } else {
       sound.millBlow(at.x, 2, at.z);
       if (notes) {
         const n = millBlewNote(mine);
-        showNote(n.note, 4000);
+        showNote(n.note, 4000, mine ? "bad" : "good");
         logMoment(n.log, mine);
       }
     }
@@ -1886,7 +1902,7 @@ function powderEvent(kind: number, a: number, b: number, c: number, d: number, n
       const bs = matchInfo.boys;
       for (let o = 0; o + BOY_STRIDE <= bs.length; o += BOY_STRIDE) {
         if (bs[o] === ME && bs[o + 1] === a) {
-          showNote(KEG_BOY_NOTE, 3500);
+          showNote(KEG_BOY_NOTE, 3500, "bad");
           logMoment(KEG_BOY_NOTE, true);
           break;
         }
@@ -1928,6 +1944,7 @@ function householdEvent(kind: number, a: number, b: number, _c: number, d: numbe
       if (k === StationKind.Mason) tally.masons++;
       else if (k === StationKind.Boy) tally.boys++;
       else tally.crew++;
+      hitMark("man");
     }
   } else if (kind === EventKind.HouseholdUp) {
     if (a === ME) householdNotes.up(d, tick);
@@ -2192,6 +2209,16 @@ function updateChrome() {
   hud.lock.hidden = input.locked || (playedFree && !refused) || view !== "sight" || input.usedPad || !!ride;
 }
 
+/** The reticle's drawing per gun (the mortar has none): a class on the element, set only when it changes. */
+let reticleClass = "";
+function setReticleClass(weapon: string) {
+  const c = weapon === "longGun" ? "r-long" : weapon === "chainShot" ? "r-chain" : weapon === "swivel" ? "r-swivel" : "";
+  if (c === reticleClass) return;
+  hud.reticle.classList.remove("r-long", "r-chain", "r-swivel");
+  if (c) hud.reticle.classList.add(c);
+  reticleClass = c;
+}
+
 function updateHud(force = false) {
   if (!force && (hudFrame++ & 3) !== 0) return;
   updateChrome();
@@ -2253,6 +2280,7 @@ function updateHud(force = false) {
   hud.perf.textContent = `step ${stats.stepMs.toFixed(1)} ms (peak ${stats.stepPeak.toFixed(1)}), ${stats.awake} moving, tick ${lastFrameTick}, frame ${pacer.frameMs.toFixed(1)} ms, resolution ${Math.round(SCALES[pacer.scaleIdx] * 100)}%`;
   // After M5 the mortar is aimed by the ring on the ground, not the middle of the view.
   hud.reticle.hidden = view !== "sight" || !!ride || !!follow || e.weapon === "mortar";
+  setReticleClass(e.weapon);
 }
 
 /** Where the wanted aim is on screen, relative to the barrel, for the lead marker. */
@@ -2928,6 +2956,7 @@ function onMatch(info: MatchInfo) {
   updateKeeps(info);
   if (info.structures) showHolds(info.structures);
   coach.onMatch(info);
+  for (let o = 0; o + EARN_STRIDE <= info.earned.length; o += EARN_STRIDE) if ((info.earned[o] | 0) === ME && (info.earned[o + 2] | 0) === Earn.KeepHit) hitMark("keep", null);
   $("clock").textContent = clockText(info.result ? info.result.tick : info.tick);
   $("clock").classList.toggle("sudden", info.suddenDeath);
   $("sudden").hidden = !info.suddenDeath || !!info.result;
@@ -2958,11 +2987,11 @@ function onMatch(info: MatchInfo) {
 function momentsOf(prev: MatchInfo, info: MatchInfo) {
   // Ladders up against a wall.
   if (info.ladders[ME] > prev.ladders[ME]) {
-    showNote("Enemy ladder on your wall", 4500);
+    showNote("Enemy ladder on your wall", 4500, "bad");
     logMoment("The enemy raised a ladder against your wall", true);
   }
   if (info.ladders[FOE] > prev.ladders[FOE]) {
-    showNote("Your ladder is up", 3500);
+    showNote("Your ladder is up", 3500, "good");
     logMoment("Your crew raised a ladder against the enemy wall");
   }
   // Storms begun and beaten off.
@@ -2971,7 +3000,7 @@ function momentsOf(prev: MatchInfo, info: MatchInfo) {
     logMoment("Your men began to storm the enemy courtyard");
     sound.horn(true);
   } else if (prev.storm[FOE] && !info.storm[FOE]) {
-    showNote("Your storm was beaten off", 3500);
+    showNote("Your storm was beaten off", 3500, "good");
     logMoment("The enemy beat your storm off", true);
   }
   if (!prev.storm[ME] && info.storm[ME]) {
@@ -2979,7 +3008,7 @@ function momentsOf(prev: MatchInfo, info: MatchInfo) {
     logMoment("The enemy began to storm your courtyard", true);
     sound.horn(false);
   } else if (prev.storm[ME] && !info.storm[ME]) {
-    showNote("Storm beaten off", 3500);
+    showNote("Storm beaten off", 3500, "good");
     logMoment("You beat the enemy's storm off");
   }
   // The garrisons.
@@ -3036,7 +3065,7 @@ function organNotes(prev: MatchInfo, info: MatchInfo) {
         lastOrganNote = info.tick;
       }
     } else if (was.keeper === false && o.keeper !== false && o.up && k !== 1) {
-      showNote(ORGAN_UP[k], 3500);
+      showNote(ORGAN_UP[k], 3500, "good");
       logMoment(ORGAN_UP[k]);
       lastOrganNote = info.tick;
     }
@@ -3046,7 +3075,7 @@ function organNotes(prev: MatchInfo, info: MatchInfo) {
       lastOrganNote = info.tick;
       organWaitSaid[k] = 0;
     } else if (!was.up && o.up) {
-      showNote(ORGAN_UP[k], 3500);
+      showNote(ORGAN_UP[k], 3500, "good");
       logMoment(ORGAN_UP[k]);
       lastOrganNote = info.tick;
     }
@@ -3133,15 +3162,16 @@ function updateKeeps(info: MatchInfo) {
   floorShown = hq;
   const worse = (t: 0 | 1) => now[t] < was[t] || (now[t] === was[t] && hq[t] < wasH[t]);
   showKeeps(now, hq, [worse(0), worse(1)]);
+  if (floorGone && !info.result && now[ME] < was[ME]) underFirePulse(true);
   if (!floorGone || info.result) return;
   const theirs = mode === "online" ? `${friendName}'s` : "The enemy";
   if (now[FOE] < was[FOE] && now[FOE] > 0) {
-    showNote(now[FOE] === 2 ? `${theirs} roof is in: two floors to go` : `${theirs} banner is on its last floor`, 4500);
+    showNote(now[FOE] === 2 ? `${theirs} roof is in: two floors to go` : `${theirs} banner is on its last floor`, 4500, "good");
     logMoment(now[FOE] === 2 ? `${theirs} keep's roof caved in` : `${theirs} banner came down to the lowest floor`);
     sound.horn(true);
   }
   if (now[ME] < was[ME] && now[ME] > 0) {
-    showNote(now[ME] === 2 ? "Your roof is in: two floors left" : "Your banner is on its last floor", 4500);
+    showNote(now[ME] === 2 ? "Your roof is in: two floors left" : "Your banner is on its last floor", 4500, "bad");
     logMoment(now[ME] === 2 ? "Your keep's roof caved in" : "Your banner came down to the lowest floor", true);
     sound.horn(false);
   }
@@ -3326,7 +3356,7 @@ function onBridges(open: boolean[]) {
   moments.bridges(was, open);
   updateBridges();
   for (let k = 0; k < open.length; k++) {
-    if (was[k] && !open[k]) showNote(`${roadName(k)} bridge down: send a wave down that road to relay it`, 4500);
+    if (was[k] && !open[k]) showNote(`${roadName(k)} bridge down: send a wave down that road to relay it`, 4500, "bad");
   }
 }
 
@@ -3401,13 +3431,31 @@ $("book-close").addEventListener("click", () => {
 
 let noteTimer: ReturnType<typeof setTimeout> | undefined;
 let lastNoteAt = -1e9;
-function showNote(text: string, ms: number) {
+/** The quality pass: notes by tone, the trail of the ones just replaced, the red edge when your castle is hit. Display only. */
+const noteTrail = new NoteTrail(() => performance.now());
+const underFire = new UnderFire(() => performance.now());
+let trailTimer: ReturnType<typeof setTimeout> | undefined;
+function drawNoteTrail() {
+  clearTimeout(trailTimer);
+  const now = performance.now();
+  drawTrail($("note-trail"), noteTrail.trail(), now);
+  const next = noteTrail.nextExpiry();
+  if (next >= 0) trailTimer = setTimeout(drawNoteTrail, Math.max(30, next - now + 20));
+}
+function underFirePulse(strong: boolean) {
+  if (underFire.take(strong)) pulseUnderFire($("underfire"), strong);
+}
+function showNote(text: string, ms: number, tone: NoteTone = noteTone(text)) {
   lastNoteAt = performance.now();
   const note = $("note");
+  if (noteTrail.show(text, ms, tone)) drawNoteTrail();
   note.textContent = text;
+  note.classList.remove("tone-bad", "tone-good", "tone-info");
+  note.classList.add(`tone-${tone}`);
   note.hidden = false;
   clearTimeout(noteTimer);
   noteTimer = setTimeout(() => (note.hidden = true), ms);
+  if (isUnderFireNote(text, tone) && !matchInfo?.result) underFirePulse(false);
 }
 $("more").addEventListener("click", () => send({ t: "input", input: { kind: "minions", count: 6 } }));
 const help = $("help");
@@ -3570,6 +3618,59 @@ function placeMarkHint() {
   if (markHint.hidden) markHint.hidden = false;
   markHint.style.transform = `translate(${(p.x + 10).toFixed(1)}px, ${(p.y - 26).toFixed(1)}px)`;
 }
+/** Key hints: the strip on the weapon card, and the actions the page sees (three sightings and a hint is gone). */
+const keyHints = new KeyHints($("keyhints"));
+const keyHintsBox = $<HTMLInputElement>("keyhints-box");
+keyHintsBox.checked = keyHints.on;
+keyHintsBox.addEventListener("change", () => {
+  keyHints.setEnabled(keyHintsBox.checked);
+  keyHints.update(keyHintState(false));
+});
+function keyHintState(blocked: boolean) {
+  const e = EMP[current];
+  const pad = input.usedPad;
+  return {
+    view,
+    weapon: e && !e.empty ? e.weapon : null,
+    locked: input.locked,
+    usedPad: pad,
+    riding: !!ride,
+    following: !!follow,
+    canMark: !markHint.hidden,
+    buildOpen: estate.wheelOpen,
+    hasEmptySlot: EMP.some((g) => g.empty),
+    isMatch: isMatch(),
+    hasMarks: (regInfo()?.marks.length ?? 0) > 0,
+    paused: userPause,
+    suppressed: blocked || mode === null || mode === "watch" || player.playing || film.active || !!photo || !!endFlow,
+  } as const;
+}
+let keyHintFrame = 0;
+function updateKeyHints(blocked: boolean) {
+  if ((keyHintFrame++ & 3) !== 0) return;
+  keyHints.update(keyHintState(blocked));
+}
+let prevZoomHeld = false, prevWheelOpen = false;
+/** Count what the player just did, for the hints that go away once learned. Reads the keys; sends nothing. */
+function countKeyUses(p: ReturnType<typeof input.read>, blocked: boolean, salvo: boolean) {
+  if (blocked || mode === null) return;
+  const sight = view === "sight" && !ride;
+  if (sight && p.fire && !estate.wheelOpen) keyHints.use("fire");
+  if (sight && input.zoomHeld && !prevZoomHeld) keyHints.use("zoom");
+  prevZoomHeld = input.zoomHeld;
+  if (estate.wheelOpen && !prevWheelOpen) keyHints.use(view === "overview" ? "ov-build" : "build");
+  prevWheelOpen = estate.wheelOpen;
+  if (salvo) keyHints.use("salvo");
+  if (p.spin) keyHints.use("spin");
+  if (p.fuseUp || p.fuseDown) keyHints.use("fuse");
+  if (p.shotCam) keyHints.use("shotcam");
+  if (p.overview) keyHints.use(view === "overview" ? "ov-back" : "overview");
+  if (p.weapon >= 0 || p.next || p.prev) keyHints.use("gun");
+  if (view === "overview" && input.wheel) keyHints.use("ov-zoom");
+}
+canvas.addEventListener("pointermove", (e) => {
+  if (view === "overview" && (e.buttons & 1) !== 0 && (Math.abs(e.movementX) + Math.abs(e.movementY)) > 2) keyHints.use("ov-orbit");
+});
 const blockedNow = () => !$("menu").hidden || !$("end").hidden || !$("gone").hidden;
 markHint.addEventListener("click", () => {
   markHint.blur();
@@ -4207,7 +4308,11 @@ function frame(wall: number) {
   const sk = salvoKeys.step(now, p.salvo && !estate.wheelOpen && !!reg && reg.marks.length > 0 && !blocked, estate.wheelOpen || blocked ? -1 : p.weapon, p.other);
   if (sk.eat) p.weapon = -1;
   if (sk.order >= 0) orderSalvo(sk.order);
-  if (p.mark && !estate.wheelOpen && !blocked && mode !== null) markHere();
+  if (p.mark && !estate.wheelOpen && !blocked && mode !== null) {
+    if (!markHint.hidden) keyHints.use("mark");
+    markHere();
+  }
+  countKeyUses(p, blocked, sk.order >= 0);
   const wheelKeys = estate.keys(p, isMatch());
   steward.tick(now);
   if (!wheelKeys && p.weapon >= 0) select(p.weapon);
@@ -4319,6 +4424,7 @@ function frame(wall: number) {
   updateHud();
   updateCharge(now);
   placeMarkHint();
+  updateKeyHints(blocked);
   if (salvoKeys.armed !== salvoLineArmed) syncRegister();
   coach.render(now, { marksOn: !ride && !follow && blocked === false, weapon: current, charging: !!charging });
   setMapBig(mapHover || input.down("KeyG"));
@@ -4410,6 +4516,10 @@ else {
 
 // Test hook for the headless screenshot script: read-only views of the page state.
 (window as unknown as { __sandbox: unknown }).__sandbox = {
+  /** The quality pass's stills: a note by tone, a hit mark, the under fire pulse (display only). */
+  note: (text: string, ms = 4000, tone?: NoteTone) => showNote(text, ms, tone),
+  hitmark: (kind: HitKind) => flashHit($("hitmark"), kind),
+  underfire: (strong = false) => pulseUnderFire($("underfire"), strong),
   get ride() {
     return ride ? { hold: ride.hold, boom: !!ride.boomAt, tImpact: ride.tImpact, alive: ride.alive } : null;
   },
