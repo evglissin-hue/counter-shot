@@ -64,7 +64,7 @@ function rows(html: string) {
       need: part("need"),
       d: plain((b.match(/<span class="d">([\s\S]*?)<\/span>/) ?? [, ""])[1]),
       title: m[4],
-      chips: [...b.matchAll(/<span class="chip">([\s\S]*?)<\/span>/g)].map((x) => plain(x[1])),
+      chips: [...b.matchAll(/<span class="bchip">([\s\S]*?)<\/span>/g)].map((x) => plain(x[1])),
       section,
     });
   }

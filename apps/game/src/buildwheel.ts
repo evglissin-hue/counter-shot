@@ -338,7 +338,7 @@ export class BuildWheel {
     const list = this.choices
       .map((c, i) => {
         const header = c.group && c.group !== section ? `<div class="cap-label sec">${(section = c.group)}</div>` : "";
-        const chips = (c.secs !== undefined ? `<span class="chip">${icon("clock")}${c.secs} s</span>` : "") + (c.plotsChip ? `<span class="chip">${icon("keep")}${c.plotsChip}</span>` : "");
+        const chips = (c.secs !== undefined ? `<span class="bchip">${icon("clock")}${c.secs} s</span>` : "") + (c.plotsChip ? `<span class="bchip">${icon("keep")}${c.plotsChip}</span>` : "");
         const need = c.short ? Math.ceil(c.cost - s.gold) : 0;
         const cls = `choice2${c.ok ? "" : " no"}${c.short ? " short" : ""}${c.pressed ? " on" : ""}${c.sub !== undefined ? " more" : ""}`;
         return (
