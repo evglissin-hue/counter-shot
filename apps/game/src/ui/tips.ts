@@ -102,15 +102,12 @@ export class TipLine {
       this.put(tipAt(this.list, this.n++), true);
     }, this.everyMs);
   }
+  /** The new text at once, faded in by a CSS animation (time based: a busy page that skips frames still ends on the text, never on a blank). */
   private put(text: string, fade: boolean) {
-    if (!fade) {
-      this.el.textContent = text;
-      return;
-    }
-    this.el.classList.add("fading");
-    setTimeout(() => {
-      this.el.textContent = text;
-      this.el.classList.remove("fading");
-    }, 320);
+    this.el.textContent = text;
+    this.el.classList.remove("tip-in");
+    if (!fade) return;
+    void this.el.offsetWidth; // restart the animation
+    this.el.classList.add("tip-in");
   }
 }

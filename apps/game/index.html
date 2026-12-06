@@ -806,8 +806,9 @@ body.title-screen #menu-title { font-size: 76px; line-height: 0.95; }
 #level-record { flex: 1 0 100%; font: 500 12px/1.2 var(--mono); color: var(--brass); }
 .menu-tip { display: flex; gap: 10px; align-items: baseline; padding-top: 10px; border-top: 1px solid var(--line); min-height: 2.7em; font: 400 14px/1.35 var(--ui); color: var(--ink) !important; }
 .menu-tip .cap-label { color: var(--brass); flex: none; }
-#menu-tip-text, #loading-tip { transition: opacity 0.32s ease; }
-#menu-tip-text.fading, #loading-tip.fading { opacity: 0; }
+#menu-tip-text.tip-in, #loading-tip.tip-in { animation: tip-in 0.5s ease-out; }
+@keyframes tip-in { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { #menu-tip-text.tip-in, #loading-tip.tip-in { animation: none; } }
 .menu-foot { margin-top: -4px !important; }
 @media (max-height: 880px) {
   body.title-screen #menu-title { font-size: 60px; }
