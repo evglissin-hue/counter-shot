@@ -776,6 +776,72 @@ body.photoing #replay { visibility: hidden; }
 </style>
 <style id="q-panel">
 /* Quality pass: the Controls and Settings sheet, the pause card, full screen. One task owns this block. */
+/* The drawer: on the right edge, from below the top bar to the foot of the screen; its own body scrolls under a fixed head. */
+#help.drawer { top: calc(26px + var(--top-h, 40px) + env(safe-area-inset-top, 0px)); bottom: calc(16px + env(safe-area-inset-bottom, 0px)); width: min(440px, 94vw); max-height: none; box-sizing: border-box; padding: 0; gap: 0; display: flex; flex-direction: column; overflow: hidden; z-index: 3; background: var(--glass-strong); }
+#help.drawer:not([hidden]) { animation: q-drawer-in 140ms ease-out; }
+@keyframes q-drawer-in { from { transform: translateX(28px); opacity: 0; } }
+.overlay { z-index: 4; }
+.drawer .dhead { flex: none; display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 8px 8px; padding: 14px 12px 0 18px; border-bottom: 1px solid var(--line); }
+.drawer .dhead h2 { margin: 0; font: 22px/1.1 var(--display); font-weight: 400; letter-spacing: 0.01em; }
+.drawer .dclose { display: inline-grid; place-items: center; width: 32px; height: 32px; padding: 0; font-size: 18px; color: var(--ink-dim); }
+.drawer .dclose:hover { color: var(--ink); }
+.drawer .dtabs { grid-column: 1 / -1; display: flex; gap: 4px; margin-bottom: -1px; }
+.drawer .dtabs [role="tab"] { padding: 9px 12px 10px; border-radius: 6px 6px 0 0; border-bottom: 2px solid transparent; font: 600 13px/1 var(--ui); letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-dim); }
+.drawer .dtabs [role="tab"][aria-selected="true"] { color: var(--brass); border-bottom-color: var(--brass); }
+.drawer .dtabs [role="tab"]:hover { color: var(--ink); }
+.drawer .dtabs [role="tab"]:focus-visible { outline-offset: -2px; }
+.drawer .dbody { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 14px 16px 18px 18px; scrollbar-width: thin; scrollbar-color: rgba(201, 154, 70, 0.45) transparent; }
+.drawer .dbody::-webkit-scrollbar { width: 8px; }
+.drawer .dbody::-webkit-scrollbar-thumb { background: rgba(201, 154, 70, 0.4); border-radius: 4px; border: 2px solid transparent; background-clip: padding-box; }
+.drawer .dpane { display: grid; gap: 16px; }
+.drawer h3.cap-label { display: flex; align-items: center; gap: 8px; margin: 0 0 6px; color: var(--brass); }
+.drawer h3.cap-label::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+/* How to win: a boxed note at the top of Controls. */
+.drawer .winbox { padding: 10px 12px 11px; border: 1px solid rgba(201, 154, 70, 0.34); border-radius: 8px; background: rgba(201, 154, 70, 0.07); }
+.drawer .winbox h3.cap-label { margin-bottom: 6px; }
+.drawer .winbox h3.cap-label::after { content: none; }
+.drawer .winbox p { margin: 0; font: 400 13px/1.45 var(--ui); color: var(--ink); }
+/* Controls: the key in a fixed right-aligned column, what it does beside it. */
+#help .keys { grid-template-columns: 112px 1fr; gap: 0 12px; }
+#help .keys dt { padding: 6px 0 5px; text-align: right; white-space: nowrap; font: 500 11.5px/1.45 var(--mono); color: #ddb66d; }
+#help .keys dd { padding: 5px 0; font: 400 13px/1.45 var(--ui); color: var(--ink); border-bottom: 1px solid rgba(236, 228, 210, 0.07); }
+#help .keys dt:has(+ dd:last-child), #help .keys dd:last-child { border-bottom: 0; }
+#help #steward-refused-head { margin: 10px 0 4px; }
+/* Settings: one control a row, its label on the left. */
+.drawer .sgroup { display: grid; gap: 2px; }
+.drawer .srow { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 34px; padding: 2px 0; font: 500 14px/1.2 var(--ui); color: var(--ink); }
+.drawer label.check.srow { display: flex; padding: 2px 0; }
+.drawer .srow select { max-width: 210px; }
+.drawer .sctl { display: inline-flex; align-items: center; gap: 10px; }
+.drawer .sctl input[type="range"] { width: 150px; margin: 0; }
+.drawer output.readout { min-width: 4.6ch; text-align: right; font: 500 12px/1 var(--mono); color: var(--ink); }
+.drawer .shint { margin: -4px 0 4px; font: 400 12px/1.3 var(--ui); color: var(--ink-dim); }
+.drawer .sbtn { padding: 8px 12px; border: 1px solid var(--line); background: rgba(0, 0, 0, 0.25); }
+.drawer .sbtn:hover { background: rgba(236, 228, 210, 0.08); }
+.drawer .sbtns { display: flex; flex-wrap: wrap; gap: 8px; padding-top: 2px; }
+.drawer .smatch:not(:has(button:not([hidden]))) { display: none; }
+.drawer .dfoot { margin-top: 4px; font-size: 11px; opacity: 0.7; }
+/* Checkboxes as switches (the inputs and their ids stay). */
+.drawer input[type="checkbox"] { appearance: none; -webkit-appearance: none; position: relative; flex: none; width: 34px; height: 20px; margin: 0; border-radius: 10px; border: 1px solid var(--line); background: rgba(0, 0, 0, 0.4); cursor: pointer; transition: background-color 140ms ease, border-color 140ms ease; }
+.drawer input[type="checkbox"]::before { content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: var(--ink-dim); transition: transform 140ms ease, background-color 140ms ease; }
+.drawer input[type="checkbox"]:checked { background: rgba(201, 154, 70, 0.32); border-color: var(--brass); }
+.drawer input[type="checkbox"]:checked::before { transform: translateX(14px); background: var(--brass); }
+/* The pause card: centred over a dim veil (its own shadow, so it never takes a click), left of the drawer when that is open. */
+#paused.pausecard { z-index: 2; left: 50%; top: 44%; min-width: 290px; box-sizing: border-box; padding: 22px 26px 20px; display: grid; justify-items: center; gap: 4px; font: 400 15px/1.3 var(--ui); pointer-events: auto; background: var(--glass-strong); box-shadow: 0 0 0 100vmax rgba(10, 9, 7, 0.42), 0 16px 40px rgba(0, 0, 0, 0.5); }
+#paused.pausecard:not([hidden]) { animation: q-pause-in 140ms ease-out; }
+@keyframes q-pause-in { from { opacity: 0; } }
+body:has(#help:not([hidden])) #paused.pausecard { left: calc((100% - min(440px, 94vw) - 16px) / 2); }
+.pausecard .ptitle { font: 400 34px/1.05 var(--display); letter-spacing: 0.02em; }
+.pausecard .pline { margin: 0 0 12px; font: 400 14px/1.3 var(--ui); color: var(--ink-dim); }
+.pausecard .pbtns { display: flex; gap: 8px; }
+.pausecard .pbtns button { padding: 9px 16px; border: 1px solid var(--line); background: rgba(0, 0, 0, 0.25); }
+.pausecard .pbtns button:hover { background: rgba(236, 228, 210, 0.08); }
+.pausecard .pbtns button.primary { background: var(--brass); color: var(--brass-ink); border-color: var(--brass); font-weight: 600; }
+.pausecard .pbtns button.primary:hover { background: #d8aa57; }
+/* Full screen: an icon button beside Controls. */
+#fs-btn { display: inline-grid; place-items: center; padding: 6px 9px; }
+#fs-btn svg { width: 18px; height: 18px; display: block; }
+@media (prefers-reduced-motion: reduce) { #help.drawer:not([hidden]), #paused.pausecard:not([hidden]) { animation: none; } .drawer input[type="checkbox"], .drawer input[type="checkbox"]::before { transition: none; } }
 </style>
 <style id="q-screens">
 /* Quality pass: the title screen, loading, the end screen, the book of feats. One task owns this block. */
@@ -818,6 +884,7 @@ body.photoing #replay { visibility: hidden; }
     <div class="group glass sys">
       <button id="overview-btn" title="Overview of the valley (Tab)">Overview</button>
       <button id="sound-btn" class="icon" aria-pressed="true" title="Sound (M)" aria-label="Sound"></button>
+      <button id="fs-btn" class="icon" hidden title="Full screen" aria-label="Full screen"></button>
       <button id="help-btn" title="Controls and settings (H)">Controls</button>
       <button id="menu-btn" title="Menu (pauses against the AI)">Menu</button>
     </div>
@@ -899,69 +966,121 @@ body.photoing #replay { visibility: hidden; }
   <div id="eye-labels" aria-hidden="true"></div>
   <div id="world-labels" class="world-labels" aria-hidden="true"></div>
   <div id="intro" class="intro" hidden aria-hidden="true"></div>
-  <div id="help" class="panel glass" hidden>
-    <h2>Controls</h2>
-    <dl class="keys">
-      <dt>Click</dt><dd>Take the gun, then fire. Esc frees the mouse</dd>
-      <dt>Mouse, W A S D</dt><dd>Aim. Heavy guns turn slowly; with the keys a gun gathers speed and coasts, so tap to correct. The mortar: up and down look farther or nearer</dd>
-      <dt>Shift</dt><dd>Fine aim</dd>
-      <dt>Right mouse, Z</dt><dd>Zoom (scroll sets it)</dd>
-      <dt>Space</dt><dd>Fire. The mortar: hold to charge, let go to fire. The ring on the ground is where it lands in still air</dd>
-      <dt>1 to 8, Q, E</dt><dd>Switch gun (Q and E skip empty slots)</dd>
-      <dt>R</dt><dd>Long gun spin: top, back, left, right</dd>
-      <dt>Guns</dt><dd>Knock one out: bring down the masonry under it, hit it square, or shell it. It is out 30 s, or until masons rebuild under it and its crew put it back (20 gold to whoever does it). Sweep its crew with chain shot and it fires on its own no more until the reserve sends men</dd>
-      <dt>[ ], Alt+scroll</dt><dd>Mortar fuse: on impact, or a delay (shorter than the flight bursts in the air)</dd>
-      <dt>V</dt><dd>Shot camera: follow your shot (the mortar rides its shell)</dd>
-      <dt>X</dt><dd>Replay the last big moment while the match waits (not against a friend). Esc skips</dd>
-      <dt>K</dt><dd>Impact cam: a small view of where your shot lands, a second before it does. Click it to swap views</dd>
-      <dt>B</dt><dd>Build menu: mills, barracks, a foundry, guns for empty slots, upgrades</dd>
-      <dt>G</dt><dd>Hold to see the minimap twice its size (or point at it)</dd>
-      <dt>L</dt><dd>Road your waves take: left, centre, right</dd>
-      <dt>T, F</dt><dd>T: mark where your shot landed. Guns nobody rides shoot true on marked ground, while their crew stands. F then its number: every gun that bears fires there.</dd>
-      <dt>Ctrl+1, 2, 3</dt><dd>Waves: advance on the gate, hold at midfield, push the breach</dd>
-      <dt>J</dt><dd>Household: who mans your guns, masons and powder boys, the reserve, and who is replaced first. Esc or J closes it</dd>
-      <dt>Alt+1 to 5</dt><dd>Masons' repairs on or off: gate, walls, towers, keep, works</dd>
-      <dt>Enter</dt><dd>Order line: type orders in plain words ("mill, then waves left"), Enter sends, Esc closes. Aiming goes on behind it</dd>
-      <dt id="steward-voice-dt" hidden>Y (hold)</dt><dd id="steward-voice-dd" hidden>Speak an order; let go to send it</dd>
-      <dt>C (hold)</dt><dd>The mason's eye: tints the keep or tower under your sight by how near it is to falling, with a plumb line and the way it would fall. In the overview, your own castle and the enemy's under the mouse</dd>
-      <dt>Tab</dt><dd>Overview (drag to orbit, scroll to zoom; click a mark: fire for effect)</dd>
-      <dt>N</dt><dd>Where minions can walk: green open, amber cut off, red blocked</dd>
-      <dt>M, P</dt><dd>Sound on or off; pause (not against a friend)</dd>
-      <dt>Gamepad</dt><dd>Left stick aim, right stick fine aim, RT fire, LT zoom, bumpers switch gun, D-pad fuse (up, down), orders (left), route (right), X spin, Y shot camera, B back, View overview</dd>
-    </dl>
-    <h3 id="steward-refused-head" class="small" hidden>Orders the steward did not understand</h3>
-    <ol id="steward-refused" hidden></ol>
-    <p class="small">Win by bringing down the three floors of the enemy keep, or by holding its courtyard for 20 s with more men inside than its defenders. Gold comes from your keep and mills, enemies you knock down, enemy masonry, hits on the enemy keep and enemy guns knocked out. Aim help shows the first part of each flight and where your last shot landed: correct from there, and mind the wind.</p>
-    <div class="row group">
-      <label class="small" for="quality">Quality</label>
-      <select id="quality"><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option><option value="ultra">Ultra</option></select>
-      <label class="small" for="brightness">Brightness</label>
-      <input type="range" id="brightness" min="80" max="130" step="5" value="100">
-      <label class="small" for="colour">Colour</label>
-      <select id="colour"><option value="gritty">Gritty</option><option value="vivid">Vivid</option></select>
-      <label class="small" for="aimhelp">Aim help</label>
-      <select id="aimhelp"><option value="partial">First part of the arc</option><option value="full">Full arc (easy)</option><option value="none">None (hard)</option></select>
-      <label class="check"><input type="checkbox" id="gore" checked> Gore</label>
-      <label class="check"><input type="checkbox" id="slowmo"> Slow motion at impacts</label>
-      <label class="check"><input type="checkbox" id="navbox"> Where minions can walk (N)</label>
-      <label class="check"><input type="checkbox" id="keyhints-box" checked> Key hints</label>
-      <label class="check" id="steward-speak-row" hidden><input type="checkbox" id="steward-speak"> Steward answers aloud</label>
+  <div id="help" class="panel glass drawer" hidden role="dialog" aria-labelledby="help-title">
+    <div class="dhead">
+      <h2 id="help-title">Controls and settings</h2>
+      <button id="help-close" class="dclose" aria-label="Close" title="Close (H)"><svg class="ico" viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 5l10 10M15 5L5 15"/></svg></button>
+      <div class="dtabs" role="tablist" aria-label="Controls and settings">
+        <button id="help-tab-controls" role="tab" aria-selected="true" aria-controls="help-controls">Controls</button>
+        <button id="help-tab-settings" role="tab" aria-selected="false" aria-controls="help-settings" tabindex="-1">Settings</button>
+      </div>
     </div>
-    <div class="row group">
-      <label class="small" for="volume">Volume</label>
-      <input type="range" id="volume" min="0" max="100" step="5" value="80">
-      <label class="small" for="music-volume">Music</label>
-      <input type="range" id="music-volume" min="0" max="100" step="5" value="60">
-      <label class="small" for="mousespeed">Mouse speed</label>
-      <input type="range" id="mousespeed" min="0.4" max="2.5" step="0.1" value="1">
+    <div class="dbody">
+      <div id="help-controls" class="dpane" role="tabpanel" aria-labelledby="help-tab-controls">
+        <div class="winbox">
+          <h3 class="cap-label">How to win</h3>
+          <p>Bring down the three floors of the enemy keep, or hold its courtyard for 20 s with more men inside than its defenders. Gold comes from your keep and mills, enemies you knock down, enemy masonry, hits on the enemy keep and enemy guns knocked out. Aim help shows the first part of each flight and where your last shot landed: correct from there, and mind the wind.</p>
+        </div>
+        <section class="keygroup">
+          <h3 class="cap-label">Aim and fire</h3>
+          <dl class="keys">
+            <dt>Click</dt><dd>Take the gun, then fire. Esc frees the mouse</dd>
+            <dt>Mouse, W A S D</dt><dd>Aim. Heavy guns turn slowly; with the keys a gun gathers speed and coasts, so tap to correct. The mortar: up and down look farther or nearer</dd>
+            <dt>Shift</dt><dd>Fine aim</dd>
+            <dt>Right mouse, Z</dt><dd>Zoom (scroll sets it)</dd>
+            <dt>Space</dt><dd>Fire. The mortar: hold to charge, let go to fire. The ring on the ground is where it lands in still air</dd>
+            <dt>R</dt><dd>Long gun spin: top, back, left, right</dd>
+            <dt>[ ], Alt+scroll</dt><dd>Mortar fuse: on impact, or a delay (shorter than the flight bursts in the air)</dd>
+            <dt>V</dt><dd>Shot camera: follow your shot (the mortar rides its shell)</dd>
+          </dl>
+        </section>
+        <section class="keygroup">
+          <h3 class="cap-label">Guns</h3>
+          <dl class="keys">
+            <dt>1 to 8, Q, E</dt><dd>Switch gun (Q and E skip empty slots)</dd>
+            <dt>Guns</dt><dd>Knock one out: bring down the masonry under it, hit it square, or shell it. It is out 30 s, or until masons rebuild under it and its crew put it back (20 gold to whoever does it). Sweep its crew with chain shot and it fires on its own no more until the reserve sends men</dd>
+            <dt>T, F</dt><dd>T: mark where your shot landed. Guns nobody rides shoot true on marked ground, while their crew stands. F then its number: every gun that bears fires there.</dd>
+            <dt>K</dt><dd>Impact cam: a small view of where your shot lands, a second before it does. Click it to swap views</dd>
+            <dt>X</dt><dd>Replay the last big moment while the match waits (not against a friend). Esc skips</dd>
+          </dl>
+        </section>
+        <section class="keygroup">
+          <h3 class="cap-label">See the field</h3>
+          <dl class="keys">
+            <dt>Tab</dt><dd>Overview (drag to orbit, scroll to zoom; click a mark: fire for effect)</dd>
+            <dt>G</dt><dd>Hold to see the minimap twice its size (or point at it)</dd>
+            <dt>C (hold)</dt><dd>The mason's eye: tints the keep or tower under your sight by how near it is to falling, with a plumb line and the way it would fall. In the overview, your own castle and the enemy's under the mouse</dd>
+            <dt>N</dt><dd>Where minions can walk: green open, amber cut off, red blocked</dd>
+          </dl>
+        </section>
+        <section class="keygroup">
+          <h3 class="cap-label">Build and command</h3>
+          <dl class="keys">
+            <dt>B</dt><dd>Build menu: mills, barracks, a foundry, guns for empty slots, upgrades</dd>
+            <dt>Enter</dt><dd>Order line: type orders in plain words ("mill, then waves left"), Enter sends, Esc closes. Aiming goes on behind it</dd>
+            <dt id="steward-voice-dt" hidden>Y (hold)</dt><dd id="steward-voice-dd" hidden>Speak an order; let go to send it</dd>
+            <dt>L</dt><dd>Road your waves take: left, centre, right</dd>
+            <dt>Ctrl+1, 2, 3</dt><dd>Waves: advance on the gate, hold at midfield, push the breach</dd>
+          </dl>
+          <h3 id="steward-refused-head" class="small" hidden>Orders the steward did not understand</h3>
+          <ol id="steward-refused" hidden></ol>
+        </section>
+        <section class="keygroup">
+          <h3 class="cap-label">Household and masons</h3>
+          <dl class="keys">
+            <dt>J</dt><dd>Household: who mans your guns, masons and powder boys, the reserve, and who is replaced first. Esc or J closes it</dd>
+            <dt>Alt+1 to 5</dt><dd>Masons' repairs on or off: gate, walls, towers, keep, works</dd>
+          </dl>
+        </section>
+        <section class="keygroup">
+          <h3 class="cap-label">The match</h3>
+          <dl class="keys">
+            <dt>M, P</dt><dd>Sound on or off; pause (not against a friend)</dd>
+            <dt>H</dt><dd>Controls and settings</dd>
+            <dt>Esc</dt><dd>Close what is open; free the mouse</dd>
+          </dl>
+        </section>
+        <section class="keygroup">
+          <h3 class="cap-label">Gamepad</h3>
+          <dl class="keys">
+            <dt>Gamepad</dt><dd>Left stick aim, right stick fine aim, RT fire, LT zoom, bumpers switch gun, D-pad fuse (up, down), orders (left), route (right), X spin, Y shot camera, B back, View overview</dd>
+          </dl>
+        </section>
+      </div>
+      <div id="help-settings" class="dpane" role="tabpanel" aria-labelledby="help-tab-settings" hidden>
+        <section class="sgroup">
+          <h3 class="cap-label">Picture</h3>
+          <div class="srow"><label for="quality">Quality</label><select id="quality"><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option><option value="ultra">Ultra</option></select></div>
+          <p class="shint">Lower it if the match stutters</p>
+          <div class="srow"><label for="brightness">Brightness</label><span class="sctl"><input type="range" id="brightness" min="80" max="130" step="5" value="100"><output class="readout" for="brightness" data-readout="percent">100%</output></span></div>
+          <div class="srow"><label for="colour">Colour</label><select id="colour"><option value="gritty">Gritty</option><option value="vivid">Vivid</option></select></div>
+          <label class="check srow"><span>Gore</span><input type="checkbox" id="gore" checked></label>
+          <label class="check srow"><span>Slow motion at impacts</span><input type="checkbox" id="slowmo"></label>
+        </section>
+        <section class="sgroup">
+          <h3 class="cap-label">Aim</h3>
+          <div class="srow"><label for="aimhelp">Aim help</label><select id="aimhelp"><option value="partial">First part of the arc</option><option value="full">Full arc (easy)</option><option value="none">None (hard)</option></select></div>
+          <div class="srow"><label for="mousespeed">Mouse speed</label><span class="sctl"><input type="range" id="mousespeed" min="0.4" max="2.5" step="0.1" value="1"><output class="readout" for="mousespeed" data-readout="speed">1.0x</output></span></div>
+        </section>
+        <section class="sgroup">
+          <h3 class="cap-label">Sound</h3>
+          <div class="srow"><label for="volume">Volume</label><span class="sctl"><input type="range" id="volume" min="0" max="100" step="5" value="80"><output class="readout" for="volume" data-readout="percent">80%</output></span></div>
+          <div class="srow"><label for="music-volume">Music</label><span class="sctl"><input type="range" id="music-volume" min="0" max="100" step="5" value="60"><output class="readout" for="music-volume" data-readout="percent">60%</output></span></div>
+          <label class="check srow" id="steward-speak-row" hidden><span>Steward answers aloud</span><input type="checkbox" id="steward-speak"></label>
+        </section>
+        <section class="sgroup">
+          <h3 class="cap-label">Helpers</h3>
+          <label class="check srow"><span>Key hints</span><input type="checkbox" id="keyhints-box" checked></label>
+          <label class="check srow" title="Where minions can walk (N)"><span>Where minions can walk</span><input type="checkbox" id="navbox"></label>
+          <div class="srow"><span>The guide for this match</span><button id="guide-show" class="sbtn">Show the guide</button></div>
+        </section>
+        <section class="sgroup smatch">
+          <h3 class="cap-label">This match</h3>
+          <div class="sbtns"><button id="reset" class="sbtn">Rebuild the castles</button><button id="more" class="sbtn">More minions</button></div>
+        </section>
+        <div class="mono dfoot"><span id="backend"></span>, <span id="perf"></span></div>
+      </div>
     </div>
-    <div class="row group">
-      <button id="reset">Rebuild the castles</button>
-      <button id="more">More minions</button>
-      <button id="guide-show">Show the guide</button>
-      <button id="help-close">Close</button>
-    </div>
-    <div class="mono"><span id="backend"></span>, <span id="perf"></span></div>
   </div>
   <aside id="guide" class="guide glass" hidden aria-labelledby="guide-title">
     <div class="guide-head"><b id="guide-title">Your first match</b><button id="guide-hide" title="Hide the guide (Controls brings it back)">Hide</button></div>
@@ -979,7 +1098,11 @@ body.photoing #replay { visibility: hidden; }
     <div class="track"><i id="charge-fill"></i><b id="charge-last" hidden></b></div>
     <span id="charge-text" class="small"></span>
   </div>
-  <div id="paused" class="pausedbadge glass" hidden role="status">Paused <span class="small"><kbd>P</kbd> resumes</span></div>
+  <div id="paused" class="pausedbadge pausecard glass" hidden role="dialog" aria-labelledby="paused-title">
+    <b id="paused-title" class="ptitle">Paused</b>
+    <p class="pline">The match waits for you.</p>
+    <div class="pbtns"><button id="pause-resume" class="primary" title="Resume (P)">Resume</button><button id="pause-controls" title="Controls and settings (H)">Controls</button><button id="pause-menu" title="Menu">Menu</button></div>
+  </div>
   <div id="floats" class="floats" aria-hidden="true"></div>
   <div id="feed" class="feed" aria-hidden="true"></div>
   <div id="feat-toast" class="feat-toast glass" hidden role="status"><small id="feat-toast-tag">Feat</small><b id="feat-toast-name"></b><span id="feat-toast-hint"></span></div>

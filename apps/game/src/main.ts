@@ -119,6 +119,7 @@ import { EyeHud } from "./eyeHud";
 import { drawTrail, isUnderFireNote, noteTone, NoteTrail, pulseUnderFire, UnderFire, type NoteTone } from "./ui/alerts";
 import { flashHit, HitGate, type HitKind } from "./ui/hitmark";
 import { KeyHints } from "./ui/keyhints";
+import { HelpPanel } from "./ui/helpPanel";
 import { EYE_KEY, fallShake, holdsClass, landing as fallLanding, structureWords } from "./eye";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -3517,8 +3518,8 @@ function showNote(text: string, ms: number, tone: NoteTone = noteTone(text)) {
 }
 $("more").addEventListener("click", () => send({ t: "input", input: { kind: "minions", count: 6 } }));
 const help = $("help");
-$("help-btn").addEventListener("click", () => (help.hidden = !help.hidden));
-$("help-close").addEventListener("click", () => (help.hidden = true));
+// The quality pass: the Controls and Settings drawer (H, the Controls button), the pause card's buttons, full screen.
+const helpPanel = new HelpPanel({ resume: () => setPause(false) });
 $("guide-show").addEventListener("click", () => {
   $<HTMLButtonElement>("guide-show").blur();
   if (mode === "guided") coach.show();
@@ -4377,8 +4378,9 @@ function frame(wall: number) {
   if (p.next) step(1);
   if (p.prev) step(-1);
   if (p.overview) toggleOverview();
-  if (p.help) help.hidden = !help.hidden;
+  if (p.help) helpPanel.toggle();
   if (p.household && !estate.wheelOpen) toggleHousehold();
+  if (p.esc && !help.hidden && hhPanel.hidden && !estate.wheelOpen) helpPanel.close();
   if (p.esc && !hhPanel.hidden && !estate.wheelOpen) closeHousehold();
   if (p.pause && $("menu").hidden && $("end").hidden) setPause(!userPause);
   if (p.shotCam) toggleShotCam();
@@ -4529,6 +4531,7 @@ const music = new Music(() => sound.musicBus());
 const musicVolume = $<HTMLInputElement>("music-volume");
 musicVolume.value = String(Math.round(music.volume * 100));
 musicVolume.addEventListener("input", () => music.setVolume(Number(musicVolume.value) / 100));
+helpPanel.syncReadouts();
 setInterval(() => {
   const r = mode === "practice" ? null : (matchInfo?.result ?? null);
   music.update(musicFor({ mode, result: r ? (r.winner === ME ? "won" : r.winner === FOE ? "lost" : "draw") : null, film: film.active, loading: !ready }));
