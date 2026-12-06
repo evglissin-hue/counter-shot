@@ -119,6 +119,7 @@ import { EyeHud } from "./eyeHud";
 import { drawTrail, isUnderFireNote, noteTone, NoteTrail, pulseUnderFire, UnderFire, type NoteTone } from "./ui/alerts";
 import { flashHit, HitGate, type HitKind } from "./ui/hitmark";
 import { KeyHints } from "./ui/keyhints";
+import { ARC_SHARE, KNOCK_NOTE, KNOCK_SECONDS, KNOCK_TOLD_KEY, knockEase, knockFor, knockScale, marksHold, parseAimHelp, type AimHelp } from "./ui/aimKnock";
 import { EYE_KEY, fallShake, holdsClass, landing as fallLanding, structureWords } from "./eye";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -349,16 +350,16 @@ const fov: number[] = ASHWRIGHT_SLOTS.map((e) => WEAPONS[e.weapon].fov[1] * 0.8)
 let fuseTicks = 0; // mortar: 0 means burst on impact
 /**
  * Aim help: the first part of the flight, your last shot's trail and where it
- * landed (the standard: you learn by correcting), or the whole predicted
- * flight with the landing ring (easy).
+ * landed for a while (the standard: you learn by correcting), the whole predicted
+ * flight with the landing ring (easy, and the gun holds its aim), or none (hard).
  */
-let aimHelp: "full" | "partial" = "partial";
+let aimHelp: AimHelp = "partial";
 /** Slow motion when a followed shot lands or a ridden shell bursts (off: the physics plays in real time). */
 let slowMo = false;
 /** Shot camera per emplacement: on for the mortar (ride the shell), off for the others. */
 let shotCam: boolean[] = ASHWRIGHT_SLOTS.map((e) => e.weapon === "mortar");
 try {
-  if (localStorage.getItem("keepfall.aimHelp2") === "full") aimHelp = "full";
+  aimHelp = parseAimHelp(localStorage.getItem("keepfall.aimHelp2"));
   slowMo = localStorage.getItem("keepfall.slowmo") === "1";
   const saved = localStorage.getItem("keepfall.shotCam");
   if (saved && saved.length >= 4) [...saved].slice(0, SLOTS).forEach((c, i) => (shotCam[i] = c === "1"));
@@ -380,6 +381,8 @@ let paused = false;
 const trails: Array<Float32Array | null> = ASHWRIGHT_SLOTS.map(() => null);
 const recording = new Map<number, { emp: number; pts: number[] }>(); // shot id -> trail
 const landing: Array<{ x: number; y: number; z: number; tick: number } | null> = ASHWRIGHT_SLOTS.map(() => null);
+/** When (page clock, ms) each slot's last shot came down: with the standard aim help its trail and mark go a while after. */
+const marksAt: number[] = ASHWRIGHT_SLOTS.map(() => -1e9);
 let follow: { id: number; lastX: number; lastY: number; lastZ: number; vx: number; vy: number; vz: number; until: number } | null = null;
 let slowUntil = 0;
 /** Sim and effects speed (slow motion around impacts). */
@@ -600,6 +603,7 @@ function onFrame(f: FrameData) {
       // A salvo: each gun's tab flashes as its gun fires.
       if (auto && yours && now < salvoWatch) flashTab(slot);
       if (!auto && yours && e) {
+        startKnock(slot, now);
         guide.mark(e.weapon === "longGun" ? "fire" : e.weapon === "mortar" ? "mortar" : "others");
         recording.set(id, { emp: slot, pts: [] });
         if (e.weapon === "mortar") myShells.set(id, { emp, x: e.x, y: e.y, z: e.z });
@@ -639,6 +643,7 @@ function onFrame(f: FrameData) {
       if (a >= 0) shotLanded(a, b, c, d);
       if (a >= 0 && a - BASE >= 0 && a - BASE < EMP.length) {
         landing[a - BASE] = { x: b, y: c, z: d, tick: f.tick }; // (an unmanned shot's is -(id + 1))
+        marksAt[a - BASE] = now;
         // Your ball, chain or grapeshot came down: its tally closes a moment later, counting the stones around here.
         if (tally && !tally.landed && tally.emp === a) Object.assign(tally, { x: b, y: c, z: d, landed: true, until: clock() + 2600 });
       }
@@ -782,7 +787,10 @@ function onFrame(f: FrameData) {
   shotsGone(seen);
   for (const [id, rec] of recording) {
     if (seen.has(id)) continue;
-    if (rec.pts.length >= 6) trails[rec.emp] = new Float32Array(rec.pts);
+    if (rec.pts.length >= 6) {
+      trails[rec.emp] = new Float32Array(rec.pts);
+      marksAt[rec.emp] = Math.max(marksAt[rec.emp], now);
+    }
     recording.delete(id);
   }
   for (const id of myShells.keys()) if (!seen.has(id)) myShells.delete(id);
@@ -1101,6 +1109,44 @@ function fire(charge = 1, pitch?: number) {
   send({ t: "input", input: { kind: "fire", emplacement: gid(current), yaw: a.yaw, pitch: pitch ?? a.pitch, charge, fuse: fuseTicks, spin: e.weapon === "longGun" ? spin : Spin.None } });
   reload[gid(current)] = weaponOf(e).reload; // until the worker confirms
   if (isMatch()) firePending.set(gid(current), performance.now() + 1500);
+}
+
+/**
+ * The knock (the quality pass): a gun fired by hand jumps off its lay as the shot leaves (ui/aimKnock.ts), the jump
+ * easing in over a moment to the lay and to where the mouse or keys steer it, so the gun stays where it was thrown
+ * until the gunner lays it again. The shot flies on the lay it was fired with; the mortar's needle is untouched.
+ */
+let knockSeed = SEED;
+/** Each slot's shots fired by hand this match, and its jump coming in (`done`: the share of it in so far). */
+const knockShots: number[] = ASHWRIGHT_SLOTS.map(() => 0);
+const knocks: ({ at: number; yaw: number; pitch: number; done: number } | null)[] = ASHWRIGHT_SLOTS.map(() => null);
+function startKnock(slot: number, now: number) {
+  const e = EMP[slot];
+  if (!e || e.empty) return;
+  const shot = knockShots[slot]++;
+  if (!knockScale({ mode, aimHelp })) return;
+  stepKnock(slot, Infinity); // a jump still coming in lands whole first
+  const c = isMatch() ? crewOf(matchInfo?.crews, gid(slot)) : null;
+  const k = knockFor({ weapon: e.weapon, level: c?.level ?? 0, crew: c ? c.men : null, seed: knockSeed, slot, shot });
+  knocks[slot] = { at: now, yaw: k.yaw, pitch: k.pitch, done: 0 };
+  try {
+    if (!localStorage.getItem(KNOCK_TOLD_KEY)) {
+      localStorage.setItem(KNOCK_TOLD_KEY, "1");
+      showNote(KNOCK_NOTE, 5000);
+    }
+  } catch {}
+}
+function stepKnock(slot: number, now: number) {
+  const k = knocks[slot];
+  if (!k) return;
+  const share = knockEase((now - k.at) / 1000 / KNOCK_SECONDS);
+  const d = share - k.done;
+  k.done = share;
+  if (share >= 1) knocks[slot] = null;
+  if (d <= 0) return;
+  const e = EMP[slot], w = weaponOf(e);
+  aims[slot] = clampAim({ yaw: aims[slot].yaw + k.yaw * d, pitch: aims[slot].pitch + k.pitch * d }, e, w);
+  wanted[slot] = clampAim({ yaw: wanted[slot].yaw + k.yaw * d, pitch: wanted[slot].pitch + k.pitch * d }, e, w);
 }
 
 /**
@@ -1580,7 +1626,11 @@ function updateAimHelp() {
     const hit = renderer.castPath(path);
     if (hit) path = cutPath(path, hit);
     flightSeconds = hit ? pathTime(path, hit) : 0;
-    if (aimHelp === "full") {
+    if (aimHelp === "none") {
+      // None (hard): no arc at all; the weapon card's read-outs stay.
+      renderer.setAimArc(null);
+      predicted = null;
+    } else if (aimHelp === "full") {
       renderer.setAimArc(path);
       aimHit = hit;
       predicted = hit ? { x: hit.x, y: hit.y, z: hit.z } : null;
@@ -1588,17 +1638,21 @@ function updateAimHelp() {
     } else {
       // Ranked style: only the first part of the flight (still stopped by walls).
       // 3.5: the long gun's partial arc lasts a full second with your spotter's tower working, half a second without; other guns keep their own.
-      const secs = e.weapon === "longGun" ? (spotterWorks() ? SPOTTER.arcSeconds : SPOTTER.arcSecondsAlone) : w.arcSeconds;
+      // The quality pass: each now ARC_SHARE of that (less help: the gunner reads more of the flight), the guided match as before.
+      const secs = (e.weapon === "longGun" ? (spotterWorks() ? SPOTTER.arcSeconds : SPOTTER.arcSecondsAlone) : w.arcSeconds) * (mode === "guided" ? 1 : ARC_SHARE);
       const part = predictPath(m, v, sv, wind.x, wind.z, coef, secs, 2);
       const ph = renderer.castPath(part);
       renderer.setAimArc(ph ? cutPath(part, ph) : part);
       predicted = null;
     }
   }
-  renderer.setGhostTrail(showing ? trails[current] : null);
+  // The standard aim help shows your last shot's trail and landing for a while after it comes down, then not until the
+  // next one lands (the landing data stays, for T); none shows neither; the easy one always.
+  const fresh = aimHelp === "full" || (aimHelp === "partial" && (mode === "guided" || clock() - marksAt[current] < marksHold(w.reload / 60) * 1000));
+  renderer.setGhostTrail(showing && fresh ? trails[current] : null);
   // Full aim help marks where this shot will land; partial marks where the last one landed (the mortar's charge ring is its own).
   if (marker) renderer.setLandingMarker(marker, 0);
-  else renderer.setLandingMarker(showing ? landing[current] : null);
+  else renderer.setLandingMarker(showing && fresh ? landing[current] : null);
   const guns = isMatch() ? matchInfo?.guns : undefined;
   for (let i = 0; i < ALL_EMP.length; i++) {
     // The renderer's guns go by match id; yours are your slots from BASE on.
@@ -2373,8 +2427,13 @@ quality.addEventListener("change", () => {
 });
 const aimHelpSel = $<HTMLSelectElement>("aimhelp");
 aimHelpSel.value = aimHelp;
+{
+  // The easy setting keeps the gun on its aim (the knock): say so where the option still reads as before.
+  const easy = aimHelpSel.querySelector<HTMLOptionElement>('option[value="full"]');
+  if (easy && easy.textContent === "Full arc (easy)") easy.textContent = "Full arc (easy, the gun holds its aim)";
+}
 aimHelpSel.addEventListener("change", () => {
-  aimHelp = aimHelpSel.value === "partial" ? "partial" : "full";
+  aimHelp = parseAimHelp(aimHelpSel.value);
   try {
     localStorage.setItem("keepfall.aimHelp2", aimHelp);
   } catch {}
@@ -2467,6 +2526,9 @@ function startMode(m: Mode, net?: OnlineStart, replay?: ReplayFile) {
   if (rendererReady) $("loading").hidden = false;
   const setup: MatchSetup = m === "versus" ? { difficulty } : m === "online" && net ? { team: net.team, delay: net.delay } : {};
   const seed = m === "online" && net ? net.seed : m === "watch" && replay ? replay.setup.opts.seed : SEED;
+  knockSeed = seed;
+  knockShots.fill(0);
+  knocks.fill(null);
   // A new world: what the old one still says (frames, the match, the lockstep) is dropped from here.
   gen++;
   if (first) send({ t: "init", gen, mode: m, seed, minions: MINIONS, setup, replay });
@@ -4445,6 +4507,7 @@ function frame(wall: number) {
     aimTick();
     aimAcc -= 1 / 60;
   }
+  for (let i = 0; i < knocks.length; i++) stepKnock(i, now);
   sendAim(now);
   soundscape.gun(EMP[current].weapon, aims[current].yaw, aims[current].pitch, WEAPONS[EMP[current].weapon].yawRate, dt, view === "sight" && !ride && mode !== null);
   if (slowUntil && now > slowUntil) {
@@ -4964,8 +5027,13 @@ else {
     frozen = on;
   },
   aimAt(emp: number, yaw: number, pitch: number) {
+    knocks[emp] = null; // a lay set here is the lay: no jump still coming in on top of it
     aims[emp] = clampAim({ yaw, pitch }, EMP[emp], weaponOf(EMP[emp]));
     wanted[emp] = { ...aims[emp] };
+  },
+  /** The quality pass test hook (the knock): each slot's lay, shots fired by hand, and where its last shot landed. */
+  get knock() {
+    return { aims: aims.map((a) => ({ ...a })), shots: [...knockShots], landing: landing.map((l) => (l ? { ...l } : null)), aimHelp };
   },
   select,
   fire,
@@ -4980,6 +5048,7 @@ else {
   aimAtPoint(emp: number, x: number, y: number, z: number) {
     const sol = solveAim(EMP[emp], x, y, z);
     if (!sol) return false;
+    knocks[emp] = null;
     aims[emp] = clampAim({ yaw: sol.yaw, pitch: sol.pitch }, EMP[emp], weaponOf(EMP[emp]));
     wanted[emp] = { ...aims[emp] };
     return true;
