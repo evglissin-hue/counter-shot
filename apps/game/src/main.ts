@@ -177,6 +177,19 @@ const opening = (() => {
   $("msgs").prepend(introEl);
   const intro = new Intro(introEl);
   const labels = new WorldLabels($("world-labels"));
+  // The HUD's panels as boxes, so a keep's label never draws over one (read a few times a second, not every frame).
+  let panels: { left: number; top: number; right: number; bottom: number }[] = [];
+  let panelsAt = -1e9;
+  const hudBoxes = (now: number) => {
+    if (now - panelsAt < 300) return panels;
+    panelsAt = now;
+    panels = [];
+    for (const el of document.querySelectorAll<HTMLElement>(".top .glass, #matchbar, #watch-bar, #bridges, .weapon, .side, #guide, #coach, #lock-hint, #ride-hint")) {
+      const r = el.getBoundingClientRect();
+      if (r.width > 0 && r.height > 0) panels.push({ left: r.left, top: r.top, right: r.right, bottom: r.bottom });
+    }
+    return panels;
+  };
   return {
     start(m: Mode) {
       intro.start(introLines({ mode: m, level: AI_LEVELS[difficulty].name, friend: friendName, team: ME }));
@@ -187,7 +200,7 @@ const opening = (() => {
       const menu = blocked || !$("help").hidden || estate.wheelOpen || !!photo || userPause || !!matchInfo?.result;
       intro.frame(now, { ready: up, dismiss: menu || !!charging || now < firedAt.until });
       const e = EMP[current];
-      labels.frame(now, { ready: up, view, blocked: menu || !up, me: ME, floors: keepsShown, gun: e ? { x: e.x, z: e.z } : null, project: (x, y, z) => renderer.project(x, y, z), w: canvas.clientWidth, h: canvas.clientHeight, avoid: intro.box() });
+      labels.frame(now, { ready: up, view, blocked: menu || !up, me: ME, floors: keepsShown, gun: e ? { x: e.x, z: e.z } : null, project: (x, y, z) => renderer.project(x, y, z), w: canvas.clientWidth, h: canvas.clientHeight, avoid: [intro.box(), ...hudBoxes(now)] });
     },
   };
 })();
@@ -2845,6 +2858,8 @@ $("online-back").addEventListener("click", () => {
   $("choices").hidden = false;
 });
 $("menu-btn").addEventListener("click", () => {
+  // The end screen has its own ways on: the menu never opens behind it.
+  if (!$("end").hidden) return;
   setPause(true);
   $("paused").hidden = true;
   $("menu").hidden = false;

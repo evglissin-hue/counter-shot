@@ -95,8 +95,8 @@ export interface LabelsFrame {
   project: (x: number, y: number, z: number) => { x: number; y: number } | null;
   w: number;
   h: number;
-  /** A box the labels keep off (the opening card while it shows): a label that would meet it waits. */
-  avoid?: ScreenBox | null;
+  /** Boxes the labels keep off (the opening card while it shows, the HUD's panels): a label that would meet one hides. */
+  avoid?: readonly (ScreenBox | null | undefined)[];
 }
 
 /** The two labels on the page (`#world-labels`): per frame only a class, a transform and (when it changes) a text. */
@@ -153,7 +153,7 @@ export class WorldLabels {
     let p = l.show ? onScreen(f.project(at.x, at.y, at.z), f.w, f.h) : null;
     if (p) {
       const box = labelBox(p, l.text);
-      if (!boxFits(box, f.w, f.h) || (f.avoid && boxesMeet(box, f.avoid))) p = null;
+      if (!boxFits(box, f.w, f.h) || f.avoid?.some((a) => !!a && boxesMeet(box, a))) p = null;
     }
     if (!p) {
       this.show(e, false);

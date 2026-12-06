@@ -626,6 +626,10 @@ body.photoing #replay { visibility: hidden; }
 .tip .tip-keys kbd { height: 17px; margin: 1px 0 0; }
 @media (prefers-reduced-motion: reduce) { .tip { transition: none; } }
 /* The player's chair, round 1: a feat's toast sat on the guide; it stands above the weapon card now. */
+/* The storm banner: its count never runs past the box (a long title wraps the count under it). */
+.storm .title { flex-wrap: wrap; row-gap: 3px; }
+.storm .title b { font-size: 17px; }
+.storm .title .mono { font-size: 12px; white-space: nowrap; margin-left: auto; }
 .feat-toast { top: auto; bottom: 212px; }
 @media (max-height: 640px) { .feat-toast { bottom: 196px; } }
 /* The middle road's cell is narrow: its name gives way to the count of your own men there. */
