@@ -61,7 +61,8 @@ const steps = [
     sent: [{ kind: "barracks", plot: 0, route: "right" }],
     hud: { route: "right" },
   },
-  { label: "Esc closes the menu", key: "Escape", frames: 2 },
+  // The quality pass: Esc on a plot's page goes back to the list, a second Esc closes the menu.
+  { label: "Esc closes the menu", eval: "return (async () => { for (let i = 0; i < 2 && !document.getElementById('build').hidden; i++) { window.__diag.key('Escape'); await new Promise((r) => setTimeout(r, 400)); } if (!document.getElementById('build').hidden) throw new Error('the build menu is still open'); })();", frames: 2 },
   { label: 'line "all barracks left"', say: "all barracks left", want: "r.barracks && r.barracks[1] === 0", sent: [{ kind: "barracks", plot: 0, route: "left" }], hud: { route: "left" } },
   // 3.6 the household: who the reserve replaces first, in the six ways of saying it.
   { label: 'line "guns first"', say: "guns first", sent: [hh("guns")] },

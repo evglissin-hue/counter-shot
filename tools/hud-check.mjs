@@ -173,7 +173,11 @@ try {
   await page.dispatchEvent('#build [data-act="back"]', "pointerdown", { button: 0 });
   await page.dispatchEvent('#build [data-pick="2"]', "pointerdown", { button: 0 });
   await expect("plot 3's page offers the old four and no Spotter's Tower", () => { const l = [...document.querySelectorAll("#build .choice2 b")].map((b) => b.textContent); return /Plot 3/.test(document.querySelector("#build p.small").textContent) && !l.includes("Spotter's Tower") && l.includes("Powder Mill") && l.includes("Foundry"); });
+  // The quality pass: Esc on a plot's page goes back to the list; a second Esc closes the menu.
   await page.keyboard.press("Escape");
+  await expect("Esc on a plot's page goes back to the list", () => !document.getElementById("build").hidden && !document.querySelector('#build [data-act="back"]'));
+  await page.keyboard.press("Escape");
+  await expect("a second Esc closes the menu", () => document.getElementById("build").hidden);
   await page.keyboard.press("KeyB");
   await expect("B opens the build menu, with the gold in its head", () => !document.getElementById("build").hidden && /\d+ gold/.test(document.querySelector("#build .wheel-head")?.textContent ?? ""));
   await page.keyboard.press("Escape");
@@ -493,6 +497,8 @@ try {
   await adv(16);
   await expect("after 15 s it is Up", () => { const r = [...document.querySelectorAll("#build .choice2")].find((b) => b.querySelector("b").textContent === "Front face"); return !!r && /Up/.test(r.textContent) && JSON.stringify(window.__sandbox.match.buttresses[1]) === "[2,0,0,0]"; });
   await shot34("buttress-up");
+  // Esc on the buttress page goes back to the list; a second closes the menu.
+  await page.keyboard.press("Escape");
   await page.keyboard.press("Escape");
   await expect("closed again", () => document.getElementById("build").hidden);
   // The real thing: fire the swivel until its box cannot pay (or the boys keep it supplied), and the dry note says why.
