@@ -988,7 +988,7 @@ body:has(#help:not([hidden])) #paused.pausecard { left: calc((100% - min(440px, 
             <dt>Mouse, W A S D</dt><dd>Aim. Heavy guns turn slowly; with the keys a gun gathers speed and coasts, so tap to correct. The mortar: up and down look farther or nearer</dd>
             <dt>Shift</dt><dd>Fine aim</dd>
             <dt>Right mouse, Z</dt><dd>Zoom (scroll sets it)</dd>
-            <dt>Space</dt><dd>Fire. The mortar: hold to charge, let go to fire. The ring on the ground is where it lands in still air</dd>
+            <dt>Space</dt><dd>Fire. The gun jumps when it fires: lay it again before the next shot (a seasoned crew holds it truer). The mortar: hold to charge, let go to fire. The ring on the ground is where it lands in still air</dd>
             <dt>R</dt><dd>Long gun spin: top, back, left, right</dd>
             <dt>[ ], Alt+scroll</dt><dd>Mortar fuse: on impact, or a delay (shorter than the flight bursts in the air)</dd>
             <dt>V</dt><dd>Shot camera: follow your shot (the mortar rides its shell)</dd>
@@ -1060,6 +1060,7 @@ body:has(#help:not([hidden])) #paused.pausecard { left: calc((100% - min(440px, 
         <section class="sgroup">
           <h3 class="cap-label">Aim</h3>
           <div class="srow"><label for="aimhelp">Aim help</label><select id="aimhelp"><option value="partial">First part of the arc</option><option value="full">Full arc (easy)</option><option value="none">None (hard)</option></select></div>
+          <p class="shint">Easy draws the whole flight and the gun holds its aim. Hard draws nothing</p>
           <div class="srow"><label for="mousespeed">Mouse speed</label><span class="sctl"><input type="range" id="mousespeed" min="0.4" max="2.5" step="0.1" value="1"><output class="readout" for="mousespeed" data-readout="speed">1.0x</output></span></div>
         </section>
         <section class="sgroup">
