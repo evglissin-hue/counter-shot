@@ -106,6 +106,9 @@ import { Soundscape } from "./soundscape";
 import { Pacer, SCALES } from "./pacing";
 import { Timeline } from "./timeline";
 import { ThreatStrip } from "./threat";
+import { icon } from "./ui/icons";
+import { initTooltips } from "./ui/tooltip";
+import { tabState, type TabClass } from "./ui/gunTabs";
 import { OverviewMarks } from "./overviewMarks";
 import { buildView, createSteward } from "./steward";
 import { FIRST_LABELS, HOUSEHOLD_KEY, HouseholdBook, HouseholdNotes, OUT_HANDS, OUT_HANDS_TEXT, crewOf, crewPosts, crewShortLine, crewTitle, keeperNote, panelModel, skillName, uncrewed, type CrewReport } from "./household";
@@ -1777,7 +1780,6 @@ function onGunsOut(out: Int16Array) {
   tabs.forEach((b, i) => {
     const o = isOut(i);
     b.classList.toggle("out", o);
-    if (!EMP[i].empty) b.title = o ? `Slot ${i + 1}: knocked out` : "";
   });
   updateHud(true);
 }
@@ -2072,6 +2074,7 @@ function setCrewCard(c: CrewReport | null) {
   men.innerHTML = crewPosts(c).map((p) => SVG[p]).join("");
   men.title = crewTitle(c);
   men.setAttribute("aria-label", crewTitle(c));
+  $("ws-men").title = `${crewTitle(c)}. ${CREW_TIP}`;
   const skill = $("w-skill");
   skill.hidden = c.men === 0;
   skill.textContent = "";
@@ -2082,7 +2085,10 @@ function setCrewCard(c: CrewReport | null) {
   }
   skill.title = `${skillName(c.level)} crew`;
   skill.setAttribute("aria-label", `${skillName(c.level)} crew`);
+  $("ws-skill").title = `${skillName(c.level)[0].toUpperCase()}${skillName(c.level).slice(1)} crew. ${SKILL_TIP}`;
 }
+const CREW_TIP = "Two men work a gun; with one it reloads slower, and with none it fires only by your own hand";
+const SKILL_TIP = "Skill grows with the shots the gun fires: green, trained, seasoned, veteran. A seasoned crew reloads faster and lays truer";
 
 // ---- HUD -------------------------------------------------------------------------
 const hud = {
@@ -2108,21 +2114,50 @@ const powderBar = new PowderBar($("powder"), $("powder-text"));
 const dryNotes = new DryNotes();
 /** M3: one tab per gun you can ride (eight in a match, the empty ones dimmed), rebuilt when a gun is bought. */
 let tabs: HTMLButtonElement[] = [];
+/** What each tab last showed (its state, bar and title), so the HUD touches the DOM only when something changed. */
+let tabApplied: string[] = [];
+const TAB_CLASSES: TabClass[] = ["emptyslot", "out", "nocrew", "dry", "loading", "loaded"];
+/** Every tab says what its gun is doing: a bar along its foot, a class for the look and a title in plain words. */
+function updateTabs() {
+  tabs.forEach((b, i) => {
+    const e = EMP[i];
+    if (!e) return;
+    const w = e.empty ? null : WEAPONS[e.weapon];
+    const left = e.empty ? 0 : rl(i);
+    const out = isOut(i);
+    const dry = !e.empty && !out && left === 0 && !!dryState(boxOf(matchInfo, gid(i)));
+    const crew = isMatch() && !e.empty ? crewOf(matchInfo?.crews, gid(i))?.men ?? null : null;
+    const st = tabState({ empty: !!e.empty, out, reloadLeft: left, reloadTotal: w ? w.reload : 0, dry, crew });
+    const fill = Math.round(st.fill * 50) / 50;
+    const title = e.empty ? `Slot ${i + 1}: ${st.label}` : `${w!.name}: ${st.label}`;
+    const key = `${st.cls}|${fill}|${title}`;
+    if (tabApplied[i] === key) return;
+    tabApplied[i] = key;
+    // The dry class is markTabs' (it also dims a gun that is still reloading): this only adds it.
+    for (const c of TAB_CLASSES) if (c !== "dry") b.classList.toggle(c, c === st.cls);
+    if (st.cls === "dry") b.classList.add("dry");
+    b.style.setProperty("--fill", String(fill));
+    b.title = title;
+  });
+}
 function buildTabs() {
   const group = $("weapons");
   group.innerHTML = "";
   outSeen = ""; // the next report marks the new tabs of guns that are out
+  tabApplied = [];
   tabs = EMP.map((e, i) => {
     const b = document.createElement("button");
     b.dataset.weapon = String(i);
     const n = document.createElement("span");
     n.className = "n";
     n.textContent = String(i + 1);
-    b.append(n, e.empty ? "+" : WEAPONS[e.weapon].name);
+    const bar = document.createElement("i");
+    bar.className = "tabbar";
+    b.append(n, e.empty ? "+" : WEAPONS[e.weapon].name, bar);
     if (e.empty) {
       // Empty slots stay short, so eight tabs and the buttons beside them fit one row on a laptop.
       b.className = "emptyslot";
-      b.title = `Slot ${i + 1}: empty (click to buy a gun for it)`;
+      b.title = `Slot ${i + 1}: empty. Click to buy a gun for it`;
       b.setAttribute("aria-label", `Slot ${i + 1}, empty`);
     }
     b.addEventListener("click", () => {
@@ -2135,6 +2170,11 @@ function buildTabs() {
   });
 }
 buildTabs();
+initTooltips($("app"));
+{
+  const coin = document.querySelector(".gold-ico");
+  if (coin) coin.innerHTML = icon("coin");
+}
 
 // The match bar and the Controls panel sit below the top bar, however many rows it wraps into; gold coming in sits below the match bar.
 {
@@ -2164,6 +2204,22 @@ let soundShown: boolean | null = null;
 /** The player aimed or fired with the keys since the mouse was last free (or since the start): the click hint has done its job. */
 let playedFree = false;
 let hudFrame = 0;
+/** The weapon card's aim stat: its caption, its value, and what it means in one sentence. */
+const AIM_TIPS: Record<string, string> = {
+  Elevation: "The barrel's elevation in degrees: higher lobs the shot further",
+  Range: "How far the charge throws the shell in still air",
+  Hits: "Where the shot would hit with the aim you have now (the aim help is on)",
+  "Lands on": "What the shell would land on with the aim and fuse you have now (the aim help is on)",
+};
+function setAimStat(caption: string, value: string) {
+  const cap = $("w-target-cap"), box = $("ws-aim");
+  if (cap.textContent !== caption) {
+    cap.textContent = caption;
+    box.title = AIM_TIPS[caption] ?? "";
+  }
+  box.classList.toggle("wide", value.length > 11);
+  if (hud.target.textContent !== value) hud.target.textContent = value;
+}
 /** The weapon card's settings line: fixed words, numbers and keycaps only (it is set as HTML), redrawn when it changes. */
 function setExtra(html: string) {
   if (hud.extra.dataset.html === html) return;
@@ -2200,6 +2256,7 @@ function updateHud(force = false) {
   hud.name.textContent = e.empty ? "Empty slot" : w.name;
   hud.slot.textContent = `${current + 1}`;
   tabs.forEach((b, i) => b.setAttribute("aria-pressed", String(i === current)));
+  updateTabs();
   if (e.empty) {
     // M3: nothing to fire here yet.
     hud.reload.textContent = "No gun";
@@ -2232,11 +2289,11 @@ function updateHud(force = false) {
   if (e.weapon === "mortar") {
     // After M5: the range the charge gives now (in still air with the standard aim help), or what to do.
     const flight = aimHelp === "full" && flightSeconds ? `, ${flightSeconds.toFixed(1)} s` : "";
-    hud.target.textContent = needle >= 0 ? (hitText ? `Lands on ${hitText}${flight}` : `${Math.round(chargeRange)} m`) : "";
+    setAimStat(hitText ? "Lands on" : "Range", needle >= 0 ? (hitText ? `${hitText}${flight}` : `${Math.round(chargeRange)} m`) : "");
     const air = fuseTicks > 0 && flightSeconds && fuseTicks / 60 <= flightSeconds + 0.02 && !aimHit ? ", airburst" : "";
     extra = `Fuse <b>${fuseTicks === 0 ? "impact" : `${(fuseTicks / 60).toFixed(1)} s${air}`}</b> <kbd>[</kbd><kbd>]</kbd>`;
   } else {
-    hud.target.textContent = hitText ? `Hits ${hitText}` : elevation;
+    setAimStat(hitText ? "Hits" : "Elevation", hitText || elevation);
     if (e.weapon === "longGun") extra = `Spin <b>${SPIN_NAMES[spin].toLowerCase()}</b> <kbd>R</kbd>`;
   }
   setExtra(extra);

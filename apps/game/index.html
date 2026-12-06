@@ -619,9 +619,46 @@ body.photoing #replay { visibility: hidden; }
 .ico { width: 1em; height: 1em; flex: none; vertical-align: -0.14em; }
 .cap-label { font: 600 10px/1 var(--ui); letter-spacing: 0.14em; text-transform: uppercase; color: var(--ink-dim); }
 :root { --good: #8fcf7a; --warn: #e0a63a; }
+.tip { position: fixed; left: 0; top: 0; z-index: 60; max-width: 300px; display: flex; gap: 12px; align-items: flex-start; padding: 8px 10px; background: var(--glass-strong); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45); font: 500 13px/1.35 var(--ui); color: var(--ink); pointer-events: none; opacity: 0; transition: opacity 120ms ease-out; }
+.tip[hidden] { display: none; }
+.tip.on { opacity: 1; }
+.tip .tip-keys { display: inline-flex; gap: 2px; flex: none; margin-left: auto; }
+.tip .tip-keys kbd { height: 17px; margin: 1px 0 0; }
+@media (prefers-reduced-motion: reduce) { .tip { transition: none; } }
 </style>
 <style id="q-hud">
 /* Quality pass: the gun tabs, the weapon card, the match bar. One task owns this block. */
+/* Gun tabs: a bar along the bottom edge says loaded (full, brass), reloading (filling), dry (full, amber) or out (empty). */
+#weapons button { position: relative; }
+#weapons .tabbar { position: absolute; left: 4px; right: 4px; bottom: 1px; height: 2px; border-radius: 1px; background: rgba(236, 228, 210, 0.08); overflow: hidden; pointer-events: none; }
+#weapons .tabbar::after { content: ""; position: absolute; inset: 0; background: rgba(201, 154, 70, 0.55); transform-origin: left center; transform: scaleX(var(--fill, 0)); }
+#weapons button.loaded .tabbar::after { background: var(--brass); box-shadow: 0 0 6px rgba(226, 187, 108, 0.5); }
+#weapons button.dry .tabbar::after { background: var(--warn); box-shadow: none; }
+#weapons button.out .tabbar::after { background: transparent; }
+#weapons button.emptyslot .tabbar { display: none; }
+#weapons button.out { color: var(--bad); }
+#weapons button.nocrew { color: rgba(236, 228, 210, 0.5); }
+#weapons button.nocrew .n::after { content: ""; display: inline-block; width: 6px; height: 6px; margin: 0 0 0 5px; border: 1.3px solid currentColor; border-radius: 50%; vertical-align: 1px; }
+/* The weapon card: a small grid of named numbers under the reload line. */
+.weapon { width: 256px; }
+.weapon .wline #w-reload { font-weight: 600; letter-spacing: 0.01em; }
+.weapon.loaded #w-reload { color: var(--good); }
+.weapon .wstats { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 6px 18px; }
+.weapon .wcrew { display: contents; }
+.weapon .wcrew[hidden] { display: none; }
+.weapon .wstat { display: grid; gap: 5px; justify-items: start; align-content: start; min-height: 29px; }
+.weapon .wstat:has(> :is([hidden], :empty)) { display: none; }
+.weapon .wstat.wide { flex: 1 1 100%; }
+.weapon .wstat .cap-label { font-size: 9.5px; }
+.weapon .wstat .pips, .weapon .wstat .skill { margin-left: 0; height: 18px; }
+.weapon .wstat .target { text-align: left; font: 500 13px/18px var(--mono); }
+.weapon .wstat .men { height: 18px; }
+/* The match bar: the coin before the gold, the word after the powder's number. */
+.matchbar #gold { min-width: 0; text-align: left; }
+.matchbar .gold-ico { display: inline-flex; color: var(--brass); font-size: 16px; margin-right: -6px; align-self: center; }
+.matchbar .powder .pw::after { content: " powder"; font-weight: 500; font-size: 11.5px; color: var(--ink-dim); }
+.matchbar .powder .pr { font: 500 12px/1 var(--mono); color: var(--ink-dim); }
+.matchbar .powder.full .pr { color: inherit; }
 </style>
 <style id="q-alerts">
 /* Quality pass: notes by tone, the note trail, the under fire cue, the hit mark, key hints. One task owns this block. */
@@ -676,8 +713,8 @@ body.photoing #replay { visibility: hidden; }
       <span class="keepmeter theirs" id="keep-theirs" title="The enemy keep: floors left under its banner. Bring them all down to win"><i></i><i></i><i></i><span id="keep-theirs-name">Enemy keep</span><b class="holds" id="holds-theirs" data-holds="good" role="img" aria-label="Holds 100%: how much its weakest course still holds" title="Holds 100%: how much its weakest course still holds"><u></u></b></span>
     </div>
     <div class="line econ">
-      <span class="gold" id="gold">150 gold</span>
-      <span class="rate" id="gold-rate"></span>
+      <span class="gold-ico" aria-hidden="true"></span><span class="gold" id="gold" title="Gold: comes in from your keep and mills, and from what your shots bring down. B spends it">150 gold</span>
+      <span class="rate" id="gold-rate" title="Gold a second"></span>
       <span class="powder" id="powder" hidden title="Powder"><i class="keg" aria-hidden="true"></i><span id="powder-text"></span></span>
       <button id="build-btn" class="buildbtn" title="Spend your gold: buildings, guns for empty slots, upgrades (B)">Build <kbd>B</kbd></button>
       <span class="badge" id="sudden" hidden>Sudden death</span>
@@ -701,8 +738,15 @@ body.photoing #replay { visibility: hidden; }
     <div id="keyhints" class="keyhints" hidden aria-hidden="true"></div>
     <div class="title"><b id="w-name">Long gun</b><span id="w-slot">1</span></div>
     <div class="bar"><i id="w-reload-fill"></i></div>
-    <div class="wline"><span id="w-reload" aria-live="polite">Ready</span><span class="pips" id="w-pips" hidden></span><span class="target" id="w-target"></span></div>
-    <div class="wline crewline" id="w-crew" hidden><span class="men" id="w-men" role="img" aria-label="Crew"></span><span class="skill" id="w-skill" role="img" aria-label="Crew skill"></span></div>
+    <div class="wline"><span id="w-reload" aria-live="polite">Ready</span></div>
+    <div class="wstats">
+      <div class="wstat" id="ws-powder" title="Powder: each lit pip is a shot in the gun's box. A shot burns some, and powder boys top the box up from your magazine"><span class="cap-label">Powder</span><span class="pips" id="w-pips" hidden></span></div>
+      <div class="wstat" id="ws-aim" title="The barrel's elevation in degrees: higher lobs the shot further"><span class="cap-label" id="w-target-cap">Elevation</span><span class="target" id="w-target"></span></div>
+      <div class="wcrew" id="w-crew" hidden>
+        <div class="wstat" id="ws-men" title="Crew: two men work a gun. With one the gun reloads slower; with none it fires only by your own hand"><span class="cap-label">Crew</span><span class="men" id="w-men" role="img" aria-label="Crew"></span></div>
+        <div class="wstat" id="ws-skill" title="Crew skill: grows with the shots the gun fires (green, trained, seasoned, veteran). A seasoned crew reloads faster and lays truer"><span class="cap-label">Skill</span><span class="skill" id="w-skill" role="img" aria-label="Crew skill"></span></div>
+      </div>
+    </div>
     <div class="crewnote" id="w-crew-note" hidden></div>
     <div class="wline set"><span id="w-extra"></span><label class="check shotcam" title="Shot camera: follow your shot (V)"><input type="checkbox" id="shotcam"> Shot cam</label></div>
     <div class="mono" id="minions"></div>

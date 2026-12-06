@@ -180,6 +180,29 @@ export function powderBuyWhy(p: { stock: number; cap: number; magazine: number }
 
 // ---- The page's elements ----------------------------------------------------------
 
+/** The words split into the stock and its rate ("43 +0.4/s" gives "43" and "+0.4/s"; "Magazine full" has no rate). */
+export function splitPowderText(text: string): { head: string; rate: string } {
+  const m = /^(.*?)\s*(\+\d+\.\d\/s)$/.exec(text);
+  return m ? { head: m[1], rate: m[2] } : { head: text, rate: "" };
+}
+
+/** Draw the line as two spans so the page can say "powder" after a bare number without changing the text itself. */
+function drawPowderText(el: HTMLElement, text: string): void {
+  const { head, rate } = splitPowderText(text);
+  el.textContent = "";
+  const a = document.createElement("span");
+  a.textContent = head;
+  if (/^\d+$/.test(head)) a.className = "pw";
+  el.append(a);
+  if (rate) {
+    el.append(" ");
+    const b = document.createElement("span");
+    b.className = "pr";
+    b.textContent = rate;
+    el.append(b);
+  }
+}
+
 /** The one element by the gold: the stock and its rate. */
 export class PowderBar {
   private filled = false;
@@ -214,7 +237,7 @@ export class PowderBar {
     this.el.hidden = false;
     this.el.classList.toggle("full", line.full);
     this.el.title = line.title;
-    this.text.textContent = line.text;
+    drawPowderText(this.text, line.text);
   }
 }
 
