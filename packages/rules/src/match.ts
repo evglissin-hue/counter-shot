@@ -15,7 +15,7 @@ import {
   BUTTRESS_FACES,
   type ButtressFace,
   CASTLE_SHAPE,
-  DEFEND,
+  BELL,
   ENEMY_ROUTES,
   GARRISON,
   KEEP_STOREYS,
@@ -32,6 +32,7 @@ import {
   ROUTE_NAMES,
   START_BUILDINGS,
   STORM,
+  StationKind,
   Unit,
   UNMANNED,
   UPGRADE_KINDS,
@@ -39,6 +40,10 @@ import {
   WEAPON_KINDS,
   weaponOf,
   WEAPONS,
+  ORGAN_KINDS,
+  FIRST_KINDS,
+  type FirstKind,
+  type OrganKind,
   type BuildingKind,
   type CastleLayout,
   type Emplacement,
@@ -61,7 +66,7 @@ export const enum Team {
 }
 
 /** Bump whenever the same match inputs would play out differently because of the match rules (the sim has its own RULES_VERSION). */
-export const MATCH_RULES_VERSION = 12;
+export const MATCH_RULES_VERSION = 14;
 
 /** A shot from one of a team's emplacements. */
 export type FireInput = Extract<SandboxInput, { kind: "fire" }>;
@@ -82,7 +87,7 @@ export type MatchInput =
   /** The team gives up: the other team wins. */
   | { kind: "surrender" }
   // M3: building, buying, upgrading and each barracks' waves.
-  /** Build on one of the team's plots (0 to 5), or rebuild the ruin of the same kind there. */
+  /** Build on one of the team's plots (0 to 7; 3.5: only a kind that may stand there), or rebuild the ruin of the same kind there. */
   | { kind: "build"; plot: number; building: BuildingKind }
   /** 3.4 rule 11: a buttress for the team's keep, on one of its faces (in the owner's words; refused unless that face is bare and the gold is there). */
   | { kind: "buttress"; face: ButtressFace }
@@ -103,7 +108,9 @@ export type MatchInput =
   /** 3.2: fire for effect at the team's mark n (1 to 6): every gun that bears, the mortar only with `mortar` (Register). */
   | { kind: "salvo"; mark: number; mortar?: boolean }
   /** 3.3: buy POWDER.buy.charges of powder for POWDER.buy.gold at the team's working magazine, at once (refused without one, without room for all of it, or without the gold). */
-  | { kind: "powder" };
+  | { kind: "powder" }
+  /** 3.6 rule 4: who the team's reserve replaces first: guns (the start), walls (masons) or powder (powder boys). */
+  | { kind: "household"; first: FirstKind };
 
 export interface MatchResult {
   /** The winning team, or -1 for a draw (both fell on the same tick). */
@@ -173,6 +180,8 @@ export interface TeamStats {
   /** After M5: enemy guns it knocked out, and its own guns knocked out. */
   gunsSilenced: number;
   gunsLost: number;
+  /** 3.6: people of its household it has lost (men at their posts, walking out or at work who were knocked down). */
+  householdLost: number;
 }
 
 /** An emplacement's barrel and, when nobody mans it, what it is laying on. */
@@ -264,6 +273,8 @@ function wellFormed(input: MatchInput): boolean {
       return int(input.mark, 1, REGISTER.max) && (input.mortar === undefined || typeof input.mortar === "boolean");
     case "powder":
       return true;
+    case "household":
+      return one(FIRST_KINDS, input.first);
     default:
       return false;
   }
@@ -287,6 +298,8 @@ export class Match {
   readonly applied: Array<[number, 0 | 1, string]> = [];
   /** Each team's barracks route for its next waves, and waves sent so far. */
   readonly route: [RouteName, RouteName] = ["centre", "centre"];
+  /** 3.5: whether each team's signal mast worked at the last step (a mast that works again re-sends the standing order). */
+  private mastUp: [boolean, boolean] = [true, true];
   readonly waves: [number, number] = [0, 0];
   /** The emplacement each team rides (-1: none). */
   readonly manned: [number, number] = [-1, -1];
@@ -378,9 +391,17 @@ export class Match {
           const dx = x - e.x, dz = z - e.z;
           return bridgeAtRisk(e, x, z, UNMANNED[e.weapon] ?? UNMANNED.longGun!, dsqrt(dx * dx + dz * dz), false, errScale);
         },
-        aimed: (emp, yaw, pitch) => this.aimed(emp, yaw, pitch) },
+        aimed: (emp, yaw, pitch) => this.aimed(emp, yaw, pitch),
+        spotter: (team) => this.spotter(team),
+        crew: (emp) => this.world.household?.crew(emp) ?? 2 },
       opts.seed,
     );
+    // 3.6: the household: its crews at the guns and the keepers at their posts, the masons' and boys' seats, the reserve; the team's ridden gun is served first.
+    const household = this.world.household;
+    if (household) {
+      household.policy = { riding: (team) => this.manned[team] };
+      household.start();
+    }
   }
 
   /** Gold each team earned (income included) and spent: the economy's books. */
@@ -414,6 +435,22 @@ export class Match {
   /** 3.4: the state of a team's buttress on a face: 0 empty, 1 rising, 2 standing. */
   buttress(team: number, face: ButtressFace): 0 | 1 | 2 {
     return this.estate.buttressState(team, face);
+  }
+
+  /** 3.5: does a team's organ work (true in a world without organs)? */
+  organUp(team: number, organ: OrganKind): boolean {
+    const o = this.world.organs;
+    if (o && !o.working(team, ORGAN_KINDS.indexOf(organ))) return false;
+    // 3.6: the bell and the mast work only while their keeper is at his post (the crane has none).
+    const h = this.world.household;
+    if (!h) return true;
+    return organ === "bell" ? h.keeper(team, StationKind.Bell) : organ === "mast" ? h.keeper(team, StationKind.Mast) : true;
+  }
+
+  /** 3.5: does a team have a working spotter's tower (its marks last SPOTTER.life and every gun shares them)? */
+  spotter(team: number): boolean {
+    // 3.6: with his spotter at his post.
+    return this.estate.spotter(team) && (this.world.household?.keeper(team, StationKind.Spotter) ?? true);
   }
 
   /**
@@ -482,6 +519,12 @@ export class Match {
     }
     this.world.step();
     this.register.afterStep(tick);
+    // 3.5: a mast that works again reaches the waves in the field with the team's standing order (roads are not replayed).
+    for (const t of [0, 1] as const) {
+      const up = this.organUp(t, "mast");
+      if (up && !this.mastUp[t]) this.army.setOrder(t, this.army.order[t], true);
+      this.mastUp[t] = up;
+    }
     if (this.result) return;
     // M3: bounties, masonry and trick shots from this step; then income, through the one income function.
     this.economy.step(tick);
@@ -546,14 +589,15 @@ export class Match {
         return;
       }
       case "order":
-        if (input.order === Order.Advance || input.order === Order.Hold || input.order === Order.Push) this.army.setOrder(team, input.order);
+        if (input.order === Order.Advance || input.order === Order.Hold || input.order === Order.Push) this.army.setOrder(team, input.order, this.organUp(team, "mast"));
         return;
       case "route":
         if (!ROUTE_NAMES.includes(input.route)) return;
         this.route[team] = input.route;
         this.estate.setRoutes(team, input.route);
-        // The army pass: the waves already out that have not crossed take the new road too (holding ones walk to its marker).
-        this.army.setRoute(team, ROUTE_NAMES.indexOf(input.route));
+        // The army pass: the waves already out that have not crossed take the new road too (holding ones walk to its marker),
+        // while the mast works; without it only waves that muster later take the road.
+        if (this.organUp(team, "mast")) this.army.setRoute(team, ROUTE_NAMES.indexOf(input.route));
         return;
       case "man": {
         const e = input.emplacement;
@@ -607,6 +651,9 @@ export class Match {
         return;
       case "powder":
         if (this.estate.buyPowder(team)) this.applied.push([tick, team, "powder"]);
+        return;
+      case "household":
+        this.world.household?.setFirst(team, input.first);
         return;
     }
   }
@@ -670,11 +717,17 @@ export class Match {
    */
   private gunnery(tick: number) {
     const mounts = this.world.mounts;
+    const household = this.world.household;
     for (const e of this.emplacements) {
       const team = this.owner[e.id];
       const U = UNMANNED[e.weapon];
       // After M5: a knocked-out gun's crew is busy getting it back on its mount. M6: a team whose crews are not at its guns.
       if (!U || e.empty || !this.autoFire[team] || this.manned[team] === e.id || !mounts.up(e.id)) continue;
+      // 3.6: a gun with no crew at it lays on nothing and fires nothing (you can still ride it).
+      if (household && household.crew(e.id) === 0) {
+        this.guns[e.id].target = -1;
+        continue;
+      }
       // 3.3: a gun whose box cannot pay for a shot lays on nothing and fires nothing.
       if (this.world.carriers && !this.world.carriers.canPay(e.id)) {
         this.guns[e.id].target = -1;
@@ -703,6 +756,9 @@ export class Match {
   private lay(e: Emplacement, g: Gun, team: Team, U: UnmannedDef) {
     const gate = MUSTER[team];
     let best = -1, bestD = Infinity, bestMarked = false;
+    // 3.5: with the bell down a gun nobody mans sees the enemy late (BELL.late m from its gate) and marks do nothing for it.
+    const belled = this.organUp(team, "bell");
+    const reach = belled ? BELL.defend : BELL.late;
     for (const m of this.world.minions.list) {
       if (m.state !== MinionState.Upright || m.wave < 0 || m.team === team) continue;
       const dx = m.x - e.x, dz = m.z - e.z;
@@ -711,9 +767,9 @@ export class Match {
       if (yawTowards(e, m.x, m.z) === null) continue;
       const gx = m.x - gate.x, gz = m.z - gate.z;
       // 3.2: a man on one of the team's marks may be engaged anywhere in range, and counts as nearer the gate.
-      const onMark = this.register.onMark(team, m.x, m.z);
+      const onMark = belled && this.register.onMark(team, m.x, m.z, e.id);
       const threat = onMark ? (gx * gx + gz * gz) * (REGISTER.nearScale * REGISTER.nearScale) : gx * gx + gz * gz;
-      if ((!onMark && threat > DEFEND * DEFEND) || threat >= bestD) continue;
+      if ((!onMark && threat > reach * reach) || threat >= bestD) continue;
       if (m.id === g.skip) continue;
       const keg = m.unit === Unit.Sapper && (m.task === SapperTask.Carry || m.task === SapperTask.Plant);
       if (bridgeAtRisk(e, m.x, m.z, U, dsqrt(r2), keg, onMark ? REGISTER.errScale : 1)) continue;
@@ -762,6 +818,8 @@ export class Match {
     const r2 = r * r;
     for (const m of this.world.minions.list) {
       if (m.team !== team || m.state !== MinionState.Upright || m.wave < 0) continue;
+      // 3.6: the household up on a wall or a tower is not where shots at the ground land.
+      if (m.role === Role.Crew && m.y > 2) continue;
       const dx = m.x - x, dz = m.z - z;
       if (dx * dx + dz * dz < r2) return true;
     }
@@ -814,6 +872,7 @@ export class Match {
       stormsHeld: this.stormsHeld[team],
       gunsSilenced: this.economy.silenced[team],
       gunsLost: this.economy.silenced[1 - team],
+      householdLost: this.world.household?.lost[team] ?? 0,
     };
   }
 
@@ -831,6 +890,7 @@ export class Match {
     this.economy.hashInto(nums);
     this.estate.hashInto(nums);
     nums.push(this.enemyWaves);
+    nums.push(this.mastUp[0] ? 1 : 0, this.mastUp[1] ? 1 : 0);
     for (const p of this.plotWaves) nums.push(...p);
     this.register.hashInto(nums);
     const f = new Float64Array(nums);
@@ -839,5 +899,5 @@ export class Match {
 }
 
 function allOn(): Record<RepairKind, boolean> {
-  return { gate: true, walls: true, towers: true, keep: true };
+  return { gate: true, walls: true, towers: true, keep: true, works: true };
 }

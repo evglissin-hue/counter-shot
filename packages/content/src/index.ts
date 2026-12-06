@@ -11,3 +11,5 @@ export * from "./tuning";
 export * from "./register";
 export * from "./powder";
 export * from "./structure";
+export * from "./organs";
+export * from "./household";

@@ -21,7 +21,10 @@ import {
   plotCentre,
   REGISTER,
   REMOUNT,
+  ORGAN_KINDS,
+  ORGANS,
   REPAIR_KINDS,
+  SPOTTER,
   repairSections,
   ROUTE_NAMES,
   UPGRADE_KINDS,
@@ -33,6 +36,7 @@ import {
   type RouteName,
   type Stone,
 } from "@keepfall/content";
+import { organWatch } from "./organWatch";
 import { Estate } from "./estate-page";
 import { Guide } from "./guide";
 import { Coach } from "./coach";
@@ -103,9 +107,10 @@ import { Timeline } from "./timeline";
 import { ThreatStrip } from "./threat";
 import { OverviewMarks } from "./overviewMarks";
 import { buildView, createSteward } from "./steward";
+import { FIRST_LABELS, HOUSEHOLD_KEY, HouseholdBook, HouseholdNotes, OUT_HANDS, OUT_HANDS_TEXT, crewOf, crewPosts, crewShortLine, crewTitle, keeperNote, panelModel, skillName, uncrewed, type CrewReport } from "./household";
 import { boxOf, canPay, drawPips, DryNotes, dryNote, dryState, boyServing, KEG_BOY_NOTE, magazineBlewNote, millBlewNote, markTabs, PowderBar } from "./powder";
 import type { MatchInput } from "@keepfall/rules";
-import { structureList } from "@keepfall/content";
+import { StationKind, structureList, type FirstKind } from "@keepfall/content";
 import { EyeHud } from "./eyeHud";
 import { EYE_KEY, fallShake, holdsClass, landing as fallLanding, structureWords } from "./eye";
 
@@ -125,7 +130,7 @@ const layout = buildLayout(1, GAME_LAYOUT);
 /** 3.4: the keeps and towers of both castles (castle c's keep is c * 5), where they stand and what the owner calls them. */
 const STRUCTS = structureList(layout);
 /** 3.4: the mason's eye on the page: the structures as last reported, what to show, the labels. */
-const eyeHud = new EyeHud(renderer, document.getElementById("eye-labels") as HTMLElement);
+const eyeHud = new EyeHud(renderer, document.getElementById("eye-labels") as HTMLElement, (t, ms) => showNote(t, ms));
 /** The pointer on the page (CSS pixels), for the eye in the overview. */
 let pointerAt: { x: number; y: number } | null = null;
 window.addEventListener("pointermove", (e) => (pointerAt = { x: e.clientX, y: e.clientY }));
@@ -446,6 +451,10 @@ interface Tally {
   stones: number;
   down0: number;
   guns: number;
+  /** 3.6: the enemy's crew and keepers, masons and powder boys it knocked down (none of them are in the men down). */
+  crew: number;
+  masons: number;
+  boys: number;
   /** Where it came down, once it has (stones within r of it count). */
   x: number;
   y: number;
@@ -461,7 +470,7 @@ const foesDown = () => (isMatch() ? lastFoes : lastDown);
 /** Open a shot's tally (the open one, if any, is shown first). */
 function openTally(shot: number, emp: number, x: number, y: number, z: number, landed: boolean, ms: number, r: number) {
   if (tally) showTally();
-  tally = { shot, emp, until: clock() + ms, stones: 0, down0: foesDown(), guns: 0, x, y, z, r, landed };
+  tally = { shot, emp, until: clock() + ms, stones: 0, down0: foesDown(), guns: 0, crew: 0, masons: 0, boys: 0, x, y, z, r, landed };
 }
 /** Minions down as of the frame before the one being applied (a burst's own knockdowns count for it). */
 let lastDown = 0;
@@ -654,6 +663,8 @@ function onFrame(f: FrameData) {
       gunKnockedOut(a, b, c);
     } else if (kind === EventKind.GunBack) {
       gunBack(a);
+    } else if (kind === EventKind.HouseholdDown || kind === EventKind.HouseholdUp || kind === EventKind.Reserve) {
+      householdEvent(kind, a, b, c, d, f.tick);
     } else if (kind === EventKind.MagazineBlew || kind === EventKind.MillBlew || kind === EventKind.Hoist || kind === EventKind.Boxed || kind === EventKind.KegBurst) {
       powderEvent(kind, a, b, c, d, true);
     } else if (kind === EventKind.Cracked) {
@@ -686,6 +697,7 @@ function onFrame(f: FrameData) {
     }
   }
   if (tally && now > tally.until) showTally();
+  flushHouseholdNotes(f.tick);
   // Where loose masonry is moving, for the rumble and clatter.
   if (f.stoneCount > 0) {
     let sx = 0, sy = 0, sz = 0, n = 0;
@@ -794,6 +806,9 @@ function showTally() {
   if (tally.guns) parts.push(tally.guns === 1 ? "gun silenced" : `${tally.guns} guns silenced`);
   if (tally.stones) parts.push(`${tally.stones} ${tally.stones === 1 ? "stone" : "stones"} down`);
   if (down) parts.push(`${down} ${down === 1 ? "man" : "men"} down`);
+  if (tally.crew) parts.push(`${tally.crew} of their crew`);
+  if (tally.masons) parts.push(tally.masons === 1 ? "a mason" : `${tally.masons} masons`);
+  if (tally.boys) parts.push(tally.boys === 1 ? "a powder boy" : `${tally.boys} powder boys`);
   tally = null;
   if (!parts.length) return;
   parts[0] = parts[0][0].toUpperCase() + parts[0].slice(1);
@@ -1230,7 +1245,10 @@ function drawMap() {
     // The Practice range has no empty slots to show; a match shows all sixteen.
     if (e.empty && !match) continue;
     const slot = i - BASE;
-    const kind = e.empty ? Gun.Empty : (gunOut[e.id * 2] ?? 0) > 0 ? Gun.Out : slot === current && slot >= 0 && slot < EMP.length ? Gun.Ride : Gun.Armed;
+    const out = (gunOut[e.id * 2] ?? 0) > 0;
+    // 3.6: a gun that is up with nobody at it (either castle's: crews are seen) is a hollow ring, apart from a dismounted gun's mark.
+    const bare = uncrewed(crewOf(matchInfo?.crews, e.id)?.men ?? null, out, !e.empty);
+    const kind = e.empty ? Gun.Empty : out ? Gun.Out : slot === current && slot >= 0 && slot < EMP.length ? Gun.Ride : bare ? Gun.Uncrewed : Gun.Armed;
     mapGuns[guns * GUN_STRIDE] = e.x;
     mapGuns[guns * GUN_STRIDE + 1] = e.z;
     mapGuns[guns * GUN_STRIDE + 2] = kind;
@@ -1255,6 +1273,7 @@ function drawMap() {
     match,
     stores: info?.powder ? [info.powder[0], info.powder[1]] : null,
     marks: regInfo()?.marks.map((m) => ({ n: m.n, x: m.x, z: m.z })),
+    organs: info?.organs ?? null,
     ...mapPatch,
   });
 }
@@ -1508,8 +1527,20 @@ function cutPath(path: Float32Array, hit: PathHit): Float32Array {
   return out;
 }
 
+/**
+ * 3.5: does your spotter's tower work (the long gun's aim help, the mortar's wind ring, the mason's eye on their
+ * castle)? The Practice range has no match: it counts as standing there, and so does the guided match, whose coach tells
+ * you to hold C on their keep (the lesson must not send you to a tower you have no way to build yet).
+ */
+function spotterWorks(): boolean {
+  return !isMatch() || mode === "guided" || !matchInfo || matchInfo.spotter?.[ME] !== false;
+}
+
 let predicted: { x: number; y: number; z: number } | null = null;
+/** 3.5: where the mortar's wind ring is drawn now (null: not drawn), for the checks. */
+let windRingAt: { x: number; y: number; z: number } | null = null;
 function updateAimHelp() {
+  windRingAt = null;
   const e = EMP[current], w = weaponOf(e), a = aims[current];
   const showing = view === "sight" && !follow && !ride && !e.empty;
   aimHit = null;
@@ -1539,7 +1570,9 @@ function updateAimHelp() {
       marker = hit ? { x: hit.x, y: hit.y, z: hit.z, nx: hit.nx, ny: hit.ny, nz: hit.nz } : predicted;
     } else {
       // Ranked style: only the first part of the flight (still stopped by walls).
-      const part = predictPath(m, v, sv, wind.x, wind.z, coef, w.arcSeconds, 2);
+      // 3.5: the long gun's partial arc lasts a full second with your spotter's tower working, half a second without; other guns keep their own.
+      const secs = e.weapon === "longGun" ? (spotterWorks() ? SPOTTER.arcSeconds : SPOTTER.arcSecondsAlone) : w.arcSeconds;
+      const part = predictPath(m, v, sv, wind.x, wind.z, coef, secs, 2);
       const ph = renderer.castPath(part);
       renderer.setAimArc(ph ? cutPath(part, ph) : part);
       predicted = null;
@@ -1590,7 +1623,17 @@ function mortarHelp(e: Emplacement, w: ReturnType<typeof weaponOf>, a: AimState)
   flightSeconds = hit ? pathTime(path, hit) : burstAt < 12 ? burstAt : 0;
   predicted = p;
   if (easy) aimHit = hit;
-  renderer.setMortarAim(bearing, live ? p : null, easy && w.burst ? w.burst.radius : RING_SOFT, !easy);
+  // 3.5: with your spotter's tower working, a second, fainter ring shows where the shell would come down in the wind now.
+  let windAt: { x: number; y: number; z: number } | null = null;
+  if (live && !easy && spotterWorks()) {
+    let wp = toGround(predictPath(muzzle(e, a.yaw, lay.pitch), [d[0] * speed, d[1] * speed, d[2] * speed], null, wind.x, wind.z, coef, Math.min(12, burstAt), 2), coef.gravity);
+    const wh = renderer.castPath(wp);
+    if (wh) wp = cutPath(wp, wh);
+    const wn = wp.length;
+    windAt = wh ? { x: wh.x, y: wh.y, z: wh.z } : { x: wp[wn - 3], y: wp[wn - 2], z: wp[wn - 1] };
+  }
+  windRingAt = windAt;
+  renderer.setMortarAim(bearing, live ? p : null, easy && w.burst ? w.burst.radius : RING_SOFT, !easy, windAt);
   renderer.setAimArc(live && easy ? path : null);
 }
 
@@ -1637,6 +1680,7 @@ const PART_NAMES: Record<Stone["part"], string> = {
   banner: "banner",
   bridge: "bridge",
   buttress: "buttress",
+  organ: "works",
 };
 
 /** "the target keep, 151 m" for the HUD. */
@@ -1653,7 +1697,9 @@ function describeHit(h: PathHit | null): string {
     what = `the ${ownSide(bridge.site.name)} bridge`;
   } else if (h.stone >= 0) {
     const s = layout.stones[h.stone];
-    const part = s && s.part === "storey" && s.course === KEEP_TOP_COURSE ? "keep roof" : s ? PART_NAMES[s.part] : "";
+    // 3.5: a hit on an organ names it ("bell", "crane", "signal mast"), not "works".
+    const organ = s && s.part === "organ" && s.organ !== undefined ? ORGAN_KINDS[s.organ] : undefined;
+    const part = organ ? ORGANS[organ].name.replace(/^the /, "") : s && s.part === "storey" && s.course === KEEP_TOP_COURSE ? "keep roof" : s ? PART_NAMES[s.part] : "";
     what = s ? `${s.castle === FOE ? "the target" : "your own"} ${part}` : "rubble";
   }
   return `${what}, ${Math.round(dist)} m`;
@@ -1710,6 +1756,7 @@ function outShort(i: number): string {
     return off.length ? `Out: ${off[0] === "towers" ? "tower" : off[0] === "walls" ? "wall" : off[0]} repairs off (Alt+${REPAIR_KINDS.indexOf(off[0]) + 1})` : "Out: masonry down";
   }
   if (st === 3) return "Out: needs gold";
+  if (st === OUT_HANDS) return `Out: ${OUT_HANDS_TEXT[0].toLowerCase()}${OUT_HANDS_TEXT.slice(1)}`;
   return `Out: back in ${Math.max(1, Math.ceil(left / 60))} s`;
 }
 
@@ -1860,6 +1907,182 @@ function gunBack(emp: number) {
   }
 }
 
+// ---- the household (3.6) -----------------------------------------------------------
+/** Names by person id, and the notes about your own people lost and replaced (household.ts). */
+const householdBook = new HouseholdBook();
+const householdNotes = new HouseholdNotes(householdBook, (index) => ALL_EMP[index]?.weapon);
+/** The kind of every station of both castles (StationKind, +8 for castle 1), from the first report. */
+let stationKinds: Int8Array = new Int8Array(0);
+/** What you chose to replace first, shown at once and kept over the reports until one carries it (as orders are). */
+let pendingFirst: { v: FirstKind; at: number } | null = null;
+const hhPanel = $("household");
+
+/** A castle's household events from the frame: yours become notes, theirs count in your shot's report. */
+function householdEvent(kind: number, a: number, b: number, _c: number, d: number, tick: number) {
+  if (!playing()) return;
+  if (kind === EventKind.HouseholdDown) {
+    if (a === ME) householdNotes.down(d, tick);
+    else if (a === FOE && tally) {
+      // Their station kinds are fixed at the start (the worker sends them once): a trade's men by name, the rest as crew.
+      const k = (stationKinds[b] ?? 0) & 7;
+      if (k === StationKind.Mason) tally.masons++;
+      else if (k === StationKind.Boy) tally.boys++;
+      else tally.crew++;
+    }
+  } else if (kind === EventKind.HouseholdUp) {
+    if (a === ME) householdNotes.up(d, tick);
+  } else if (kind === EventKind.Reserve) {
+    // a: the team whose reserve ran dry, or (b 1) gained one back from none.
+    if (a === ME && b !== 1) householdNotes.reserveDry();
+  }
+}
+/** The notes due now (frame time: a loss waits a moment for others of the same blow); a replacement is named only while no other note is up. */
+function flushHouseholdNotes(tick: number) {
+  if (!playing() || !matchInfo) return;
+  const quiet = performance.now() - lastNoteAt > 3000;
+  for (const n of householdNotes.flush(tick, matchInfo.household?.reserve ?? 1, quiet)) {
+    showNote(n.text, n.ms);
+    logMoment(n.text, !/ takes /.test(n.text));
+  }
+}
+/** What a new match report says about the household: the crews to the renderer, the roster to the book and the panel. */
+function householdMatch(info: MatchInfo) {
+  renderer.setCrews(info.crews);
+  if (info.stationKinds) stationKinds = info.stationKinds;
+  if (info.household) {
+    householdBook.learn(info.household);
+    if (!hhPanel.hidden) renderHousehold();
+  }
+}
+/** A new world: forget the people and the crews. */
+function householdReset() {
+  householdBook.clear();
+  householdNotes.clear();
+  stationKinds = new Int8Array(0);
+  pendingFirst = null;
+  hhPanel.hidden = true;
+  renderer.setCrews(null);
+}
+/** A gun's place for the panel: its slot's number and weapon ("2 Mortar"). */
+function hhGunName(index: number): string | null {
+  const e = ALL_EMP[index];
+  const slot = index - BASE;
+  if (!e || slot < 0 || slot >= SLOTS) return null;
+  return `${slot + 1} ${WEAPONS[e.weapon].name}`;
+}
+let hhShown = "";
+function renderHousehold() {
+  const r = matchInfo?.household;
+  if (!r) return;
+  const model = panelModel(r, hhGunName);
+  const first = pendingFirst && performance.now() - pendingFirst.at < PENDING_MS && r.first !== pendingFirst.v ? pendingFirst.v : r.first;
+  if (pendingFirst && (r.first === pendingFirst.v || performance.now() - pendingFirst.at >= PENDING_MS)) pendingFirst = null;
+  const key = JSON.stringify([model, first]);
+  if (key === hhShown) return;
+  hhShown = key;
+  const list = $("hh-list");
+  list.textContent = "";
+  for (const line of model.lines) {
+    const row = document.createElement("div");
+    row.className = line.head ? "hh-row head" : "hh-row";
+    const label = document.createElement("span");
+    label.className = "hh-label";
+    label.textContent = line.label;
+    row.append(label);
+    if (!line.head) {
+      const people = document.createElement("span");
+      people.className = "hh-people";
+      for (const p of line.people) {
+        const el = document.createElement("span");
+        el.className = `hh-p ${p.state}`;
+        el.append(p.text);
+        // A gun's men show their skill (the first character of a gun's label is its slot's number).
+        if (p.state === "post" && line.label[0] >= "0" && line.label[0] <= "9") {
+          const pips = document.createElement("span");
+          pips.className = "pips";
+          pips.title = skillName(p.level);
+          for (let i = 0; i < 3; i++) {
+            const dot = document.createElement("i");
+            if (i < p.level) dot.className = "on";
+            pips.append(dot);
+          }
+          el.append(pips);
+        }
+        people.append(el);
+      }
+      row.append(people);
+    }
+    list.append(row);
+  }
+  const res = $("hh-reserve");
+  res.textContent = model.reserve;
+  res.classList.toggle("dry", r.reserve <= 0);
+  for (const b of document.querySelectorAll<HTMLButtonElement>("#household [data-first]")) b.setAttribute("aria-pressed", String(b.dataset.first === first));
+}
+function openHousehold() {
+  if (!playing() || !matchInfo?.household) return;
+  hhPanel.hidden = false;
+  hhShown = "";
+  renderHousehold();
+}
+function closeHousehold() {
+  hhPanel.hidden = true;
+}
+function toggleHousehold() {
+  if (hhPanel.hidden) openHousehold();
+  else closeHousehold();
+}
+$("household-btn").addEventListener("click", () => {
+  $<HTMLButtonElement>("household-btn").blur();
+  toggleHousehold();
+});
+$("household-close").addEventListener("click", closeHousehold);
+for (const b of document.querySelectorAll<HTMLButtonElement>("#household [data-first]")) {
+  b.addEventListener("click", () => {
+    b.blur();
+    if (!playing() || !matchInfo || matchInfo.result) return;
+    const first = b.dataset.first as FirstKind;
+    send({ t: "input", input: { kind: "household", first } });
+    sound.ui("click");
+    pendingFirst = { v: first, at: performance.now() };
+    hhShown = "";
+    renderHousehold();
+  });
+}
+
+/** The weapon card's crew line: two figures (filled at his post, hollow for an empty post, a dot for a replacement on his way) and skill pips. */
+let crewShown = "";
+function setCrewCard(c: CrewReport | null) {
+  const line = $("w-crew"), note = $("w-crew-note");
+  const key = c ? `${c.men}|${c.level}|${c.way}` : "";
+  if (key === crewShown) return;
+  crewShown = key;
+  line.hidden = !c;
+  const text = c ? crewShortLine(c.men) : "";
+  note.hidden = !text;
+  note.textContent = text;
+  if (!c) return;
+  const SVG: Record<string, string> = {
+    man: '<svg viewBox="0 0 14 18" aria-hidden="true"><g class="man"><circle cx="7" cy="4" r="3"/><path d="M2 17v-5a5 5 0 0 1 10 0v5z"/></g></svg>',
+    empty: '<svg viewBox="0 0 14 18" aria-hidden="true"><g class="hollow" stroke-width="1.3"><circle cx="7" cy="4" r="2.7"/><path d="M2.4 16.4v-4.4a4.6 4.6 0 0 1 9.2 0v4.4z"/></g></svg>',
+    way: '<svg viewBox="0 0 14 18" aria-hidden="true"><circle class="way" cx="7" cy="10" r="2.6"/></svg>',
+  };
+  const men = $("w-men");
+  men.innerHTML = crewPosts(c).map((p) => SVG[p]).join("");
+  men.title = crewTitle(c);
+  men.setAttribute("aria-label", crewTitle(c));
+  const skill = $("w-skill");
+  skill.hidden = c.men === 0;
+  skill.textContent = "";
+  for (let i = 0; i < 3; i++) {
+    const dot = document.createElement("i");
+    if (i < c.level) dot.className = "on";
+    skill.append(dot);
+  }
+  skill.title = `${skillName(c.level)} crew`;
+  skill.setAttribute("aria-label", `${skillName(c.level)} crew`);
+}
+
 // ---- HUD -------------------------------------------------------------------------
 const hud = {
   name: $("w-name"),
@@ -1982,6 +2205,7 @@ function updateHud(force = false) {
     hud.reloadFill.style.transform = "scaleX(0)";
     hud.target.textContent = "";
     drawPips(hud.pips, null);
+    setCrewCard(null);
     setExtra("<kbd>Space</kbd> buys one");
     hud.reticle.hidden = true;
     return;
@@ -1994,6 +2218,9 @@ function updateHud(force = false) {
   hud.reload.textContent = out ? outShort(current) : r > 0 ? `Reloading ${(r / 60).toFixed(1)} s` : dry || "Ready";
   hud.reloadFill.style.transform = `scaleX(${out ? 0 : 1 - r / w.reload})`;
   drawPips(hud.pips, box);
+  // 3.6: the crew of the gun you ride (a match only: the Practice range's guns all have two).
+  setCrewCard(isMatch() ? crewOf(matchInfo?.crews, gid(current)) : null);
+  if (!hhPanel.hidden) renderHousehold();
   weaponPanel.classList.toggle("loaded", r === 0 && !out && !dry);
   weaponPanel.classList.toggle("out", out);
   const hitText = aimHelp === "full" && aimHit ? describeHit(aimHit) : "";
@@ -2181,7 +2408,9 @@ function startMode(m: Mode, net?: OnlineStart, replay?: ReplayFile) {
   prevGate = null;
   matchLog = [];
   malletAct.clear();
-  lastEnemyMasonNote = lastGoldNote = -1e9;
+  lastEnemyMasonNote = lastGoldNote = lastOrganNote = -1e9;
+  organWaitSaid = [0, 0, 0];
+  organWatch.reset();
   $("storm").hidden = true;
   $("sudden").hidden = true;
   $("clock").classList.remove("sudden");
@@ -2304,6 +2533,7 @@ function resetLocal() {
   lastFoes = 0;
   everMoved.fill(0);
   tally = null;
+  householdReset();
   trails.fill(null);
   landing.fill(null);
   recording.clear();
@@ -2502,14 +2732,14 @@ repairChips.forEach((b) =>
   }),
 );
 
-/** Switch your masons on or off for one kind of section (Alt+1 to 4). */
+/** Switch your masons on or off for one kind of section (Alt+1 to 5). */
 function toggleRepair(kind: RepairKind, on?: boolean) {
   if (!playing() || !matchInfo || matchInfo.result) return;
   const now = on ?? !matchInfo.repairs[kind];
   send({ t: "input", input: { kind: "repair", repair: kind, on: now } });
   matchInfo.repairs = { ...matchInfo.repairs, [kind]: now };
   updateRepairs();
-  const names: Record<RepairKind, string> = { gate: "Gate", walls: "Wall", towers: "Tower", keep: "Keep" };
+  const names: Record<RepairKind, string> = { gate: "Gate", walls: "Wall", towers: "Tower", keep: "Keep", works: "Works" };
   showNote(`${names[kind]} repairs ${now ? "on" : "off"}`, 2400);
 }
 
@@ -2608,6 +2838,17 @@ function updateRepairs() {
   });
   const el = $("masons");
   const t = masonText(info.masons[ME]);
+  // 3.5: idle masons say why an organ of yours that is down is not being put back.
+  if (info.masons[ME].up && !info.masons[ME].job && info.organs) {
+    for (let k = 0; k < info.organs[ME].length; k++) {
+      const w = info.organs[ME][k].up ? null : organWaitText(k, info.organs[ME][k].wait);
+      if (w) {
+        t.short = w.short;
+        t.long = w.long;
+        break;
+      }
+    }
+  }
   if (el.textContent !== t.short) el.textContent = t.short;
   el.title = t.long;
   el.classList.toggle("wait", info.masons[ME].hold === 1 || info.masons[ME].hold === 3);
@@ -2648,12 +2889,13 @@ function updateStorm() {
 function onMatch(info: MatchInfo) {
   const prev = matchInfo;
   moments.match(info);
-  matchInfo = { ...info, structures: info.structures ?? prev?.structures ?? null, masonry: info.masonry ?? prev?.masonry ?? null, stats: info.stats ?? prev?.stats ?? null, down: info.down ?? prev?.down ?? null };
+  matchInfo = { ...info, structures: info.structures ?? prev?.structures ?? null, masonry: info.masonry ?? prev?.masonry ?? null, stats: info.stats ?? prev?.stats ?? null, down: info.down ?? prev?.down ?? null, household: info.household ?? prev?.household ?? null };
   applyPending(matchInfo);
   threat.update(info.lanes, ME);
   updateWaves();
   updateGangs(info);
   soundscape.match(info, ME, FOE);
+  householdMatch(info);
   updateRepairs();
   updateStorm();
   renderer.setPowder(info.powder, info.boxes);
@@ -2676,7 +2918,10 @@ function onMatch(info: MatchInfo) {
       }
     }
     prevGate = { hits: [info.gateHits[0], info.gateHits[1]], open: [info.gateOpen[0], info.gateOpen[1]] };
-    if (prev) momentsOf(prev, info);
+    if (prev) {
+      momentsOf(prev, info);
+      organNotes(prev, info);
+    }
     advise(info);
   }
   nudgeBuild(info);
@@ -2764,6 +3009,61 @@ function momentsOf(prev: MatchInfo, info: MatchInfo) {
     const t = at * 3600;
     if (prev.tick < t && info.tick >= t) showNote(text, 5000);
   }
+}
+/** 3.5: notes for the organs (the bell, the crane, the signal mast): yours down or back, theirs down as a toast, why one of yours waits. */
+const ORGAN_DOWN = ["Your bell is down: your guns fire late", "Your crane is down: masons build only the lowest 4 m", "Your signal mast is down: orders reach only new waves"];
+const ORGAN_UP = ["Your bell rings again", "Your crane is back", "Your signal mast is back up"];
+const ORGAN_THEIRS = ["Their bell is down", "Their crane is down", "Their signal mast is down"];
+/** Why one of yours waits (sim OrganWait 1 to 3): said once as it starts, and on the masons' line while it lasts. */
+function organWaitText(organ: number, wait: number): { short: string; long: string } | null {
+  if (wait === 1) return organ === 0 ? { short: "bell waits", long: "The bell waits for its tower" } : { short: "mast waits", long: "The signal mast waits for the keep's roof" };
+  if (wait === 2) return { short: "crane down", long: "The crane is down: high work waits" };
+  if (wait === 3) return { short: "works off", long: "Works repairs are off (Alt+5)" };
+  return null;
+}
+let organWaitSaid = [0, 0, 0];
+let lastOrganNote = -1e9;
+function organNotes(prev: MatchInfo, info: MatchInfo) {
+  if (!info.organs || !prev.organs) return;
+  info.organs[ME].forEach((o, k) => {
+    const was = prev.organs[ME][k];
+    // 3.6: a bell or a mast without its keeper is silent: it says why (and when he is back, that it works again).
+    if (was.keeper !== false && o.keeper === false && o.up) {
+      const t = keeperNote(k, o.up, o.keeper);
+      if (t) {
+        showNote(t, 4500);
+        logMoment(t, true);
+        lastOrganNote = info.tick;
+      }
+    } else if (was.keeper === false && o.keeper !== false && o.up && k !== 1) {
+      showNote(ORGAN_UP[k], 3500);
+      logMoment(ORGAN_UP[k]);
+      lastOrganNote = info.tick;
+    }
+    if (was.up && !o.up) {
+      showNote(ORGAN_DOWN[k], 4500);
+      logMoment(ORGAN_DOWN[k], true);
+      lastOrganNote = info.tick;
+      organWaitSaid[k] = 0;
+    } else if (!was.up && o.up) {
+      showNote(ORGAN_UP[k], 3500);
+      logMoment(ORGAN_UP[k]);
+      lastOrganNote = info.tick;
+    }
+    const w = !o.up ? organWaitText(k, o.wait) : null;
+    if (!w) organWaitSaid[k] = 0;
+    else if (organWaitSaid[k] !== o.wait && info.tick - lastOrganNote >= 180) {
+      organWaitSaid[k] = o.wait;
+      lastOrganNote = info.tick;
+      showNote(w.long, 3500);
+    }
+  });
+  info.organs[FOE].forEach((o, k) => {
+    if (prev.organs[FOE][k].up && !o.up) {
+      showMachineToast(ORGAN_THEIRS[k]);
+      logMoment(ORGAN_THEIRS[k]);
+    }
+  });
 }
 let lastEnemyMasonNote = -1e9;
 let lastGoldNote = -1e9;
@@ -2914,6 +3214,9 @@ function endLine(r: NonNullable<MatchInfo["result"]>): { short: string; long: st
   return won ? { short: "The enemy keep has fallen", long: "The enemy keep's banner is on the ground." } : { short: "Your keep has fallen", long: "Your keep's banner is on the ground." };
 }
 
+/** 3.6: people of a side's household lost (TeamStats.householdLost; "" until the match's stats carry it). */
+const householdLost = (s: { householdLost: number }): number => s.householdLost;
+
 function showEnd() {
   const info = matchInfo;
   if (!info || !info.result || !playing()) return;
@@ -2949,6 +3252,7 @@ function showEnd() {
     // After M5: guns knocked out.
     ["Guns silenced", st ? st[a].gunsSilenced : "", st ? st[b].gunsSilenced : ""],
     ["Men lost", info.fallen[a], info.fallen[b]],
+    ["Household lost", st ? householdLost(st[a]) : "", st ? householdLost(st[b]) : ""],
     ["Waves sent", info.waves[a], info.waves[b]],
     ["Ladders raised", st ? st[a].laddersRaised : "", st ? st[b].laddersRaised : ""],
     ["Storms begun", st ? st[a].stormsBegun : "", st ? st[b].stormsBegun : ""],
@@ -3041,6 +3345,7 @@ let featTimer: ReturnType<typeof setTimeout> | undefined;
 let featToastMs = 5200;
 function showFeatToast(list: Array<{ def: FeatDef; value: number }>) {
   const el = $("feat-toast");
+  $("feat-toast-tag").textContent = "Feat";
   const { def, value } = list[0];
   const size = def.unit && value > 1 ? ` (${value} ${def.unit})` : "";
   $("feat-toast-name").textContent = def.name + size;
@@ -3048,6 +3353,20 @@ function showFeatToast(list: Array<{ def: FeatDef; value: number }>) {
   el.hidden = false;
   el.classList.remove("show");
   void el.offsetWidth; // restart the slide
+  el.classList.add("show");
+  clearTimeout(featTimer);
+  featTimer = setTimeout(() => (el.hidden = true), featToastMs);
+}
+
+/** 3.5: one short line in the feat toast's place for something you did to their castle ("Their bell is down"). */
+function showMachineToast(text: string) {
+  const el = $("feat-toast");
+  $("feat-toast-tag").textContent = "Machines";
+  $("feat-toast-name").textContent = text;
+  $("feat-toast-hint").textContent = "";
+  el.hidden = false;
+  el.classList.remove("show");
+  void el.offsetWidth;
   el.classList.add("show");
   clearTimeout(featTimer);
   featTimer = setTimeout(() => (el.hidden = true), featToastMs);
@@ -3081,7 +3400,9 @@ $("book-close").addEventListener("click", () => {
 });
 
 let noteTimer: ReturnType<typeof setTimeout> | undefined;
+let lastNoteAt = -1e9;
 function showNote(text: string, ms: number) {
+  lastNoteAt = performance.now();
   const note = $("note");
   note.textContent = text;
   note.hidden = false;
@@ -3894,6 +4215,8 @@ function frame(wall: number) {
   if (p.prev) step(-1);
   if (p.overview) toggleOverview();
   if (p.help) help.hidden = !help.hidden;
+  if (p.household && !estate.wheelOpen) toggleHousehold();
+  if (p.esc && !hhPanel.hidden && !estate.wheelOpen) closeHousehold();
   if (p.pause && $("menu").hidden && $("end").hidden) setPause(!userPause);
   if (p.shotCam) toggleShotCam();
   if (p.impact) toggleImpactCam();
@@ -4005,7 +4328,10 @@ function frame(wall: number) {
     const cam = renderer.listener();
     groupMarks.place(mode !== null && view === "overview", (x, y, z) => renderer.project(x, y, z), cam, innerWidth, innerHeight, dt);
   }
-  eyeHud.update(now, { held: mode !== null && !blocked && !estate.wheelOpen && !film.active && !player.playing && input.down(EYE_KEY), overview: view === "overview", me: ME, mouse: pointerAt, centre: { x: canvas.clientWidth / 2, y: canvas.clientHeight / 2 } });
+  eyeHud.update(now, { held: mode !== null && !blocked && !estate.wheelOpen && !film.active && !player.playing && input.down(EYE_KEY), overview: view === "overview", me: ME, mouse: pointerAt, centre: { x: canvas.clientWidth / 2, y: canvas.clientHeight / 2 }, spotter: spotterWorks() });
+  // 3.5: the bells swing while they ring (the soundscape rings them; organWatch keeps the time).
+  renderer.setBellRinging(0, organWatch.bellRinging(0));
+  renderer.setBellRinging(1, organWatch.bellRinging(1));
   if (!paused) renderer.render(dt);
   estate.update(now);
   if (estate.wheelOpen !== wheelShown) {
@@ -4141,6 +4467,34 @@ else {
   },
   get mapBig() {
     return mapBig;
+  },
+  /** 3.5 test hook: where the mortar's wind ring is drawn (null: not drawn, as without a spotter's tower), and the still-air landing it is drawn beside. */
+  get windRing() {
+    return windRingAt ? { ring: windRingAt, still: predicted } : null;
+  },
+  /** 3.5 test hook: how many times each castle's bell has begun to ring, and since when it rings now (-1: not). */
+  bells() {
+    return { rings: [...organWatch.rings], since: [organWatch.bellRinging(0), organWatch.bellRinging(1)] };
+  },
+  /** 3.6 test hook: a household event as the frame would carry it (33 down, 34 up, 35 reserve; team, station, seat, person), at the frame now. */
+  householdEvent(kind: number, a: number, b = 0, c = 0, d = 0) {
+    householdEvent(kind, a, b, c, d, lastFrameTick);
+  },
+  /** 3.6 test hooks: the match id of your first emplacement, the marks the minimap last drew for each gun (Gun.*), and how many emplacements there are. */
+  get emplacementBase() {
+    return BASE;
+  },
+  get mapGunKinds() {
+    return ALL_EMP.map((_, i) => mapGuns[i * GUN_STRIDE + 2]);
+  },
+  /** 3.6 test hook: the household panel's state (open, the reserve line, the lines, which first is pressed). */
+  get householdPanel() {
+    return {
+      open: !hhPanel.hidden,
+      reserve: $("hh-reserve").textContent,
+      lines: Array.from(document.querySelectorAll("#hh-list .hh-row")).map((r) => r.textContent ?? ""),
+      first: Array.from(document.querySelectorAll<HTMLButtonElement>("#household [data-first]")).filter((b) => b.getAttribute("aria-pressed") === "true").map((b) => b.dataset.first),
+    };
   },
   /** M6 test hook: lay fields over every match report the page gets (null: none). */
   patchMatch(p: Partial<MatchInfo> | null) {

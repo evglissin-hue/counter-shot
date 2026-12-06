@@ -6,6 +6,7 @@
 
 import {
   AI_PLANS,
+  allowedOn,
   BUILDING_KINDS,
   BUILDING_REBUILD,
   BUILDINGS,
@@ -15,13 +16,17 @@ import {
   MIX_NAMES,
   PLOTS,
   POWDER,
+  SLOTS_PER_CASTLE,
   REGISTER,
+  REPAIR_KINDS,
   ROUTE_NAMES,
   TUTOR,
   UPGRADES,
   WAVES,
   WEAPON_COST,
+  StationKind,
   type AiLevel,
+  type FirstKind,
   type AiStep,
   type AiName,
   type MixName,
@@ -46,7 +51,7 @@ export class Steward {
   private order: Order = Order.Advance;
   /** Tick its standing order was last changed (an order holds a while before it changes again). */
   private orderAt = -1e9;
-  private repairs: Record<RepairKind, boolean> = { gate: true, walls: true, towers: true, keep: true };
+  private repairs: Record<RepairKind, boolean> = { gate: true, walls: true, towers: true, keep: true, works: true };
   /** Each barracks plot's route and mix as it last set them (to send only changes), and which route its waves take next in turn. */
   private routes: Array<RouteName | null> = PLOTS.map(() => null);
   private mixes: Array<MixName | null> = PLOTS.map(() => null);
@@ -77,18 +82,54 @@ export class Steward {
     // Its castle as it finds it (M5 audit: taking over a friend's castle mid-match, it assumed Advance and every repair on).
     this.order = m.army.order[team] as Order;
     this.repairs = { ...m.repairs[team] };
+    this.first = m.world.household?.first[team] ?? "guns";
   }
 
   private get gold(): number {
     return this.m.gold[this.team];
   }
 
-  /** One look at the castle: a build or a buy, the barracks, the orders, the repairs. */
+  /** One look at the castle: a build or a buy, the barracks, the orders, the repairs, who its reserve replaces first. */
   look(tick: number) {
     this.build(tick);
     this.barracks(tick);
     this.orders(tick);
     this.switches(tick);
+    this.household(tick);
+  }
+
+  /** 3.6: who its reserve replaces first, as it last set it (a match starts at guns), and the tick of its next look at it. */
+  private first: FirstKind;
+  private nextFirst = 0;
+
+  /** What it should replace first now: its masons when two are lost and pieces are down, its boys when two are lost and a gun cannot pay (guns come first while a seasoned crew is short), else its guns. */
+  chooseFirst(): FirstKind {
+    const m = this.m, team = this.team;
+    if (V.seatsLost(m, team, StationKind.Mason) >= 2 && m.world.works && m.world.works.status(team).left > 0) return "walls";
+    if (V.seatsLost(m, team, StationKind.Boy) >= 2 && !V.veteranShort(m, team) && this.gunCannotPay()) return "powder";
+    return "guns";
+  }
+
+  /** Does one of its armed guns lack the powder for a shot? (With no magazine system, none does.) */
+  private gunCannotPay(): boolean {
+    const c = this.m.world.carriers;
+    if (!c) return false;
+    const first = firstSlot(this.team);
+    for (let i = first; i < first + SLOTS_PER_CASTLE; i++) {
+      const e = this.m.emplacements[i];
+      if (e && !e.empty && !c.canPay(e.id)) return true;
+    }
+    return false;
+  }
+
+  /** Every 10 s: send the household's order only when its choice changes. */
+  private household(tick: number) {
+    if (!this.L.household || this.stage || tick < this.nextFirst) return;
+    this.nextFirst = tick + 10 * 60;
+    const want = this.chooseFirst();
+    if (want === this.first) return;
+    this.first = want;
+    this.send(tick, { kind: "household", first: want });
   }
 
   private build(tick: number) {
@@ -194,9 +235,9 @@ export class Steward {
     }
     const cost = BUILDINGS.magazine.cost;
     if (ruin && this.gold < cost) return false;
-    // Back plots first (the plot numbers run front to back, so the last free one).
+    // Back plots first (the plot numbers run front to back, so the last free one), on a plot a magazine may take (3.5).
     for (let p = PLOTS.length - 1; p >= 0; p--) {
-      if (st.slot(team, p).state !== PlotState.Empty) continue;
+      if (st.slot(team, p).state !== PlotState.Empty || !allowedOn("magazine", p)) continue;
       if (this.gold >= cost) {
         this.send(tick, { kind: "build", plot: p, building: "magazine" });
         this.magAskedAt = tick;
@@ -242,7 +283,8 @@ export class Steward {
   /** Could a step still be done (or is it in the way of nothing)? */
   private possible(s: AiStep): boolean {
     const m = this.m;
-    if (s.kind === "build") return m.world.structures!.slot(this.team, s.plot).state === PlotState.Empty;
+    // 3.5: a build step on a plot its kind may not take is passed over (the match would refuse it).
+    if (s.kind === "build") return allowedOn(s.building, s.plot) && m.world.structures!.slot(this.team, s.plot).state === PlotState.Empty;
     const e = m.emplacements[firstSlot(this.team) + s.slot];
     if (!e) return false;
     if (s.kind === "buy") return !!e.empty && (e.allowed ?? []).includes(s.weapon);
@@ -433,13 +475,15 @@ export class Steward {
     this.send(tick, { kind: "order", order });
   }
 
-  /** Repairs: the keep and the gate always; walls and towers while there is gold for them. */
+  /** Repairs: the keep, the gate and (3.5) the works always; walls and towers while there is gold for them. */
   private switches(tick: number) {
     const g = this.gold, r = this.repairs;
     // With a margin either way, so the switches do not flick back and forth as gold comes and goes.
     const tutor = this.stage ? TUTOR.repairs[this.stage()] : null;
-    const want: Record<RepairKind, boolean> = tutor ? { gate: tutor.includes("gate"), walls: tutor.includes("walls"), towers: tutor.includes("towers"), keep: false } : { gate: true, keep: true, walls: r.walls ? g >= 15 : g >= 40, towers: r.towers ? g >= 50 : g >= 120 };
-    for (const k of ["gate", "walls", "towers", "keep"] as RepairKind[]) {
+    const want: Record<RepairKind, boolean> = tutor
+      ? { gate: tutor.includes("gate"), walls: tutor.includes("walls"), towers: tutor.includes("towers"), keep: false, works: tutor.includes("works") }
+      : { gate: true, keep: true, works: true, walls: r.walls ? g >= 15 : g >= 40, towers: r.towers ? g >= 50 : g >= 120 };
+    for (const k of REPAIR_KINDS) {
       if (want[k] === this.repairs[k]) continue;
       this.repairs[k] = want[k];
       this.send(tick, { kind: "repair", repair: k, on: want[k] });
