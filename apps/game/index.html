@@ -662,6 +662,51 @@ body.photoing #replay { visibility: hidden; }
 </style>
 <style id="q-alerts">
 /* Quality pass: notes by tone, the note trail, the under fire cue, the hit mark, key hints. One task owns this block. */
+/* Notes by tone: the left edge and a small sign (a mask, so #note holds only its text). */
+#note::before { content: ""; display: inline-block; width: 14px; height: 14px; margin: -2px 8px 0 0; vertical-align: middle; background: currentColor; -webkit-mask: var(--sign) center / contain no-repeat; mask: var(--sign) center / contain no-repeat; }
+#note.tone-info { --sign: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 20 20%22 fill=%22none%22 stroke=%22%23000%22 stroke-width=%221.6%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Ccircle cx=%2210%22 cy=%2210%22 r=%222.5%22 fill=%22%23000%22 stroke=%22none%22/%3E%3C/svg%3E"); --edge: var(--brass); }
+#note.tone-good { --sign: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 20 20%22 fill=%22none%22 stroke=%22%23000%22 stroke-width=%221.6%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M4 10.5l4 4 8-9%22/%3E%3C/svg%3E"); --edge: var(--good); }
+#note.tone-bad { --sign: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 20 20%22 fill=%22none%22 stroke=%22%23000%22 stroke-width=%221.6%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M10 3l7.5 13h-15z%22/%3E%3Cpath d=%22M10 8v4M10 14.2v.3%22/%3E%3C/svg%3E"); --edge: var(--bad); }
+#note.tone-info::before { color: var(--brass); }
+#note.tone-good::before { color: var(--good); }
+#note.tone-bad::before { color: var(--bad); }
+#note.tone-good, #note.tone-bad, #note.tone-info { border-left-color: var(--edge); }
+/* The notes just replaced: two lines at most, newest first, fading out. */
+.note-trail { display: flex; flex-direction: column; align-items: center; gap: 4px; max-width: 100%; pointer-events: none; }
+.note-trail:empty { display: none; }
+.trail-line { font: 500 12.5px/1.25 var(--ui); color: var(--ink); opacity: 0.7; padding: 4px 10px; max-width: 100%; background: var(--glass); border: 1px solid var(--line); border-left: 3px solid var(--bad); border-radius: 8px; }
+.trail-line.tone-info { border-left-color: var(--brass); }
+.trail-line.tone-good { border-left-color: var(--good); }
+.trail-line.tone-bad { border-left-color: var(--bad); }
+@keyframes trail-out { from { opacity: 0.7; } to { opacity: 0; } }
+/* Under fire: a red edge, once. */
+.underfire { position: absolute; inset: 0; pointer-events: none; opacity: 0; box-shadow: inset 0 0 120px 30px rgba(216, 66, 74, 0.38); }
+.underfire.strong { box-shadow: inset 0 0 120px 30px rgba(216, 66, 74, 0.6); }
+.underfire.pulse { animation: underfire 700ms ease-out forwards; }
+.underfire.pulse.strong { animation-duration: 1100ms; }
+@keyframes underfire { from { opacity: 1; } to { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .underfire { display: none; } }
+/* The hit mark: four ticks with an open middle at the sight. */
+.hitmark { position: absolute; left: 50%; top: 50%; width: 0; height: 0; pointer-events: none; --hs: 22px; --c-o: #fff; --c-i: #fff; }
+@supports (left: round(down, 50%, 1px)) { .hitmark { left: round(down, 50%, 1px); top: round(down, 50%, 1px); } }
+.hitmark svg { position: absolute; left: calc(var(--hs) / -2); top: calc(var(--hs) / -2); width: var(--hs); height: var(--hs); overflow: visible; }
+.hitmark path { fill: none; stroke-linecap: butt; vector-effect: non-scaling-stroke; }
+.hitmark path.ink { stroke: rgba(0, 0, 0, 0.7); stroke-width: 4px; }
+.hitmark path.tick { stroke-width: 2px; }
+.hitmark path.tick.o { stroke: var(--c-o); }
+.hitmark path.tick.i { stroke: var(--c-i); }
+.hitmark.k-stone { --c-o: #fff; --c-i: #fff; }
+.hitmark.k-man { --c-o: #ffd27a; --c-i: #ffd27a; }
+.hitmark.k-gun, .hitmark.k-keep { --hs: 30px; --c-o: var(--bad); --c-i: #ffd27a; }
+.hitmark.on svg { animation: hit-pop 320ms ease-out forwards; }
+@keyframes hit-pop { from { transform: scale(1.25); opacity: 1; } 70% { opacity: 1; } to { transform: scale(1); opacity: 0; } }
+@keyframes hit-fade { from { opacity: 1; } 70% { opacity: 1; } to { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .hitmark.on svg { animation-name: hit-fade; } }
+/* Key hints: a row of keys and words on top of the weapon card. */
+.keyhints { display: flex; flex-wrap: nowrap; gap: 10px; overflow: hidden; white-space: nowrap; padding: 0 0 7px; margin-bottom: 1px; border-bottom: 1px solid var(--line); font: 500 12px/1 var(--ui); color: var(--ink-dim); }
+.keyhints .kh { display: inline-flex; align-items: center; gap: 4px; }
+.keyhints kbd { margin: 0; }
+.keyhints kbd + kbd { margin-left: -1px; }
 </style>
 <style id="q-build">
 /* Quality pass: the build menu. One task owns this block. */
@@ -674,6 +719,14 @@ body.photoing #replay { visibility: hidden; }
 </style>
 <style id="q-look">
 /* Quality pass: the reticles and anything the look task adds to the page. One task owns this block. */
+/* A reticle per gun: pixel sharp and centred (a drawing on the element's own pseudo, no extra nodes). */
+.reticle { --rx: 50%; }
+@supports (left: round(down, 50%, 1px)) { .reticle { left: round(down, 50%, 1px); top: round(down, 50%, 1px); } }
+.reticle.r-long::before, .reticle.r-chain::before, .reticle.r-swivel::before { content: ""; left: -32px; top: -32px; width: 64px; height: 64px; background-color: transparent; background-repeat: no-repeat; background-position: center; box-shadow: none; }
+.reticle.r-long::after, .reticle.r-chain::after, .reticle.r-swivel::after { content: none; }
+.reticle.r-long::before { background-image: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%2264%22 height=%2264%22 viewBox=%22-32 -32 64 64%22 shape-rendering=%22crispEdges%22%3E%3Crect x=%22-10%22 y=%22-2%22 width=%229%22 height=%224%22 fill=%22rgba(0,0,0,0.6)%22/%3E%3Crect x=%221%22 y=%22-2%22 width=%229%22 height=%224%22 fill=%22rgba(0,0,0,0.6)%22/%3E%3Crect x=%22-2%22 y=%22-10%22 width=%224%22 height=%229%22 fill=%22rgba(0,0,0,0.6)%22/%3E%3Crect x=%22-2%22 y=%221%22 width=%224%22 height=%226%22 fill=%22rgba(0,0,0,0.6)%22/%3E%3Crect x=%22-6%22 y=%226%22 width=%2212%22 height=%224%22 fill=%22rgba(0,0,0,0.6)%22/%3E%3Crect x=%22-5%22 y=%2214%22 width=%2210%22 height=%224%22 fill=%22rgba(0,0,0,0.6)%22/%3E%3Crect x=%22-4%22 y=%2222%22 width=%228%22 height=%224%22 fill=%22rgba(0,0,0,0.6)%22/%3E%3Crect x=%22-9%22 y=%22-1%22 width=%227%22 height=%222%22 fill=%22%23f4f6f8%22/%3E%3Crect x=%222%22 y=%22-1%22 width=%227%22 height=%222%22 fill=%22%23f4f6f8%22/%3E%3Crect x=%22-1%22 y=%22-9%22 width=%222%22 height=%227%22 fill=%22%23f4f6f8%22/%3E%3Crect x=%22-1%22 y=%222%22 width=%222%22 height=%224%22 fill=%22%23f4f6f8%22/%3E%3Crect x=%22-5%22 y=%227%22 width=%2210%22 height=%222%22 fill=%22%23f4f6f8%22/%3E%3Crect x=%22-4%22 y=%2215%22 width=%228%22 height=%222%22 fill=%22%23f4f6f8%22/%3E%3Crect x=%22-3%22 y=%2223%22 width=%226%22 height=%222%22 fill=%22%23f4f6f8%22/%3E%3C/svg%3E"); }
+.reticle.r-chain::before { background-image: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%2264%22 height=%2264%22 viewBox=%22-32 -32 64 64%22 shape-rendering=%22crispEdges%22%3E%3Crect x=%22-19%22 y=%22-2%22 width=%2218%22 height=%224%22 fill=%22rgba(0,0,0,0.6)%22/%3E%3Crect x=%221%22 y=%22-2%22 width=%2218%22 height=%224%22 fill=%22rgba(0,0,0,0.6)%22/%3E%3Crect x=%22-19%22 y=%22-6%22 width=%224%22 height=%228%22 fill=%22rgba(0,0,0,0.6)%22/%3E%3Crect x=%2215%22 y=%22-6%22 width=%224%22 height=%228%22 fill=%22rgba(0,0,0,0.6)%22/%3E%3Crect x=%22-2%22 y=%22-8%22 width=%224%22 height=%226%22 fill=%22rgba(0,0,0,0.6)%22/%3E%3Crect x=%22-2%22 y=%222%22 width=%224%22 height=%226%22 fill=%22rgba(0,0,0,0.6)%22/%3E%3Crect x=%22-18%22 y=%22-1%22 width=%2216%22 height=%222%22 fill=%22%23f4f6f8%22/%3E%3Crect x=%222%22 y=%22-1%22 width=%2216%22 height=%222%22 fill=%22%23f4f6f8%22/%3E%3Crect x=%22-18%22 y=%22-5%22 width=%222%22 height=%226%22 fill=%22%23f4f6f8%22/%3E%3Crect x=%2216%22 y=%22-5%22 width=%222%22 height=%226%22 fill=%22%23f4f6f8%22/%3E%3Crect x=%22-1%22 y=%22-7%22 width=%222%22 height=%224%22 fill=%22%23f4f6f8%22/%3E%3Crect x=%22-1%22 y=%223%22 width=%222%22 height=%224%22 fill=%22%23f4f6f8%22/%3E%3C/svg%3E"); }
+.reticle.r-swivel::before { background-image: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%2264%22 height=%2264%22 viewBox=%22-32 -32 64 64%22%3E%3Ccircle r=%226%22 fill=%22none%22 stroke=%22rgba(0,0,0,0.6)%22 stroke-width=%224%22/%3E%3Ccircle r=%221%22 fill=%22none%22 stroke=%22rgba(0,0,0,0.6)%22 stroke-width=%222%22/%3E%3Ccircle r=%226%22 fill=%22none%22 stroke=%22%23f4f6f8%22 stroke-width=%222%22/%3E%3Ccircle r=%221%22 fill=%22%23f4f6f8%22/%3E%3C/svg%3E"); }
 </style>
 <!-- artifact-head-end -->
 </head>
