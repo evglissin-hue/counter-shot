@@ -55,6 +55,7 @@ export class Sound {
   private master!: GainNode;
   private limiter: DynamicsCompressorNode | null = null;
   private tap: MediaStreamAudioDestinationNode | null = null;
+  private music: GainNode | null = null;
   private dry!: GainNode;
   private reverbIn!: GainNode;
   private white!: AudioBuffer;
@@ -160,6 +161,21 @@ export class Sound {
       this.limiter.connect(this.tap);
     }
     return { stream: this.tap.stream, ctx };
+  }
+
+  /**
+   * The quality pass: a bus for the music player, under the master level and through the last limiter (so volume, mute, pause
+   * and the limiter cover it). Only on a live context: a test's offline render has no music.
+   */
+  musicBus(): { ctx: AudioContext; bus: GainNode } | null {
+    const ctx = this.ctx;
+    if (!(ctx instanceof AudioContext)) return null;
+    if (!this.music) {
+      this.music = ctx.createGain();
+      this.music.gain.value = 0;
+      this.music.connect(this.master);
+    }
+    return { ctx, bus: this.music };
   }
 
   /** The tab was hidden or shown. */

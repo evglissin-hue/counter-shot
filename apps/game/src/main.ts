@@ -101,6 +101,7 @@ import { GameRenderer } from "./render/GameRenderer";
 import { LAY_SECONDS } from "./render/works";
 import { glassFromFov } from "./render/glassLogic";
 import { Sound } from "./sound";
+import { Music, musicFor } from "./music";
 import { Soundscape } from "./soundscape";
 import { Pacer, SCALES } from "./pacing";
 import { Timeline } from "./timeline";
@@ -4360,6 +4361,16 @@ const unlock = () => sound.unlock();
 window.addEventListener("pointerdown", unlock, { capture: true });
 window.addEventListener("keydown", unlock, { capture: true });
 
+// The quality pass: music (the title theme on the menu, a low bed under a match, a piece for a win or a loss; none in a replay or a film).
+const music = new Music(() => sound.musicBus());
+const musicVolume = $<HTMLInputElement>("music-volume");
+musicVolume.value = String(Math.round(music.volume * 100));
+musicVolume.addEventListener("input", () => music.setVolume(Number(musicVolume.value) / 100));
+setInterval(() => {
+  const r = mode === "practice" ? null : (matchInfo?.result ?? null);
+  music.update(musicFor({ mode, result: r ? (r.winner === ME ? "won" : r.winner === FOE ? "lost" : "draw") : null, film: film.active, loading: !ready }));
+}, 250);
+
 // ---- start ------------------------------------------------------------------------------
 async function start() {
   try {
@@ -4430,6 +4441,10 @@ else {
   },
   get mode() {
     return mode;
+  },
+  /** The quality pass: what the music is doing (the state wanted, the track sounding, which tracks are loaded). */
+  get music() {
+    return music.view;
   },
   get match() {
     return matchInfo;
