@@ -625,6 +625,11 @@ body.photoing #replay { visibility: hidden; }
 .tip .tip-keys { display: inline-flex; gap: 2px; flex: none; margin-left: auto; }
 .tip .tip-keys kbd { height: 17px; margin: 1px 0 0; }
 @media (prefers-reduced-motion: reduce) { .tip { transition: none; } }
+/* The player's chair, round 1: a feat's toast sat on the guide; it stands above the weapon card now. */
+.feat-toast { top: auto; bottom: 212px; }
+@media (max-height: 640px) { .feat-toast { bottom: 196px; } }
+/* The middle road's cell is narrow: its name gives way to the count of your own men there. */
+.tc:not(.tc-l):not(.tc-r):has(.tc-mine:not(:empty)) .tc-name { visibility: hidden; }
 </style>
 <style id="q-hud">
 /* Quality pass: the gun tabs, the weapon card, the match bar. One task owns this block. */
@@ -1272,7 +1277,7 @@ body.title-screen #menu-title { font-size: 76px; line-height: 0.95; }
             <span class="small" id="level-record" hidden></span>
           </div>
         </div>
-        <button class="choice" id="replay-go"><svg class="ico ch-ico" data-icon="clock" aria-hidden="true"></svg><b>Watch a replay</b><span>Open a saved match file and watch it again, from either castle or the overview, at up to four times speed.</span></button>
+        <button class="choice" id="replay-go"><svg class="ico ch-ico" data-icon="play" aria-hidden="true"></svg><b>Watch a replay</b><span>Open a saved match file and watch it again, from either castle or the overview, at up to four times speed.</span></button>
         <p class="small" id="replay-why" role="alert" hidden></p>
         <input type="file" id="replay-file" accept=".json,application/json" hidden>
         <button class="choice" id="online-go"><svg class="ico ch-ico" data-icon="men" aria-hidden="true"></svg><b>Play a friend</b><span>The same match against a friend on their own laptop: one hosts, the other joins.</span><span class="ch-status" id="friend-record" hidden></span></button>
@@ -1320,9 +1325,9 @@ body.title-screen #menu-title { font-size: 76px; line-height: 0.95; }
         <button class="primary" id="end-again">Play again</button>
       </div>
       <div class="actions end-files">
-        <button id="end-save" title="Save the match as a file to watch again from the menu"><svg class="ico" data-icon="note" aria-hidden="true"></svg>Save the replay</button>
-        <button id="end-film" hidden title="The match's big moments, cut together"><svg class="ico" data-icon="clock" aria-hidden="true"></svg>Watch the film</button>
-        <button id="end-film-save" hidden title="Save the film as a video file"><svg class="ico" data-icon="check" aria-hidden="true"></svg>Save the film</button>
+        <button id="end-save" title="Save the match as a file to watch again from the menu"><svg class="ico" data-icon="save" aria-hidden="true"></svg>Save the replay</button>
+        <button id="end-film" hidden title="The match's big moments, cut together"><svg class="ico" data-icon="play" aria-hidden="true"></svg>Watch the film</button>
+        <button id="end-film-save" hidden title="Save the film as a video file"><svg class="ico" data-icon="film" aria-hidden="true"></svg>Save the film</button>
       </div>
       <div class="actions end-links">
         <button id="end-guided" hidden>Play the guided match again</button>

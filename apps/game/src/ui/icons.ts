@@ -72,6 +72,12 @@ const BODIES = {
   note: '<path d="M8 15V5l7-1.5V13"/><circle cx="6" cy="15" r="2"/><circle cx="13" cy="13" r="2"/>',
   /** Wind: three streams. */
   wind: '<path d="M3 7h8.5a2 2 0 1 0-2-2M3 10.5h12a2 2 0 1 1-2 2M3 14h6"/>',
+  /** Save a file: an arrow down into a tray. */
+  save: '<path d="M10 3v9M6.5 8.5L10 12l3.5-3.5M4 14v2.5h12V14"/>',
+  /** A film: a strip with its holes. */
+  film: '<path d="M4 4.5h12v11H4zM7 4.5v11M13 4.5v11M4 8h3M4 12h3M13 8h3M13 12h3"/>',
+  /** Play: a triangle. */
+  play: '<path d="M7 4.5l8 5.5-8 5.5z"/>',
   /** A target (marks, fire for effect). */
   target: '<circle cx="10" cy="10" r="6.5"/><circle cx="10" cy="10" r="2.5"/><path d="M10 2v3M10 15v3M2 10h3M15 10h3"/>',
 } as const;
