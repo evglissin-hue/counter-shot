@@ -628,6 +628,69 @@ body.photoing #replay { visibility: hidden; }
 </style>
 <style id="q-build">
 /* Quality pass: the build menu. One task owns this block. */
+.wheel { width: min(920px, calc(100% - 32px)); top: calc(64px + env(safe-area-inset-top, 0px)); max-height: calc(100% - 120px); padding: 12px 16px 14px; gap: 10px; }
+.wheel-head { align-items: center; gap: 12px; }
+.wheel-head .goldtxt { display: inline-flex; align-items: center; gap: 6px; font: 600 15px/1 var(--mono); color: var(--brass); }
+.wheel-head .goldtxt .ico { font-size: 17px; }
+.wheel-head .esc-hint { margin-left: auto; font: 12px/1 var(--ui); color: var(--ink-dim); }
+.wheel-head button { margin-left: 0; }
+.backrow { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.backrow button { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line); flex: none; }
+.backrow .subname { font: 22px/1 var(--display); flex: none; }
+.backrow p.small { margin: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; }
+.yardcol { display: grid; gap: 12px; justify-items: center; align-content: start; }
+.yard { width: min(300px, 100%); }
+.legend { display: grid; gap: 7px; width: min(300px, 100%); font: 12.5px/1.3 var(--ui); color: var(--ink-dim); }
+.legend > div { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 8px; align-items: center; }
+.legend .lg { justify-self: center; width: 18px; height: 12px; box-sizing: border-box; border-radius: 3px; }
+.legend .lg.ring { border: 1.5px solid var(--brass); box-shadow: 0 0 6px rgba(201, 154, 70, 0.55); }
+.legend .lg.ruin { border: 1.5px dashed var(--bad); }
+.legend .lg.key { width: auto; height: auto; }
+.legend kbd { margin: 0; }
+.yard .plot { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-width: 0; }
+.yard .plot .pi { display: grid; place-items: center; font-size: 18px; line-height: 0; color: var(--brass); }
+.yard .plot .pname { font: 500 10px/1 var(--ui); white-space: nowrap; hyphens: none; }
+.yard .plot:not(.empty) b { position: absolute; left: 3px; top: 2px; font-size: 9px; opacity: 0.8; }
+.yard .plot.narrow .pi { font-size: 16px; }
+.yard .plot.narrow:not(.empty) b { position: static; font-size: 9px; }
+.yard .plot.narrow:not(.empty) { gap: 1px; }
+.yard .plot.thin { flex-direction: row; gap: 3px; }
+.yard .plot.thin .pi { font-size: 13px; }
+.yard .plot.thin:not(.empty) b { position: static; font-size: 9px; }
+.yard .plot.narrow.empty .pname { font-size: 8.5px; }
+.yard .plot .bar { position: absolute; left: 0; bottom: 0; height: 3px; background: var(--brass); }
+.yard .plot.ruin { border-style: dashed; }
+.yard .plot.ruin .pi { opacity: 0.5; color: var(--bad); }
+.yard .plot.can { box-shadow: 0 0 0 2px var(--brass), 0 0 12px rgba(201, 154, 70, 0.55); animation: q-breathe 2.4s ease-in-out infinite; z-index: 1; }
+.yard .plot.cannot { opacity: 0.35; }
+@keyframes q-breathe { 50% { box-shadow: 0 0 0 2px rgba(201, 154, 70, 0.5), 0 0 4px rgba(201, 154, 70, 0.2); } }
+.choices2 { align-content: start; }
+.choices2 .cap-label.sec { margin: 8px 0 1px 2px; }
+.choices2 .cap-label.sec:first-child { margin-top: 0; }
+.choice2 { grid-template-columns: 18px 28px minmax(0, 1fr) auto; grid-template-areas: "k i b c" "k i dl n"; align-items: center; column-gap: 9px; row-gap: 1px; height: 46px; box-sizing: border-box; padding: 0 10px; }
+.choice2 .k { align-self: center; }
+.choice2 .i { grid-area: i; display: grid; place-items: center; width: 28px; height: 28px; box-sizing: border-box; border-radius: 6px; background: rgba(201, 154, 70, 0.12); border: 1px solid rgba(201, 154, 70, 0.35); color: var(--brass); font-size: 16px; }
+.choice2 b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; align-self: end; }
+.choice2 .dl { grid-area: dl; display: flex; align-items: center; gap: 8px; min-width: 0; align-self: start; }
+.choice2 .d { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; line-height: 1.3; }
+.choice2 .chips { display: flex; gap: 4px; flex: none; margin-left: auto; }
+.choice2 .chip { display: inline-flex; align-items: center; gap: 3px; padding: 1px 6px; border: 1px solid var(--line); border-radius: 999px; font: 11px/1.3 var(--ui); color: var(--ink-dim); white-space: nowrap; }
+.choice2 .c { display: inline-flex; align-items: center; gap: 4px; justify-self: end; align-self: end; }
+.choice2 .c .ico { font-size: 13px; }
+.choice2 .need { grid-area: n; justify-self: end; align-self: start; font: 11.5px/1.3 var(--ui); color: var(--bad); white-space: nowrap; }
+.choice2.short { opacity: 0.8; }
+.choice2.short .c { color: var(--bad); }
+.choice2.on .i { background: rgba(201, 154, 70, 0.28); }
+@media (min-width: 760px) {
+  .wheel { grid-template-columns: 300px minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr); gap: 0 20px; align-items: start; overflow: hidden; }
+  .wheel > .wheel-head { grid-column: 1 / -1; grid-row: 1; margin-bottom: 10px; }
+  .wheel > .backrow { grid-column: 1 / -1; grid-row: 2; margin-bottom: 10px; }
+  .wheel > .yardcol { grid-column: 1; grid-row: 3; margin: 0; }
+  .wheel > .choices2 { grid-column: 2; grid-row: 3; max-height: 100%; min-height: 0; overflow-y: auto; scrollbar-width: thin; padding-right: 2px; }
+  .wheel > .choices2.fade { -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 34px), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - 34px), transparent); }
+}
+@media (max-width: 759px) { .wheel { top: calc(56px + env(safe-area-inset-top, 0px)); max-height: calc(100% - 110px); } .choice2 .chips { display: none; } }
+@media (prefers-reduced-motion: reduce) { .yard .plot.can { animation: none; } }
 </style>
 <style id="q-panel">
 /* Quality pass: the Controls and Settings sheet, the pause card, full screen. One task owns this block. */

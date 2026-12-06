@@ -164,7 +164,7 @@ export class Estate {
       }
     }
     if (!this.wheel.isOpen) return false;
-    if (p.esc) this.wheel.close();
+    if (p.esc) this.wheel.escape();
     else if (p.back) this.wheel.back();
     if (p.weapon >= 0) {
       this.wheel.digit(p.weapon + 1);
