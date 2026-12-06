@@ -2631,11 +2631,8 @@ function startMode(m: Mode, net?: OnlineStart, replay?: ReplayFile) {
   if (!match) rangeMan();
   if (m === "watch") showNote("Watching a replay: look around (Tab for the overview); nothing you do reaches the match", 5000);
   else if (match) {
+    // Who you face, which castle is yours and how to win: the opening card says it (ui/intro.ts).
     send({ t: "input", input: { kind: "man", emplacement: gid(current) } });
-    const goal = guide.open ? "" : ": bring down its keep or storm its courtyard";
-    if (m === "online") showNote(`Versus ${friendName}: you hold the ${ME === 1 ? "oxblood" : "green"} castle`, 5000);
-    else if (m === "guided") showNote("A real match against the Tutor's castle", 4000);
-    else showNote(`Versus the ${AI_LEVELS[difficulty].name}${goal}`, 4500);
   }
   opening.start(m);
   if (m === "online") {
