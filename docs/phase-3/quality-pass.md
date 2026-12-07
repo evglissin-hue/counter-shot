@@ -44,9 +44,17 @@ Four recorded tracks made with ElevenLabs Music (`eleven_music_v2_5`, December 6
 
 ## Checks
 
-On the merged tree, one at a time: CHECKS_PLACEHOLDER
+On the merged tree, one at a time:
 
-Two checks were changed to follow the build menu's Esc: `tools/hud-check.mjs` (two spots) and `tools/orders-check.mjs` (one).
+- `npm run check`: 718 tests, 0 failures. After the last small fixes the typecheck and the touched tests ran again.
+- `npm run check:browser`: Chromium's hashes match Node's.
+- `tools/guided-check.mjs` (77 lines), `tools/orders-check.mjs` (45), `tools/online-check.mjs`, `tools/sound-check.mjs`, `tools/moments-check.mjs`: pass.
+- `tools/hud-check.mjs`: 186 lines pass, one fails ("three at once are one note", 26 minutes into the run). The same step passes on a fresh match and the pass did not touch the household's notes, so it is taken as a flake of the long run.
+- `tools/film-check.mjs`: 51 lines pass, two fail, and both fail the same way on version 29: "the live view is equal after the film" (differs: guns) and, in some runs, the saved film's sound running longer than its picture.
+- `tools/replay-check.mjs`: all 46 lines pass (it needs about 25 minutes here).
+- The production build, loaded headless: no page errors, and the four music files are fetched.
+
+Two checks were changed to follow the build menu's Esc: `tools/hud-check.mjs` (two spots) and `tools/orders-check.mjs` (one). One line of `tools/moments-check.mjs` follows the feat toast to its new place above the weapon card.
 
 ## The player's chair
 
@@ -58,13 +66,15 @@ Three rounds, each read as stills at 1440 by 900 and 1100 by 810.
 
 The dead-end hunt on the merged page (scripted, the states read from the DOM): the pause card holds against H, B and Esc and P resumes the match; the build menu steps back on Esc and closes on the next; the household and the Controls drawer close on Esc; a surrender is counted once in the records, and six keys on the end screen and Play again leave the count alone; the music goes from the bed to the loss piece to the soft title theme and back to the bed in the new match. Two finds, both fixed: Esc did nothing on the menu of a running match (it now goes back to the game, and closes the Controls drawer or the book opened over the menu first); the menu could be opened behind the end screen (it no longer can).
 
+The last round of checks added three more, all fixed: a replay of a moment or the film showed your shot again and the live gun jumped once more (a replayed shot no longer jumps or counts); the feat toast, moved off the guide panel, sat on a tall weapon card (it now lives just above the card, whatever its height); where the blur is off, the right-hand panels showed through the Controls drawer (its ground is now opaque).
+
 ## Versions and hashes
 
-Unchanged: the pass is page only. Game link version 30.
+Unchanged: the pass is page only. Version 30 of the game, at https://claude.ai/artifact/WYf9eRxnoN8V3EVM2MrF44 (see Open).
 
 ## Open
 
-- **The game link.** LINK_PLACEHOLDER
+- **The game link.** This session could not reach the game link (`Kv4hSqmUVa2JHV8d4TNK8F`: its artifact tools answer "not found"), so version 30 is published as a new artifact: https://claude.ai/artifact/WYf9eRxnoN8V3EVM2MrF44, with the same capabilities declared (room, user, dictation, tts, downloads). Feats and records live in the browser under each link, so they do not carry over. The old link stays at version 29 until the coordinator merges this branch into the integration branch and republishes there; then this second link can go.
 - **Vivid is modest.** Its numbers are five constants in `ui/picture.ts` (saturation 0.94 against Gritty's 0.74, contrast 1.2, vignette 0.3, grain 0.02, haze times 0.8). If the owner wants a stronger alternative, or Vivid as the default, it is a number change.
 - **The knock's size** is one table in `ui/aimKnock.ts` (degrees per weapon, the crew's scale, the arc's share). "A bit" was the brief; the owner tunes from there.
 - **Seen and left alone** (gameplay, out of this pass): against the Knight a player who does nothing hears "Your gate is down" at 0:16 and loses to a storm at about 2:10.
