@@ -631,8 +631,10 @@ body.photoing #replay { visibility: hidden; }
 .storm .title { flex-wrap: wrap; row-gap: 3px; }
 .storm .title b { font-size: 17px; }
 .storm .title .mono { font-size: 12px; white-space: nowrap; margin-left: auto; }
-.feat-toast { top: auto; bottom: 212px; }
-@media (max-height: 640px) { .feat-toast { bottom: 196px; } }
+/* A feat's toast sits just above the weapon card (main.ts puts it inside the card), clear of the guide panel. */
+.weapon > .feat-toast { left: 0; top: auto; bottom: calc(100% + 10px); width: max-content; max-width: 280px; }
+/* The Controls drawer hides what is under it, with or without the blur. */
+#help.drawer { background: rgba(14, 12, 10, 0.97); }
 /* The middle road's cell is narrow: its name gives way to the count of your own men there. */
 .tc:not(.tc-l):not(.tc-r):has(.tc-mine:not(:empty)) .tc-name { visibility: hidden; }
 </style>

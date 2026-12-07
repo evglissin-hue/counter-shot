@@ -50,7 +50,13 @@ Two checks were changed to follow the build menu's Esc: `tools/hud-check.mjs` (t
 
 ## The player's chair
 
-CHAIR_PLACEHOLDER
+Three rounds, each read as stills at 1440 by 900 and 1100 by 810.
+
+1. **Version 29, before the build** (40 stills): the list the pass was built from. The far castle read as grey on grey under a grey sky; a match started with no word on who you are or what to do; notes replaced each other unread; only the gun you ride showed its state; the build menu was one long list; Controls and Settings were one long page; the end screen opened on a table of numbers; the game had no music.
+2. **After the first wave** (the HUD, reading the fight, the build menu): a feat's toast sat on the guide panel (moved up); the threat strip's centre label was overlapped by your own men's count (hidden while the count shows); the end screen's buttons had icons that did not fit their words (new save, play and film icons); "Your storm was beaten off" read as good news (it is bad).
+3. **After everything was merged**: a keep's label could draw over a HUD panel or be cut at the screen's edge (a label that would meet a panel or the edge now hides); the storm banner's count ran past its box and the box past the match bar (the count wraps under a long title, the box stays inside); the old start note said again what the opening card says (dropped); Vivid reads as a modest step, not a new look.
+
+The dead-end hunt on the merged page (scripted, the states read from the DOM): the pause card holds against H, B and Esc and P resumes the match; the build menu steps back on Esc and closes on the next; the household and the Controls drawer close on Esc; a surrender is counted once in the records, and six keys on the end screen and Play again leave the count alone; the music goes from the bed to the loss piece to the soft title theme and back to the bed in the new match. Two finds, both fixed: Esc did nothing on the menu of a running match (it now goes back to the game, and closes the Controls drawer or the book opened over the menu first); the menu could be opened behind the end screen (it no longer can).
 
 ## Versions and hashes
 
@@ -58,4 +64,10 @@ Unchanged: the pass is page only. Game link version 30.
 
 ## Open
 
-OPEN_PLACEHOLDER
+- **The game link.** LINK_PLACEHOLDER
+- **Vivid is modest.** Its numbers are five constants in `ui/picture.ts` (saturation 0.94 against Gritty's 0.74, contrast 1.2, vignette 0.3, grain 0.02, haze times 0.8). If the owner wants a stronger alternative, or Vivid as the default, it is a number change.
+- **The knock's size** is one table in `ui/aimKnock.ts` (degrees per weapon, the crew's scale, the arc's share). "A bit" was the brief; the owner tunes from there.
+- **Seen and left alone** (gameplay, out of this pass): against the Knight a player who does nothing hears "Your gate is down" at 0:16 and loses to a storm at about 2:10.
+- **The keep labels in the overview** hide at 1100 wide while the guide panel is open, because both keeps then sit under panels.
+- **No still of a real win**: the end screen was read on losses (a surrender, a storm) and in its tests.
+- `tools/hud-check.mjs` needs about 25 minutes in software rendering on this machine; give it a long timeout.

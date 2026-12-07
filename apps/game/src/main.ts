@@ -1190,6 +1190,8 @@ const knocks: ({ at: number; yaw: number; pitch: number; done: number } | null)[
 function startKnock(slot: number, now: number) {
   const e = EMP[slot];
   if (!e || e.empty) return;
+  // A replay of a moment or the film shows your shot again: the gun itself is not fired, so it does not jump or count.
+  if (player.playing || film.active) return;
   const shot = knockShots[slot]++;
   if (!knockScale({ mode, aimHelp })) return;
   stepKnock(slot, Infinity); // a jump still coming in lands whole first
@@ -3614,6 +3616,8 @@ navBox.addEventListener("change", () => toggleNav(navBox.checked));
 /** A feat earned for the first time: one short line in the corner, never over the middle of the screen. */
 let featTimer: ReturnType<typeof setTimeout> | undefined;
 let featToastMs = 5200;
+// The quality pass: the toast lives in the weapon card, just above it whatever the card's height (never on the guide panel).
+document.querySelector(".weapon")?.appendChild($("feat-toast"));
 function showFeatToast(list: Array<{ def: FeatDef; value: number }>) {
   const el = $("feat-toast");
   $("feat-toast-tag").textContent = "Feat";
