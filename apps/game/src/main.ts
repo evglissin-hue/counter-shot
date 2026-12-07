@@ -4526,10 +4526,10 @@ function frame(wall: number) {
   } else frames++;
   const now = clock();
   const p = input.read();
-  // Behind the menu, the end screen or the friend-gone dialog the field takes no keys (only M and H).
+  // Behind the menu, the end screen or the friend-gone dialog the field takes no keys (only M, H and Esc, which closes what is open).
   const blocked = !$("menu").hidden || !$("end").hidden || !$("gone").hidden || endFlow !== null;
   if (blocked) {
-    const keep = { mute: p.mute, help: p.help };
+    const keep = { mute: p.mute, help: p.help, esc: p.esc };
     for (const k of Object.keys(p) as Array<keyof typeof p>) (p as unknown as Record<string, unknown>)[k] = typeof p[k] === "number" ? -1 : false;
     Object.assign(p, keep);
     keyVel.yaw = keyVel.pitch = 0;
@@ -4575,6 +4575,8 @@ function frame(wall: number) {
   if (p.overview) toggleOverview();
   if (p.help) helpPanel.toggle();
   if (p.household && !estate.wheelOpen) toggleHousehold();
+  // Esc on the menu of a running match goes back to the game, as its first button does (the Controls drawer, the book and the lobby take the key first).
+  if (p.esc && help.hidden && !$("menu").hidden && !$("menu-back").hidden && $("book").hidden && $("online").hidden && $("end").hidden && $("gone").hidden) $("menu-back").click();
   if (p.esc && !help.hidden && hhPanel.hidden && !estate.wheelOpen) helpPanel.close();
   if (p.esc && !hhPanel.hidden && !estate.wheelOpen) closeHousehold();
   if (p.pause && $("menu").hidden && $("end").hidden) setPause(!userPause);

@@ -627,6 +627,7 @@ body.photoing #replay { visibility: hidden; }
 @media (prefers-reduced-motion: reduce) { .tip { transition: none; } }
 /* The player's chair, round 1: a feat's toast sat on the guide; it stands above the weapon card now. */
 /* The storm banner: its count never runs past the box (a long title wraps the count under it). */
+.storm { box-sizing: border-box; max-width: 100%; }
 .storm .title { flex-wrap: wrap; row-gap: 3px; }
 .storm .title b { font-size: 17px; }
 .storm .title .mono { font-size: 12px; white-space: nowrap; margin-left: auto; }
@@ -1312,7 +1313,7 @@ body.title-screen #menu-title { font-size: 76px; line-height: 0.95; }
         <div class="actions"><button class="primary" id="online-host">Host a match</button><button id="online-cancel">Cancel</button><button id="online-back">Back</button></div>
         <p class="small">The host plays the oxblood castle, the friend who joins the green one. Both of you open this game's claude.ai link, signed in: share it with your friend from the artifact's Share menu.</p>
       </div>
-      <div class="actions"><button class="primary" id="menu-back" hidden>Back to the game</button><button id="book-open">Book of feats</button><button id="menu-save" hidden>Save the replay</button><button id="menu-surrender" hidden>Surrender</button></div>
+      <div class="actions"><button class="primary" id="menu-back" hidden title="Back to the game (Esc)">Back to the game</button><button id="book-open">Book of feats</button><button id="menu-save" hidden>Save the replay</button><button id="menu-surrender" hidden>Surrender</button></div>
       <p class="menu-tip" id="menu-tip"><span class="cap-label">Tip</span><span id="menu-tip-text"></span></p>
       <p class="small menu-foot">Keyboard and mouse or a gamepad. H shows every control.</p>
     </div>
