@@ -92,7 +92,8 @@ try {
     const r = document.getElementById("feat-toast").getBoundingClientRect();
     return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, w: innerWidth, h: innerHeight };
   });
-  ok("the toast stays off the middle of the screen", box.right < box.w * 0.4 && box.bottom < box.h * 0.5);
+  // The quality pass: the toast sits just above the weapon card (lower left), clear of the guide panel.
+  ok("the toast stays off the middle of the screen", box.right < box.w * 0.4 && (box.bottom < box.h * 0.5 || box.top > box.h * 0.5) && box.left >= 0);
 
   // The book, from the pause menu.
   await page.evaluate(() => document.getElementById("menu-btn").click());

@@ -4,7 +4,8 @@
 // free plot), a gun for an empty slot, an upgrade, the rebuilding of a ruin.
 // A number picks from the list; the map of your courtyard beside it picks a
 // plot to build on exactly there (or to set a barracks' mix and route).
-// Backspace goes back, B or Esc closes it, and everything can be clicked. It
+// Backspace goes back, Esc goes back from a plot's page and closes the list, B
+// closes it, and everything can be clicked. It
 // only sends inputs: the match decides (and refuses what cannot be paid for).
 
 import {
@@ -12,6 +13,7 @@ import {
   BUILDING_REBUILD,
   BUTTRESS,
   BUTTRESS_FACES,
+  allowedOn,
   BUILDINGS,
   MIX_NAMES,
   PLOTS,
@@ -33,15 +35,18 @@ import {
 import type { MatchInput } from "@keepfall/rules";
 import { PLOT_STRIDE } from "@keepfall/sim";
 import { powderBuyWhy } from "./powder";
+import { icon, type IconName } from "./ui/icons";
 
 /** Plot states (sim structures.ts PlotState). */
 const EMPTY = 0, RISING = 1, STANDING = 2, RUINED = 3;
-const KIND_NAMES = BUILDING_KINDS.map((k) => BUILDINGS[k].name);
-/**
- * The names on the courtyard map's plots: short, with soft hyphens, so a narrow plot (by the keep, at the back) breaks
- * a long word ("Maga-zine") instead of cutting it off. The list beside the map gives the full names.
- */
-const TILE_NAMES = KIND_NAMES.map((n) => n.replace("Powder Mill", "Mill").replace("Magazine", "Maga\u00adzine").replace("Foundry", "Found\u00adry").replace("Barracks", "Bar\u00adracks"));
+/** The short names on the courtyard map's plots, one line each (the list beside the map gives the full names). */
+const SHORT_NAME: Record<BuildingKind, string> = { mill: "Mill", barracks: "Barracks", foundry: "Foundry", magazine: "Magazine", spotter: "Spotter" };
+/** The sign of each kind of building (on its row and on its plot), and of each gun. */
+const BUILD_ICON: Record<BuildingKind, IconName> = { mill: "wheel", barracks: "pikes", foundry: "flame", magazine: "magazine", spotter: "tower" };
+const WEAPON_ICON: Record<WeaponKind, IconName> = { longGun: "gun", mortar: "mortar", chainShot: "chain", swivel: "swivel" };
+/** The headers of the menu's first page, in order. */
+type Section = "Buildings" | "Supplies" | "Guns" | "Works";
+const esc = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const ROUTE_LABEL: Record<RouteName, string> = { left: "Left flank", centre: "Centre road", right: "Right flank" };
 
 interface PlotInfo {
@@ -63,12 +68,34 @@ interface Choice {
   sub?: number;
   /** Shown before the cost ("from" for a page of choices). */
   from?: boolean;
+  /** Its sign. */
+  icon: IconName;
+  /** The header it sits under on the first page. */
+  group?: Section;
+  /** Allowed, but the gold is short: the row stays readable and says how much is missing. */
+  short?: boolean;
+  /** The row's full text for its tooltip, when the detail line is cut short. */
+  title?: string;
+  /** Chips at the end of the detail line: seconds to build, and the plots it may take (a chip only when it narrows them). */
+  secs?: number;
+  plotsChip?: string;
+  /** A building row: the kind it puts up (the yard marks where it can go); a rebuild: its one plot. */
+  kind?: BuildingKind;
+  plot?: number;
 }
 
-/** Menu pages besides the list (-1) and the plots (0 to 5): the gun you ride, a gun slot (+ slot), the guns to upgrade. */
-const RIDDEN = 6, SLOT = 10, UPGRADE_LIST = 20, BUTTRESS_LIST = 30;
+/** Menu pages besides the list (-1) and the plots (0 to 7): the gun you ride, a gun slot (+ slot), the guns to upgrade. */
+const RIDDEN = 9, SLOT = 10, UPGRADE_LIST = 20, BUTTRESS_LIST = 30;
 /** Plots a new building takes first: the back ones, out of the enemy's easy reach, then the sides, then the front. */
-const PLOT_ORDER = [4, 5, 2, 3, 1, 0];
+const PLOT_ORDER = [6, 7, 4, 5, 2, 3, 1, 0];
+
+/** 3.5: the plots a kind may take, as a player counts them (from 1): "Plots 5 to 8", "Plots 1, 3 and 6". */
+export function plotsText(plots: number[]): string {
+  const p = [...plots].sort((a, b) => a - b).map((n) => n + 1);
+  if (p.length === 1) return `Plot ${p[0]}`;
+  if (p[p.length - 1] - p[0] === p.length - 1) return `Plots ${p[0]} to ${p[p.length - 1]}`;
+  return `Plots ${p.slice(0, -1).join(", ")} and ${p[p.length - 1]}`;
+}
 
 export interface WheelState {
   gold: number;
@@ -91,13 +118,17 @@ export interface WheelState {
 
 export class BuildWheel {
   isOpen = false;
-  /** -1 nothing chosen; 0..5 a plot; 6 the gun. */
+  /** -1 nothing chosen; 0..7 a plot; 9 the gun. */
   private target = -1;
   private plots: PlotInfo[] = PLOTS.map(() => ({ kind: -1, state: EMPTY, share: 0, health: 0 }));
   private state: WheelState = { gold: 0, team: 1, barracks: null, foundry: false, gun: null, gunSlot: 0, guns: [] };
   private choices: Choice[] = [];
   /** What the wheel last drew (it is drawn again only when that changes). */
   private html = "";
+  /** The row the pointer or focus is on (-1: none): the yard marks where that row can go. */
+  private hover = -1;
+  /** The class of each plot button as last drawn (a hover changes these in place, so the rows stay put). */
+  private plotCls: string[] = [];
 
   constructor(
     private el: HTMLElement,
@@ -125,18 +156,63 @@ export class BuildWheel {
       if (e.detail === 0) act(e);
       else e.stopPropagation();
     });
+    // Pointing at or focusing a row marks, on the yard, where it can go.
+    const rowOf = (e: Event) => {
+      const r = (e.target as HTMLElement | null)?.closest?.("[data-choice]") as HTMLElement | null | undefined;
+      return r ? Number(r.dataset.choice) : -1;
+    };
+    el.addEventListener("pointerover", (e) => this.hoverRow(rowOf(e)));
+    el.addEventListener("pointerleave", () => this.hoverRow(-1));
+    el.addEventListener("focusin", (e) => this.hoverRow(rowOf(e)));
+    el.addEventListener("focusout", () => this.hoverRow(-1));
+    // The list fades at its foot while there is more below.
+    el.addEventListener("scroll", () => this.fade(), true);
   }
 
   open(target = -1) {
     this.isOpen = true;
     this.target = target;
+    this.hover = -1;
     this.el.hidden = false;
     this.render();
   }
 
   close() {
     this.isOpen = false;
+    this.hover = -1;
     this.el.hidden = true;
+  }
+
+  /** Esc: a step back from a page, or shut from the list. */
+  escape() {
+    this.back();
+  }
+
+  /** Point at a row (-1: none): the yard marks the plots it can go on, and dims the rest. */
+  hoverRow(i: number) {
+    if (i === this.hover) return;
+    this.hover = i;
+    if (!this.isOpen) return;
+    const html = this.compose();
+    if (html === this.html) return;
+    const nodes = this.el.querySelectorAll?.<HTMLElement>(".yard .plot");
+    if (nodes && nodes.length === this.plotCls.length) {
+      nodes.forEach((n, k) => (n.className = this.plotCls[k]));
+      this.html = html;
+    } else {
+      this.html = html;
+      this.el.innerHTML = html;
+    }
+  }
+
+  /** The rows as drawn (for tests and checks). */
+  rows(): readonly Choice[] {
+    return this.choices;
+  }
+
+  private fade() {
+    const l = this.el.querySelector?.<HTMLElement>(".choices2");
+    if (l) l.classList.toggle("fade", l.scrollHeight - l.scrollTop - l.clientHeight > 4);
   }
 
   toggle() {
@@ -153,12 +229,14 @@ export class BuildWheel {
     if (this.target < 0) this.close();
     else {
       this.target = -1;
+      this.hover = -1;
       this.render();
     }
   }
 
   private pick(t: number) {
     this.target = t;
+    this.hover = -1;
     this.render();
   }
 
@@ -204,43 +282,98 @@ export class BuildWheel {
     return this.plots[i];
   }
 
-  private render() {
+  /** The plots the row pointed at may go on (a rebuild: its own), or null if it marks none. */
+  private canPlots(): Set<number> | null {
+    const c = this.target < 0 ? this.choices[this.hover] : undefined;
+    if (!c) return null;
+    if (c.plot !== undefined) return new Set([c.plot]);
+    if (c.kind === undefined) return null;
+    const out = new Set<number>();
+    this.plots.forEach((v, i) => {
+      if (v.state === EMPTY && allowedOn(c.kind as BuildingKind, i)) out.add(i);
+    });
+    return out;
+  }
+
+  /** The menu as markup (the choices and the plot classes are set as it goes). */
+  private compose(): string {
     const s = this.state;
     const t = this.target;
     this.choices = t < 0 ? this.listChoices() : t === RIDDEN ? this.gunChoices(s.gun) : t >= SLOT && t < SLOT + 8 ? this.gunChoices(s.guns[t - SLOT] ?? null) : t === UPGRADE_LIST ? this.upgradeList() : t === BUTTRESS_LIST ? this.buttressChoices() : this.plotChoices(t);
+    const can = this.canPlots();
+    this.plotCls = [];
     const plotBox = (i: number) => {
       const p = PLOTS[i], v = this.plots[i];
       // The map is drawn as the player faces from the gate wall, the field ahead (up): their left on the left, the gate at the top.
       const x = s.team === 1 ? -p.x : p.x;
       const z = p.z;
-      const what = v.kind < 0 ? "Empty" : `${TILE_NAMES[v.kind]}${v.state === RISING ? ` ${Math.round(v.share * 100)}%` : v.state === RUINED ? " (ruined)" : ""}`;
-      const cls = `plot${this.target === i ? " sel" : ""}${v.state === RUINED ? " ruin" : ""}${v.kind < 0 ? " empty" : ""}`;
-      return `<button class="${cls}" data-pick="${i}" style="left:${50 + x * 2.9 - p.w * 1.45}%;top:${50 + z * 2.9 - p.d * 1.45}%;width:${p.w * 2.9}%;height:${p.d * 2.9}%"><b>${i + 1}</b><span>${what}</span></button>`;
+      const kind = v.kind >= 0 ? (BUILDING_KINDS[v.kind] as BuildingKind) : null;
+      const name = kind ? BUILDINGS[kind].name : "";
+      const what = !kind ? "Empty" : `${name}${v.state === RISING ? ` ${Math.round(v.share * 100)}%` : v.state === RUINED ? " (ruined)" : ""}`;
+      const thin = p.d < 3, narrow = p.w < 4;
+      const cls = `plot${thin ? " thin" : narrow ? " narrow" : ""}${this.target === i ? " sel" : ""}${v.state === RUINED ? " ruin" : ""}${v.state === RISING ? " rising" : ""}${!kind ? " empty" : ""}${can ? (can.has(i) ? " can" : " cannot") : ""}`;
+      this.plotCls.push(cls);
+      // A wide plot has room for the short name; a narrow one (by the keep, at the back) shows the sign and its number, the name in its tooltip.
+      const body = !kind
+        ? `<b>${i + 1}</b>${thin ? "" : "<span class=\"pname\">Empty</span>"}`
+        : `<b>${i + 1}</b><i class="pi">${icon(BUILD_ICON[kind])}</i>${narrow || thin ? "" : `<span class="pname">${SHORT_NAME[kind]}</span>`}${v.state === RISING ? `<span class="bar" style="width:${Math.round(Math.max(0, Math.min(1, v.share)) * 100)}%"></span>` : ""}`;
+      return `<button class="${cls}" data-pick="${i}" title="Plot ${i + 1}: ${what}" style="left:${50 + x * 2.9 - p.w * 1.45}%;top:${50 + z * 2.9 - p.d * 1.45}%;width:${p.w * 2.9}%;height:${p.d * 2.9}%">${body}</button>`;
     };
-    const gold = `<b class="goldtxt">${s.gold} gold</b>`;
+    const gold = `<b class="goldtxt">${icon("coin")}${s.gold} gold</b>`;
     const slotGun = t >= SLOT && t < SLOT + 8 ? s.guns[t - SLOT] : t === RIDDEN ? s.gun : null;
-    const head =
+    const slotNo = t === RIDDEN ? s.gunSlot : t - SLOT;
+    const sub =
       t < 0
-        ? `<p class="small">A number key buys; a plot on the map builds there.</p>`
+        ? { name: "", small: "" }
         : slotGun
-          ? `<p class="small"><b>Slot ${(t === RIDDEN ? s.gunSlot : t - SLOT) + 1}: ${slotGun.empty ? "empty" : WEAPONS[slotGun.weapon].name}</b>${slotGun.place ? `, ${slotGun.place}` : ""}</p>`
-          : t === UPGRADE_LIST
-            ? `<p class="small"><b>Upgrades</b>: one per gun, from a working Foundry</p>`
-            : t === BUTTRESS_LIST
-              ? `<p class="small"><b>Buttress the keep</b>: stone piers that widen its footing</p>`
-            : `<p class="small"><b>Plot ${t + 1}</b>, ${plotName(s.team, t)}</p>`;
+        ? { name: slotGun.empty ? `Guns for slot ${slotNo + 1}` : `Upgrades for slot ${slotNo + 1}`, small: `<b>Slot ${slotNo + 1}: ${slotGun.empty ? "empty" : WEAPONS[slotGun.weapon].name}</b>${slotGun.place ? `, ${slotGun.place}` : ""}` }
+        : t === UPGRADE_LIST
+          ? { name: "Upgrades", small: `<b>Upgrades</b>: one per gun, from a working Foundry` }
+          : t === BUTTRESS_LIST
+            ? { name: "Buttress the keep", small: `<b>Buttress the keep</b>: stone piers that widen its footing` }
+            : { name: `Plot ${t + 1}`, small: `<b>Plot ${t + 1}</b>, ${plotName(s.team, t)}` };
+    const head =
+      `<div class="wheel-head"><h2>Build</h2>${gold}<span class="esc-hint">${t < 0 ? "<kbd>Esc</kbd> close" : ""}</span><button data-act="close" title="Close (B or Esc)">Close</button></div>` +
+      (t >= 0 ? `<div class="backrow"><button data-act="back" title="Back (Backspace or Esc)"><kbd>Esc</kbd> back</button><span class="subname">${sub.name}</span><p class="small">${sub.small}</p></div>` : "");
+    let section = "";
     const list = this.choices
-      .map((c, i) => `<button class="choice2${c.ok ? "" : " no"}${c.pressed ? " on" : ""}${c.sub !== undefined ? " more" : ""}" data-choice="${i}"><span class="k">${i < 8 ? i + 1 : ""}</span><b>${c.label}</b>${c.detail ? `<span class="d">${c.detail}</span>` : ""}${c.cost ? `<span class="c">${c.from ? "from " : ""}${c.cost}</span>` : ""}</button>`)
+      .map((c, i) => {
+        const header = c.group && c.group !== section ? `<div class="cap-label sec">${(section = c.group)}</div>` : "";
+        const chips = (c.secs !== undefined ? `<span class="bchip">${icon("clock")}${c.secs} s</span>` : "") + (c.plotsChip ? `<span class="bchip">${icon("keep")}${c.plotsChip}</span>` : "");
+        const need = c.short ? Math.ceil(c.cost - s.gold) : 0;
+        const cls = `choice2${c.ok ? "" : " no"}${c.short ? " short" : ""}${c.pressed ? " on" : ""}${c.sub !== undefined ? " more" : ""}`;
+        return (
+          header +
+          `<button class="${cls}" data-choice="${i}" title="${esc(c.title ?? c.detail)}"><span class="k">${i < 8 ? i + 1 : ""}</span><span class="i">${icon(c.icon)}</span><b>${c.label}</b>` +
+          (c.detail || chips ? `<span class="dl">${c.detail ? `<span class="d">${c.detail}</span>` : ""}${chips ? `<span class="chips">${chips}</span>` : ""}</span>` : "") +
+          (c.cost ? `<span class="c">${icon("coin")}${c.from ? "from " : ""}${c.cost}</span>` : "") +
+          (need > 0 ? `<span class="need">need ${need} more</span>` : "") +
+          `</button>`
+        );
+      })
       .join("");
-    const html =
-      `<div class="wheel-head"><h2>Build</h2>${gold}${t >= 0 ? `<button data-act="back" title="Back (Backspace)">Back</button>` : ""}<button data-act="close" title="Close (B or Esc)">Close</button></div>` +
+    const legend =
+      `<div class="legend"><div><i class="lg ring"></i>Brass ring: where the row you point at can go</div><div><i class="lg ruin"></i>Dashed red: a ruin, rebuilt for half</div><div><i class="lg key"><kbd>1</kbd></i>Number keys buy; click a plot to build there</div></div>`;
+    return (
       head +
-      `<div class="yard" aria-label="Your courtyard, the gate at the top: click a plot"><div class="keep" style="left:35.5%;top:47.1%;width:29%;height:29%">Keep</div><div class="gatemark">Gate</div>${PLOTS.map((_, i) => plotBox(i)).join("")}</div>` +
-      `<div class="choices2">${list || `<p class="small">Nothing to do here now.</p>`}</div>`;
+      `<div class="yardcol"><div class="yard" aria-label="Your courtyard, the gate at the top: click a plot"><div class="keep" style="left:35.5%;top:47.1%;width:29%;height:29%">Keep</div><div class="gatemark">Gate</div>${PLOTS.map((_, i) => plotBox(i)).join("")}</div>${legend}</div>` +
+      `<div class="choices2">${list || `<p class="small">Nothing to do here now.</p>`}</div>`
+    );
+  }
+
+  private render() {
+    const html = this.compose();
     // The match reports every frame: redraw only what changed, so the buttons under the pointer stay put.
     if (html === this.html) return;
     this.html = html;
+    const list = this.el.querySelector?.<HTMLElement>(".choices2");
+    const top = list ? list.scrollTop : 0;
     this.el.innerHTML = html;
+    const now = this.el.querySelector?.<HTMLElement>(".choices2");
+    if (now) {
+      now.scrollTop = top;
+      this.fade();
+    }
   }
 
   private plotChoices(i: number): Choice[] {
@@ -248,15 +381,17 @@ export class BuildWheel {
     const out: Choice[] = [];
     if (v.state === EMPTY) {
       for (const k of BUILDING_KINDS as BuildingKind[]) {
+        if (!allowedOn(k, i)) continue; // 3.5: a plot's page offers only the kinds that may stand there
         const b = BUILDINGS[k];
-        out.push({ label: b.name, detail: `${b.blurb}; ${Math.round(b.buildTicks / 60)} s to build`, cost: b.cost, ok: s.gold >= b.cost, input: { kind: "build", plot: i, building: k } });
+        const secs = Math.round(b.buildTicks / 60);
+        out.push({ label: b.name, icon: BUILD_ICON[k], detail: b.blurb, title: `${b.blurb}; ${secs} s to build`, secs, cost: b.cost, ok: s.gold >= b.cost, short: s.gold < b.cost, input: { kind: "build", plot: i, building: k } });
       }
       return out;
     }
     if (v.state === RUINED) {
       const k = BUILDING_KINDS[v.kind];
       const cost = Math.round(BUILDINGS[k].cost * BUILDING_REBUILD);
-      out.push({ label: `Rebuild the ${BUILDINGS[k].name}`, detail: `${Math.round(v.health * 100)}% stands; half price`, cost, ok: s.gold >= cost, input: { kind: "build", plot: i, building: k } });
+      out.push({ label: `Rebuild the ${BUILDINGS[k].name}`, icon: BUILD_ICON[k], detail: `${Math.round(v.health * 100)}% stands; half price`, cost, ok: s.gold >= cost, short: s.gold < cost, input: { kind: "build", plot: i, building: k } });
       return out;
     }
     if (BUILDING_KINDS[v.kind] === "barracks") {
@@ -269,13 +404,13 @@ export class BuildWheel {
         const parts = [`${count("pikeman")} pikemen`];
         if (count("sapper")) parts.push(`${count("sapper")} sappers`);
         if (count("musketeer")) parts.push(`${count("musketeer")} musketeers`);
-        out.push({ label: `Mix: ${WAVE_MIXES[m].name}`, detail: parts.join(", "), cost: 0, ok: true, pressed: m === mix, input: { kind: "barracks", plot: i, mix: m } });
+        out.push({ label: `Mix: ${WAVE_MIXES[m].name}`, icon: "men", detail: parts.join(", "), cost: 0, ok: true, pressed: m === mix, input: { kind: "barracks", plot: i, mix: m } });
       }
       // Routes are named from castle 1's side (its left is +x); castle 0 (the guest online) faces the other way.
       const own = (r: RouteName): RouteName => (s.team === 0 && r !== "centre" ? (r === "left" ? "right" : "left") : r);
       for (const v of ROUTE_NAMES as RouteName[]) {
         const r = own(v);
-        out.push({ label: `Route: ${ROUTE_LABEL[v]}`, detail: "", cost: 0, ok: true, pressed: r === route, input: { kind: "barracks", plot: i, route: r } });
+        out.push({ label: `Route: ${ROUTE_LABEL[v]}`, icon: "target", detail: "", cost: 0, ok: true, pressed: r === route, input: { kind: "barracks", plot: i, route: r } });
       }
       return out;
     }
@@ -290,37 +425,42 @@ export class BuildWheel {
       if (v.state !== RUINED || v.kind < 0) return;
       const k = BUILDING_KINDS[v.kind];
       const cost = Math.round(BUILDINGS[k].cost * BUILDING_REBUILD);
-      out.push({ label: `Rebuild the ${BUILDINGS[k].name}`, detail: `Plot ${i + 1}, ${plotName(s.team, i)}; half price`, cost, ok: s.gold >= cost, input: { kind: "build", plot: i, building: k } });
+      out.push({ label: `Rebuild the ${BUILDINGS[k].name}`, icon: BUILD_ICON[k], group: "Buildings", detail: `Plot ${i + 1}, ${plotName(s.team, i)}; half price`, cost, ok: s.gold >= cost, short: s.gold < cost, plot: i, input: { kind: "build", plot: i, building: k } });
     });
-    const free = PLOT_ORDER.find((p) => this.plots[p].state === EMPTY);
+    const freeFor = (k: BuildingKind) => PLOT_ORDER.find((p) => this.plots[p].state === EMPTY && allowedOn(k, p));
     // The magazine: one a castle, standing or rising (a ruin is rebuilt from the list above).
     const hasMagazine = this.plots.some((v) => v.kind >= 0 && BUILDING_KINDS[v.kind] === "magazine" && (v.state === STANDING || v.state === RISING));
     // Gold first (the cheapest and the one a new castle wants), then waves, then upgrades.
-    for (const k of ["mill", "barracks", "foundry", "magazine"] as BuildingKind[]) {
+    for (const k of ["mill", "barracks", "foundry", "magazine", "spotter"] as BuildingKind[]) {
       const b = BUILDINGS[k];
       if (k === "magazine" && s.powder === null) continue; // a match without powder has no use for one
       const one = k === "magazine" && hasMagazine;
+      const free = freeFor(k);
       const ok = free !== undefined && s.gold >= b.cost && !one;
-      const detail = one ? "You have one" : free === undefined ? "Every plot is taken" : `${b.blurb}; ${Math.round(b.buildTicks / 60)} s to build`;
-      out.push({ label: b.name, detail, cost: b.cost, ok, input: free === undefined || one ? null : { kind: "build", plot: free, building: k } });
+      const secs = Math.round(b.buildTicks / 60);
+      const plotsChip = b.plots.length < PLOTS.length ? plotsText(b.plots) : undefined;
+      const detail = one ? "You have one" : free === undefined ? `No free plot: it takes ${plotsText(b.plots).toLowerCase()}` : b.blurb;
+      const title = one || free === undefined ? detail : `${b.blurb}; ${secs} s to build${plotsChip ? `. ${plotsChip}` : ""}`;
+      const can = free !== undefined && !one;
+      out.push({ label: b.name, icon: BUILD_ICON[k], group: "Buildings", detail, title, secs, plotsChip, cost: b.cost, ok, short: can && s.gold < b.cost, kind: can ? k : undefined, input: can ? { kind: "build", plot: free, building: k } : null });
     }
     // Powder: bought at once at the working magazine.
     if (s.powder !== null) {
       const why = powderBuyWhy(s.powder ?? null, s.gold);
-      out.push({ label: `Powder, ${POWDER.buy.charges} for ${POWDER.buy.gold} gold`, detail: why || "Into the magazine at once", cost: POWDER.buy.gold, ok: !why, input: { kind: "powder" } });
+      out.push({ label: `Powder, ${POWDER.buy.charges} for ${POWDER.buy.gold} gold`, icon: "keg", group: "Supplies", detail: why || "Into the magazine at once", cost: POWDER.buy.gold, ok: !why, short: why.startsWith("Not enough gold"), input: { kind: "powder" } });
     }
     s.guns.forEach((e, slot) => {
       if (!e.empty) return;
       const kinds = e.allowed ?? [];
       const cheapest = Math.min(...kinds.map((k) => WEAPON_COST[k]));
       const down = s.mountDown?.[slot] === true;
-      out.push({ label: `Gun for slot ${slot + 1}`, detail: down ? "Its masonry is down: masons first" : kinds.map((k) => WEAPONS[k].name.toLowerCase()).join(", "), cost: cheapest, from: kinds.length > 1, ok: !down && s.gold >= cheapest, input: null, sub: SLOT + slot });
+      out.push({ label: `Gun for slot ${slot + 1}`, icon: kinds.length === 1 && kinds[0] === "mortar" ? "mortar" : "gun", group: "Guns", short: !down && s.gold < cheapest, detail: down ? "Its masonry is down: masons first" : kinds.map((k) => WEAPONS[k].name.toLowerCase()).join(", "), cost: cheapest, from: kinds.length > 1, ok: !down && s.gold >= cheapest, input: null, sub: SLOT + slot });
     });
     if (s.guns.some((e) => !e.empty && !e.upgrade && upgradesFor(e.weapon).length)) {
-      out.push({ label: "Upgrade a gun", detail: s.foundry ? "One per gun" : "Needs a working Foundry", cost: 0, ok: s.foundry, input: null, sub: UPGRADE_LIST });
+      out.push({ label: "Upgrade a gun", icon: "upgrade", group: "Works", detail: s.foundry ? "One per gun" : "Needs a working Foundry", cost: 0, ok: s.foundry, input: null, sub: UPGRADE_LIST });
     }
     // 3.4: the keep's buttresses, a page of four faces (front, back, left, right).
-    if (s.buttresses) out.push({ label: "Buttress the keep", detail: "Four faces, a stone buttress on the one you choose", cost: BUTTRESS.gold, ok: s.buttresses.some((b) => b === 0) && s.gold >= BUTTRESS.gold, input: null, sub: BUTTRESS_LIST });
+    if (s.buttresses) out.push({ label: "Buttress the keep", icon: "buttress", group: "Works", detail: "Four faces, a stone buttress on the one you choose", cost: BUTTRESS.gold, ok: s.buttresses.some((b) => b === 0) && s.gold >= BUTTRESS.gold, short: s.buttresses.some((b) => b === 0) && s.gold < BUTTRESS.gold, input: null, sub: BUTTRESS_LIST });
     return out;
   }
 
@@ -330,7 +470,7 @@ export class BuildWheel {
     return BUTTRESS_FACES.map((face, i) => {
       const st = s.buttresses?.[i] ?? 0;
       const detail = st === 1 ? "Rising" : st === 2 ? "Up" : `Rises in ${Math.round(BUTTRESS.buildTicks / 60)} s; holds that face if its foot is cut`;
-      return { label: `${face[0].toUpperCase()}${face.slice(1)} face`, detail, cost: st === 0 ? BUTTRESS.gold : 0, ok: st === 0 && s.gold >= BUTTRESS.gold, pressed: st !== 0, input: st === 0 ? { kind: "buttress" as const, face } : null };
+      return { label: `${face[0].toUpperCase()}${face.slice(1)} face`, icon: "buttress" as const, short: st === 0 && s.gold < BUTTRESS.gold, detail, cost: st === 0 ? BUTTRESS.gold : 0, ok: st === 0 && s.gold >= BUTTRESS.gold, pressed: st !== 0, input: st === 0 ? { kind: "buttress" as const, face } : null };
     });
   }
 
@@ -341,7 +481,7 @@ export class BuildWheel {
     s.guns.forEach((e, slot) => {
       if (e.empty || e.upgrade || !upgradesFor(e.weapon).length) return;
       const ups = upgradesFor(e.weapon);
-      out.push({ label: `Slot ${slot + 1}: ${WEAPONS[e.weapon].name}`, detail: ups.map((u) => u.name).join(" or "), cost: Math.min(...ups.map((u) => u.cost)), from: true, ok: s.foundry, input: null, sub: SLOT + slot });
+      out.push({ label: `Slot ${slot + 1}: ${WEAPONS[e.weapon].name}`, icon: "upgrade", detail: ups.map((u) => u.name).join(" or "), cost: Math.min(...ups.map((u) => u.cost)), from: true, ok: s.foundry, input: null, sub: SLOT + slot });
     });
     return out;
   }
@@ -353,13 +493,13 @@ export class BuildWheel {
     if (e.empty) {
       // After M5: a gun stands on its masonry, so none can be bought for a slot whose masonry is down.
       const down = s.mountDown?.[s.guns.findIndex((g) => g.id === id)] === true;
-      return (e.allowed ?? []).map((k: WeaponKind) => ({ label: WEAPONS[k].name, detail: down ? "Its masonry is down: masons first" : gunBlurb(k), cost: WEAPON_COST[k], ok: !down && s.gold >= WEAPON_COST[k], input: { kind: "buy" as const, emplacement: id, weapon: k } }));
+      return (e.allowed ?? []).map((k: WeaponKind) => ({ label: WEAPONS[k].name, icon: WEAPON_ICON[k], short: !down && s.gold < WEAPON_COST[k], detail: down ? "Its masonry is down: masons first" : gunBlurb(k), cost: WEAPON_COST[k], ok: !down && s.gold >= WEAPON_COST[k], input: { kind: "buy" as const, emplacement: id, weapon: k } }));
     }
     return upgradesFor(e.weapon).map((u) => {
       const has = e.upgrade === u.kind;
       const ok = !e.upgrade && s.foundry && s.gold >= u.cost;
       const detail = has ? "Fitted" : e.upgrade ? `It has ${UPGRADES[e.upgrade as UpgradeKind].name}: one upgrade per gun` : !s.foundry ? `${u.blurb}. Needs a working Foundry` : u.blurb;
-      return { label: u.name, detail, cost: has ? 0 : u.cost, ok, pressed: has, input: has ? null : { kind: "upgrade" as const, emplacement: id, upgrade: u.kind } };
+      return { label: u.name, icon: "upgrade" as const, short: !e.upgrade && s.foundry && s.gold < u.cost, detail, cost: has ? 0 : u.cost, ok, pressed: has, input: has ? null : { kind: "upgrade" as const, emplacement: id, upgrade: u.kind } };
     });
   }
 }

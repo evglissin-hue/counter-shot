@@ -193,6 +193,11 @@ export class Sky {
     this.sunDir.value.set(style.sunDir[0], style.sunDir[1], style.sunDir[2]).normalize();
   }
 
+  /** Quality pass: the fog's density at ground level (the picture settings), a plain uniform. */
+  setFogDensity(d: number) {
+    this.u.fogDensity.value = d;
+  }
+
   /** Keep the dome centred on the camera. */
   follow(camera: THREE.Camera) {
     this.mesh.position.copy(camera.position);

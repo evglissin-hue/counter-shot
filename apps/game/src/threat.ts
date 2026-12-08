@@ -102,6 +102,8 @@ export interface RoadReading {
   muskets: number;
   /** Your own men on it. */
   mine: number;
+  /** Metres from their leading man to your front wall; -1 with nobody. */
+  dist: number;
   /** 0 (at their gate) to 1 (at yours); 0 with nobody. */
   near: number;
   /** quiet: nobody; coming: on the field; past: past the middle (amber); danger: at your walls or inside (red). */
@@ -125,7 +127,7 @@ export function readLanes(lanes: Int16Array, me: 0 | 1): RoadReading[] {
     const flags = lanes[e + L_FLAGS];
     const near = men > 0 && d >= 0 ? Math.max(0, Math.min(1, 1 - d / SPAN)) : 0;
     const level: RoadReading["level"] = men === 0 ? "quiet" : flags & (F_GATE | F_INSIDE) ? "danger" : near > 0.5 ? "past" : "coming";
-    out.push({ road, men, kegs: lanes[e + L_KEGS], ladders: lanes[e + L_LADDERS], muskets: lanes[e + L_MUSKETS], mine: lanes[o + L_MEN], near, level });
+    out.push({ road, men, dist: men > 0 ? d : -1, kegs: lanes[e + L_KEGS], ladders: lanes[e + L_LADDERS], muskets: lanes[e + L_MUSKETS], mine: lanes[o + L_MEN], near, level });
   }
   return out;
 }
@@ -155,6 +157,24 @@ export function cellColumns(roads: readonly [number, number, number], left: numb
   return [a, b - a, width - b];
 }
 
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
+/** What one cell says in plain words, for its title ("Left road: 15 of theirs, the nearest 40 m from your gate"). */
+export function roadTitle(v: RoadReading): string {
+  const name = `${v.road[0].toUpperCase()}${v.road.slice(1)} road`;
+  const mine = v.mine ? `. ${plural(v.mine, "man", "men")} of yours on it` : "";
+  if (v.men === 0) return `${name}: nobody of theirs${mine}`;
+  const gate = v.dist <= GATE_REACH ? "at your gate" : `the nearest ${v.dist} m from your gate`;
+  return `${name}: ${v.men} of theirs, ${gate}${mine}`;
+}
+
+/** The title of one kind of kit on a road ("2 ladder crews"). */
+export const kitTitles = {
+  keg: (n: number) => plural(n, "keg carrier", "keg carriers"),
+  ladder: (n: number) => plural(n, "ladder crew", "ladder crews"),
+  musket: (n: number) => plural(n, "musketeer", "musketeers"),
+};
+
 /** The DOM half: three cells in #threat. */
 export class ThreatStrip {
   private cells: Array<{ root: HTMLElement; men: HTMLElement; kit: HTMLElement; mine: HTMLElement; fill: HTMLElement }> = [];
@@ -175,7 +195,7 @@ export class ThreatStrip {
     for (const name of ["Left", "Centre", "Right"]) {
       const root = document.createElement("div");
       root.className = `tc quiet${name === "Left" ? " tc-l" : name === "Right" ? " tc-r" : ""}`;
-      root.innerHTML = `<span class="tc-name">${name}</span><b class="tc-men"></b><span class="tc-kit"></span><i class="tc-mine" title="Your own men on this road"></i><span class="tc-bar"><u></u></span>`;
+      root.innerHTML = `<span class="tc-name">${name}</span><b class="tc-men"></b><span class="tc-kit"></span><i class="tc-mine"></i><span class="tc-bar" title="How near their leading man is to your walls"><u></u></span>`;
       el.appendChild(root);
       this.cells.push({ root, men: root.querySelector(".tc-men")!, kit: root.querySelector(".tc-kit")!, mine: root.querySelector(".tc-mine")!, fill: root.querySelector("u")! });
     }
@@ -233,7 +253,10 @@ export class ThreatStrip {
       for (const l of ["quiet", "coming", "past", "danger"]) c.root.classList.toggle(l, l === v.level);
       c.men.textContent = v.men ? String(v.men) : "";
       const kit = (n: number, svg: string, what: string) => (n ? `<span title="${what}">${svg}${n}</span>` : "");
-      c.kit.innerHTML = kit(v.kegs, GLYPH_KEG, "kegs") + kit(v.ladders, GLYPH_LADDER, "ladders") + kit(v.muskets, GLYPH_MUSKET, "muskets");
+      c.kit.innerHTML = kit(v.kegs, GLYPH_KEG, kitTitles.keg(v.kegs)) + kit(v.ladders, GLYPH_LADDER, kitTitles.ladder(v.ladders)) + kit(v.muskets, GLYPH_MUSKET, kitTitles.musket(v.muskets));
+      c.root.title = roadTitle(v);
+      c.men.title = v.men ? `${plural(v.men, "man", "men")} of theirs on this road` : "";
+      c.mine.title = v.mine ? `${plural(v.mine, "man", "men")} of yours on this road` : "";
       c.mine.textContent = v.mine ? String(v.mine) : "";
       c.fill.style.transform = `scaleX(${v.near.toFixed(2)})`;
     }

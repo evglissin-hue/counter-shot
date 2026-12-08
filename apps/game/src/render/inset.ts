@@ -7,7 +7,7 @@
 
 import * as THREE from "three/webgpu";
 import { pass, renderOutput, uv } from "three/tsl";
-import type { InsetRect } from "./api";
+import type { InsetRect, Picture } from "./api";
 import { Grade } from "./post";
 import type { StylePreset } from "./styles";
 import type { N } from "./tslUtils";
@@ -43,6 +43,11 @@ export class Inset {
     const material = (this.pipeline as unknown as { _quadMesh: { material: THREE.Material } })._quadMesh.material;
     material.depthTest = false;
     material.depthWrite = false;
+  }
+
+  /** Quality pass: the same picture settings' grade as the main view. */
+  setPicture(p: Picture) {
+    this.grade.setPicture(p);
   }
 
   /** Draw the scene from `camera` into `rect` of the canvas (`canvasW` by `canvasH` CSS pixels). */

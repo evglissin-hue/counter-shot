@@ -10,7 +10,7 @@ import { float, uniform } from "three/tsl";
 import type { CastleLayout, Emplacement, WeaponKind } from "@keepfall/content";
 import { EVENT_STRIDE, EventKind, type FrameData, type TerrainPatch } from "@keepfall/sim";
 import { STREAM } from "@keepfall/content";
-import type { CameraPose, GameRendererApi, InsetPose, InsetRect, Listener, PathHit, QualityTier, RenderStats } from "./api";
+import type { CameraPose, GameRendererApi, InsetPose, InsetRect, Listener, PathHit, Picture, QualityTier, RenderStats } from "./api";
 import { Burst, type FlashLight } from "./bursts";
 import { Haze } from "./haze";
 import { MasonEye } from "./masonEye";
@@ -59,6 +59,7 @@ import { GrassTufts } from "./grass";
 import { Birds } from "./birds";
 import { Braziers } from "./braziers";
 import { Works, type WorksState } from "./works";
+import { OrganView, type OrganState } from "./organs";
 
 export type { CameraPose, GameRendererApi, InsetPose, InsetRect, Listener, PathHit, QualityTier, RenderStats } from "./api";
 export type { KeyframePart, RenderKeyframe } from "./keyframe";
@@ -97,6 +98,8 @@ export class GameRenderer implements GameRendererApi {
   private minions: Minions;
   private guns: Guns;
   private crews: Crews;
+  /** 3.6: men at each emplacement's posts (the household's report); null in the Practice range (two at every gun). */
+  private crewCounts: Int8Array | null = null;
   private crewInfo: CrewInfo = newCrewInfo();
   /** Where each team's waves stop on Hold. */
   private markers = new Markers();
@@ -106,6 +109,9 @@ export class GameRenderer implements GameRendererApi {
   private ladders = new Ladders();
   /** Masons' hoists and the stones they put back (M4; built with the layout). */
   private works: Works | null = null;
+  /** 3.5: the bell, the crane and the signal mast (built with the layout). */
+  private organs: OrganView | null = null;
+  private bellRinging: [number, number] = [-1, -1];
   /** The ring on a courtyard being stormed (M4). */
   private storm = new Storm();
   private decals: Decals;
@@ -192,6 +198,8 @@ export class GameRenderer implements GameRendererApi {
   private lastTris = 0;
   private initialized = false;
   private postDirty = true;
+  /** Quality pass: the picture settings (null: the style's own numbers, untouched). */
+  private picture: Picture | null = null;
   private ray = new THREE.Raycaster();
   private ndc = new THREE.Vector2();
   private tmpA = new THREE.Vector3();
@@ -412,6 +420,16 @@ export class GameRenderer implements GameRendererApi {
         capture: (now) => this.estate.captureState(now),
         apply: (st, now) => this.estate.restoreState(st, now),
         bytes: (st) => st.views.byteLength + st.kegs.byteLength + 32,
+      }),
+    );
+    this.registerKeyframePart(
+      "organs",
+      part<OrganState | null>({
+        capture: () => (this.organs ? this.organs.captureState() : null),
+        apply: (st) => {
+          if (st && this.organs) this.organs.restoreState(st);
+        },
+        bytes: (st) => (st ? roughBytes(st) : 0),
       }),
     );
     this.registerKeyframePart(
@@ -665,6 +683,20 @@ export class GameRenderer implements GameRendererApi {
     }
     this.works = new Works(layout);
     this.scene.add(this.works.root);
+    if (this.organs) {
+      this.scene.remove(this.organs.root);
+      this.organs.dispose();
+    }
+    this.organs = new OrganView(layout, this.stones);
+    this.organs.setBellRinging(0, this.bellRinging[0]);
+    this.organs.setBellRinging(1, this.bellRinging[1]);
+    this.scene.add(this.organs.root);
+  }
+
+  /** 3.5: a castle's bell as the page's organ watch reports it: seconds since it began ringing, or -1 while it hangs still. */
+  setBellRinging(castle: number, seconds: number): void {
+    if (castle === 0 || castle === 1) this.bellRinging[castle] = seconds;
+    this.organs?.setBellRinging(castle, seconds);
   }
 
   setQuality(tier: QualityTier): void {
@@ -675,6 +707,22 @@ export class GameRenderer implements GameRendererApi {
       this.applyLook();
       this.resize();
     }
+  }
+
+  /** Quality pass: brightness and the colour variant. Uniforms and the renderer's exposure only: nothing is rebuilt. */
+  setPicture(p: Picture): void {
+    this.picture = { ...p };
+    if (this.initialized) this.applyPicture();
+  }
+
+  private applyPicture() {
+    const p = this.picture;
+    if (!p) return;
+    // The main view, the impact cam's inset and the film's frames (a copy of this canvas) share the renderer's exposure.
+    this.renderer.toneMappingExposure = p.exposure;
+    this.post?.setPicture(p);
+    this.inset?.setPicture(p);
+    this.sky.setFogDensity(p.fogDensity);
   }
 
   setGore(on: boolean): void {
@@ -698,6 +746,8 @@ export class GameRenderer implements GameRendererApi {
     this.splashes.bodies(this.now, frame.parts, frame.partCount, (x, z) => this.terrain.heightAt(x, z));
     this.ladders.update(frame.ladders, frame.ladderCount);
     this.works?.update(frame.works, frame.worksCount);
+    this.organs?.setWorks(frame.works, frame.worksCount);
+    this.organs?.setWind(frame.windX || 0, frame.windZ || 0);
     // M3: the plots and the kegs at the walls.
     if (frame.plots && frame.plotCount) this.estate.setPlots(frame.plots, frame.plotCount);
     if (frame.kegs) this.estate.setKegs(frame.kegs, frame.kegCount);
@@ -825,6 +875,7 @@ export class GameRenderer implements GameRendererApi {
     this.marks.clear();
     this.ladders.clear();
     this.works?.clear();
+    this.organs?.clear();
     this.storm.clear();
     for (const b of Object.values(this.bursts)) b.clear();
     this.shock.clear();
@@ -908,6 +959,12 @@ export class GameRenderer implements GameRendererApi {
     mortar: { light: 1.3, decay: 14, bank: 0.9, ring: 4, ringScale: 0.8, back: 0.4, up: 1.5 },
     swivel: { light: 0.7, decay: 18, bank: 0.35, ring: 2, ringScale: 0.35, back: 0.5, up: 0.7 },
   };
+
+  /** 3.6: the household's report of the crews (CREW_STRIDE numbers per emplacement, men first); null: two men at every gun. */
+  setCrews(counts: Int8Array | null) {
+    this.crewCounts = counts;
+    this.estate.household = counts !== null;
+  }
 
   private spawnMuzzle(em: number) {
     // Look round L1: the gun rolls back; if it is the one you ride, the camera jolts with it (replays pose every gun as not ridden).
@@ -1061,9 +1118,10 @@ export class GameRenderer implements GameRendererApi {
     }
   }
 
-  setMortarAim(bearing: { x: number; z: number; dx: number; dz: number; near: number; far: number } | null, ring: { x: number; y: number; z: number } | null, radius: number, soft: boolean): void {
+  setMortarAim(bearing: { x: number; z: number; dx: number; dz: number; near: number; far: number } | null, ring: { x: number; y: number; z: number } | null, radius: number, soft: boolean, wind: { x: number; y: number; z: number } | null = null): void {
     this.mortarAim.setBearing(bearing, this.groundHeight);
     this.mortarAim.setRing(ring, radius, soft);
+    this.mortarAim.setWind(ring ? wind : null, ring);
   }
 
   groundAt(x: number, z: number): number {
@@ -1431,6 +1489,7 @@ export class GameRenderer implements GameRendererApi {
       }
       this.wear?.update(this.now, dt);
       this.stones.flush();
+      this.organs?.update(dt, this.now);
       this.flags?.update(this.stones, dt);
     }
     this.storm.update(real, this.now);
@@ -1439,7 +1498,7 @@ export class GameRenderer implements GameRendererApi {
     this.haze.update(this.now, dt, (x, z, out) => this.windField.sampleAt(x, z, out));
     this.guns.update(dt, this.now, cam.quaternion);
     // L1: the men at the guns, drawn from the guns' own state (nothing of their own to keep).
-    this.crews.update(this.guns, this.now, cam);
+    this.crews.update(this.guns, this.now, cam, this.crewCounts);
     // Flash light decays fast.
     this.flashLevel *= Math.exp(-dt * this.flashDecay);
     if (this.flashLevel < 0.01) this.flashLevel = 0;
@@ -1454,6 +1513,7 @@ export class GameRenderer implements GameRendererApi {
     const post = this.post!;
     if (this.postDirty) {
       post.build(this.scene, cam, TIERS[this.tier], STYLE);
+      if (this.picture) post.setPicture(this.picture);
       post.setScale(this.renderScale);
       this.postDirty = false;
     }
@@ -1603,6 +1663,7 @@ export class GameRenderer implements GameRendererApi {
     this.chalk.dispose();
     this.ladders.dispose();
     this.works?.dispose();
+    this.organs?.dispose();
     this.storm.dispose();
     this.estate.dispose();
     this.powderView.dispose();
@@ -1697,6 +1758,7 @@ export class GameRenderer implements GameRendererApi {
     this.effects.setStyle(style);
     this.stones?.setStyle(style);
     this.flags?.setStyle(style);
+    this.applyPicture();
     this.postDirty = true;
   }
 }
