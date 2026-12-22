@@ -68,6 +68,8 @@ export class Input {
   /** A click on the field was refused the mouse: this page may not have it, and the keys do the aiming. */
   clickRefused = false;
   private clickAt = -1e9;
+  /** May a click on the field take the mouse for the gun now? (Not at the war table, where it picks and turns.) */
+  mayTake: () => boolean = () => true;
   usedPad = false;
   /** The left mouse button is down with the gun taken (the mortar's charge goes in while it is held). */
   private mouse0 = false;
@@ -106,6 +108,7 @@ export class Input {
       if (this.touch) return; // the finger's own shadow
       if (e.button === 0) {
         if (!this.locked) {
+          if (!this.mayTake()) return;
           this.clickAt = performance.now();
           const refused = () => {
             this.lockRefusedAt = performance.now();

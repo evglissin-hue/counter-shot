@@ -5419,17 +5419,20 @@ function takeMouse() {
     // (the same)
   }
 }
+/** You are at a gun with nothing over it: the mouse is its. */
+const atTheGun = (): boolean => mode !== null && mode !== "show" && mode !== "watch" && !front.page && !userPause && view === "sight" && !estate.wheelOpen && hhPanel.hidden && help.hidden && !steward.isOpen && !photo && !player.playing && [$("menu"), $("end"), $("gone")].every((e) => !!e.hidden);
+input.mayTake = atTheGun;
 document.addEventListener("pointerlockchange", () => {
   if (document.pointerLockElement) {
     wantMouse = false;
-    hints.use("take");
+    // It came late: a menu or the war table has opened since it was asked for.
+    if (!atTheGun()) document.exitPointerLock();
     return;
   }
   unlockedAt = performance.now();
   const byUs = freedByUs;
   freedByUs = false;
-  if (byUs || mode === null || mode === "show" || mode === "online" || mode === "watch") return;
-  if (front.page || !$("menu").hidden || !$("end").hidden || endFlow || matchInfo?.result || userPause) return;
+  if (byUs || !atTheGun() || mode === "online" || endFlow || matchInfo?.result) return;
   wantMouse = true;
   $("menu-btn").click();
 });
@@ -5454,7 +5457,7 @@ let eyeUsed = false;
 /** Once a page frame: the light turning, the war table's ink, and a few times a second the sergeant and the field HUD. */
 function stageFrame(now: number, _dt: number, blocked: boolean) {
   turnPlates(now);
-  const atGun = mode !== null && mode !== "show" && mode !== "watch" && !front.page && !blocked && !userPause && view === "sight" && !estate.wheelOpen && hhPanel.hidden && help.hidden && !steward.isOpen && !photo && !player.playing;
+  const atGun = !blocked && atTheGun();
   if (atGun && wantMouse) takeMouse();
   const on = mode !== null && mode !== "show" && mode !== "watch" && !front.page && !blocked && !estate.wheelOpen;
   const info = isMatch() ? matchInfo : null;

@@ -76,8 +76,7 @@ if (only.includes("march")) {
   await fieldReady(page);
   await shot(page, "brief");
   await press(page, "field");
-  await sleep(2500);
-  ok("the field says one thing", (await text(page, ".f-order-text")) === "Bring down both his towers");
+  ok("the field says one thing", await matchIs(page, () => document.querySelector(".f-order-text")?.textContent === "Bring down both his towers" && document.querySelectorAll(".f-goal i").length > 0));
   ok("two towers to go, two seals held and one to earn", (await S(page, () => [document.querySelectorAll(".f-goal i").length, document.querySelectorAll(".f-seals i.held").length, document.querySelectorAll(".f-seals i:not(.held)").length].join())) === "2,2,1");
   ok("one gun, no purse, no war table, no volley", (await S(page, () => [...document.querySelectorAll(".gt")].filter((e) => !e.hidden).length)) === 1 && !(await seen(page, ".f-purse")) && !(await seen(page, ".f-table")) && !(await seen(page, ".f-volley")));
   for (const q of [".top", ".weapon", "#matchbar", "#guide", "#coach", "#threat", "#note-trail"]) ok(`the old ${q} is out of sight`, !(await seen(page, q)));
@@ -119,13 +118,14 @@ if (only.includes("skirmish")) {
   ok("it is fought in the light that was asked for", (await S(page, () => window.__sandbox.renderer.moodNow)) === "winter");
   ok("two keeps, a clock and a purse", await matchIs(page, () => [".f-keeps", ".f-purse"].every((q) => document.querySelector(q).getClientRects().length > 0)));
   await page.keyboard.press("KeyB");
-  await sleep(1200);
-  ok("B opens the ledger, a short list", (await seen(page, "#build")) && (await S(page, () => { const n = document.querySelectorAll("#build .choice2").length; return n >= 4 && n <= 10; })));
+  ok("B opens the ledger, a short list", await matchIs(page, () => { const n = document.querySelectorAll("#build .choice2").length; return !document.getElementById("build").hidden && n >= 4 && n <= 10; }));
   await shot(page, "build");
+  // (Quickly, one on top of the other: the mouse is on its way back to the gun when the table wants it.)
   await page.keyboard.press("KeyB");
   await page.keyboard.press("Tab");
-  await sleep(2500);
-  ok("Tab opens the war table", (await S(page, () => document.body.classList.contains("at-table") && window.__sandbox.view === "overview")) && (await seen(page, "#command")));
+  ok("Tab opens the war table", await matchIs(page, () => document.body.classList.contains("at-table") && window.__sandbox.view === "overview" && document.getElementById("command").getClientRects().length > 0));
+  await sleep(1500);
+  ok("and nothing else", (await at(page)) === "");
   for (const [name, n] of [["Charge", 2], ["Hold", 1], ["Advance", 0]]) {
     await S(page, (n) => document.querySelector(`#command [data-order="${n}"]`).click(), n);
     ok(`${name} is an order`, await matchIs(page, (n) => window.__sandbox.match.order === n, n));
@@ -143,18 +143,20 @@ if (only.includes("skirmish")) {
   await S(page, () => document.querySelector('#command [data-repair="walls"]').click());
   ok("the masons leave the walls", await matchIs(page, () => document.querySelector('#command [data-repair="walls"]').getAttribute("aria-pressed") === "false"));
   await page.keyboard.press("KeyJ");
-  await sleep(900);
-  ok("J opens the muster roll", (await seen(page, "#household")) && (await S(page, () => document.querySelectorAll("#hh-list .hh-row").length >= 6)));
+  ok("J opens the muster roll", await matchIs(page, () => !document.getElementById("household").hidden && document.querySelectorAll("#hh-list .hh-row").length >= 6));
   const clear = await S(page, () => { const a = document.getElementById("household").getBoundingClientRect(), b = document.getElementById("command").getBoundingClientRect(), p = document.querySelector(".f-purse").getBoundingClientRect(); const hit = (x, y) => x.left < y.right && y.left < x.right && x.top < y.bottom && y.top < x.bottom; return [hit(a, b), hit(p, b)].join(); });
   ok("nothing on the table lies over anything else", clear === "false,false", clear);
   await shot(page, "table");
   await page.keyboard.press("KeyJ");
   await page.keyboard.press("Tab");
-  await sleep(1500);
-  ok("Tab goes back to the guns", await S(page, () => window.__sandbox.view === "sight" && !document.body.classList.contains("at-table")));
+  ok("Tab goes back to the guns", await matchIs(page, () => window.__sandbox.view === "sight" && !document.body.classList.contains("at-table")));
+  ok("and the gun has the mouse again", await matchIs(page, () => !!document.pointerLockElement));
+  await S(page, () => Document.prototype.exitPointerLock.call(document));
+  ok("letting it go pauses", await matchIs(page, () => document.body.dataset.page === "pause"));
+  await press(page, "resume");
+  ok("and going back takes it", await matchIs(page, () => !document.body.dataset.page && !!document.pointerLockElement));
   await page.keyboard.press("KeyP");
-  await sleep(1200);
-  ok("P pauses", (await at(page)) === "pause");
+  ok("P pauses", await matchIs(page, () => document.body.dataset.page === "pause"));
   await press(page, "settings");
   await sleep(600);
   ok("settings open over it", await seen(page, "#help"));
