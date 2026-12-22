@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { Clip } from "../src/recorder";
-import { FILM, Film, PhotoCam, chooseClips, dayText, emptyOverlay, filmFileName, filmNote, filmView, photoFileName, pickFilmType, planFilm, stepTick, titleCard, type FilmHost } from "../src/film";
+import { FILM, Film, PHOTO, PHOTO_LOOKS, PhotoCam, chooseClips, dayText, drawPlate, emptyOverlay, filmFileName, filmNote, filmView, lookOf, photoFileName, pickFilmType, planFilm, plateSize, stepTick, titleCard, type Ctx2D, type FilmHost, type PhotoLook } from "../src/film";
 
 const reel = (spec: Array<[number, number]>) => spec.map(([score, tick]) => ({ moment: { score, tick } }));
 
@@ -242,4 +242,65 @@ test("a step through the clip stays inside the take", () => {
   assert.equal(stepTick(100, -1, 50, 400), 94);
   assert.equal(stepTick(52, -1, 50, 400), 50);
   assert.equal(stepTick(398, 1, 50, 400), 400);
+});
+
+test("photo camera: a drag takes the world with it, and two fingers walk", () => {
+  const c = PhotoCam.from({ x: 0, y: 20, z: 0, fx: 0, fy: 0, fz: 1 }, 50);
+  // Dragged right by the window's height: the view turns left by its own height in degrees.
+  c.drag(700, 0, 700);
+  assert.ok(Math.abs(c.yaw - (50 * Math.PI) / 180) < 1e-9, "dragged right, it looks left");
+  c.drag(-700, 0, 700);
+  c.drag(0, 70, 700);
+  assert.ok(c.pitch > 0, "dragged down, it looks up");
+  c.pitch = 0;
+  // Two fingers going right: the camera goes left (left of +z is +x), and down with them, up.
+  c.walk(100, 0, 1);
+  assert.ok(c.x > 0 && Math.abs(c.z) < 1e-9);
+  const y = c.y;
+  c.walk(0, 100, 1);
+  assert.ok(c.y > y);
+  // Spread: forward; together: back to where it was.
+  c.walk(0, 0, 1.5);
+  assert.ok(c.z > 5);
+  c.walk(0, 0, 1 / 1.5);
+  assert.ok(Math.abs(c.z) < 1e-9);
+});
+
+test("photo camera: it keeps over the ground and inside the valley", () => {
+  const c = new PhotoCam(), ground = () => 4;
+  c.y = -30;
+  c.keepIn(ground);
+  assert.equal(c.y, 4 + PHOTO.low);
+  c.x = 4000;
+  c.y = 9000;
+  c.keepIn(ground);
+  assert.ok(Math.abs(Math.hypot(c.x, c.z - PHOTO.middle) - PHOTO.reach) < 1e-6);
+  assert.equal(c.y, PHOTO.high);
+});
+
+test("the three looks of a picture are told apart by what the ink was set to", () => {
+  for (const k of Object.keys(PHOTO_LOOKS) as PhotoLook[]) assert.equal(lookOf(PHOTO_LOOKS[k]), k);
+  // The war table's map is a hand coloured one.
+  assert.equal(lookOf({ amount: 1, wash: 0.95 }), "wash");
+});
+
+test("a picture is printed on a sheet with room for its name, whatever its shape", () => {
+  for (const [w, h] of [[2400, 1350], [1109, 2400], [640, 360]] as const) {
+    const p = plateSize(w, h);
+    assert.ok(p.w > w && p.h > h + p.margin, `${w} by ${h}`);
+    assert.ok(p.foot > 100 * p.u, "the name and the day fit under it");
+    assert.ok(p.margin / Math.min(w, h) < 0.08, "and the margin stays a margin");
+    // Drawn: the picture inside its rules, then the two lines under it, in the middle.
+    const said: Array<[string, number, number]> = [], put: number[][] = [];
+    const g = {
+      save() {}, restore() {}, fillRect() {}, strokeRect() {},
+      drawImage: (_: unknown, ...a: number[]) => put.push(a),
+      measureText: (t: string) => ({ width: t.length * 10 * p.u }),
+      fillText: (t: string, x: number, y: number) => said.push([t, x, y]),
+    } as unknown as Ctx2D;
+    drawPlate(g, {} as CanvasImageSource, w, h, { name: "The Toll Tower", line: "Against Gaffer Pence, Wednesday 23 December 2026" });
+    assert.deepEqual(put, [[p.margin, p.margin, w, h]]);
+    assert.deepEqual(said.map((x) => x[0]), ["The Toll Tower", "Against Gaffer Pence, Wednesday 23 December 2026"]);
+    for (const [, x, y] of said) assert.ok(x === p.w / 2 && y > p.margin + h && y < p.h);
+  }
 });

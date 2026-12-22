@@ -150,7 +150,9 @@ export class Feats {
 
   private today(): string {
     if (this.o.today) return this.o.today();
-    return new Date().toISOString().slice(0, 10);
+    // The player's own calendar, not Greenwich's.
+    const d = new Date(), p = (n: number) => String(n).padStart(2, "0");
+    return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
   }
 
   /** Every feat in the book's order, with its record if earned. */

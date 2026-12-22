@@ -663,6 +663,11 @@ export class GameRenderer implements GameRendererApi {
     return this.inkNow;
   }
 
+  /** How the picture is drawn, or is turning to be drawn: what setInk was last told, so it can be put back. */
+  get inkSet(): { amount: number; wash: number; rule: number } {
+    return { amount: this.inkTo, wash: this.washTo, rule: this.ruleTo };
+  }
+
   /** Turn the light and the ink on by a frame. */
   private stepLook(real: number) {
     if (this.moodAge < this.moodSpan) {
@@ -1548,6 +1553,34 @@ export class GameRenderer implements GameRendererApi {
   }
 
   /**
+   * This page frame drawn finer than the screen's, for a picture to keep: so many pixels on its longer side, at full
+   * resolution whatever the pacer has done. `read` sees the canvas while it holds it; then the screen's size is back.
+   * It takes the place of the frame's render(): the passes draw once a page frame, so a second one would only be handed
+   * the first one's picture.
+   */
+  still(longSide: number, read: (canvas: HTMLCanvasElement) => void): void {
+    if (!this.initialized) return;
+    const css = Math.max(1, this.canvas.clientWidth, this.canvas.clientHeight), was = this.renderScale;
+    const ratio = Math.max(this.pixelRatio, longSide / css);
+    this.renderScale = 1;
+    this.post?.setScale(1);
+    if (ratio > this.pixelRatio * 1.02) {
+      this.renderer.setPixelRatio(ratio);
+      this.renderer.setSize(Math.max(1, this.canvas.clientWidth), Math.max(1, this.canvas.clientHeight), false);
+    }
+    try {
+      this.render(0);
+      read(this.canvas);
+    } finally {
+      this.renderScale = was;
+      this.post?.setScale(was);
+      this.resize();
+      // (A canvas is blank once it has been sized: lay the fine picture on it again, small.)
+      this.render(0);
+    }
+  }
+
+  /**
    * Look round L1: the camera's jolt when the gun you ride fires, laid over the gun's camera after Views has eased it
    * (a kick back and up, a tip and a punch of the field of view). It is the picture only: the pose is put back after the
    * frame and the inset are drawn, so Views' own easing and the page's aim never see it.
@@ -1594,7 +1627,7 @@ export class GameRenderer implements GameRendererApi {
     cam.updateMatrixWorld();
   }
 
-  render(dtSeconds: number): void {
+  render(dtSeconds: number, lookSeconds = dtSeconds): void {
     if (!this.initialized) return;
     const real = Math.max(0, Math.min(0.25, dtSeconds || 0));
     const dt = real * this.timeScale;
@@ -1606,7 +1639,8 @@ export class GameRenderer implements GameRendererApi {
     updateClouds(this.windField.now.value.x, this.windField.now.value.y, dt);
     this.sky.driftClouds(this.windField.now.value.x, this.windField.now.value.y, dt);
     this.shock.update(this.now);
-    this.stepLook(real);
+    // (Photo mode holds the world still while its ink floods or drains.)
+    this.stepLook(Math.max(0, Math.min(0.25, lookSeconds || 0)));
     this.fall.update(this.windField.now.value.x, this.windField.now.value.y, dt);
     this.views.update(real);
     // The glass eases at the rate the field of view does.

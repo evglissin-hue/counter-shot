@@ -73,7 +73,7 @@ import { describeLog, readLog, replayFileName, type ReplayFile } from "./matchLo
 import { downloadBlob, downloadText, readReplayFile, Watch } from "./watch";
 import { Recorder, type Clip, type FrameExtras } from "./recorder";
 import { ReplayPlayer, domView } from "./replay";
-import { FILM, Film, FilmRecorder, PAPER, PhotoCam, drawOverlay, filmFileName, filmNote, filmView, photoFileName, stepTick, titleCard, type OverlayState } from "./film";
+import { FILM, Film, FilmRecorder, PAPER, PHOTO_LOOKS, PhotoCam, dayText, drawOverlay, drawPlate, filmFileName, filmNote, filmView, lookOf, photoFileName, plateSize, stepTick, titleCard, type OverlayState, type PhotoLook } from "./film";
 import { keyframeDiff, type RenderKeyframe } from "./render/keyframe";
 import {
   bindImpactFrame,
@@ -4399,8 +4399,11 @@ function filmLoop(dt: number, p: { skip: boolean; mute: boolean }) {
   else requestAnimationFrame(frame);
 }
 
-/** Photo mode: a free camera over a paused replay or a waiting match. */
-let photo: { cam: PhotoCam; kind: "replay" | "match"; tick: number } | null = null;
+/**
+ * Photo mode: a free camera over a paused replay, a waiting match or the field after one. The page it was asked for from
+ * comes back after it, and so does the way the picture was drawn.
+ */
+let photo: { cam: PhotoCam; kind: "replay" | "match"; tick: number; page: "pause" | "end" | null; ink: { amount: number; wash: number; rule: number } } | null = null;
 let photoSaved = 0;
 
 function photoKind(): "replay" | "match" | null {
@@ -4411,12 +4414,26 @@ function photoKind(): "replay" | "match" | null {
   return userPause || replayHold ? "match" : null;
 }
 
-function enterPhoto(): boolean {
-  const kind = photoKind();
+/** "Take a picture", from the pause page or a battle's last page: the page steps aside, and the world waits. */
+function takePicture(): boolean {
+  const page = front.page;
+  if (photo || (page !== "pause" && page !== "end") || (mode === "online" && page === "pause")) return false;
+  front.hide();
+  $("menu").hidden = true;
+  if (page === "end" && mode !== "online") send({ t: "pause", paused: true });
+  return enterPhoto(page);
+}
+
+function enterPhoto(page: "pause" | "end" | null = null): boolean {
+  const kind = page ? "match" : photoKind();
   if (!kind || photo) return false;
   endRide();
   cancelCharge();
-  photo = { cam: PhotoCam.from(renderer.listener(), renderer.fov()), kind, tick: kind === "replay" ? player.at : -1 };
+  photo = { cam: PhotoCam.from(renderer.listener(), renderer.fov()), kind, tick: kind === "replay" ? player.at : -1, page, ink: renderer.inkSet };
+  // The mouse is free for the panel, and a drag on the field looks round.
+  input.dragLook = true;
+  document.exitPointerLock?.();
+  showPhotoLook(lookOf(photo.ink));
   if (kind === "match") {
     closeImpactCam();
     renderer.setInset(null, { x: 0, y: 0, w: 0, h: 0 }, false);
@@ -4427,6 +4444,7 @@ function enterPhoto(): boolean {
     renderer.setMortarAim(null, null, 0, true);
   }
   document.body.classList.add("photoing");
+  $("photo").classList.remove("moved");
   $("photo").hidden = false;
   // There is no clip to step in a waiting match.
   for (const id of ["photo-back", "photo-fwd", "photo-step-hint"]) $(id).hidden = kind !== "replay";
@@ -4438,9 +4456,39 @@ function leavePhoto(restore = true) {
   const ph = photo;
   if (!ph) return;
   photo = null;
+  photoWaits.splice(0).forEach((f) => f(null));
+  input.dragLook = false;
   document.body.classList.remove("photoing");
   $("photo").hidden = true;
-  if (restore && ph.kind === "replay" && player.playing) player.scrub(ph.tick);
+  if (!restore) return;
+  renderer.setInk(ph.ink.amount, ph.page ? 0.4 : 0, { wash: ph.ink.wash, rule: ph.ink.rule });
+  if (ph.kind === "replay" && player.playing) player.scrub(ph.tick);
+  if (ph.page === "pause") {
+    $("menu").hidden = false;
+    pausePage();
+  } else if (ph.page === "end") {
+    if (mode !== "online") send({ t: "pause", paused: paused || userPause });
+    endPage();
+  }
+}
+
+/** Painted, engraved, or coloured by hand. */
+function setPhotoLook(look: PhotoLook) {
+  if (!photo) return;
+  const k = PHOTO_LOOKS[look];
+  renderer.setInk(k.amount, 0.7, { wash: k.wash, rule: k.rule, from: [0.5, 0.5] });
+  showPhotoLook(look);
+}
+function showPhotoLook(look: PhotoLook) {
+  document.querySelectorAll<HTMLElement>("#photo [data-look]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.look === look)));
+}
+
+/** What is printed under a picture: where it was, and the day. */
+function plateWords(): { name: string; line: string } {
+  const s = siege ?? dressed, day = dayText(new Date());
+  const foe = s ? (dailyDay(s.id) === null ? s.lord.name.replace(/^The /, "the ") : "") : mode === "versus" ? `the ${AI_LEVELS[matchLevel].name}` : "";
+  const name = s ? s.name : mode === "practice" ? "The range" : mode === "online" ? "Against a friend" : "A skirmish";
+  return { name, line: foe ? `Against ${foe}, ${day}` : day };
 }
 
 function photoStep(n: number) {
@@ -4449,21 +4497,37 @@ function photoStep(n: number) {
   player.scrub(stepTick(player.at, n, take.start, take.end));
 }
 
-/** The picture: the canvas right after a render, as a PNG (no bars, no HUD). */
-function savePhoto(): Promise<{ size: number; type: string; name: string } | null> {
-  const ph = photo;
-  if (!ph) return Promise.resolve(null);
-  renderer.setCamera(ph.cam.pose());
-  renderer.render(0);
-  return new Promise((resolve) => {
-    renderer.surface.toBlob((blob) => {
-      if (!blob) return resolve(null);
-      const name = photoFileName();
-      photoSaved++;
-      void downloadBlob(blob, name).then((ok) => slip(ok ? `Picture saved (${name})` : "Picture not saved", 2500));
-      resolve({ size: blob.size, type: blob.type, name });
-    }, "image/png");
+/** Pictures asked for: the next frame is drawn for them. */
+type Picture = { size: number; type: string; name: string };
+let photoWaits: Array<(r: Picture | null) => void> = [];
+/** Save the picture: the view as it stands, drawn finer than the screen and printed as a plate (a PNG: no bars, no HUD). */
+function savePhoto(): Promise<Picture | null> {
+  if (!photo) return Promise.resolve(null);
+  return new Promise((resolve) => photoWaits.push(resolve));
+}
+function printPhoto() {
+  const waits = photoWaits;
+  photoWaits = [];
+  const done = (r: Picture | null) => waits.forEach((f) => f(r));
+  const sheet = document.createElement("canvas"), g = sheet.getContext("2d");
+  if (!g) return done(null);
+  // (As it was asked for, if its ink is still running.)
+  const k = renderer.inkSet;
+  renderer.setInk(k.amount, 0, { wash: k.wash, rule: k.rule });
+  renderer.still(2400, (from) => {
+    const size = plateSize(from.width, from.height);
+    sheet.width = size.w;
+    sheet.height = size.h;
+    drawPlate(g, from, from.width, from.height, plateWords());
   });
+  sound.ui("stamp");
+  sheet.toBlob((blob) => {
+    if (!blob) return done(null);
+    const name = photoFileName();
+    photoSaved++;
+    void downloadBlob(blob, name).then((ok) => slip(ok ? `Picture saved (${name})` : "Picture not saved", 4000));
+    done({ size: blob.size, type: blob.type, name });
+  }, "image/png");
 }
 
 function photoLoop(dt: number, p: { photo: boolean; skip: boolean; photoShot: boolean; stepBack: boolean; stepFwd: boolean; mute: boolean }) {
@@ -4476,24 +4540,39 @@ function photoLoop(dt: number, p: { photo: boolean; skip: boolean; photoShot: bo
     sound.setMuted(!sound.muted);
     updateHud(true);
   }
-  if (input.locked) ph.cam.look(input.mouseX, input.mouseY);
+  if (input.locked && !input.touch) ph.cam.look(input.mouseX, input.mouseY);
+  else ph.cam.drag(input.mouseX, input.mouseY, window.innerHeight);
   input.mouseX = input.mouseY = 0;
+  if (input.panX || input.panY || input.pinch !== 1) $("photo").classList.add("moved");
+  ph.cam.walk(input.panX, input.panY, input.pinch);
+  input.panX = input.panY = 0;
+  input.pinch = 1;
   ph.cam.zoom(input.wheel);
   input.wheel = input.wheelAlt = 0;
   ph.cam.move(dt, { x: input.axis("KeyA", "KeyD"), z: input.axis("KeyS", "KeyW"), y: input.axis("KeyQ", "KeyE"), fast: input.down("ShiftLeft") || input.down("ShiftRight") });
   if (p.stepBack) photoStep(-1);
   if (p.stepFwd) photoStep(1);
+  ph.cam.keepIn((x, z) => renderer.groundAt(x, z));
   if (p.photoShot) void savePhoto();
-  $("photo-fov").textContent = `${ph.cam.fov.toFixed(0)}°`;
   renderer.setCamera(ph.cam.pose());
-  if (!paused) renderer.render(0);
+  // The world stands still; the ink may still be running.
+  if (!paused && photoWaits.length) printPhoto();
+  else if (!paused) renderer.render(0, dt);
   sound.update(renderer.listener(), dt, { wind: Math.hypot(wind.x, wind.z), awake: stats.awake, slow: 1 });
   soundscape.update(dt, renderer.listener());
 }
-$("photo-back").addEventListener("click", () => photoStep(-1));
-$("photo-fwd").addEventListener("click", () => photoStep(1));
-$("photo-save").addEventListener("click", () => void savePhoto());
-$("photo-leave").addEventListener("click", () => leavePhoto());
+// (A button gives its focus back: Space and Enter are the picture's own.)
+for (const [id, act] of [["photo-back", () => photoStep(-1)], ["photo-fwd", () => photoStep(1)], ["photo-save", () => void savePhoto()], ["photo-leave", () => leavePhoto()]] as const)
+  $(id).addEventListener("click", () => {
+    $(id).blur();
+    act();
+  });
+document.querySelectorAll<HTMLElement>("#photo [data-look]").forEach((b) =>
+  b.addEventListener("click", () => {
+    b.blur();
+    setPhotoLook(b.dataset.look as PhotoLook);
+  }),
+);
 /** The film was asked for on the last page (else on the page of numbers). */
 let filmPage = false;
 for (const [id, saving] of [["end-film", false], ["end-film-save", true]] as const)
@@ -4635,7 +4714,9 @@ function frame(wall: number) {
   // Behind the menu, the end screen or the friend-gone dialog the field takes no keys (only M, H and Esc, which closes what is open).
   const blocked = !$("menu").hidden || !$("end").hidden || !$("gone").hidden || endFlow !== null;
   if (blocked) {
-    const keep = { mute: p.mute, help: p.help, esc: p.esc };
+    // (And P and O on the pause page, O on the last one: with nothing else open over them.)
+    const bare = help.hidden && $("book").hidden, page = bare ? front.page : null;
+    const keep = { mute: p.mute, help: p.help, esc: p.esc, pause: p.pause && page === "pause", photo: p.photo && (page === "pause" || page === "end") };
     for (const k of Object.keys(p) as Array<keyof typeof p>) (p as unknown as Record<string, unknown>)[k] = typeof p[k] === "number" ? -1 : false;
     Object.assign(p, keep);
     keyVel.yaw = keyVel.pitch = 0;
@@ -4644,7 +4725,7 @@ function frame(wall: number) {
   endFlowUpdate(now);
   if (p.replay) replayKey(blocked);
   // S5: photo mode (O) over a replay or a waiting match; the film.
-  if (p.photo && !photo && enterPhoto()) p.photo = false;
+  if (p.photo && !photo && (front.page ? takePicture() : enterPhoto())) p.photo = false;
   if (photo) {
     photoLoop(dt, p);
     requestAnimationFrame(frame);
@@ -4690,7 +4771,8 @@ function frame(wall: number) {
   if (p.esc && !$("end").hidden && !front.page && !endFlow && help.hidden) endPage();
   if (p.esc && !help.hidden && hhPanel.hidden && !estate.wheelOpen) helpPanel.close();
   if (p.esc && !hhPanel.hidden && !estate.wheelOpen) closeHousehold();
-  if (p.pause && $("menu").hidden && $("end").hidden) $("menu-btn").click();
+  if (p.pause && front.page === "pause") $("menu-back").click();
+  else if (p.pause && $("menu").hidden && $("end").hidden) $("menu-btn").click();
   else if (p.esc && !blocked && mode !== null && help.hidden && hhPanel.hidden && !estate.wheelOpen && !wheelKeys && !input.locked && performance.now() - unlockedAt > 350) $("menu-btn").click();
   if (p.shotCam) toggleShotCam();
   if (p.impact) toggleImpactCam();
@@ -5165,6 +5247,8 @@ function onFront(a: FrontAct) {
       sound.setMuted(!sound.muted);
       updateHud(true);
       return titlePage();
+    case "photo":
+      return void takePicture();
     case "numbers":
       $("menu").hidden = true;
       $<HTMLDetailsElement>("end-details").open = true;
@@ -5189,7 +5273,7 @@ function onFront(a: FrontAct) {
 }
 
 /** How a siege or a match ended, as a page over the field it was fought on. */
-const marchOnce = new OnceGuard();
+const marchOnce = new OnceGuard(), stampOnce = new OnceGuard();
 let marchNews: MarchNews | null = null;
 const LOST_TIPS: Record<string, string> = {
   ford: "They have to cross a bridge to reach you. Shoot when they are on it.",
@@ -5280,8 +5364,10 @@ function endCard(info: MatchInfo, r: NonNullable<MatchInfo["result"]>, won: bool
   });
   plateAt = performance.now();
   renderer.setInk(1, FIXED ? 0 : 1.5, { wash: 0, rule: 1, from: [0.62, 0.45] });
-  // Each seal earned is pressed home as it lands on the page (march.css, "stamp").
-  if (siege && won) info.siege?.honours.forEach((h, k) => h === 1 && setTimeout(() => front.page === "end" && sound.ui("stamp"), 620 + k * 340));
+  // Each seal earned is pressed home as it lands on the page (march.css, "stamp"): once, not each time the page comes back.
+  const first = stampOnce.take(`${gen}:${r.tick}`);
+  front.root.classList.toggle("back", !first);
+  if (first && siege && won) info.siege?.honours.forEach((h, k) => h === 1 && setTimeout(() => front.page === "end" && sound.ui("stamp"), 620 + k * 340));
 }
 
 /** The title's battle: nothing of it reaches the page but the guns bought and its end, when another begins. */

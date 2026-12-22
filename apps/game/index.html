@@ -1177,7 +1177,7 @@ body.title-screen #menu-title { font-size: 76px; line-height: 0.95; }
             <dt>L</dt><dd>The road your companies take</dd>
             <dt>Ctrl 1, 2, 3</dt><dd>Advance, hold, charge</dd>
             <dt>Alt 1 to 5</dt><dd>What the masons mend: gate, walls, towers, keep, works</dd>
-            <dt>Enter</dt><dd>Tell the sergeant in plain words: "mill, then waves left"</dd>
+            <dt>Enter</dt><dd>Tell the sergeant in plain words: “mill, then waves left”</dd>
             <dt id="steward-voice-dt" hidden>Y (hold)</dt><dd id="steward-voice-dd" hidden>Say it to him aloud</dd>
           </dl>
         </section>
@@ -1193,7 +1193,7 @@ body.title-screen #menu-title { font-size: 76px; line-height: 0.95; }
             <dt>K</dt><dd>A small view of where it comes down</dd>
             <dt>X</dt><dd>See the last big moment again</dd>
             <dt>G (hold)</dt><dd>The plan of the valley</dd>
-            <dt>O</dt><dd>In a replay: stop, and take a picture</dd>
+            <dt>O</dt><dd>Take a picture, while paused or in a replay</dd>
             <dt>P, M, H</dt><dd>Pause, sound, this page</dd>
           </dl>
         </section>
@@ -1279,7 +1279,7 @@ body.title-screen #menu-title { font-size: 76px; line-height: 0.95; }
     <div id="steward-answer" class="steward-answer" hidden role="status" aria-live="polite"></div>
     <div id="steward-row" class="steward-row glass" hidden>
       <span id="steward-listen" hidden>Listening</span>
-      <input id="steward-input" type="text" autocomplete="off" spellcheck="false" maxlength="200" placeholder='Tell the sergeant: "mill, then waves left"' aria-label="Orders for the sergeant">
+      <input id="steward-input" type="text" autocomplete="off" spellcheck="false" maxlength="200" placeholder="Tell the sergeant: “mill, then waves left”" aria-label="Orders for the sergeant">
     </div>
   </div>
   <div id="build" class="wheel glass" hidden role="dialog" aria-label="Build"></div>
@@ -1379,10 +1379,13 @@ body.title-screen #menu-title { font-size: 76px; line-height: 0.95; }
   </div>
 </div>
 <div id="photo" hidden>
-    <span id="photo-hint">Photo: <kbd>WASD</kbd> move, <kbd>Q</kbd> <kbd>E</kbd> down and up, <kbd>Shift</kbd> faster, mouse looks, wheel for the view<span id="photo-step-hint">, <kbd>,</kbd> <kbd>.</kbd> step the clip</span>, <kbd>C</kbd> or <kbd>Space</kbd> saves a picture, <kbd>O</kbd> or <kbd>Esc</kbd> leaves</span>
-    <span id="photo-fov"></span>
-    <button id="photo-back" type="button">Step back</button><button id="photo-fwd" type="button">Step on</button>
-    <button id="photo-save" type="button">Save picture</button><button id="photo-leave" type="button">Leave</button>
+    <div class="ph-row">
+      <span class="ph-looks" role="group" aria-label="How it is drawn"><button type="button" data-look="paint" aria-pressed="true">Painted</button><button type="button" data-look="ink" aria-pressed="false">Engraved</button><button type="button" data-look="wash" aria-pressed="false">Hand coloured</button></span>
+      <span class="ph-steps"><button id="photo-back" type="button">Step back</button><button id="photo-fwd" type="button">Step on</button></span>
+      <button id="photo-save" type="button">Save the picture</button>
+      <button id="photo-leave" type="button">Done</button>
+    </div>
+    <p id="photo-hint"><span class="has-keys">Drag to look round. W A S D walk, Q and E go down and up, the wheel looks closer<span id="photo-step-hint">, comma and full stop step through the clip</span>.</span><span class="touch-only">Drag to look round. Two fingers walk, and spread to go closer.</span></p>
   </div>
 <!-- artifact-body-end -->
 <script type="module" src="./src/main.ts"></script>

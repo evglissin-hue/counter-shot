@@ -619,7 +619,58 @@ export const PHOTO = {
   fov: { min: 12, max: 90, step: 1.08 },
   /** Clip ticks a step moves (a tenth of a second). */
   stepTicks: 6,
+  /** Two fingers: metres a pixel, and metres for a spread of e. */
+  finger: 0.05,
+  stride: 34,
+  /** Where it may go: metres over the ground, over the valley floor, and from the middle of the valley (z). */
+  low: 0.6,
+  high: 130,
+  middle: -75,
+  reach: 210,
 } as const;
+
+/** How a picture is drawn: the painting, the plate, or the plate with the painting's colours washed over it (setInk's three numbers). */
+export const PHOTO_LOOKS = {
+  paint: { amount: 0, wash: 0, rule: 1 },
+  ink: { amount: 1, wash: 0, rule: 1 },
+  wash: { amount: 1, wash: 0.92, rule: 0.55 },
+} as const;
+export type PhotoLook = keyof typeof PHOTO_LOOKS;
+
+/** Which of them the picture has now. */
+export function lookOf(k: { amount: number; wash: number }): PhotoLook {
+  return k.amount < 0.5 ? "paint" : k.wash > 0.4 ? "wash" : "ink";
+}
+
+/** The sheet a picture of w by h is printed on: its size, the margin round the picture, and the unit its type is set in. */
+export function plateSize(w: number, h: number): { w: number; h: number; margin: number; foot: number; u: number } {
+  // Type goes by the shorter side, so a phone's upright picture has a name that fits under it.
+  const u = Math.min(h / 720, w / 760), margin = Math.round(44 * u), foot = Math.round(122 * u);
+  return { w: w + margin * 2, h: h + margin + foot, margin, foot, u };
+}
+
+/** A picture as a plate from the game's own book: on its paper, inside its rules, with the place and the day under it. */
+export function drawPlate(g: Ctx2D, picture: CanvasImageSource, w: number, h: number, o: { name: string; line: string }): void {
+  const p = plateSize(w, h), { u, margin: m } = p;
+  g.save();
+  g.fillStyle = PAPER;
+  g.fillRect(0, 0, p.w, p.h);
+  g.drawImage(picture, m, m, w, h);
+  g.strokeStyle = RULE;
+  for (const [out, wide] of [[1, 1], [7, 1.6]] as const) {
+    g.lineWidth = Math.max(1, wide * u);
+    g.strokeRect(m - out * u, m - out * u, w + 2 * out * u, h + 2 * out * u);
+  }
+  g.textBaseline = "alphabetic";
+  g.textAlign = "center";
+  g.font = `400 ${44 * u}px ${FELL_SC}`;
+  g.fillStyle = INK;
+  g.fillText(fit(g, o.name, w), p.w / 2, m + h + 58 * u);
+  g.font = `italic 400 ${23 * u}px ${FELL}`;
+  g.fillStyle = DIM;
+  g.fillText(fit(g, o.line, w), p.w / 2, m + h + 92 * u);
+  g.restore();
+}
 
 export interface PhotoKeys {
   /** -1, 0, 1 each: left/right, back/forward, down/up. */
@@ -650,9 +701,33 @@ export class PhotoCam {
     return c;
   }
 
-  look(dx: number, dy: number) {
-    this.yaw -= dx * PHOTO.sens;
-    this.pitch = Math.max(-1.5, Math.min(1.5, this.pitch - dy * PHOTO.sens));
+  look(dx: number, dy: number, sens: number = PHOTO.sens) {
+    this.yaw -= dx * sens;
+    this.pitch = Math.max(-1.5, Math.min(1.5, this.pitch - dy * sens));
+  }
+
+  /** A drag of so many pixels in a window this high: the world goes with the pointer, as if it had been taken hold of. */
+  drag(dx: number, dy: number, height: number) {
+    this.look(-dx, -dy, (this.fov * Math.PI) / 180 / Math.max(1, height));
+  }
+
+  /** Two fingers: across and up by a drag (px), and forward by how far they spread (1: not at all). */
+  walk(panX: number, panY: number, pinch: number) {
+    const s = PHOTO.finger, c = Math.cos(this.pitch), d = Math.log(Math.max(0.2, Math.min(5, pinch))) * PHOTO.stride;
+    const fx = Math.sin(this.yaw), fz = Math.cos(this.yaw);
+    this.x += fz * panX * s + fx * c * d;
+    this.z += -fx * panX * s + fz * c * d;
+    this.y += panY * s + Math.sin(this.pitch) * d;
+  }
+
+  /** Keep it over the ground and inside the valley. */
+  keepIn(groundAt: (x: number, z: number) => number) {
+    const r = Math.hypot(this.x, this.z - PHOTO.middle);
+    if (r > PHOTO.reach) {
+      this.x *= PHOTO.reach / r;
+      this.z = PHOTO.middle + ((this.z - PHOTO.middle) * PHOTO.reach) / r;
+    }
+    this.y = Math.max(groundAt(this.x, this.z) + PHOTO.low, Math.min(PHOTO.high, this.y));
   }
 
   move(dt: number, k: PhotoKeys) {

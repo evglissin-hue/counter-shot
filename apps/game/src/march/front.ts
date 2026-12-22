@@ -22,7 +22,7 @@ export interface TodayPage {
 }
 
 export type FrontAct =
-  | { do: "road" | "title" | "skirmish" | "online" | "practice" | "replay" | "feats" | "settings" | "field" | "resume" | "again" | "leave" | "save" | "surrender" | "numbers" | "sound" | "last" | "film" | "next" | "today" | "copy" }
+  | { do: "road" | "title" | "skirmish" | "online" | "practice" | "replay" | "feats" | "settings" | "field" | "resume" | "again" | "leave" | "save" | "surrender" | "numbers" | "sound" | "last" | "film" | "next" | "today" | "copy" | "photo" }
   | { do: "siege"; id: string }
   | { do: "fight"; level: Difficulty; light: string };
 
@@ -252,7 +252,7 @@ export class Front {
         ${e.tip ? `<p class="fp-tip">${e.tip}</p>` : ""}
         <p class="fp-go">${e.last ? '<button class="big" data-do="road" data-first>The road behind you</button><button class="quiet" data-do="again">Fight it again</button><button class="quiet" data-do="title">Leave the field</button>' : e.onward ? '<button class="big" data-do="next" data-first>Onward</button><button class="quiet" data-do="again">Fight it again</button>' : `<button class="big" data-do="again" data-first>${e.won ? "Fight it again" : "Once more"}</button>`}${e.last ? "" : s && !e.today ? '<button class="quiet" data-do="road">The road</button>' : '<button class="quiet" data-do="title">Leave the field</button>'}</p>
         ${e.today ? this.weekHtml(e.today.week) : ""}
-        <p class="fp-foot">${e.film ? '<button data-do="film">Watch the film</button>' : e.replay ? '<button data-do="last">Watch the last blow</button>' : ""}<button data-do="numbers">All the numbers</button><button data-do="save">Save the replay</button></p>
+        <p class="fp-foot">${e.film ? '<button data-do="film">Watch the film</button>' : e.replay ? '<button data-do="last">Watch the last blow</button>' : ""}<button data-do="photo">Take a picture</button><button data-do="numbers">All the numbers</button></p>
       </div>`,
     );
   }
@@ -285,6 +285,7 @@ export class Front {
           <button data-do="resume" data-first>Back to it</button>
           ${o.online || o.watching ? "" : `<button data-do="again">${o.range ? "Rebuild the castles" : "Start again"}</button>`}
           <button data-do="settings">Settings<span class="has-keys"> and keys</span></button>
+          ${o.online ? "" : '<button data-do="photo">Take a picture</button>'}
           ${o.range || o.watching ? "" : '<button data-do="save">Save the replay</button>'}
           ${o.canYield ? '<button data-do="surrender">Give up the match</button>' : ""}
           <button data-do="leave">Leave the field</button>

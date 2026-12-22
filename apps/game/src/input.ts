@@ -75,8 +75,13 @@ export class Input {
   private mouse0 = false;
   /** A phone or a tablet: one finger aims, two look closer, and the page's fire button is the trigger. */
   touch = false;
-  /** How far two fingers have spread since the last read (1: not at all). */
+  /** How far two fingers have spread since the last read (1: not at all), and how far they have gone together (px). */
   pinch = 1;
+  panX = 0;
+  panY = 0;
+  /** Photo mode: the mouse stays free, and a drag on the field looks round (it never takes the mouse nor fires). */
+  dragLook = false;
+  private dragging = false;
 
   constructor(private canvas: HTMLCanvasElement) {
     window.addEventListener("keydown", (e) => {
@@ -106,6 +111,10 @@ export class Input {
     });
     canvas.addEventListener("mousedown", (e) => {
       if (this.touch) return; // the finger's own shadow
+      if (this.dragLook) {
+        this.dragging = true;
+        return;
+      }
       if (e.button === 0) {
         if (!this.locked) {
           if (!this.mayTake()) return;
@@ -128,6 +137,7 @@ export class Input {
       if (e.button === 2) this.zoomHeld = true;
     });
     window.addEventListener("mouseup", (e) => {
+      this.dragging = false;
       if (e.button === 2) this.zoomHeld = false;
       if (e.button === 0) this.mouse0 = false;
     });
@@ -145,7 +155,7 @@ export class Input {
       if (this.lockRefusedAt - this.clickAt < 1000) this.clickRefused = true;
     });
     window.addEventListener("mousemove", (e) => {
-      if (!this.locked) return;
+      if (!this.locked && !(this.dragLook && this.dragging)) return;
       this.mouseX += e.movementX;
       this.mouseY += e.movementY;
     });
@@ -186,6 +196,10 @@ export class Input {
       if (at.size === 1) {
         this.mouseX += e.clientX - was.x;
         this.mouseY += e.clientY - was.y;
+      }
+      if (at.size === 2) {
+        this.panX += (e.clientX - was.x) / 2;
+        this.panY += (e.clientY - was.y) / 2;
       }
       const before = at.size === 2 ? spread() : 0;
       at.set(e.pointerId, { x: e.clientX, y: e.clientY });

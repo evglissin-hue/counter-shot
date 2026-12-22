@@ -87,6 +87,7 @@ body.unlit #scene, body.turning #scene { opacity: 0; }
 
 /* The end: the seals stamped one after another, and a line of figures. */
 .fp-seals.stamped li.got .art { animation: stamp 0.42s cubic-bezier(0.2, 1.5, 0.4, 1) both; animation-delay: calc(0.5s + var(--k) * 0.34s); }
+.front.back .fp-seals.stamped li.got .art { animation: none; }
 .fp-seals.stamped li.not { opacity: 0.62; }
 .fp-seals li.fresh span::after { content: "new"; font: 400 14px/1 var(--display); color: var(--wax); margin-left: 10px; }
 @keyframes stamp { from { opacity: 0; transform: scale(2.3) rotate(-24deg); } }
@@ -453,7 +454,7 @@ body.front-up #feat-toast { display: none; }
 .drawer .sbtn { font: 400 19px/1.1 var(--display); color: var(--wax); background: none; border: 0; border-bottom: 2px solid var(--wax); border-radius: 0; padding: 3px 0; }
 .drawer .sbtn:hover { background: none; color: #6f1219; }
 .drawer .dfoot { font: 400 13px/1.3 var(--ui); }
-.keygroup.by-touch, body.touch .has-keys { display: none; }
+.keygroup.by-touch, body.touch .has-keys, body:not(.touch) .touch-only { display: none; }
 body.touch #help-controls .keygroup { display: none; }
 body.touch #help-controls .keygroup.by-touch { display: block; }
 /* Raising the walls: a line of print where the plate will be; over the field, a slip of paper. */
@@ -477,6 +478,27 @@ body.front-up #loading .loadcard { background: none; box-shadow: none; color: va
 .steward-chip, .steward-answer { background: var(--paper); color: var(--press); border: 0; border-radius: 0; font: italic 400 16px/1.2 var(--fell); box-shadow: 0 0 0 1px rgba(28, 22, 16, 0.6); }
 #book.overlay { z-index: 55; }
 #error:not([hidden]) { z-index: 90; position: absolute; left: 50%; right: auto; top: calc(22px + var(--safe-t)); bottom: auto; transform: translateX(-50%); width: max-content; max-width: min(560px, calc(100vw - 48px)); box-sizing: border-box; padding: 12px 20px 14px; font: italic 400 19px/1.35 var(--fell); color: var(--paper); background: var(--wax); border: 0; border-radius: 0; box-shadow: 0 0 0 1px #6f1219, 0 14px 34px rgba(0, 0, 0, 0.35); text-wrap: pretty; }
+/* Taking a picture: a slip of paper under the view. */
+#photo { bottom: calc(18px + var(--safe-b)); display: grid; justify-items: center; gap: 8px; width: max-content; max-width: calc(100vw - 32px); box-sizing: border-box; padding: 12px 26px 13px; background: var(--paper); color: var(--press); border: 0; border-radius: 0; box-shadow: 0 0 0 1px rgba(28, 22, 16, 0.6), 0 0 0 4px var(--paper), 0 0 0 5px rgba(28, 22, 16, 0.6), 0 14px 34px rgba(0, 0, 0, 0.4); backdrop-filter: none; -webkit-backdrop-filter: none; }
+#photo[hidden] { display: none; }
+#photo .ph-row { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px 26px; }
+#photo .ph-looks, #photo .ph-steps { display: inline-flex; gap: 18px; }
+#photo .ph-steps:not(:has(button:not([hidden]))) { display: none; }
+#photo button { font: 400 20px/1.15 var(--display); color: var(--press-dim); background: none; border: 0; border-bottom: 2px solid transparent; border-radius: 0; box-shadow: none; padding: 4px 0 3px; white-space: nowrap; }
+#photo button:hover { color: var(--press); background: none; }
+#photo [data-look][aria-pressed="true"] { color: var(--press); border-bottom-color: var(--wax); }
+#photo #photo-save { color: var(--paper); background: var(--wax); border: 0; padding: 8px 18px 9px; box-shadow: inset 0 0 0 1px rgba(28, 22, 16, 0.3), 0 1px 0 #6f1219; }
+#photo #photo-save:hover { background: #8d1a23; }
+#photo #photo-leave { font: italic 400 20px/1.15 var(--fell); }
+#photo p { margin: 0; font: italic 400 16px/1.3 var(--fell); color: var(--press-dim); text-align: center; text-wrap: balance; }
+body.photoing #app > #note { visibility: visible !important; }
+/* On a phone the picture gets the room, once the hint has been taken; upright, the three looks keep to one line. */
+body.touch #photo.moved p { display: none; }
+@media (max-width: 480px) {
+  #photo { padding: 11px 16px 12px; }
+  #photo .ph-looks { gap: 14px; }
+  #photo button, #photo #photo-leave { font-size: 18px; }
+}
 /* A clip (the last blow): a plate in a book, in full colour between two bands of paper. */
 #replay .rbar { background: var(--paper); height: 11%; }
 #replay-top { box-shadow: 0 1px 0 rgba(28, 22, 16, 0.7); }
@@ -495,7 +517,7 @@ body.front-up #loading .loadcard { background: none; box-shadow: none; color: va
 .card.glass h1, .card.glass h2 { text-shadow: none; }
 /* All the numbers: a page of the ledger. */
 #end .endcard { width: min(620px, calc(100vw - 40px)); max-height: calc(100vh - 36px); max-height: calc(100dvh - 36px); padding: 26px 36px 28px; gap: 12px; }
-#end-title, #end-line, #end-news, #end-tiles, #end-tip, #end-again, #end-save, #end-guided, #end-practice, #end-details > summary { display: none !important; }
+#end-title, #end-line, #end-news, #end-tiles, #end-tip, #end-again, #end-guided, #end-practice, #end-details > summary { display: none !important; }
 #end .endcard::before { content: "The numbers"; font: 400 44px/1 var(--display); }
 #end .end-more { border: 0; padding: 0; }
 #end .versus { font: 400 18px/1.2 var(--fell); }
