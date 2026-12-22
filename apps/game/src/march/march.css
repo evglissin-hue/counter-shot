@@ -476,7 +476,7 @@ body.front-up #loading .loadcard { background: none; box-shadow: none; color: va
 #steward-listen { font: italic 400 17px/1 var(--fell); letter-spacing: 0; text-transform: none; color: var(--wax); }
 .steward-chip, .steward-answer { background: var(--paper); color: var(--press); border: 0; border-radius: 0; font: italic 400 16px/1.2 var(--fell); box-shadow: 0 0 0 1px rgba(28, 22, 16, 0.6); }
 #book.overlay { z-index: 55; }
-#error { z-index: 90; }
+#error:not([hidden]) { z-index: 90; position: absolute; left: 50%; right: auto; top: calc(22px + var(--safe-t)); bottom: auto; transform: translateX(-50%); width: max-content; max-width: min(560px, calc(100vw - 48px)); box-sizing: border-box; padding: 12px 20px 14px; font: italic 400 19px/1.35 var(--fell); color: var(--paper); background: var(--wax); border: 0; border-radius: 0; box-shadow: 0 0 0 1px #6f1219, 0 14px 34px rgba(0, 0, 0, 0.35); text-wrap: pretty; }
 /* A clip (the last blow): a plate in a book, in full colour between two bands of paper. */
 #replay .rbar { background: var(--paper); height: 11%; }
 #replay-top { box-shadow: 0 1px 0 rgba(28, 22, 16, 0.7); }

@@ -64,7 +64,8 @@ function country(): string {
     return seed / 0x7fffffff;
   };
   const put: string[] = [];
-  const taken: Array<[number, number, number]> = STOPS.map(([x, y]) => [x * 10, y * 4.6 + 12, 74]);
+  // Clear of each castle, and of its name and seals under it.
+  const taken: Array<[number, number, number]> = STOPS.flatMap(([x, y]): Array<[number, number, number]> => [[x * 10, y * 4.6 + 12, 74], [x * 10, y * 4.6 + 84, 104]]);
   const free = (x: number, y: number, r: number) => taken.every(([a, b, c]) => Math.hypot((x - a) * 1, (y - b) * 1.25) > c * 0.5 + r + 14);
   for (let k = 0, tries = 0; k < 30 && tries < 900; tries++) {
     const x = 14 + rnd() * 972, y = 34 + rnd() * 400;

@@ -5551,7 +5551,8 @@ async function start() {
     renderer.onSplash = (x, y, z, size) => sound.splash(x, y, z, size);
     renderer.onDeviceLost = (message) => showError(`The graphics device was lost (${message}). Reload the page, or add #webgl to the address.`);
   } catch (err) {
-    showError(`Could not start the renderer: ${err instanceof Error ? err.message : String(err)}`);
+    showError("This browser would not give the game its 3D graphics. Turn on hardware acceleration in the browser's settings, or open the game in another one.");
+    console.error(err);
     return;
   }
   // A saved choice wins; otherwise the quick test starts at Ultra (High if storage is unavailable).
