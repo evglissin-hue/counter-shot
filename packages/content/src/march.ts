@@ -68,6 +68,10 @@ export type SiegeHonour =
   /** They never stood in your courtyard. */
   | { kind: "court" };
 
+/** Yours from the start until you break it (a limit to keep), rather than something still to be done. */
+export const honourHeld = (h: SiegeHonour): boolean =>
+  h.kind === "shots" || h.kind === "time" || h.kind === "losses" || h.kind === "gate" || h.kind === "gunsKept" || h.kind === "without" || h.kind === "keepWhole" || h.kind === "court";
+
 /** A company the script sends: when (seconds), whose, down which road, who is in it. */
 export interface SiegeWave {
   at: number;

@@ -84,6 +84,11 @@ test("a day has one siege, the same for everyone, and its id brings it back", ()
   const day = dayNumber(2026, 12, 22);
   assert.equal(day, 20809);
   assert.equal(dayNumber(2027, 1, 1) - dayNumber(2026, 12, 31), 1);
+  // Every day of forty years follows the one before it, leap days and all, from a known one.
+  const len = (y: number, m: number) => (m === 2 ? (y % 4 === 0 && (y % 100 !== 0 || y % 400 === 0) ? 29 : 28) : [4, 6, 9, 11].includes(m) ? 30 : 31);
+  assert.deepEqual([dayNumber(1970, 1, 1), dayNumber(2000, 3, 1)], [0, 11017]);
+  let n = dayNumber(2010, 1, 1);
+  for (let y = 2010; y < 2050; y++) for (let m = 1; m <= 12; m++) for (let d = 1; d <= len(y, m); d++) assert.equal(dayNumber(y, m, d), n++, `${y}-${m}-${d}`);
   assert.deepEqual(dailySiege(day), dailySiege(day));
   assert.deepEqual(marchSiege(dailyId(day)), dailySiege(day));
   assert.deepEqual([dailyDay(dailyId(day)), dailyDay("toll"), dailyDay("daily:x")], [day, null, null]);

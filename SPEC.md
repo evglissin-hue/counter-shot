@@ -1,6 +1,6 @@
-# Keepfall: Game Spec (draft 0.11)
+# Keepfall: Game Spec (draft 0.12)
 
-Keepfall is a working title. Draft 0.1 was agreed by the owner and Kat, including the build order. Draft 0.2 adds the decisions since: the Gritty art direction (section 13), co-op as physics-driven wave defence (section 11), the second laptop's lab result with the quality tier defaults (section 6), and laptops only: no iPad or touch. Draft 0.3 adds the owner's phase 2 answers: the first map (section 3), the keep's timber floors (section 4) and fallen minions that stay (section 8). Draft 0.4 adds the owner's notes after phase 2 M5: guns that stand on the masonry and can be knocked out (section 4), the mortar's charge with a ring on the ground (section 5), and the chain shot's whirling chain (section 10). Draft 0.5 adds the direction the owner approved after phase 2 (November 10): a sixth pillar (section 1) and phase 3 in the build phases (section 15). Draft 0.6 records phase 3's first measurements (3.1, the observatory: sections 15 and 16); no rule changed. Draft 0.7 folds in 3.2, range and register: marks and fire for effect (section 5), bridge gangs (section 8), T and F (section 12). Draft 0.8 folds in 3.3, powder: every shot burns powder from a ready box that powder boys fill (section 5), powder made, stored in the magazine, bought and blown up (section 7), and the Powder Mill and the magazine (section 10). Draft 0.9 folds in 3.4, the keep that falls by engineering: keeps and towers crush and topple by load, buttresses (section 4), the statics pass and its budget (section 6), felling the keep (section 9), the mason's eye on C (section 12). Draft 0.10 folds in 3.5, machines: the bell, the crane and the signal mast every castle has, and the Works repairs (section 4), marks and aim help with the spotter's tower (sections 5 and 10), eight plots, each kind of building on its own (section 7), orders through the mast (section 8), Alt+5 and the eye earned (section 12). Draft 0.11 folds in 3.6, the household: named crews at every station, the reserve, crew skill in place of part of the dice, a gun uncrewed or dismounted (section 4), scatter and reloads by crew (section 5), the household's bounty (section 7), outside the counts (section 8), J (section 12). Sections 2 to 14 still describe the game as phase 2 left it; each phase 3 milestone folds its rules into them as it ships (`docs/phase-3.md` and the specs under `docs/phase-3/` say what is coming). Still **Pending**: how online play feels over the internet (needs the Cloudflare hookup). Decisions and findings so far are in `docs/plan.md`; the phase 1 plan is in `docs/phase-1.md`.
+Keepfall is a working title. Draft 0.1 was agreed by the owner and Kat, including the build order. Draft 0.2 adds the decisions since: the Gritty art direction (section 13), co-op as physics-driven wave defence (section 11), the second laptop's lab result with the quality tier defaults (section 6), and laptops only: no iPad or touch. Draft 0.3 adds the owner's phase 2 answers: the first map (section 3), the keep's timber floors (section 4) and fallen minions that stay (section 8). Draft 0.4 adds the owner's notes after phase 2 M5: guns that stand on the masonry and can be knocked out (section 4), the mortar's charge with a ring on the ground (section 5), and the chain shot's whirling chain (section 10). Draft 0.5 adds the direction the owner approved after phase 2 (November 10): a sixth pillar (section 1) and phase 3 in the build phases (section 15). Draft 0.6 records phase 3's first measurements (3.1, the observatory: sections 15 and 16); no rule changed. Draft 0.7 folds in 3.2, range and register: marks and fire for effect (section 5), bridge gangs (section 8), T and F (section 12). Draft 0.8 folds in 3.3, powder: every shot burns powder from a ready box that powder boys fill (section 5), powder made, stored in the magazine, bought and blown up (section 7), and the Powder Mill and the magazine (section 10). Draft 0.9 folds in 3.4, the keep that falls by engineering: keeps and towers crush and topple by load, buttresses (section 4), the statics pass and its budget (section 6), felling the keep (section 9), the mason's eye on C (section 12). Draft 0.10 folds in 3.5, machines: the bell, the crane and the signal mast every castle has, and the Works repairs (section 4), marks and aim help with the spotter's tower (sections 5 and 10), eight plots, each kind of building on its own (section 7), orders through the mast (section 8), Alt+5 and the eye earned (section 12). Draft 0.11 folds in 3.6, the household: named crews at every station, the reserve, crew skill in place of part of the dice, a gun uncrewed or dismounted (section 4), scatter and reloads by crew (section 5), the household's bounty (section 7), outside the counts (section 8), J (section 12). Draft 0.12 folds in phase 4, the march (`docs/phase-4.md`; built on the owner's word of December 22, full artistic freedom): the campaign, today's siege and the modes as they now stand (section 2), sieges with other goals (section 9), what the page shows at the guns and at the war table (section 12), and the eight lights and the engraved pages (section 13). Sections 2 to 14 still describe the game as phase 2 left it; each phase 3 milestone folds its rules into them as it ships (`docs/phase-3.md` and the specs under `docs/phase-3/` say what is coming). Still **Pending**: how online play feels over the internet (needs the Cloudflare hookup). Decisions and findings so far are in `docs/plan.md`; the phase 1 plan is in `docs/phase-1.md`.
 
 ## 1. Concept
 
@@ -19,12 +19,15 @@ Real time, 10 to 15 minute matches, fun from the first game, with a high skill c
 
 ## 2. Platforms, players and modes
 
-- Laptops only: desktop browsers (Chrome, Edge, Firefox, Safari) on Windows and Mac. No tablets or phones.
+- Laptops: desktop browsers (Chrome, Edge, Firefox, Safari) on Windows and Mac. Everything is tuned and measured there. A phone or a tablet can play it too since phase 4 (drag to aim, a red button to fire, a glass to look closer), as a convenience: nothing has been measured on one.
 - Input: keyboard and mouse, gamepad, and keyboard only. Mouse is never required.
-- Modes, in build order:
-  1. **Practice range** (solo): your castle and a target castle, no enemy. Learn the weapons. Includes a short guided first match.
-  2. **Versus AI** (solo): an AI castle that plays by the same rules.
-  3. **Online 1v1**: the MVP.
+- Modes, as the title page has them (phase 4):
+  1. **The march** (solo): a campaign of eight short sieges, each with its own lord, light, order and three seals to earn. Each teaches one thing; this is the way in, and it replaces the guided first match.
+  2. **Today's siege** (solo): one a day, drawn from the date, the same for everybody. The fewest shots win.
+  3. **Skirmish** (solo): a full match against an AI castle that plays by the same rules, at three levels, in the light you choose or as the day turns.
+  4. **Against a friend**: online 1v1, the MVP.
+  5. **The range** (solo): your castle and a target castle, no enemy.
+- Modes still to come, in build order:
   4. **Online co-op**: two players defend one castle against waves of attackers (section 11).
   5. **2v2**: two players per castle, one day.
 - Online rooms open by invite link. No accounts or matchmaking at first.
@@ -147,6 +150,8 @@ You spend it on buildings, weapons, upgrades, repairs, powder and abilities. The
 - **Storm the courtyard**: your minions hold the enemy courtyard for 20 seconds, outnumbering the defenders inside.
 - **Sudden death** at 15 minutes, so matches end: income doubles and reloads speed up.
 - You can also surrender.
+
+**A siege of the march** (phase 4) adds an order of its own to these: bring down so many towers, silence so many guns, blow up the magazine, storm the courtyard, or hold until the bell. Carrying it out wins. Felling the keep or storming the courtyard wins there too, and losing yours loses. Each siege also has three seals (few shots, a short time, no gun lost, and so on), earned once and kept.
 
 ## 10. Races (first two)
 
@@ -294,7 +299,19 @@ Waves are built from the roster by a deterministic director (seeded Rng, so both
 | Orders: advance, hold, push | Ctrl+1, Ctrl+2, Ctrl+3 | Ctrl+1, Ctrl+2, Ctrl+3 | D-pad left (in turn) |
 | Route of your next waves | L | L | D-pad right |
 
+**What is on the screen** (phase 4). Two rooms:
+
+- **At the guns**: the valley, one line at the top (the order, or the two keeps and the clock), your guns along the bottom with a ring that fills as each loads, the wind, the purse where there is gold to spend, and one line at a time from Sergeant Tallow, who tells you what matters. The key for the next thing you have not done yet shows under him until you have used it.
+- **At the war table** (Tab): the valley as a hand-coloured map, with everything about running a castle on it: orders, roads, repairs, the household, building.
+- A siege shows only the parts it needs. F fires the volley in one press: every gun that can reach it fires where your last shot fell (it sets the mark by itself; T still only marks).
+
 ## 13. Look and sound
+
+### The march's look (phase 4)
+
+The world stays Gritty in its bones (real stone, low light, smoke), under eight lights: first light, high summer, harvest, rain on the wind, golden evening, red dusk, moonlight and deep winter. Snow lies on what faces up, rain darkens stone, lamps and braziers burn at night, and smoke takes the light of the hour. A lord's cloth and stone colour his castle, his men and his flags.
+
+The pages are printed matter: paper, black ink and one red. Behind every page stands the live valley drawn as a copperplate engraving, and when you take the field the paint floods into it. Type is IM Fell English, with Barlow for keys and figures. No glass panels, no glow.
 
 ### Art direction: Gritty
 
@@ -390,8 +407,9 @@ Each phase ends with a playable, deployed version.
    - sieges for one (the Master Gunner's exam, the Daily Siege);
    - two seats (co-op in one castle, then the wave defence of section 11).
    Alongside, on the page only: the shot as a show (the impact cam, replays, a film of each match), the steward's ear (orders typed and spoken), and the look.
-4. **Graniteborn**: the second race, with landslides and quakes.
-5. **Later** (`docs/future.md`): the Castle Architect and sieges by post, the March (a campaign), more maps, 2v2.
+4. **The march** (`docs/phase-4.md`; built out of turn on the owner's word, December 22): eight sieges as a campaign, today's siege, the page rebuilt around one thing at a time, and the look. It takes the first form of the sieges for one (3.12); the exam and forts as data are still to come.
+5. **Graniteborn**: the second race, with landslides and quakes.
+6. **Later** (`docs/future.md`): the Castle Architect and sieges by post, the March's longer form (a run with a train that carries on), more maps, 2v2.
 
 ## 16. Open questions
 

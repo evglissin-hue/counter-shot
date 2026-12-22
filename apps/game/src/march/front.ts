@@ -144,7 +144,7 @@ export class Front {
     if (on && b && document.activeElement === document.body) b.focus({ preventScroll: true });
   }
 
-  title(m: March, o: { sound: boolean; today: { order: string; best: string; done: boolean } }) {
+  title(m: March, o: { sound: boolean; today: { line: string; best: string; done: boolean } }) {
     const next = SIEGES.find((s) => s.id === nextSiege(m))!;
     const begun = SIEGES.some((s) => m[s.id]?.won || (m[s.id]?.tries ?? 0) > 0);
     const over = SIEGES.every((s) => m[s.id]?.won);
@@ -155,12 +155,12 @@ export class Front {
         <p class="fp-sub">Eight castles, one road, and a great deal of powder</p>
         <nav class="fp-nav">
           <button data-do="road" data-first><b>${begun ? "The march" : "Begin the march"}</b><span>${over ? `The whole road, with ${sealsWon(m)} of ${SIEGES.length * 3} seals` : begun ? `Next: ${next.name}` : "A campaign in eight short sieges"}</span></button>
-          <button data-do="today"><b>Today's siege</b><span>${o.today.done ? o.today.best : `${o.today.order}, in the fewest shots`}</span></button>
+          <button data-do="today"><b>Today's siege</b><span>${o.today.done ? o.today.best : o.today.line}</span></button>
           <button data-do="skirmish"><b>Skirmish</b><span>A full match against a castle of your choosing</span></button>
-          <button data-do="online"><b>Against a friend</b><span>The same match, two laptops</span></button>
+          <button data-do="online"><b>Against a friend</b><span>The same match, two screens</span></button>
           <button data-do="practice"><b>The range</b><span>Every gun, nobody shooting back</span></button>
         </nav>
-        <p class="fp-foot"><button data-do="settings">Settings and keys</button><button data-do="feats">Book of feats</button><button data-do="replay">Watch a replay</button><button data-do="sound">${o.sound ? "Sound on" : "Sound off"}</button></p>
+        <p class="fp-foot"><button data-do="settings">Settings<span class="has-keys"> and keys</span></button><button data-do="feats">Book of feats</button><button data-do="replay">Watch a replay</button><button data-do="sound">${o.sound ? "Sound on" : "Sound off"}</button></p>
       </div>`,
     );
   }
@@ -278,7 +278,7 @@ export class Front {
         <nav class="fp-list">
           <button data-do="resume" data-first>Back to it</button>
           ${o.online || o.watching ? "" : `<button data-do="again">${o.range ? "Rebuild the castles" : "Start again"}</button>`}
-          <button data-do="settings">Settings and keys</button>
+          <button data-do="settings">Settings<span class="has-keys"> and keys</span></button>
           ${o.range || o.watching ? "" : '<button data-do="save">Save the replay</button>'}
           ${o.canYield ? '<button data-do="surrender">Give up the match</button>' : ""}
           <button data-do="leave">Leave the field</button>

@@ -129,11 +129,11 @@ import { Intro, introLines } from "./ui/intro";
 import { WorldLabels } from "./ui/worldLabels";
 import { EYE_KEY, fallShake, holdsClass, landing as fallLanding, structureWords } from "./eye";
 import "./march/march.css";
-import { dailyDay, dailyId, dailySiege, dayNumber, marchSiege, SIEGES, type MarchSiege, type SiegeShows } from "@keepfall/content";
+import { dailyDay, dailyId, dailySiege, dayNumber, honourHeld, marchSiege, SIEGES, type MarchSiege, type SiegeShows } from "@keepfall/content";
 import { siegeOptions } from "@keepfall/rules";
 import { Field, type GunToken } from "./march/field";
 import { Front, type FrontAct, type TodayPage } from "./march/front";
-import { bestLine, dateWords, loadDays, recordDay, saveDays, shareLine, week } from "./march/today";
+import { bestLine, dateWords, dayLine, loadDays, recordDay, saveDays, shareLine, week } from "./march/today";
 import { reword, Voice, type Line } from "./march/voice";
 import { Beats, MUTED, pressWords, type Fall } from "./march/beats";
 import { Hints } from "./march/hints";
@@ -3197,8 +3197,8 @@ function updateStorm() {
   box.hidden = false;
   box.classList.toggle("ours", mine);
   box.classList.toggle("theirs", !mine);
-  $("storm-title").textContent = mine ? (holding ? "Storming the enemy courtyard" : "Your storm is held up") : holding ? "Your courtyard is being stormed" : "The enemy storm is held up";
-  $("storm-count").textContent = `${a} against ${d}, ${held} of ${of} s`;
+  $("storm-title").textContent = mine ? (holding ? "We hold their yard" : "Held up in their yard") : holding ? "They are in our yard" : "Held off in our yard";
+  $("storm-count").textContent = `${a} men to ${d}, ${held} of ${of} seconds`;
   $("storm-fill").style.transform = `scaleX(${Math.min(1, info.storm[c] / info.stormHold)})`;
 }
 
@@ -4841,7 +4841,11 @@ const showsNow = (): SiegeShows => (siege ? siege.shows : mode === "practice" ? 
 /** A phone or a tablet: aim by dragging, fire with the button. */
 const touch = location.hash.includes("touch") || (matchMedia("(pointer: coarse)").matches && !matchMedia("(any-pointer: fine)").matches);
 document.body.classList.toggle("touch", touch);
-if (touch) input.useTouch();
+if (touch) {
+  input.useTouch();
+  $("help-tab-controls").textContent = "By touch";
+  $("help-title").textContent = "Settings";
+}
 const voice = new Voice(() => performance.now());
 const beats = new Beats();
 const hints = new Hints(marchStore);
@@ -4934,9 +4938,11 @@ function worldShown() {
   }
 }
 
+/** The siege the world is dressed as: the one being fought, or the one a replay shows. */
+let dressed: MarchSiege | null = null;
 /** What a mode looks like: its light, its colours, and which parts of the page it needs. */
 function dress(m: Mode, replay?: ReplayFile) {
-  const s = siege ?? (replay?.setup.siege ? marchSiege(replay.setup.siege) : null);
+  const s = (dressed = siege ?? (replay?.setup.siege ? marchSiege(replay.setup.siege) : null));
   renderer.setColours(s ? { stone: [s.lord.stone, undefined], cloth: [s.lord.cloth, undefined] } : {});
   document.documentElement.style.setProperty("--foe", setFoeColour(s?.lord.cloth));
   renderer.setMood((s ? s.mood : m === "versus" && light !== "day" ? light : "gold") as MoodId, 0);
@@ -4975,7 +4981,7 @@ function todayPage(day: number): TodayPage {
 }
 function titlePage() {
   const day = today(), s = dailySiege(day);
-  front.title(march, { sound: !sound.muted, today: { order: s.order, best: bestLine(days[day]), done: days[day]?.won === true } });
+  front.title(march, { sound: !sound.muted, today: { line: dayLine(s), best: bestLine(days[day]), done: days[day]?.won === true } });
 }
 
 function openTitle() {
@@ -5376,10 +5382,10 @@ function stageFrame(now: number, _dt: number, blocked: boolean) {
   const on = mode !== null && mode !== "show" && mode !== "watch" && !front.page && !blocked && !estate.wheelOpen;
   const info = isMatch() ? matchInfo : null;
   const tick = info?.tick ?? 0;
-  if (siege?.moodTo && !moodTurned && tick >= siege.moodTo.from * 60 && !front.page) {
+  if (dressed?.moodTo && !moodTurned && tick >= dressed.moodTo.from * 60 && !front.page) {
     moodTurned = true;
-    renderer.setMood(siege.moodTo.mood as MoodId, siege.moodTo.over);
-  } else if (!siege && isMatch() && light === "day" && tick - dayAtTick >= 30) {
+    renderer.setMood(dressed.moodTo.mood as MoodId, dressed.moodTo.over);
+  } else if (!dressed && isMatch() && light === "day" && tick - dayAtTick >= 30) {
     dayAtTick = tick;
     renderer.setDay(tick / 3600);
   }
@@ -5412,9 +5418,11 @@ function stageFrame(now: number, _dt: number, blocked: boolean) {
   if (line && line !== lastLine) steward.aloud(line.text);
   lastLine = line;
   const r = regInfo();
-  const goal = siege?.rules.goal ?? null;
+  // A replay shows the line at the top and nothing to press.
+  const looking = mode === "watch";
+  const goal = dressed?.rules.goal ?? null;
   const st = info?.siege ?? null;
-  const keepsOn = !!info && (!siege || goal?.kind === "match" || goal?.kind === "keep");
+  const keepsOn = !!info && (!dressed || goal?.kind === "match" || goal?.kind === "keep");
   const tokens: GunToken[] = EMP.map((g, i) => {
     const w = g.empty ? null : WEAPONS[g.weapon];
     const left = g.empty ? 0 : rl(i), out = isOut(i), box = boxOf(info, gid(i));
@@ -5426,24 +5434,25 @@ function stageFrame(now: number, _dt: number, blocked: boolean) {
   const canVolley = !!r && r.salvoReady === 0 && r.canMark.length > 0;
   const t = (performance.now() - tookAt) / 1000;
   field.update({
-    on: on || (mode !== null && mode !== "show" && mode !== "watch" && !front.page && (estate.wheelOpen || endFlow !== null || !!info?.result) && !!$("end").hidden && !!$("menu").hidden),
-    view,
-    order: siege ? siege.order : mode === "practice" ? "The range" : "",
+    on: on || (looking && !front.page && !blocked) || (mode !== null && mode !== "show" && mode !== "watch" && !front.page && (estate.wheelOpen || endFlow !== null || !!info?.result) && !!$("end").hidden && !!$("menu").hidden),
+    view: looking ? "sight" : view,
+    order: dressed ? dressed.order : mode === "practice" ? "The range" : "",
     goal: !st || !goal ? null : goal.kind === "towers" || goal.kind === "guns" ? { kind: "pips", done: st.done, need: st.need } : goal.kind === "hold" ? { kind: "clock", left: Math.max(0, st.need - tick / 60), share: Math.min(1, tick / 60 / st.need) } : null,
     keeps: keepsOn ? [{ floors: keepsShown[ME], sound: floorShown[ME], name: "Ours" }, { floors: keepsShown[FOE], sound: floorShown[FOE], name: "Theirs" }] : null,
     clock: clockText(info?.result ? info.result.tick : tick),
-    guns: tokens,
+    guns: looking ? [] : tokens,
     current,
     rack: sh.rack,
-    table: isMatch() ? sh.army || sh.works : mode === "practice",
-    gold: info && sh.build ? info.gold[ME] : null,
+    table: !looking && (view === "overview" || (isMatch() ? sh.army || sh.works : mode === "practice")),
+    gold: info && sh.build && !looking ? info.gold[ME] : null,
     income: info ? info.income[ME] : 0,
-    volley: !sh.volley || !r ? "none" : r.salvoReady > 0 ? r.salvoReady / 60 : canVolley || r.marks.length > 0 ? "ready" : "none",
+    volley: !sh.volley || !r || looking ? "none" : r.salvoReady > 0 ? r.salvoReady / 60 : canVolley || r.marks.length > 0 ? "ready" : "none",
     line,
-    hint: on && ready && line?.text.includes("Tab") !== true ? hints.next({ t, view, locked: input.locked, touch, pad: input.usedPad, gun: e && !e.empty ? e.weapon : null, loaded: rl(current) === 0, shots: info?.shots[ME] ?? falls, guns: EMP.filter((g) => !g.empty).length, shows: sh, canVolley, gold: info?.gold[ME] ?? 0, building: estate.wheelOpen }) : null,
+    hint: on && ready && line?.text.includes("Tab") !== true ? hints.next({ t, view, locked: input.locked, touch, pad: input.usedPad, gun: e && !e.empty && !isOut(current) ? e.weapon : null, loaded: rl(current) === 0, shots: info?.shots[ME] ?? falls, guns: EMP.filter((g) => !g.empty).length, shows: sh, canVolley, gold: info?.gold[ME] ?? 0, building: estate.wheelOpen }) : null,
     seals: st ? st.honours : null,
-    sealText: siege?.honours ?? null,
-    trigger: touch ? triggerWord() : null,
+    sealText: dressed?.honours ?? null,
+    sealHeld: dressed?.rules.honours.map(honourHeld) ?? null,
+    trigger: touch && !looking ? triggerWord() : null,
     glass: input.zoomHeld,
     eye: sh.eye,
   });

@@ -84,6 +84,14 @@ export function dateWords(day: number): string {
 const clock = (ticks: number) => `${Math.floor(ticks / 3600)}:${String(Math.floor(ticks / 60) % 60).padStart(2, "0")}`;
 const shotsWord = (n: number) => `${n} ${n === 1 ? "shot" : "shots"}`;
 
+const COUNT = ["No", "One", "Two", "Three", "Four", "Five"];
+/** The day in a few words, for the title page. */
+export function dayLine(s: MarchSiege): string {
+  const g = s.rules.goal;
+  const what = g.kind === "magazine" ? "A magazine" : g.kind === "towers" ? `${COUNT[g.count] ?? g.count} towers` : g.kind === "guns" ? `${COUNT[g.count] ?? g.count} guns` : "A keep";
+  return `${what}, in the fewest shots`;
+}
+
 /** What to send a friend. */
 export function shareLine(s: MarchSiege, day: number, r: DayRecord): string {
   return `Keepfall, ${dateWords(day)}. ${s.order}: ${shotsWord(r.shots)}, ${clock(r.ticks)}.`;

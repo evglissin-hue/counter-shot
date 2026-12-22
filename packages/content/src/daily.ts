@@ -60,7 +60,14 @@ export function dailyDay(id: string): number | null {
   return m ? Number(m[1]) : null;
 }
 /** A calendar day (as the player's own clock has it) as a number: days since 1970. */
-export const dayNumber = (year: number, month: number, date: number) => Math.floor(Date.UTC(year, month - 1, date) / 86_400_000);
+export function dayNumber(year: number, month: number, date: number): number {
+  // Years counted from March, so a leap day is the last of its year; 400 years are 146,097 days.
+  const y = month <= 2 ? year - 1 : year;
+  const era = Math.floor(y / 400);
+  const yoe = y - era * 400;
+  const doy = Math.floor((153 * (month > 2 ? month - 3 : month + 9) + 2) / 5) + date - 1;
+  return era * 146_097 + yoe * 365 + Math.floor(yoe / 4) - Math.floor(yoe / 100) + doy - 719_468;
+}
 
 export function dailySiege(day: number): MarchSiege {
   const r = drawer(day);

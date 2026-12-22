@@ -42,6 +42,8 @@ export interface FieldState {
   hint: { keys: string[]; text: string } | null;
   seals: readonly number[] | null;
   sealText: readonly string[] | null;
+  /** Which of them are yours until you lose them. */
+  sealHeld: readonly boolean[] | null;
   /** The trigger's word (a phone): what a press does now, and whether it can. */
   trigger: { word: string; ready: boolean } | null;
   /** Looking through the glass (a phone), and whether this siege has the mason's eye. */
@@ -198,9 +200,9 @@ export class Field {
       this.set(this.theirs, this.keepHtml(s.keeps[1]));
       this.set(this.clock, s.clock);
     }
-    // The three honours: a small ring each, filled once earned, struck out once lost.
+    // The three honours: wax while it is yours to keep (and once it is earned), a ring for one still to be done, struck out once lost.
     this.show(this.seals, !!s.seals);
-    if (s.seals) this.set(this.seals, s.seals.map((k, i) => `<i class="${k > 0 ? "won" : k < 0 ? "lost" : ""}" title="${s.sealText?.[i] ?? ""}"></i>`).join(""));
+    if (s.seals) this.set(this.seals, s.seals.map((k, i) => `<i class="${k > 0 ? "won" : k < 0 ? "lost" : s.sealHeld?.[i] ? "held" : ""}" title="${s.sealText?.[i] ?? ""}"></i>`).join(""));
     // The guns.
     this.show(this.rack, sight && s.guns.some((t) => t.weapon));
     this.rack.classList.toggle("solo", !s.rack);
@@ -216,7 +218,7 @@ export class Field {
       this.volley.classList.toggle("wait", wait);
       this.set(this.volley, wait ? `<b>Volley</b><small>${Math.ceil(s.volley as number)} s</small>` : "<b>Volley</b><kbd>F</kbd>");
     }
-    this.show(this.table, s.table || !sight);
+    this.show(this.table, s.table);
     this.show(this.trig, sight && !!s.trigger);
     if (s.trigger) {
       this.set(this.trig, `<span>${s.trigger.word}</span>`);

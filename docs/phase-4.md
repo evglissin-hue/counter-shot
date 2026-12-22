@@ -37,14 +37,18 @@ Whatever the goal, felling their keep or storming their courtyard also wins, and
 
 One a day, drawn from the date: a magazine in a new place, three towers, three or four guns, or a keep and two mortars, in the day's wind and light, against one of fourteen lords. The fewest shots win, then the quickest. The page keeps your week and gives you a line to send a friend.
 
+Its seals (first, second, and the time for the third): magazine 6 and 3 shells, 2:00; towers 10 and 6 shots, 2:30; guns 8 and 5, 2:30; keep 18 and 12, 3:00. They were set from the stand-in hand below, which is steadier than a person and slower to learn.
+
 ### The page (`apps/game/src/march/`)
 
 - `front.ts`: the pages (title, road, brief, end, skirmish, pause). `field.ts`: all the page shows at the guns. `voice.ts` and `beats.ts`: what the sergeant says, and when; `reword()` turns the match's old notes into his words or drops them. `hints.ts`: one key at a time, gone once used. `charge.ts`: the mortar's charge as an arc round the sight. `progress.ts` and `today.ts`: what is kept in the browser. `march.css`: paper, ink and one red. The faces are IM Fell English and Barlow Semi Condensed, served from the build (no outside font host).
 - F is the volley in one press: a mark where your last shot fell and every gun that bears on it. T still only marks.
 - The build menu is a page of the ledger by your purse, with the battle in view. It lists only what can be had: one row for the next empty place on the wall, one for the second mortar, upgrades once there is a foundry.
 - The war table is the overview drawn as a hand coloured map; orders, roads and repairs lie on it.
+- The three seals lie under the order while you fight: wax while it is still yours to keep, a dotted ring for one still to be done, faint once lost.
 - The title turns slow plates of two AI castles at war.
-- It can be played on a phone: drag to aim, hold the red button for the mortar, pinch or the glass to look closer. Laptops stay the platform it is tuned for.
+- A replay of a siege is shown in its own light and colours, with its order and seals at the top.
+- It can be played on a phone, either way up: drag to aim, hold the red button for the mortar, pinch or the glass to look closer. Laptops stay the platform it is tuned for.
 - The guided match, the coach, the threat strip and the old HUD are no longer reached from the page. Their code still runs in part and can go once the owner is happy with this.
 
 ### The look (`apps/game/src/render/`)
@@ -53,6 +57,19 @@ One a day, drawn from the date: a magazine in a new place, three towers, three o
 - `weather.ts`: snow that lies on what faces up, wet stone, firelight, and smoke that takes the light of the hour. `fall.ts`: rain and snow. `dressing.ts`, `pennants.ts`, `braziers.ts`: castles somebody lives in.
 - `ink.ts`: the engraver, a post pass. It costs one branch while it is off.
 - `teams.ts`: a lord's cloth and stone colour his castle, his men and his flags.
+
+## Found and fixed on the way
+
+- At Low and Medium the WebGPU renderer drew nothing valid in passes without a normal target (an empty output struct; it was so before this work too): every pass now names its colour output (`tslUtils.ts`).
+- A burst dated after the frame that drew it could kick the camera right round (a negative age in the shake): clamped.
+- Pages use their own lens and camera; they no longer borrow the gun's zoom, its aim arc or the impact cam.
+
+## Checked
+
+- `npm run check` passes with every pinned hash as it was, and `npm run check:browser` gives the same hashes in Chromium.
+- Every page of the march, today's siege, the end pages, the skirmish through a whole day, the war table, the replay of a siege, and all of it on a phone held both ways, looked at in headless Chromium (software rendering, Low).
+- The WebGPU path compiled and read back at Low, Medium and High with a software adapter.
+- Not checked: frame rates, and anything on a real graphics card or a real phone.
 
 ## Measured
 

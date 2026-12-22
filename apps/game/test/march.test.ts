@@ -1,12 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { dailyId, dailySiege, SIEGES } from "@keepfall/content";
+import { dailyId, dailySiege, honourHeld, SIEGES } from "@keepfall/content";
 import { readingTime, reword, Voice } from "../src/march/voice";
 import { BEATS, Beats, MUTED, pressWords, type BeatCtx, type Fall } from "../src/march/beats";
 import { Hints, type HintCtx } from "../src/march/hints";
 import { loadMarch, MARCH_KEY, nextSiege, numeral, record, saveMarch, sealsWon, unlocked } from "../src/march/progress";
 import { chargeFor, onArc } from "../src/march/charge";
-import { bestLine, DAILY_KEY, dateWords, loadDays, recordDay, saveDays, shareLine, week } from "../src/march/today";
+import { bestLine, DAILY_KEY, dateWords, dayLine, loadDays, recordDay, saveDays, shareLine, week } from "../src/march/today";
 import type { MatchInfo } from "../src/protocol";
 import { dryNote, FULL_NOTE, KEG_BOY_NOTE, magazineBlewNote, millBlewNote } from "../src/powder";
 import { structureWords } from "../src/eye";
@@ -228,6 +228,19 @@ test("the book of days keeps two months and shrugs at junk", () => {
     s.m.set(DAILY_KEY, raw);
     for (const r of Object.values(loadDays(s))) assert.deepEqual(r, { won: false, shots: 0, ticks: 0, tries: 0, seals: [false, false, false] });
   }
+});
+
+test("the title says each sort of day in a few words", () => {
+  const lines = [0, 1, 2, 3].map((k) => dayLine(dailySiege(20808 + k)));
+  assert.deepEqual([lines[0], lines[1], lines[3]], ["A magazine, in the fewest shots", "Three towers, in the fewest shots", "A keep, in the fewest shots"]);
+  assert.match(lines[2], /^(Three|Four) guns, in the fewest shots$/);
+});
+
+test("a seal shows as wax from the start only where it is a limit to keep", () => {
+  const held = (id: string) => SIEGES.find((s) => s.id === id)!.rules.honours.map(honourHeld);
+  assert.deepEqual(held("toll"), [true, true, false], "shots, time, and a gate still to be broken");
+  assert.deepEqual(held("ford"), [true, false, false], "the gate kept, men and tricks still to come");
+  assert.deepEqual(held("keepfall"), [true, true, true]);
 });
 
 test("the day's siege has the sergeant's lines too", () => {

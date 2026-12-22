@@ -4,6 +4,8 @@ Phase 2 ended with a full match: guns, gold, waves, repairs, an AI, a friend onl
 
 Read this file first, then only the spec of the milestone or track you are building.
 
+**Status, December 22:** 3.1 to 3.6 and the quality pass are on `main`. The owner then gave full artistic freedom, and phase 4 (`docs/phase-4.md`, the march) was built out of turn on `claude/keepfall-march`: the way into the game, not its rules. It changes no match that existed before it. 3.7 and later still stand as written; 3.12 has a first form there.
+
 ## The idea
 
 Physics, strategy and shooting sit in three separate layers today, and one loop decides every match. Phase 3 fuses them:
