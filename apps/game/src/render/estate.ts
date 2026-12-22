@@ -11,7 +11,7 @@ import * as THREE from "three/webgpu";
 import { BUILDINGS, PLOTS, plotCentre } from "@keepfall/content";
 import { KEG_STRIDE, PLOT_STRIDE } from "@keepfall/sim";
 import { mergeGeometries } from "./geometry";
-import { TEAM_COLORS } from "./minions";
+import { WEATHER } from "./weather";
 import { applyCloudShadow } from "./clouds";
 
 /** Plot states (sim structures.ts PlotState). */
@@ -120,8 +120,8 @@ export class EstateView {
         this.add(barracks, this.box(0.95, 1.9, 0.06), doorMat, at(-out * 0.6, 0.95, -d / 2 - 0.04));
         this.add(barracks, this.box(0.08, 4.6, 0.08), wood, at(-out * (w / 2 - 0.4), 2.3, -d / 2 - 0.65));
         const cloth = new THREE.MeshStandardNodeMaterial();
-        applyCloudShadow(cloth);
-        cloth.color = new THREE.Color(TEAM_COLORS[castle]);
+        cloth.colorNode = WEATHER.cloth[castle];
+        applyCloudShadow(cloth, { snow: false });
         cloth.roughness = 0.9;
         cloth.side = THREE.DoubleSide;
         this.mats.push(cloth);
@@ -305,8 +305,8 @@ export class EstateView {
     const figure = new THREE.Group();
     figure.position.set(0, t, 0);
     const tunic = new THREE.MeshStandardNodeMaterial();
-    applyCloudShadow(tunic);
-    tunic.color = new THREE.Color(TEAM_COLORS[castle]);
+    tunic.colorNode = WEATHER.cloth[castle];
+    applyCloudShadow(tunic, { snow: false });
     tunic.roughness = 0.85;
     this.mats.push(tunic);
     const skin = this.mat(0xc2a07e, 0.8);

@@ -6,7 +6,7 @@
 
 import * as THREE from "three/webgpu";
 import { courtyardMiddle } from "./works";
-import { TEAM_COLORS } from "./minions";
+import { WEATHER } from "./weather";
 
 const SEGMENTS = 96;
 /** It lies in the open ground between the gate and the keep, between the houses. */
@@ -52,7 +52,7 @@ export class Storm {
       dark.polygonOffsetUnits = -4;
       // The attackers of castle c are the other team.
       const fm = new THREE.MeshBasicNodeMaterial();
-      fm.color = new THREE.Color(TEAM_COLORS[1 - c]).multiplyScalar(1.6);
+      fm.colorNode = WEATHER.cloth[1 - c].mul(1.6);
       fm.transparent = true;
       fm.opacity = 0.9;
       fm.depthWrite = false;

@@ -7,6 +7,7 @@ import type { CastleLayout, Emplacement } from "@keepfall/content";
 import type { FrameData, TerrainPatch } from "@keepfall/sim";
 import type { PowderInfo } from "../protocol";
 import type { KeyframePart, RenderKeyframe } from "./keyframe";
+import type { MoodId } from "./moods";
 export type { KeyframePart, RenderKeyframe } from "./keyframe";
 
 export type QualityTier = "low" | "medium" | "high" | "ultra";
@@ -56,14 +57,12 @@ export interface PathHit {
   nz: number;
 }
 
-/** Quality pass: the picture settings as numbers (ui/picture.ts makes them): tone mapping exposure, the grade's four and the fog's density. */
+/** The player's picture settings, over whatever mood the battle is fought in. */
 export interface Picture {
-  exposure: number;
-  saturation: number;
-  contrast: number;
-  vignette: number;
-  grain: number;
-  fogDensity: number;
+  /** Multiplies the exposure (0.8..1.3; 1 as drawn). */
+  brightness: number;
+  /** Less colour, for those who like it grim. */
+  muted: boolean;
 }
 
 /** Where the camera is, for sound: position, right and forward unit vectors. */
@@ -99,6 +98,17 @@ export interface GameRendererApi {
   /** Gore on or off (blood decals). Cosmetic only. */
   setGore(on: boolean): void;
   resize(): void;
+
+  /** Fight in another light: at once, or turning over some seconds (moods.ts). */
+  setMood(id: MoodId, seconds?: number): void;
+  /** The light a skirmish has reached after so many minutes. */
+  setDay(minutes: number): void;
+  readonly moodNow: MoodId;
+  /** Each castle's masonry and each team's cloth for this battle (hex; undefined: as painted). */
+  setColours(o?: { stone?: [number | undefined, number | undefined]; cloth?: [number | undefined, number | undefined] }): void;
+  /** Towards an engraved plate (1) or the painting (0) over some seconds: how much colour is washed over it, how heavily it is ruled, and where on the screen the paint comes from. */
+  setInk(amount: number, seconds?: number, opts?: { wash?: number; rule?: number; from?: [number, number] }): void;
+  readonly ink: number;
 
   /** Everything the sim reported in one frame (stones at their exact positions, minions, events). Events are fired once. Projectiles come through setProjectiles. */
   applyFrame(frame: FrameData): void;

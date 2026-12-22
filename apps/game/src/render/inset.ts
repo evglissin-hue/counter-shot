@@ -8,8 +8,8 @@
 import * as THREE from "three/webgpu";
 import { pass, renderOutput, uv } from "three/tsl";
 import type { InsetRect, Picture } from "./api";
+import type { MoodNumbers } from "./moods";
 import { Grade } from "./post";
-import type { StylePreset } from "./styles";
 import type { N } from "./tslUtils";
 
 /** The inset's share of the main view's resolution (linear). */
@@ -27,14 +27,12 @@ export class Inset {
   constructor(
     private readonly renderer: THREE.WebGPURenderer,
     scene: THREE.Scene,
-    style: StylePreset,
   ) {
     const scenePass: N = pass(scene, this.camera);
     this.scenePass = scenePass;
     // The pass sizes its target from the drawing buffer each frame; this one keeps the inset's own 16 by 9 shape.
     const setSize = scenePass.setSize.bind(scenePass) as (w: number, h: number) => void;
     scenePass.setSize = () => setSize(this.width, this.height);
-    this.grade.apply(style);
     const toned: N = renderOutput(scenePass.getTextureNode("output"));
     this.pipeline = new THREE.RenderPipeline(renderer);
     this.pipeline.outputColorTransform = false;
@@ -45,9 +43,9 @@ export class Inset {
     material.depthWrite = false;
   }
 
-  /** Quality pass: the same picture settings' grade as the main view. */
-  setPicture(p: Picture) {
-    this.grade.setPicture(p);
+  /** The same grade as the main view. */
+  setMood(n: MoodNumbers, p: Picture) {
+    this.grade.apply(n, p);
   }
 
   /** Draw the scene from `camera` into `rect` of the canvas (`canvasW` by `canvasH` CSS pixels). */

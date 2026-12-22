@@ -14,6 +14,7 @@ import { drawnByOrgans } from "./organsLogic";
 /** Layer seen only by the shadow cameras (stone shadow proxies live there). */
 export const SHADOW_LAYER = 1;
 import type { StyleName, StylePreset } from "./styles";
+import { dressCastles, type Dressing } from "./dressing";
 
 const KINDS: GroupKind[] = ["stone", "wedge", "wood", "plaster", "roof", "pole", "iron"];
 
@@ -46,6 +47,8 @@ interface Group {
   wear: THREE.InstancedBufferAttribute;
   wmin: number;
   wmax: number;
+  /** Per stone: its opening (dressing.ts), slot order; only masonry has any. */
+  open: THREE.InstancedBufferAttribute;
 }
 
 const _c = new THREE.Color();
@@ -74,9 +77,11 @@ export class StoneSet {
   onBody: ((id: number, x: number, y: number, z: number) => void) | null = null;
   /** 3.5: stones the organs' view draws itself (the bell's box, the crane's treadwheel box): not drawn as boxes here. */
   private apart: Set<number>;
+  private dressing: Dressing;
 
   constructor(layout: CastleLayout, noise: THREE.Texture) {
     this.layout = layout;
+    this.dressing = dressCastles(layout);
     this.apart = new Set(drawnByOrgans(layout));
     this.noise = noise;
     const n = layout.stones.length;
@@ -142,6 +147,9 @@ export class StoneSet {
         }
       }
       const wearArray = new Float32Array(Math.max(1, count) * 4);
+      const openArray = new Float32Array(Math.max(1, count) * 4);
+      for (let i = 0; i < count; i++) for (let k = 0; k < 4; k++) openArray[i * 4 + k] = this.dressing.open[ids[i] * 4 + k];
+      const open = new THREE.InstancedBufferAttribute(openArray, 4, false, 1);
       const wear = new THREE.InstancedBufferAttribute(wearArray, 4, false, 1);
       wear.setUsage(THREE.DynamicDrawUsage);
       const dyn = new THREE.InstancedInterleavedBuffer(dynArray, 8, 1);
@@ -192,6 +200,7 @@ export class StoneSet {
         wear,
         wmin: Infinity,
         wmax: -Infinity,
+        open,
       });
     }
   }
@@ -212,6 +221,7 @@ export class StoneSet {
     geo.setAttribute("iSize", new THREE.InterleavedBufferAttribute(g.stat, 4, 0));
     geo.setAttribute("iColor", new THREE.InterleavedBufferAttribute(g.stat, 4, 4));
     geo.setAttribute("iWear", g.wear);
+    if (g.kind === "stone" || g.kind === "wedge") geo.setAttribute("iOpen", g.open);
     geo.instanceCount = g.count;
     geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0, -75), 400);
     g.geometries.set(style.name, geo);
@@ -245,10 +255,11 @@ export class StoneSet {
       a[o + 1] = s.hy - j * 0.4 * frac(shade * 23.9);
       a[o + 2] = s.hz - j * frac(shade * 31.1);
       if (g.kind === "stone" || g.kind === "wedge") {
-        const brick = s.castle === 1;
+        // The brick castle's corners, string courses and battlements are dressed stone.
+        const brick = s.castle === 1 && !this.dressing.pale[id];
         const pal = brick ? style.brick.colors : S.colors;
-        // Castle flag for the shader (brick or granite).
-        a[o + 7] = brick ? 1 : 0;
+        // For the shader: brick or stone, and whose castle (for its tint).
+        a[o + 7] = (brick ? 1 : 0) + (s.castle === 1 ? 2 : 0);
         const idx = Math.floor(frac(shade * 5.123) * pal.length) % pal.length;
         _c.setHex(pal[idx]);
         const hj = (frac(shade * 13.7) - 0.5) * S.hueJitter;
@@ -257,8 +268,9 @@ export class StoneSet {
         let v = 1 + vj * 2;
         // A few notably darker or lighter blocks.
         const odd = frac(shade * 29.3);
-        if (odd < 0.025) v *= 0.78;
+        if (odd < 0.025) v *= 0.84;
         else if (odd > 0.975) v *= 1.1;
+        v *= this.dressing.tone[id];
         _c.multiplyScalar(v);
       } else if (g.kind === "roof") {
         if (roofPairs.length === 0) for (let k = 0; k < g.count; k++) roofPairs.push(k >> 1);

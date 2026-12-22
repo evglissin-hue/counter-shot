@@ -649,7 +649,6 @@ function rimOf(active: N, k = 0.12, base = 0.01): N {
 
 export function ironMaterial(noise: THREE.Texture, active: N): THREE.MeshStandardNodeMaterial {
   const m = new THREE.MeshStandardNodeMaterial();
-  applyCloudShadow(m);
   m.name = "gun-iron";
   const n: N = texture(noise, localUV(0.9)).r;
   m.colorNode = mix(color(0x2d2b2a), color(0x4b3123), smoothstep(0.55, 0.85, n).mul(0.6)).mul(vc().rgb);
@@ -657,17 +656,17 @@ export function ironMaterial(noise: THREE.Texture, active: N): THREE.MeshStandar
   m.roughness = 0.5;
   // The cold rim of the gun you ride, and a trace of the sky's bounce so iron in shade is not a hole in the picture.
   m.emissiveNode = rimOf(active).add(vec3(0.011, 0.011, 0.012));
+  applyCloudShadow(m, { snow: false, fire: 0.1 });
   return m;
 }
 
 /** Cast bronze: warm brown-gold with darker green-brown patina low on the barrel and in the recesses; never a mirror. */
 export function bronzeMaterial(noise: THREE.Texture, active: N): THREE.MeshStandardNodeMaterial {
   const m = new THREE.MeshStandardNodeMaterial();
-  applyCloudShadow(m);
   m.name = "gun-bronze";
   const n: N = texture(noise, localUV(1.5)).r;
   const fine: N = texture(noise, localUV(5.5)).g;
-  const base: N = mix(color(0x6d4e22), color(0x4b3417), smoothstep(0.35, 0.8, n).mul(0.7));
+  const base: N = mix(color(0x5f5340), color(0x3b342a), smoothstep(0.35, 0.8, n).mul(0.7));
   // Patina gathers on the down-facing side and wherever the noise is deep.
   const low: N = smoothstep(0.15, -0.8, normalWorld.y);
   const green: N = clamp(low.mul(0.55).add(smoothstep(0.62, 0.95, n).mul(0.35)).add(smoothstep(0.85, 1.0, fine).mul(0.1)), 0, 1);
@@ -677,13 +676,13 @@ export function bronzeMaterial(noise: THREE.Texture, active: N): THREE.MeshStand
   m.roughness = 0.58;
   // A fainter rim than the iron's: looking down the barrel its top is seen at a graze, and a strong rim would wash the bronze out.
   m.emissiveNode = rimOf(active, 0.03, 0).add(vec3(0.012, 0.007, 0.003).mul(vc().r));
+  applyCloudShadow(m, { snow: false, fire: 0.1 });
   return m;
 }
 
 /** Weathered timber: grey-brown, paler on worn top faces, grain along the part. */
 export function woodMaterial(noise: THREE.Texture): THREE.MeshStandardNodeMaterial {
   const m = new THREE.MeshStandardNodeMaterial();
-  applyCloudShadow(m);
   m.name = "gun-wood";
   const g: N = texture(noise, vec2(positionLocal.x.add(positionLocal.z).mul(2.5), positionLocal.y.mul(0.4))).g;
   const grain: N = texture(noise, vec2(positionLocal.z.mul(0.5).add(positionLocal.x.mul(0.3)), positionLocal.y.mul(5.0))).b;
@@ -695,28 +694,29 @@ export function woodMaterial(noise: THREE.Texture): THREE.MeshStandardNodeMateri
   m.emissiveNode = col.mul(0.045);
   m.roughness = 0.92;
   m.metalness = 0;
+  applyCloudShadow(m, { snow: false, fire: 0.1 });
   return m;
 }
 
 /** Hemp rope and the dark ring bolts (the vertex colour says which). */
 export function ropeMaterial(): THREE.MeshStandardNodeMaterial {
   const m = new THREE.MeshStandardNodeMaterial();
-  applyCloudShadow(m);
   m.name = "gun-rope";
   m.colorNode = color(0x8d7650).mul(vc().rgb);
   m.roughness = 1;
   m.metalness = 0;
+  applyCloudShadow(m, { snow: false, fire: 0.1 });
   return m;
 }
 
 /** The kegs' staves and hoops (the vertex colour darkens the hoops). */
 export function kegMaterial(): THREE.MeshStandardNodeMaterial {
   const m = new THREE.MeshStandardNodeMaterial();
-  applyCloudShadow(m);
   m.name = "gun-keg";
   m.colorNode = color(0x4d3b27).mul(vc().rgb);
   m.roughness = 0.85;
   m.metalness = 0;
+  applyCloudShadow(m, { snow: false, fire: 0.1 });
   return m;
 }
 

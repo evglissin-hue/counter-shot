@@ -51,6 +51,7 @@ import {
   type FigureSink,
 } from "./minionRig";
 import { applyCloudShadow } from "./clouds";
+import { TEAM_COLORS, TEAM_RGB } from "./teams";
 
 /** Figures drawn at once: upright, falling and the fallen (the sim keeps at most 240 bodies). */
 const MAX_FIGURES = 640;
@@ -69,9 +70,6 @@ const APRON = 0x5b3f29;
 const STUMP = 0x2b0d0a;
 const DROP_PIKE = 0, DROP_MUSKET = 1, DROP_AXE = 2, DROP_MALLET = 3, DROP_KEG = 4;
 
-/** Tabard colours: team 0 sickly yellow-green (the attackers' accent), team 1 Ashwright oxblood. */
-export const TEAM_COLORS = [0x93a524, 0x7a1519];
-const TEAM = TEAM_COLORS;
 const CLOTH = 0x4a443b;
 const LEGS = 0x2c2925;
 const SKINS = [0x8c6d58, 0x7d604c, 0x957563];
@@ -83,7 +81,6 @@ function lin(hex: number): [number, number, number] {
   const c = new THREE.Color(hex);
   return [c.r, c.g, c.b];
 }
-const C_TEAM = TEAM.map(lin);
 const C_CLOTH = lin(CLOTH);
 const C_LEGS = lin(LEGS);
 const C_SKIN = SKINS.map(lin);
@@ -748,7 +745,7 @@ export class Minions implements FigureSink {
     if (dress) {
       if (this.nCap < MAX_TOOLS) {
         writeXf(this.cap.instanceMatrix.array as Float32Array, this.nCap, X, g);
-        this.cap.setColorAt(this.nCap, _c.setHex(TEAM[team & 1]).multiplyScalar(0.75));
+        this.cap.setColorAt(this.nCap, _c.setHex(TEAM_COLORS[team & 1]).multiplyScalar(0.75));
         this.nCap++;
       }
     } else if (this.nHelmet < MAX_FIGURES) writeXf(this.helmet.instanceMatrix.array as Float32Array, this.nHelmet++, X, g);
@@ -770,7 +767,7 @@ export class Minions implements FigureSink {
     let c = C_CLOTH;
     let f = tint;
     if (part === TORSO || part === PELVIS) {
-      c = C_TEAM[team & 1];
+      c = TEAM_RGB[team & 1];
       f = 1 + (tint - 1) * 0.4;
     } else if (part === HEAD) {
       c = C_SKIN[skin] ?? C_SKIN[0];
@@ -903,7 +900,7 @@ export class Minions implements FigureSink {
     if (dress) {
       if (this.nCap < MAX_TOOLS) {
         writeMat(this.cap.instanceMatrix.array as Float32Array, this.nCap, px + _a.x, py + _a.y, pz + _a.z, qx, qy, qz, qw, sx, sy, sz);
-        this.cap.setColorAt(this.nCap, _c.setHex(TEAM[team & 1]).multiplyScalar(0.75));
+        this.cap.setColorAt(this.nCap, _c.setHex(TEAM_COLORS[team & 1]).multiplyScalar(0.75));
         this.nCap++;
       }
     } else if (this.nHelmet < MAX_FIGURES) writeMat(this.helmet.instanceMatrix.array as Float32Array, this.nHelmet++, px + _a.x, py + _a.y, pz + _a.z, qx, qy, qz, qw, sx, sy, sz);

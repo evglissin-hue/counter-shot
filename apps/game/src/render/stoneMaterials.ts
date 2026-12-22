@@ -38,6 +38,7 @@ import type { WedgeSpec } from "@keepfall/content";
 import type { StylePreset } from "./styles";
 import { N, aaLine, boxUV, bumpNormal, median3, qrot } from "./tslUtils";
 import { applyCloudShadow } from "./clouds";
+import { WEATHER } from "./weather";
 import { WEAR_CHIPS, crackLines, dustOver, faceBits, sootOver, wearFinish, wearVarying } from "./wearShading";
 
 export type GroupKind = "stone" | "wedge" | "wood" | "plaster" | "roof" | "pole" | "iron";
@@ -144,9 +145,21 @@ function masonry(ctx: Ctx, isWedge: boolean): THREE.MeshStandardNodeMaterial {
   const chip: N = float(1).sub(smoothstep(chipW.sub(0.004), chipW, edge)).mul(chipOn);
   const chipLip: N = float(1).sub(smoothstep(0.0, 0.009, edge.sub(chipW))).mul(chipOn).mul(float(1).sub(chip));
 
-  // Castle 1 (Ashwright) is brick, castle 0 granite: the flag rides in iColor.w.
-  const brick: N = I.vCol.w.greaterThan(0.5);
+  // iColor.w: 1 for brick, plus 2 for castle 1's (its dressed stone is 2, its brick 3).
+  const brick: N = fract(I.vCol.w.add(0.1).mul(0.5)).greaterThan(0.5);
+  const second: N = I.vCol.w.greaterThan(1.5);
   const B = style.brick;
+  // An opening in this stone's face (dressing.ts): a slit or a window, square below and round above, with a pale frame.
+  const gap: N = varying(attribute("iOpen", "vec4"), "vOpen");
+  const upright: N = float(1).sub(smoothstep(0.4, 0.6, abs(n.y)));
+  const gu: N = select(abs(n.x).greaterThan(0.6), p.z, p.x).sub(gap.x);
+  const gv: N = p.y.sub(gap.y);
+  const spring: N = gap.w.sub(gap.z);
+  const reach: N = select(gv.greaterThan(spring), length(vec2(gu, gv.sub(spring))), max(abs(gu), gv.negate().sub(gap.w.sub(gap.z))));
+  const has: N = step(0.01, gap.z).mul(upright);
+  const px: N = positionWorld.sub(cameraPosition).length().mul(0.0009);
+  const hole: N = float(1).sub(smoothstep(gap.z.sub(px), gap.z.add(px), reach)).mul(has);
+  const frame: N = float(1).sub(smoothstep(gap.z.add(0.1), gap.z.add(0.1).add(px), reach)).mul(has);
 
   const colorFn = Fn(() => {
     const c: N = I.vCol.rgb.toVar();
@@ -206,6 +219,10 @@ function masonry(ctx: Ctx, isWedge: boolean): THREE.MeshStandardNodeMaterial {
     // Mortar between the physics blocks.
     const m = aaLine(edge, S.mortarWidth);
     c.assign(mix(c, select(brick, color(B.mortar), color(S.mortar)), m.mul(0.8)));
+    // Each castle's own stone (its tint for this battle), then what is cut into it.
+    c.mulAssign(select(second, WEATHER.stone[1], WEATHER.stone[0]));
+    c.assign(mix(c, c.mul(0.25).add(vec3(0.36, 0.33, 0.27)), frame.mul(0.6)));
+    c.assign(mix(c, vec3(0.018, 0.016, 0.02), hole));
     return c;
   });
   mat.colorNode = colorFn();
@@ -216,6 +233,10 @@ function masonry(ctx: Ctx, isWedge: boolean): THREE.MeshStandardNodeMaterial {
   const h = mix(hWeathered, hBroken, fresh.mul(0.85)).sub(chip.mul(0.2));
   mat.normalNode = bumpNormal(h, float(S.bump * 0.9).mul(fadeByDistance(12, 60)).mul(float(1).add(fresh.mul(1.3))));
   applyCloudShadow(mat);
+  // Lit windows at night (the wide ones: a slit shows only a thread).
+  const lit: N = (mat as unknown as { emissiveNode: N }).emissiveNode;
+  const warm: N = hole.mul(WEATHER.night).mul(smoothstep(0.06, 0.3, gap.z));
+  mat.emissiveNode = lit.add(vec3(1.0, 0.52, 0.2).mul(warm).mul(1.5));
   return mat;
 }
 

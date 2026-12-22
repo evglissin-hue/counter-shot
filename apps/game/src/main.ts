@@ -124,7 +124,6 @@ import { loadRecords, saveRecords, recordResult, recordLine, outcomeOf, OnceGuar
 import { tipsFor, shuffled, TipLine } from "./ui/tips";
 import { tiles, adviceFor, fillIcons, renderTiles, renderTable, renderNews, type TableRow } from "./ui/endScreen";
 import { ARC_SHARE, KNOCK_NOTE, KNOCK_SECONDS, KNOCK_TOLD_KEY, knockEase, knockFor, knockScale, marksHold, parseAimHelp, type AimHelp } from "./ui/aimKnock";
-import { GRITTY } from "./render/styles";
 import { brightnessToSlider, loadPicture, pictureFor, savePicture, sliderToBrightness, parseColour } from "./ui/picture";
 import { Intro, introLines } from "./ui/intro";
 import { WorldLabels } from "./ui/worldLabels";
@@ -159,10 +158,10 @@ const opening = (() => {
   bright.value = String(brightnessToSlider(pic.brightness));
   colour.value = pic.colour;
   const apply = () => {
-    renderer.setPicture(pictureFor(GRITTY, pic));
+    renderer.setPicture(pictureFor(pic));
     savePicture(store, pic);
   };
-  renderer.setPicture(pictureFor(GRITTY, pic));
+  renderer.setPicture(pictureFor(pic));
   bright.addEventListener("input", () => {
     pic.brightness = sliderToBrightness(bright.value);
     apply();

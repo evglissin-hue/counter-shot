@@ -39,6 +39,7 @@ import type { StyleName, StylePreset } from "./styles";
 import { N, qrot } from "./tslUtils";
 import type { WindField } from "./windField";
 import { flagWindTarget } from "./windState";
+import { WEATHER } from "./weather";
 
 export class Flags {
   readonly mesh: THREE.Mesh;
@@ -109,7 +110,6 @@ export class Flags {
     m.side = THREE.DoubleSide;
     m.metalness = 0;
     m.roughness = 0.8;
-    applyCloudShadow(m);
     const iPS: N = attribute("iPosShade", "vec4");
     const iQ: N = attribute("iQuat", "vec4");
     const kind: N = attribute("aKind", "float");
@@ -149,7 +149,7 @@ export class Flags {
     const vKind: N = varying(kind, "vKind");
     const vIdx: N = varying(idx, "vFlagIdx");
     const fuv: N = uv();
-    const base: N = mix(color(style.bannerEnemy), color(style.bannerPlayer), vIdx);
+    const base: N = mix(WEATHER.cloth[0], WEATHER.cloth[1], vIdx);
     m.colorNode = Fn(() => {
       const c: N = base.toVar();
       // Emblem: a ring with a bar, plus a border along the hoist and edges.
@@ -176,6 +176,7 @@ export class Flags {
     }
     // Slight glow so the shaded side of the cloth is not dead.
     m.emissiveNode = base.mul(0.06).mul(float(1).sub(vKind));
+    applyCloudShadow(m, { snow: false });
     this.materials.set(style.name, m);
     return m;
   }

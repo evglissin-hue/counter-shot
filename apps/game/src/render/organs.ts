@@ -11,7 +11,7 @@ import * as THREE from "three/webgpu";
 import type { CastleLayout } from "@keepfall/content";
 import { applyCloudShadow } from "./clouds";
 import { mergeGeometries } from "./geometry";
-import { TEAM_COLORS } from "./minions";
+import { WEATHER } from "./weather";
 import { BELL_HZ, WHEEL_SPEED, bellAmplitude, bellAngle, clapperAngle, displaced, masonsWorkHigh, organIds, streamOf, streamerAt, type OrganIds, type StreamerPoint } from "./organsLogic";
 import type { StoneSet } from "./stones";
 
@@ -168,10 +168,9 @@ export class OrganView {
     const wheelGeo = this.geo(wheelGeometry());
     for (const c of [0, 1] as const) {
       const ids = this.ids[c];
-      const team = TEAM_COLORS[c];
       if (ids.bell >= 0) this.bells[c] = this.buildBell(ids, bell, iron);
       if (ids.wheel >= 0 && ids.jib >= 0) this.cranes[c] = this.buildCrane(c, ids, wheelGeo, wood, rope, iron);
-      if (ids.yard >= 0) this.masts[c] = this.buildMast(ids, team);
+      if (ids.yard >= 0) this.masts[c] = this.buildMast(ids, c);
     }
   }
 
@@ -248,10 +247,10 @@ export class OrganView {
     return { wheel, turn, sway: ropeGroup, anchor, end: local, angle: c * 1.3, speed: 0 };
   }
 
-  private buildMast(ids: OrganIds, team: number): MastView {
+  private buildMast(ids: OrganIds, team: 0 | 1): MastView {
     const cloth = new THREE.MeshStandardNodeMaterial();
     applyCloudShadow(cloth);
-    cloth.color = new THREE.Color(team);
+    cloth.colorNode = WEATHER.cloth[team];
     cloth.roughness = 0.85;
     cloth.side = THREE.DoubleSide;
     this.mats.push(cloth);

@@ -1,49 +1,29 @@
-// The picture settings (quality pass): brightness and the colour variant, on top of the one Gritty look.
-// Pure: settings to the numbers the renderer applies, and reading and writing them in storage.
-// Page code, not physics: nothing here feeds the match.
+// The picture settings: brightness, and full or muted colour, over whatever light the battle is fought in.
+// Pure: reading and writing them in storage. Page code, not physics: nothing here feeds the match.
 
 import type { Picture } from "../render/api";
 
-export type Colour = "gritty" | "vivid";
-export const COLOURS: readonly Colour[] = ["gritty", "vivid"];
+export type Colour = "full" | "muted";
+export const COLOURS: readonly Colour[] = ["full", "muted"];
 
 export interface PictureSettings {
-  /** Multiplies the tone mapping exposure: 0.8 to 1.3, 1 is the look as drawn. */
+  /** Multiplies the tone mapping exposure: 0.8 to 1.3, 1 is the light as drawn. */
   brightness: number;
   colour: Colour;
 }
 
 export const BRIGHTNESS = { min: 0.8, max: 1.3, def: 1 } as const;
-export const PICTURE_DEFAULT: PictureSettings = { brightness: BRIGHTNESS.def, colour: "gritty" };
-export const PICTURE_KEYS = { brightness: "keepfall.brightness", colour: "keepfall.colour" } as const;
-
-/**
- * Vivid: the same look with more colour and separation. Only these fields change; tone mapping and lights stay.
- * The brief's numbers, kept after the side by side stills (they keep the overcast mood and lift the far castle off the hills).
- */
-export const VIVID = { saturation: 0.94, contrast: 1.2, vignette: 0.3, grain: 0.02, fogScale: 0.8 } as const;
-
-/** What of a style the picture settings read (a StylePreset fits). */
-export interface PictureBase {
-  exposure: number;
-  grade: { saturation: number; contrast: number; vignette: number; grain: number };
-  fog: { density: number };
-}
+export const PICTURE_DEFAULT: PictureSettings = { brightness: BRIGHTNESS.def, colour: "full" };
+export const PICTURE_KEYS = { brightness: "keepfall.brightness", colour: "keepfall.colour2" } as const;
 
 export function clampBrightness(v: number): number {
   if (!Number.isFinite(v)) return BRIGHTNESS.def;
   return Math.min(BRIGHTNESS.max, Math.max(BRIGHTNESS.min, v));
 }
 
-/** The numbers to apply for `style` with these settings. Gritty at brightness 1 is the style's own numbers. */
-export function pictureFor(style: PictureBase, s: PictureSettings): Picture {
-  const b = clampBrightness(s.brightness);
-  const g = style.grade;
-  const exposure = style.exposure * b;
-  if (s.colour === "vivid") {
-    return { exposure, saturation: VIVID.saturation, contrast: VIVID.contrast, vignette: VIVID.vignette, grain: VIVID.grain, fogDensity: style.fog.density * VIVID.fogScale };
-  }
-  return { exposure, saturation: g.saturation, contrast: g.contrast, vignette: g.vignette, grain: g.grain, fogDensity: style.fog.density };
+/** What the renderer takes. */
+export function pictureFor(s: PictureSettings): Picture {
+  return { brightness: clampBrightness(s.brightness), muted: s.colour === "muted" };
 }
 
 /** The slider's 80 to 130 as a brightness, and back. */
@@ -56,7 +36,7 @@ export function parseBrightness(raw: string | null | undefined): number {
 }
 
 export function parseColour(raw: string | null | undefined): Colour {
-  return raw === "vivid" ? "vivid" : "gritty";
+  return raw === "muted" ? "muted" : "full";
 }
 
 /** The minimum of Storage this needs (localStorage fits). */

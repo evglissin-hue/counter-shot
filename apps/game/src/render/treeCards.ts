@@ -19,6 +19,7 @@ import { plantLean } from "./plantWind";
 import type { N } from "./tslUtils";
 import type { WindField } from "./windField";
 import { applyCloudShadow } from "./clouds";
+import { WEATHER } from "./weather";
 
 /** Interleaved gradient noise from the pixel position: a steady dither pattern, 0..1. */
 export function ditherNoise(): N {
@@ -113,7 +114,7 @@ export function cardMaterial(name: string, tex: THREE.Texture, wind: WindField, 
   const vTint: N = varying(tint, "vCardTint");
   const vUv: N = varying(vec2(flip, uv0.y), "vCardUv");
   const tex4: N = texture(tex, vUv);
-  mat.colorNode = Fn(() => tex4.rgb.mul(vTint))();
+  mat.colorNode = Fn(() => tex4.rgb.mul(vTint).mul(WEATHER.leaf))();
   // Alpha is the tree's coverage, cut by the dither that hands the tree over from its model.
   mat.opacityNode = Fn(() => tex4.a.mul(ditherNoise().lessThan(cardShareAt(vOrigin)).select(1, 0)))();
   // A card is lit as a crown facing the camera and the sky: its normal leans up and toward the viewer.
