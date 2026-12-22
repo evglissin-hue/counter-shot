@@ -112,9 +112,9 @@ const ctx = (o: Partial<Omit<BeatCtx, "since">> = {}): Omit<BeatCtx, "since"> =>
 const fell = (over: number, right: number, y = 0): Fall => ({ weapon: "longGun", over, right, y, n: 1 });
 
 test("every siege has a good morning, and none of his lines has a dash or runs on", () => {
-  for (const s of SIEGES) {
-    const list = BEATS[s.id];
-    assert.ok(list?.some((b) => b.id === "hello"), s.id);
+  for (const id of [...SIEGES.map((s) => s.id), "daily", "squire", "knight", "warlord", "friend"]) {
+    const list = BEATS[id];
+    assert.ok(list?.some((b) => b.id === "hello"), id);
     for (const b of list) for (const t of typeof b.say === "string" ? [b.say] : b.say) {
       assert.ok(!/[\u2013\u2014]/.test(t), t);
       assert.ok(t.length <= 110, `${t.length}: ${t}`);
@@ -297,6 +297,11 @@ test("a seal shows as wax from the start only where it is a limit to keep", () =
 
 test("the day's siege has the sergeant's lines too", () => {
   const b = new Beats();
-  b.start(dailyId(20809));
-  assert.match(b.due(ctx())[0].text, /^One castle, captain/);
+  const hello = (day: number) => {
+    b.start(dailyId(day));
+    return b.due(ctx())[0].text;
+  };
+  const week = [0, 1, 2, 3, 4].map((k) => hello(20810 + k));
+  assert.equal(new Set(week).size, 5, "another good morning each day");
+  assert.equal(hello(20810), week[0], "and the same one all that day");
 });

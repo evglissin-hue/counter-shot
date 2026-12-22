@@ -5052,7 +5052,8 @@ function takeField(at = false) {
   view = mode === "watch" ? "overview" : "sight";
   tookAt = actedAt = clock();
   voice.clear();
-  beats.start(siege?.id ?? null);
+  beats.start(siege?.id ?? (mode === "versus" ? difficulty : mode === "online" ? "friend" : null));
+  if (mode === "practice") voice.say("Every gun we own, and nobody shooting back. Take your time.", { prio: 1 });
   sound.ui("field");
   renderer.setInk(0, at ? 0 : 1.6, { wash: 0, from: [0.62, 0.42] });
   // While the click that took the field still counts as one: a browser gives the mouse to nothing less.
@@ -5485,7 +5486,7 @@ function stageFrame(now: number, _dt: number, blocked: boolean) {
       hints.use("eye");
     }
     const t = (clock() - tookAt) / 1000;
-    if (info && siege && !info.result) {
+    if (info && !info.result) {
       const due = beats.due({ t, idle: (clock() - actedAt) / 1000, shots: info.shots[ME], info, me: ME, foe: FOE, gun: e && !e.empty ? e.weapon : null, view, fall, keepHolds: info.structures?.[FOE * 5]?.holds ?? 1 });
       for (const b of due) voice.say(pressWords(b.text, touch), b.o);
     }

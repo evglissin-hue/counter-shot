@@ -66,7 +66,8 @@ const MORTAR: Beat[] = [
 
 export const BEATS: Record<string, Beat[]> = {
   daily: [
-    { id: "hello", when: (c) => c.t > 0.6, prio: 2, say: "One castle, captain, and nobody counting but the whole valley." },
+    // One of these each day, in turn.
+    { id: "hello", when: (c) => c.t > 0.6, prio: 2, say: ["One castle, captain, and nobody counting but the whole valley.", "Fewest shots wins. It is our powder, so I would be obliged.", "Everybody in the valley gets this one today. Let us not be last.", "The same castle for everyone, and the same wind. No excuses.", "A short day's work, if you aim it right."] },
     { id: "yard", when: (c) => !!c.fall && c.fall.weapon === "mortar" && near(c.fall, 7), prio: 2, tone: "good", say: "That is the place. Same again." },
     ...RANGING,
     ...MORTAR,
@@ -125,6 +126,14 @@ export const BEATS: Record<string, Beat[]> = {
     { id: "half", when: (c) => c.keepHolds < 0.6, prio: 2, tone: "good", say: "She is leaning on what is left. Same side, captain." },
     { id: "most", when: (c) => c.keepHolds < 0.3, prio: 3, tone: "good", say: "She is going. One more!" },
   ],
+  // A skirmish, by who holds the other castle, and a match against a friend.
+  squire: [
+    { id: "hello", when: (c) => c.t > 0.6, prio: 2, say: "A squire has the other castle. Go easy on him, captain. Not very easy." },
+    { id: "barracks", when: (c) => c.t > 26 && c.info.gold[c.me] >= 220, prio: 1, say: "Press {build}. A second barracks now is worth more than anything later." },
+  ],
+  knight: [{ id: "hello", when: (c) => c.t > 0.6, prio: 2, say: "A knight has the other castle. He corrects every shot, so do not sit still." }],
+  warlord: [{ id: "hello", when: (c) => c.t > 0.6, prio: 2, say: "That is a warlord's banner. Quick, sharp and rude. Keep the masons paid." }],
+  friend: [{ id: "hello", when: (c) => c.t > 0.6, prio: 2, say: "Somebody you know has the other castle. No mercy, captain." }],
   keepfall: [
     { id: "hello", when: (c) => c.t > 0.6, prio: 2, say: "That is him. Everything we have learned, captain, and all at once." },
     { id: "first", when: (c) => c.t > 20, prio: 1, say: "He shells first and asks nothing. Get the masons paid." },
@@ -159,9 +168,13 @@ export class Beats {
   private list: Beat[] = [];
 
   start(id: string | null) {
-    this.list = id ? BEATS[id.split(":")[0]] ?? [] : [];
+    const [name, day] = (id ?? "").split(":");
+    this.list = BEATS[name] ?? [];
     this.said.clear();
     this.turn.clear();
+    // Another good morning each day.
+    const hello = this.list.find((b) => b.id === "hello")?.say;
+    if (day && Array.isArray(hello)) this.turn.set("hello", Number(day) % hello.length || 0);
   }
 
   /** The beats that have come due, each marked as said. */
