@@ -1,6 +1,6 @@
 // Phase 4: the page from the title to a siege's end and through a skirmish, in headless Chromium (software rendering, Low).
 // It walks the way a player does: title, road, a siege's order, the field, its last page, onward; today's siege; a
-// skirmish with the build menu, the war table's orders by button and by key, the household, pause and settings; a saved
+// skirmish with the build menu, the war table's orders by button and by key, the household, pause, settings and a picture; a saved
 // siege watched again; and the same first siege on a phone. Every step is an "ok" or a "FAIL"; exits 1 if anything failed.
 // It takes the place of the old HUD's tools (hud-check, orders-check, guided-check, first-match-shots, overview-shots).
 // Screenshots: tools/.shots/march-*.png. Usage: PORT=5320 node tools/march-check.mjs [only=march,today,skirmish,replay,phone]
@@ -31,9 +31,18 @@ const ok = (name, cond, more = "") => {
 async function open(hash, store = {}, options = {}) {
   const context = await browser.newContext({ viewport: { width: 1280, height: 720 }, ...options });
   await context.addInitScript((s) => {
-    if (sessionStorage.getItem("seeded")) return;
+    if (!sessionStorage.getItem("seeded")) for (const k in s) localStorage.setItem(k, s[k]);
     sessionStorage.setItem("seeded", "1");
-    for (const k in s) localStorage.setItem(k, s[k]);
+    // Every request for the mouse and what came of it, to say when the mouse is not where it should be.
+    window.__mouse = [];
+    const say = (m) => window.__mouse.push(`${(performance.now() / 1000).toFixed(1)} ${m}`), ask = HTMLCanvasElement.prototype.requestPointerLock;
+    HTMLCanvasElement.prototype.requestPointerLock = function (...a) {
+      say("asked");
+      const p = ask.apply(this, a);
+      p?.then?.(() => say("given"), (e) => say(`refused: ${e.message}`));
+      return p;
+    };
+    document.addEventListener("pointerlockchange", () => say(document.pointerLockElement ? "has it" : "let go"));
   }, { "keepfall.quality": "low", "keepfall.qualityChosen": "1", ...store });
   const page = await context.newPage();
   page.setDefaultTimeout(240000);
@@ -150,7 +159,7 @@ if (only.includes("skirmish")) {
   await page.keyboard.press("KeyJ");
   await page.keyboard.press("Tab");
   ok("Tab goes back to the guns", await matchIs(page, () => window.__sandbox.view === "sight" && !document.body.classList.contains("at-table")));
-  ok("and the gun has the mouse again", await matchIs(page, () => !!document.pointerLockElement));
+  ok("and the gun has the mouse again", await matchIs(page, () => !!document.pointerLockElement), await S(page, () => window.__mouse.slice(-8).join("; ")));
   await S(page, () => Document.prototype.exitPointerLock.call(document));
   ok("letting it go pauses", await matchIs(page, () => document.body.dataset.page === "pause"));
   await press(page, "resume");
@@ -162,6 +171,18 @@ if (only.includes("skirmish")) {
   ok("settings open over it", await seen(page, "#help"));
   await shot(page, "pause");
   await S(page, () => document.getElementById("help-close").click());
+  await press(page, "photo");
+  ok("a picture can be taken from there, and the page steps aside", await matchIs(page, () => !document.getElementById("photo").hidden && !document.body.dataset.page && window.__sandbox.photoState?.kind === "match"));
+  await S(page, () => document.querySelector('#photo [data-look="ink"]').click());
+  ok("engraved, if you like", await matchIs(page, () => window.__sandbox.renderer.ink === 1));
+  const [plate] = await Promise.all([page.waitForEvent("download"), S(page, () => document.getElementById("photo-save").click())]);
+  await plate.saveAs(`${out}march-plate.png`);
+  await S(page, () => document.getElementById("photo-leave").click());
+  ok("and the pause page is back after", await matchIs(page, () => document.body.dataset.page === "pause" && document.getElementById("photo").hidden));
+  await page.keyboard.press("KeyP");
+  ok("P goes on as well", await matchIs(page, () => !document.body.dataset.page));
+  await page.keyboard.press("KeyP");
+  await matchIs(page, () => document.body.dataset.page === "pause");
   await press(page, "resume");
   const t0 = await S(page, () => window.__sandbox.match.tick);
   ok("and the match goes on", await matchIs(page, (t0) => window.__sandbox.match.tick > t0 + 30, t0));

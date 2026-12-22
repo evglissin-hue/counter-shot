@@ -5492,11 +5492,14 @@ let unlockedAt = -1e9;
 let freedByUs = false;
 /** The gun was in hand when something took it, and gets the mouse back when that is done. */
 let wantMouse = false;
+/** The browser has been asked for the mouse and has not answered yet. */
+let asking = false;
 {
   const free = document.exitPointerLock?.bind(document);
   if (free)
     document.exitPointerLock = () => {
-      if (document.pointerLockElement) freedByUs = wantMouse = true;
+      // (Let go before it was given: a page opened while the browser made up its mind. The gun wants it back all the same.)
+      if (document.pointerLockElement || asking) freedByUs = wantMouse = true;
       free();
     };
 }
@@ -5506,17 +5509,24 @@ function takeMouse() {
   wantMouse = false;
   askedAt = performance.now();
   if (touch || FIXED || document.pointerLockElement) return;
+  const refused = () => {
+    // Nothing was taken, so nothing is let go. (At the gun, the first click on the field takes it.)
+    asking = freedByUs = false;
+  };
   try {
+    asking = true;
     const p: unknown = canvas.requestPointerLock?.();
-    if (p instanceof Promise) p.catch(() => {}); // the first click on the field takes it
+    if (p instanceof Promise) p.then(() => (asking = false), refused);
+    else asking = false;
   } catch {
-    // (the same)
+    refused();
   }
 }
 /** You are at a gun with nothing over it: the mouse is its. */
 const atTheGun = (): boolean => mode !== null && mode !== "show" && mode !== "watch" && !front.page && !userPause && view === "sight" && !estate.wheelOpen && hhPanel.hidden && help.hidden && !steward.isOpen && !photo && !player.playing && [$("menu"), $("end"), $("gone")].every((e) => !!e.hidden);
 input.mayTake = atTheGun;
 document.addEventListener("pointerlockchange", () => {
+  asking = false;
   if (document.pointerLockElement) {
     wantMouse = false;
     // It came late: a menu or the war table has opened since it was asked for.
