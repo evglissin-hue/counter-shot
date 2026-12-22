@@ -50,6 +50,7 @@ Its seals (first, second, and the time for the third): magazine 6 and 3 shells, 
 - A replay of a siege is shown in its own light and colours, with its order and seals at the top.
 - The mouse is the gun's while you are at it. A menu, a page or the war table frees it, and the gun has it back when they close, without a click. Esc pauses a battle against the game in one press. Where a browser will not give the page a mouse at all, the hint names the keys.
 - The film of a battle (its best moments) is offered on the last page, and is a book of plates: a title page with the place, the lord and how it ended, then each moment between two bands of paper with its caption. A saved film looks the same.
+- "Take a picture" is on the pause page and on a battle's last page (O does it too, and in a replay). The world stands still, the camera is free (drag, W A S D, Q and E, the wheel; on a phone one finger looks and two walk), and the picture can be painted, engraved or hand coloured. It is saved 2,400 pixels wide as a plate from the game's own book, with the place, the foe and the day printed under it (`drawPlate` in `film.ts`, `still` in `GameRenderer.ts`).
 - "All the numbers" is a page of the ledger with only the rows in which something happened.
 - It can be played on a phone, either way up: drag to aim, hold the red button for the mortar, pinch or the glass to look closer. Laptops stay the platform it is tuned for.
 - The guided match, the coach, the threat strip and the old HUD are no longer reached from the page. Their code still runs in part and can go once the owner is happy with this.
@@ -84,6 +85,7 @@ The complaint was too much at once, so what may be on the screen is rationed, an
 - The WebGPU path compiled and read back at Low, Medium and High with a software adapter.
 - Every siege fought through in the browser by a stand-in with a person's aim, on the game's own clock, with everything the page said written down and read (that is where the rations above come from).
 - `node tools/march-check.mjs` walks all of it as a player does and says ok or FAIL; it took the place of the tools for the old screen (hud-check, orders-check, guided-check, first-match-shots, overview-shots).
+- The checks of the replay file, the clips, the film, the picture and the feats (`replay-file-check`, `replay-check`, `film-check`, `moments-check`) walk the new pages and pass.
 - The new picture against version 30 at High, same place, software rendering: 533 draw calls against 531, 1.67 million triangles against 1.62, the same time a frame. Rain, snow, night and the engraving add a tenth at most.
 - Not checked: frame rates on a real graphics card, and anything on a real phone.
 
