@@ -493,6 +493,30 @@ body.front-up #loading .loadcard { background: none; box-shadow: none; color: va
 #book .feats { flex: 1 1 auto; min-height: 0; max-height: none; overflow-y: auto; }
 #book .actions { flex: none; }
 .card.glass h1, .card.glass h2 { text-shadow: none; }
+/* All the numbers: a page of the ledger. */
+#end .endcard { width: min(620px, calc(100vw - 40px)); max-height: calc(100vh - 36px); max-height: calc(100dvh - 36px); padding: 26px 36px 28px; gap: 12px; }
+#end-title, #end-line, #end-news, #end-tiles, #end-tip, #end-again, #end-save, #end-guided, #end-practice, #end-details > summary { display: none !important; }
+#end .endcard::before { content: "The numbers"; font: 400 44px/1 var(--display); }
+#end .end-more { border: 0; padding: 0; }
+#end .versus { font: 400 18px/1.2 var(--fell); }
+#end .versus th { font: italic 400 16px/1 var(--fell); letter-spacing: 0; text-transform: none; color: var(--press-dim); padding: 0 0 6px 14px; }
+#end .versus td { font: 400 19px/1.15 var(--fell); padding: 4px 0 5px 14px; border-top: 1px solid rgba(28, 22, 16, 0.14); color: var(--press); }
+#end .versus th:first-child, #end .versus td:first-child { padding-left: 0; }
+#end .versus td:first-child { font: 400 18px/1.15 var(--fell); color: var(--press); }
+body.end-up .f-charge, body.end-up .field, body.end-up #reticle, body.end-up #msgs { display: none; }
+#end .versus td.better { color: var(--wax); }
+#end .versus td.worse { color: var(--press-dim); }
+#end #end-log-box > summary { font: 400 20px/1.2 var(--display); letter-spacing: 0; text-transform: none; color: var(--press); }
+#end .log { font: 400 16.5px/1.3 var(--fell); color: var(--press); }
+#end .log li b { font: italic 400 16px/1.3 var(--fell); color: var(--press-dim); }
+#end .log li.bad { color: var(--wax); }
+#end #film-status { font: italic 400 16.5px/1.3 var(--fell); color: var(--press-dim); }
+#end .end-files button, #end .end-links button { font: 400 19px/1.1 var(--display); color: var(--press-dim); background: none; border: 0; border-bottom: 2px solid transparent; border-radius: 0; padding: 3px 0; text-decoration: none; }
+#end .end-files button:hover, #end .end-links button:hover { color: var(--press); background: none; border-bottom-color: var(--wax); }
+#end .end-files .ico { display: none; }
+#end .end-files, #end .end-links { gap: 6px 24px; margin: 0; }
+#book .feats li i { font: italic 400 15.5px/1.2 var(--fell); color: var(--wax); }
+#book .feats li.got { background: none; border-color: rgba(28, 22, 16, 0.2); }
 #book .feats li { border: 0; border-bottom: 1px solid rgba(28, 22, 16, 0.2); border-radius: 0; background: none; padding: 7px 2px 9px; }
 #book .feats li b, #book .feats li strong { font: 400 21px/1.1 var(--display); }
 #book .feats li span, #book .feats li small, #book .feats li p { font: italic 400 15.5px/1.2 var(--fell); }

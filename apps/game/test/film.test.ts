@@ -51,25 +51,26 @@ test("a scale shrinks every time", () => {
   assert.ok(b.total < a.total * 0.2);
 });
 
-test("the Status says when the film is shorter", () => {
-  assert.match(filmNote(5), /5 best clips/);
-  assert.match(filmNote(2), /shorter this time/);
-  assert.match(filmNote(2), /2 clips/);
-  assert.match(filmNote(1), /1 clip,/);
+test("the page says how long the film is", () => {
+  assert.match(filmNote(5), /5 best moments, about \d+ seconds/);
+  assert.match(filmNote(2), /2 best moments/);
+  assert.match(filmNote(1), /its best moment,/);
   assert.match(filmNote(0), /empty/);
 });
 
 test("the title card: both castles, the result, the day", () => {
   const d = new Date(2026, 10, 10, 14, 32);
   assert.equal(dayText(d), "Tuesday 10 November 2026");
-  const win = titleCard({ me: { name: "You", team: 1 }, foe: { name: "Enemy", team: 0 }, winner: 1, short: "The enemy keep has fallen", clock: "12:04", date: d });
+  const sides = { place: "A skirmish", me: { name: "You", team: 1, cloth: "#b3202a" }, foe: { name: "Enemy", team: 0, cloth: "#c0c43a" } };
+  const win = titleCard({ ...sides, winner: 1, short: "The enemy keep has fallen", clock: "12:04", date: d });
   assert.equal(win.result, "Victory");
   assert.deepEqual(win.sides.map((s) => s.team), [1, 0]);
   assert.equal(win.day, "Tuesday 10 November 2026");
   assert.match(win.line, /12:04/);
-  assert.equal(titleCard({ me: { name: "You", team: 1 }, foe: { name: "Enemy", team: 0 }, winner: 0, short: "x", clock: "1:00", date: d }).result, "Defeat");
-  assert.equal(titleCard({ me: { name: "You", team: 1 }, foe: { name: "Enemy", team: 0 }, winner: -1, short: "x", clock: "1:00", date: d }).result, "A draw");
-  assert.equal(titleCard({ me: { name: "You", team: 1 }, foe: { name: "Enemy", team: 0 }, winner: null, short: "x", clock: "1:00", date: d }).result, "So far");
+  assert.equal(titleCard({ ...sides, winner: 0, short: "x", clock: "1:00", date: d }).result, "Defeat");
+  assert.deepEqual([1, 0].map((winner) => titleCard({ ...sides, siege: true, place: "The Toll Tower", winner, short: "x", clock: "1:00", date: d }).result), ["Taken", "Driven off"]);
+  assert.equal(titleCard({ ...sides, winner: -1, short: "x", clock: "1:00", date: d }).result, "A draw");
+  assert.equal(titleCard({ ...sides, winner: null, short: "x", clock: "1:00", date: d }).result, "So far");
 });
 
 test("file names follow the replay file's", () => {
@@ -117,7 +118,7 @@ function host(framesPerClip: number) {
   return { h, log };
 }
 const clip = (tick: number, score: number) => ({ moment: { tick, score } }) as unknown as Clip;
-const card = titleCard({ me: { name: "You", team: 1 }, foe: { name: "Enemy", team: 0 }, winner: 1, short: "x", clock: "1:00", date: new Date(2026, 0, 1) });
+const card = titleCard({ place: "A skirmish", me: { name: "You", team: 1, cloth: "#b3202a" }, foe: { name: "Enemy", team: 0, cloth: "#c0c43a" }, winner: 1, short: "x", clock: "1:00", date: new Date(2026, 0, 1) });
 
 test("the film plays its title, then the clips in tick order, one straight after the other, then ends", () => {
   const { h, log } = host(2);

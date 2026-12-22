@@ -66,26 +66,33 @@ export interface PlayOptions {
 
 /** One short name for each kind of moment (the caption's head). */
 export const MOMENT_NAMES: Record<MomentKind, string> = {
-  multiKill: "Multi-kill",
-  ricochetKill: "Ricochet",
-  collapseKill: "Collapse",
+  multiKill: "Several at a blow",
+  ricochetKill: "Off the bounce",
+  collapseKill: "Under the stones",
   thrown: "Thrown",
-  kegChain: "Keg chain",
-  kegBack: "Sent back",
-  gunSilenced: "Gun silenced",
-  buildingWrecked: "Building wrecked",
-  magazine: "Magazine blown",
-  gateDown: "Gate down",
-  breachOpened: "Breach",
-  towerDown: "Tower down",
-  keepFelled: "Keep felled",
-  towerFelled: "Tower felled",
-  floorCaved: "Floor caved",
-  bannerDown: "Banner down",
-  bridgeDown: "Bridge down",
-  stormBegun: "Storm begun",
-  stormBeaten: "Storm beaten",
+  kegChain: "A chain of kegs",
+  kegBack: "Return to sender",
+  gunSilenced: "A gun silenced",
+  buildingWrecked: "A building wrecked",
+  magazine: "The magazine",
+  gateDown: "The gate",
+  breachOpened: "A breach",
+  towerDown: "A tower down",
+  keepFelled: "The keep falls",
+  towerFelled: "A tower felled",
+  floorCaved: "Through the roof",
+  bannerDown: "The banner",
+  bridgeDown: "The bridge",
+  stormBegun: "Into the yard",
+  stormBeaten: "Thrown out",
   lastBlow: "The last blow",
+};
+/** What the caption says after the name, where the moment's own words only say it again. */
+const CAPTIONS: Partial<Record<MomentKind, string>> = {
+  keepFelled: "Cut at the foot, and over it goes",
+  towerFelled: "Cut at the foot, and over it goes",
+  bannerDown: "On the ground, and everything under it",
+  gateDown: "Off its hinges",
 };
 
 /** A replay's clock starts here (seconds) plus the clip's keyframe tick. */
@@ -199,7 +206,7 @@ export class ReplayPlayer {
         { blocked: (ax, ay, az, bx, by, bz) => host.sightBlocked(ax, ay, az, bx, by, bz), ground: (x, z) => host.groundAt(x, z) },
         { budget: opts.budget ?? DEFAULT_BUDGET },
       );
-      this.view.caption(MOMENT_NAMES[clip.moment.kind] ?? "Replay", clip.moment.text);
+      this.view.caption(MOMENT_NAMES[clip.moment.kind] ?? "Replay", CAPTIONS[clip.moment.kind] ?? clip.moment.text);
       // The frames, in a timeline of our own, seeded with where the keyframe put the stones.
       const tl = this.tl;
       tl.reset();

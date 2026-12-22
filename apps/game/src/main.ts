@@ -40,6 +40,7 @@ import { organWatch } from "./organWatch";
 import { Estate } from "./estate-page";
 import { Guide } from "./guide";
 import { Coach } from "./coach";
+import { TEAM_COLORS as CLOTH } from "./render/teams";
 import { GUN_STRIDE, Gun, Minimap, roadsAcross, setFoeColour, type MinimapState } from "./minimap";
 import {
   aimDir,
@@ -72,7 +73,7 @@ import { describeLog, readLog, replayFileName, type ReplayFile } from "./matchLo
 import { downloadBlob, downloadText, readReplayFile, Watch } from "./watch";
 import { Recorder, type Clip, type FrameExtras } from "./recorder";
 import { ReplayPlayer, domView } from "./replay";
-import { FILM, Film, FilmRecorder, PhotoCam, drawOverlay, filmFileName, filmNote, filmView, photoFileName, stepTick, titleCard, type OverlayState } from "./film";
+import { FILM, Film, FilmRecorder, PAPER, PhotoCam, drawOverlay, filmFileName, filmNote, filmView, photoFileName, stepTick, titleCard, type OverlayState } from "./film";
 import { keyframeDiff, type RenderKeyframe } from "./render/keyframe";
 import {
   bindImpactFrame,
@@ -3555,7 +3556,7 @@ function showEnd() {
   if (!info || !info.result || !playing()) return;
   const r = info.result;
   $("end-title").textContent = r.winner === ME ? "Victory" : r.winner === FOE ? "Defeat" : "Draw";
-  $("end-them").textContent = mode === "online" ? friendName : "Enemy";
+  $("end-them").textContent = mode === "online" ? friendName : "Theirs";
   $("end-again").textContent = mode === "online" ? "Back to the lobby" : "Play again";
   $("end-line").textContent = `${endLine(r).long} ${clockText(r.tick)} on the clock.`;
   // M6: the guided match's own end screen (a win moves on to Versus AI at the Squire).
@@ -3607,7 +3608,9 @@ function showEnd() {
     ["Storms begun", st ? st[a].stormsBegun : "", st ? st[b].stormsBegun : ""],
     ["Shots fired", info.shots[a], info.shots[b]],
   ];
-  renderTable($("end-table"), rows);
+  // Only what happened: a row nobody has anything in says nothing, nor does gold where there is none to spend.
+  const gold = showsNow().build;
+  renderTable($("end-table"), rows.filter(([label, a, b]) => (gold || !/^Gold/.test(label)) && ![a, b].every((v) => v === 0 || v === "" || v === "none")));
   const log = $("end-log");
   log.textContent = "";
   log.hidden = matchLog.length === 0;
@@ -3727,7 +3730,10 @@ function showBook() {
     const hint = document.createElement("span");
     hint.textContent = def.hint;
     const meta = document.createElement("i");
-    meta.textContent = record ? [bestText(def, record) && `best ${bestText(def, record)}`, record.first].filter(Boolean).join(", ") : "";
+    // "Your best 8 men, first on 22 December"
+    const day = record ? /^(\d+)-(\d+)-(\d+)$/.exec(record.first) : null;
+    const best = record ? bestText(def, record) : "";
+    meta.textContent = record ? `${best ? `Your best ${best}, first` : "First"}${day ? ` on ${dateWords(dayNumber(+day[1], +day[2], +day[3]))}` : " some time ago"}` : "";
     li.append(name, hint, meta);
     list.append(li);
   }
@@ -4215,7 +4221,7 @@ function paintFilm(st: OverlayState, world: boolean) {
     }
     filmG.clearRect(0, 0, w, h);
     if (!world) {
-      filmG.fillStyle = "#000";
+      filmG.fillStyle = PAPER;
       filmG.fillRect(0, 0, w, h);
     }
     drawOverlay(filmG, w, h, st);
@@ -4225,7 +4231,7 @@ function paintFilm(st: OverlayState, world: boolean) {
     const { canvas: cv, g } = c;
     if (world) g.drawImage(renderer.surface, 0, 0, cv.width, cv.height);
     else {
-      g.fillStyle = "#000";
+      g.fillStyle = PAPER;
       g.fillRect(0, 0, cv.width, cv.height);
     }
     drawOverlay(g, cv.width, cv.height, st);
@@ -4264,6 +4270,9 @@ function filmEnded(completed: boolean) {
   if (!quiet && $("menu").hidden && matchInfo?.result) {
     $("end").hidden = false;
     setFilmStatus(completed ? "The film is over." : "Film stopped.");
+    // Back to where it was asked for: the last page, or its numbers.
+    if (filmPage) endPage();
+    else renderer.setInk(1, 0.6, { wash: 0, rule: 1 });
   }
   if (!rec) {
     resolve?.({ ok: false, ...base, why: saving ? "no recorder" : "not saving" });
@@ -4304,9 +4313,12 @@ function startFilm(saving: boolean, scale = 1): boolean {
   const reel = recorder.reel;
   if (!reel.length) return false;
   const r = matchInfo?.result ?? null;
+  const hex = (c: number) => `#${c.toString(16).padStart(6, "0")}`;
   const card = titleCard({
-    me: { name: "You", team: ME },
-    foe: { name: mode === "online" ? friendName : "Enemy", team: FOE },
+    place: siege ? siege.name : mode === "online" ? "Against a friend" : mode === "versus" ? "A skirmish" : "The range",
+    siege: !!siege,
+    me: { name: siege ? "Our guns" : "You", team: ME, cloth: hex(CLOTH[ME]) },
+    foe: { name: mode === "online" ? friendName : siege ? siege.lord.name : mode === "versus" ? `The ${AI_LEVELS[matchLevel].name}` : "The other castle", team: FOE, cloth: hex(CLOTH[FOE]) },
     winner: r ? r.winner : null,
     short: r ? endLine(r).short : "The match goes on",
     clock: clockText(r ? r.tick : (matchInfo?.tick ?? 0)),
@@ -4341,6 +4353,7 @@ function startFilm(saving: boolean, scale = 1): boolean {
   filmStarted = performance.now();
   $("end").hidden = true;
   document.exitPointerLock?.();
+  renderer.setInk(0, 0, { wash: 0 });
   if (!film.start(reel, card, { scale, saving })) {
     replayHold = false;
     send({ t: "pause", paused: paused || userPause });
@@ -4476,8 +4489,14 @@ $("photo-back").addEventListener("click", () => photoStep(-1));
 $("photo-fwd").addEventListener("click", () => photoStep(1));
 $("photo-save").addEventListener("click", () => void savePhoto());
 $("photo-leave").addEventListener("click", () => leavePhoto());
-$("end-film").addEventListener("click", () => void startFilm(false));
-$("end-film-save").addEventListener("click", () => void startFilm(true));
+/** The film was asked for on the last page (else on the page of numbers). */
+let filmPage = false;
+for (const [id, saving] of [["end-film", false], ["end-film-save", true]] as const)
+  $(id).addEventListener("click", () => {
+    filmPage = false;
+    startFilm(saving);
+  });
+$("end-back").addEventListener("click", () => endPage());
 
 const player = new ReplayPlayer(
   {
@@ -4663,6 +4682,7 @@ function frame(wall: number) {
   if (p.household && !estate.wheelOpen) toggleHousehold();
   // Esc on the menu of a running match goes back to the game, as its first button does (the Controls drawer, the book and the lobby take the key first).
   if (p.esc && performance.now() - unlockedAt > 350 && help.hidden && !$("menu").hidden && !$("menu-back").hidden && $("book").hidden && $("online").hidden && $("end").hidden && $("gone").hidden) $("menu-back").click();
+  if (p.esc && !$("end").hidden && !front.page && !endFlow && help.hidden) endPage();
   if (p.esc && !help.hidden && hhPanel.hidden && !estate.wheelOpen) helpPanel.close();
   if (p.esc && !hhPanel.hidden && !estate.wheelOpen) closeHousehold();
   if (p.pause && $("menu").hidden && $("end").hidden) $("menu-btn").click();
@@ -5140,7 +5160,15 @@ function onFront(a: FrontAct) {
       return titlePage();
     case "numbers":
       $("menu").hidden = true;
-      return front.hide();
+      $<HTMLDetailsElement>("end-details").open = true;
+      front.hide();
+      return $("end-back").focus({ preventScroll: true });
+    case "film":
+      front.hide();
+      $("menu").hidden = true;
+      filmPage = true;
+      if (!startFilm(false)) endPage();
+      return;
     case "last": {
       const clip = recorder.lastClip();
       if (!clip) return;
@@ -5241,6 +5269,7 @@ function endCard(info: MatchInfo, r: NonNullable<MatchInfo["result"]>, won: bool
     last: !!siege && won && siege.id === last ? `${sealsWon(march)} of ${SIEGES.length * 3} seals, and eight castles down. ${sealsWon(march) === SIEGES.length * 3 ? "There is nobody left to fight, captain. I will put the kettle on." : "The ones you missed are still back along the road."}` : "",
     today: now ? { ...now, share: shareText } : null,
     replay: recorder.lastClip() !== null && mode !== "online",
+    film: recorder.reel.length > 1 && mode !== "online",
   });
   plateAt = performance.now();
   renderer.setInk(1, FIXED ? 0 : 1.5, { wash: 0, rule: 1, from: [0.62, 0.45] });
@@ -5431,6 +5460,7 @@ function stageFrame(now: number, _dt: number, blocked: boolean) {
     renderer.setDay(tick / 3600);
   }
   // The war table is a hand-coloured map; the field is the painting.
+  document.body.classList.toggle("end-up", !$("end").hidden);
   const table = view === "overview" && mode !== null && mode !== "show" && mode !== "watch" && !front.page;
   if (table !== tableShown && !front.page) {
     tableShown = table;
@@ -5492,7 +5522,7 @@ function stageFrame(now: number, _dt: number, blocked: boolean) {
     income: info ? info.income[ME] : 0,
     volley: !sh.volley || !r || looking ? "none" : r.salvoReady > 0 ? r.salvoReady / 60 : canVolley || r.marks.length > 0 ? "ready" : "none",
     line,
-    hint: on && ready && line?.text.includes("Tab") !== true ? hints.next({ t, view, locked: input.locked || performance.now() - Math.max(unlockedAt, askedAt) < 900 || t < 0.9, keys: performance.now() - keyAimAt < 30000, touch, pad: input.usedPad, gun: e && !e.empty && !isOut(current) ? e.weapon : null, loaded: rl(current) === 0, shots: info?.shots[ME] ?? falls, guns: EMP.filter((g) => !g.empty).length, shows: sh, canVolley, gold: info?.gold[ME] ?? 0, building: estate.wheelOpen, tableDue: siege?.id !== "gate" || wordDue }) : null,
+    hint: on && ready && (atGun || view === "overview") && line?.text.includes("Tab") !== true ? hints.next({ t, view, locked: input.locked || performance.now() - Math.max(unlockedAt, askedAt) < 900 || t < 0.9, keys: performance.now() - keyAimAt < 30000, touch, pad: input.usedPad, gun: e && !e.empty && !isOut(current) ? e.weapon : null, loaded: rl(current) === 0, shots: info?.shots[ME] ?? falls, guns: EMP.filter((g) => !g.empty).length, shows: sh, canVolley, gold: info?.gold[ME] ?? 0, building: estate.wheelOpen, tableDue: siege?.id !== "gate" || wordDue }) : null,
     seals: st ? st.honours : null,
     sealText: dressed?.honours ?? null,
     sealHeld: dressed?.rules.honours.map(honourHeld) ?? null,
