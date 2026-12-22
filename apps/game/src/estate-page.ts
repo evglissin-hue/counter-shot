@@ -21,9 +21,9 @@ const EMPTY = 0, RISING = 1, STANDING = 2, RUINED = 3;
  * it floats its number where it hit (and still pings), with no banner.
  */
 const TRICK_NAMES: Partial<Record<Earn, string>> = {
-  [Earn.Ricochet]: "Ricochet kill",
-  [Earn.Collapse]: "Collapse kill",
-  [Earn.MultiKill]: "Multi-kill",
+  [Earn.Ricochet]: "Trick shot: off the bounce",
+  [Earn.Collapse]: "Trick shot: a wall on their heads",
+  [Earn.MultiKill]: "Trick shot: several at a blow",
 };
 const FEED_NAMES: Partial<Record<Earn, string>> = { [Earn.Bounty]: "bounties", [Earn.Masonry]: "masonry", [Earn.KeepHit]: "keep hit", [Earn.Silenced]: "gun silenced" };
 /** Earnings that float with a label and ping, as a keep hit does (after M5: an enemy gun knocked out). */
@@ -264,7 +264,8 @@ export class Estate {
 
   private toast(name: string, amount: number) {
     const el = this.trickEl;
-    el.innerHTML = `${name}<b>+${amount}</b>`; // fixed names and a number
+    // The gold only where there is a purse to put it in. (Fixed names and a number.)
+    el.innerHTML = document.body.classList.contains("has-build") ? `${name}<b>+${amount}</b>` : name;
     // One result at a time under the match bar: the banner takes the place of a tally still showing.
     this.$("tally").hidden = true;
     el.hidden = false;

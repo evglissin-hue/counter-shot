@@ -134,8 +134,8 @@ import { siegeOptions } from "@keepfall/rules";
 import { Field, type GunToken } from "./march/field";
 import { Front, type FrontAct, type TodayPage } from "./march/front";
 import { bestLine, dateWords, dayLine, loadDays, recordDay, saveDays, shareLine, week } from "./march/today";
-import { reword, Voice, type Line } from "./march/voice";
-import { Beats, MUTED, pressWords, type Fall } from "./march/beats";
+import { reword, talkOf, Voice, type Line } from "./march/voice";
+import { Beats, muted, pressWords, type Fall } from "./march/beats";
 import { Hints } from "./march/hints";
 import { ChargeArc } from "./march/charge";
 import { browserStore, loadMarch, nextSiege, record as recordSiege, saveMarch, sealsWon, type News as MarchNews } from "./march/progress";
@@ -918,12 +918,11 @@ function showTally() {
   if (!tally) return;
   const down = Math.max(0, foesDown() - tally.down0);
   const parts: string[] = [];
-  if (tally.guns) parts.push(tally.guns === 1 ? "gun silenced" : `${tally.guns} guns silenced`);
-  if (tally.stones) parts.push(`${tally.stones} ${tally.stones === 1 ? "stone" : "stones"} down`);
-  if (down) parts.push(`${down} ${down === 1 ? "man" : "men"} down`);
-  if (tally.crew) parts.push(`${tally.crew} of their crew`);
-  if (tally.masons) parts.push(tally.masons === 1 ? "a mason" : `${tally.masons} masons`);
-  if (tally.boys) parts.push(tally.boys === 1 ? "a powder boy" : `${tally.boys} powder boys`);
+  // A gun, then men (whoever they were), then masonry worth the name.
+  const men = down + tally.crew + tally.masons + tally.boys;
+  if (tally.guns) parts.push(tally.guns === 1 ? "a gun silenced" : `${tally.guns} guns silenced`);
+  if (men) parts.push(`${men} ${men === 1 ? "man" : "men"} down`);
+  if (tally.stones >= 6) parts.push(`${tally.stones} stones down`);
   tally = null;
   if (!parts.length) return;
   parts[0] = parts[0][0].toUpperCase() + parts[0].slice(1);
@@ -2629,6 +2628,7 @@ function startMode(m: Mode, net?: OnlineStart, replay?: ReplayFile, siegeId?: st
   moments.reset();
   recorder.reset();
   feats.me = ME;
+  newFeats = [];
   updateBridges();
   view = m === "watch" ? "overview" : "sight";
   ready = false;
@@ -3378,7 +3378,7 @@ function organNotes(prev: MatchInfo, info: MatchInfo) {
   });
   info.organs[FOE].forEach((o, k) => {
     if (prev.organs[FOE][k].up && !o.up) {
-      showMachineToast(ORGAN_THEIRS[k]);
+      voice.say(`${ORGAN_THEIRS[k]}.`, { prio: 1, tone: "good", key: ORGAN_THEIRS[k] });
       logMoment(ORGAN_THEIRS[k]);
     }
   });
@@ -3671,12 +3671,18 @@ function toggleNav(on = !navOn) {
 const navBox = $<HTMLInputElement>("navbox");
 navBox.addEventListener("change", () => toggleNav(navBox.checked));
 
-/** A feat earned for the first time: one short line in the corner, never over the middle of the screen. */
+/** Feats earned for the first time in this match: they wait for its last page, so a battle is not interrupted for them. */
+let newFeats: string[] = [];
+/** On the range, which has no last page: one short line in the corner, never over the middle of the screen. */
 let featTimer: ReturnType<typeof setTimeout> | undefined;
 let featToastMs = 5200;
 // The quality pass: the toast lives in the weapon card, just above it whatever the card's height (never on the guide panel).
 document.querySelector(".weapon")?.appendChild($("feat-toast"));
 function showFeatToast(list: Array<{ def: FeatDef; value: number }>) {
+  if (mode !== "practice") {
+    for (const x of list) if (!newFeats.includes(x.def.name)) newFeats.push(x.def.name);
+    return;
+  }
   const el = $("feat-toast");
   $("feat-toast-tag").textContent = "Feat";
   const { def, value } = list[0];
@@ -3691,19 +3697,6 @@ function showFeatToast(list: Array<{ def: FeatDef; value: number }>) {
   featTimer = setTimeout(() => (el.hidden = true), featToastMs);
 }
 
-/** 3.5: one short line in the feat toast's place for something you did to their castle ("Their bell is down"). */
-function showMachineToast(text: string) {
-  const el = $("feat-toast");
-  $("feat-toast-tag").textContent = "Machines";
-  $("feat-toast-name").textContent = text;
-  $("feat-toast-hint").textContent = "";
-  el.hidden = false;
-  el.classList.remove("show");
-  void el.offsetWidth;
-  el.classList.add("show");
-  clearTimeout(featTimer);
-  featTimer = setTimeout(() => (el.hidden = true), featToastMs);
-}
 
 /** The book of feats: earned ones with their date and best, the rest dimmed with their hint. */
 function showBook() {
@@ -3765,7 +3758,7 @@ function showNote(text: string, ms: number, tone: NoteTone = noteTone(text)) {
   // The battle talks through the sergeant, and only while you are in it: not behind a page, in the title's war, a clip or a replay.
   if (mode === null || mode === "show" || mode === "watch" || front.page || photo || player.playing) return;
   const r = reword(text, tone);
-  if (r && !(siege && MUTED[siege.id]?.includes(r.text))) voice.say(r.text, { prio: r.prio, tone, key: r.text });
+  if (r && !muted(siege?.id ?? null, r.text) && (!r.about || talks(r.about))) voice.say(r.text, { prio: r.prio, tone, key: r.text });
   if (isUnderFireNote(text, tone) && !matchInfo?.result) underFirePulse(false);
   lastNoteAt = performance.now();
   void ms;
@@ -3987,7 +3980,7 @@ function countKeyUses(p: ReturnType<typeof input.read>, blocked: boolean, salvo:
   if (blocked || mode === null) return;
   const sight = view === "sight" && !ride;
   if (sight && p.fire && !estate.wheelOpen) keyHints.use("fire");
-  if (p.fire || p.weapon >= 0 || p.next || p.prev || p.overview || input.mouseX || input.mouseY) actedAt = performance.now();
+  if (p.fire || p.weapon >= 0 || p.next || p.prev || p.overview || input.mouseX || input.mouseY) actedAt = clock();
   if (sight && p.fire && !estate.wheelOpen && rl(current) === 0) hints.use(EMP[current]?.weapon === "mortar" ? "charge" : "fire");
   if (p.weapon >= 0 || p.next || p.prev) hints.use("guns");
   if (p.overview) hints.use("table");
@@ -4846,7 +4839,7 @@ if (touch) {
   $("help-tab-controls").textContent = "By touch";
   $("help-title").textContent = "Settings";
 }
-const voice = new Voice(() => performance.now());
+const voice = new Voice(clock);
 const beats = new Beats();
 const hints = new Hints(marchStore);
 hints.on = keyHintsBox.checked;
@@ -4940,9 +4933,12 @@ function worldShown() {
 
 /** The siege the world is dressed as: the one being fought, or the one a replay shows. */
 let dressed: MarchSiege | null = null;
+/** What the sergeant has to talk about here. */
+let talks = talkOf(null);
 /** What a mode looks like: its light, its colours, and which parts of the page it needs. */
 function dress(m: Mode, replay?: ReplayFile) {
   const s = (dressed = siege ?? (replay?.setup.siege ? marchSiege(replay.setup.siege) : null));
+  talks = talkOf(s);
   renderer.setColours(s ? { stone: [s.lord.stone, undefined], cloth: [s.lord.cloth, undefined] } : {});
   document.documentElement.style.setProperty("--foe", setFoeColour(s?.lord.cloth));
   renderer.setMood((s ? s.mood : m === "versus" && light !== "day" ? light : "gold") as MoodId, 0);
@@ -5019,7 +5015,7 @@ function takeField(at = false) {
   $("choices").hidden = false;
   setPause(false);
   view = mode === "watch" ? "overview" : "sight";
-  tookAt = actedAt = performance.now();
+  tookAt = actedAt = clock();
   voice.clear();
   beats.start(siege?.id ?? null);
   sound.ui("field");
@@ -5235,6 +5231,7 @@ function endCard(info: MatchInfo, r: NonNullable<MatchInfo["result"]>, won: bool
     best: siege && won && marchNews?.first ? "on the clock" : siege && won && marchNews?.faster && !now ? "on the clock, your best" : siege && best > 0 && won ? `on the clock (best ${clockText(best)})` : "on the clock",
     shots: info.shots[ME],
     fallen: [info.fallen[ME], info.fallen[FOE]],
+    feats: newFeats,
     tip: siege ? (won ? "" : LOST_TIPS[siege.id] ?? "") : $("end-tip").textContent ?? "",
     onward: !!siege && !now && won && siege.id !== last,
     last: !!siege && won && siege.id === last ? `${sealsWon(march)} of ${SIEGES.length * 3} seals, and eight castles down. ${sealsWon(march) === SIEGES.length * 3 ? "There is nobody left to fight, captain. I will put the kettle on." : "The ones you missed are still back along the road."}` : "",
@@ -5407,9 +5404,9 @@ function stageFrame(now: number, _dt: number, blocked: boolean) {
       eyeUsed = false;
       hints.use("eye");
     }
-    const t = (performance.now() - tookAt) / 1000;
+    const t = (clock() - tookAt) / 1000;
     if (info && siege && !info.result) {
-      const due = beats.due({ t, idle: (performance.now() - actedAt) / 1000, shots: info.shots[ME], info, me: ME, foe: FOE, gun: e && !e.empty ? e.weapon : null, view, fall, keepHolds: info.structures?.[FOE * 5]?.holds ?? 1 });
+      const due = beats.due({ t, idle: (clock() - actedAt) / 1000, shots: info.shots[ME], info, me: ME, foe: FOE, gun: e && !e.empty ? e.weapon : null, view, fall, keepHolds: info.structures?.[FOE * 5]?.holds ?? 1 });
       for (const b of due) voice.say(pressWords(b.text, touch), b.o);
     }
     fall = null;
@@ -5420,6 +5417,9 @@ function stageFrame(now: number, _dt: number, blocked: boolean) {
   const r = regInfo();
   // A replay shows the line at the top and nothing to press.
   const looking = mode === "watch";
+  // Through the Gate: it is open, and your companies still wait for the word. The way to give it glows.
+  const wordDue = siege?.id === "gate" && !!info && info.gateOpen[FOE] && info.order === 1 && !info.result;
+  document.body.classList.toggle("word-due", wordDue);
   const goal = dressed?.rules.goal ?? null;
   const st = info?.siege ?? null;
   const keepsOn = !!info && (!dressed || goal?.kind === "match" || goal?.kind === "keep");
@@ -5432,7 +5432,7 @@ function stageFrame(now: number, _dt: number, blocked: boolean) {
     return { weapon: g.empty ? null : g.weapon, name: w ? w.name : "", load: g.empty ? 0 : s.fill, state: TOKEN_STATE[s.cls], pips: sh.powder && p.total > 0 ? [p.lit, p.total] : null };
   });
   const canVolley = !!r && r.salvoReady === 0 && r.canMark.length > 0;
-  const t = (performance.now() - tookAt) / 1000;
+  const t = (clock() - tookAt) / 1000;
   field.update({
     on: on || (looking && !front.page && !blocked) || (mode !== null && mode !== "show" && mode !== "watch" && !front.page && (estate.wheelOpen || endFlow !== null || !!info?.result) && !!$("end").hidden && !!$("menu").hidden),
     view: looking ? "sight" : view,
@@ -5448,7 +5448,7 @@ function stageFrame(now: number, _dt: number, blocked: boolean) {
     income: info ? info.income[ME] : 0,
     volley: !sh.volley || !r || looking ? "none" : r.salvoReady > 0 ? r.salvoReady / 60 : canVolley || r.marks.length > 0 ? "ready" : "none",
     line,
-    hint: on && ready && line?.text.includes("Tab") !== true ? hints.next({ t, view, locked: input.locked, touch, pad: input.usedPad, gun: e && !e.empty && !isOut(current) ? e.weapon : null, loaded: rl(current) === 0, shots: info?.shots[ME] ?? falls, guns: EMP.filter((g) => !g.empty).length, shows: sh, canVolley, gold: info?.gold[ME] ?? 0, building: estate.wheelOpen }) : null,
+    hint: on && ready && line?.text.includes("Tab") !== true ? hints.next({ t, view, locked: input.locked, touch, pad: input.usedPad, gun: e && !e.empty && !isOut(current) ? e.weapon : null, loaded: rl(current) === 0, shots: info?.shots[ME] ?? falls, guns: EMP.filter((g) => !g.empty).length, shows: sh, canVolley, gold: info?.gold[ME] ?? 0, building: estate.wheelOpen, tableDue: siege?.id !== "gate" || wordDue }) : null,
     seals: st ? st.honours : null,
     sealText: dressed?.honours ?? null,
     sealHeld: dressed?.rules.honours.map(honourHeld) ?? null,

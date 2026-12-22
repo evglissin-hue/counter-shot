@@ -93,6 +93,11 @@ body.unlit #scene, body.turning #scene { opacity: 0; }
 .fp-tally { display: flex; flex-wrap: wrap; gap: 8px 30px; margin: clamp(16px, 3vh, 28px) 0 0 !important; padding: 11px 0 12px !important; border-top: 1px solid rgba(28, 22, 16, 0.42); border-bottom: 1px solid rgba(28, 22, 16, 0.42); }
 .fp-tally span { font-size: 16px; font-style: italic; color: var(--press-dim); }
 .fp-tally b { font: 400 25px/1 var(--fell); font-style: normal; color: var(--press); margin-right: 7px; }
+/* What this battle put in the book of feats. */
+.fp-new { margin: 12px 0 0 !important; font-size: 17px; line-height: 1.35; max-width: 32em; text-wrap: pretty; }
+.fp-new b { font: 400 19px/1.2 var(--display); white-space: nowrap; }
+.front .fp-new button { font-style: italic; color: var(--press-dim); margin-right: 8px; }
+.front .fp-new button:hover { color: var(--wax); }
 /* Today's siege: its date, the line to send, the week behind you. */
 .fp-date { font-size: clamp(27px, 2.6vw, 36px); }
 .fp-share { display: flex; align-items: baseline; gap: 18px; margin: 16px 0 0 !important; max-width: 34em; }
@@ -269,7 +274,8 @@ body.at-table .f-right { display: none; }
 
 /* Between the lines: what a shot did, gold earned, a storm. */
 #msgs { top: 27% !important; z-index: 11; }
-.hint.tally, .hint.trick { background: none !important; border: 0 !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important; box-shadow: none !important; font: 400 22px/1.15 var(--display) !important; color: #ffe3a0; text-shadow: 0 1px 2px #000, 0 0 14px rgba(0, 0, 0, 0.7); }
+.hint.tally, .hint.trick { background: none !important; border: 0 !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important; box-shadow: none !important; font: 400 22px/1.15 var(--display) !important; letter-spacing: 0; text-transform: none; color: #ffe9b8; text-shadow: 0 1px 2px #000, 0 0 3px rgba(0, 0, 0, 0.85), 0 0 14px rgba(0, 0, 0, 0.7); }
+.hint.trick b { font: 400 22px/1.15 var(--fell); }
 #feat-toast { z-index: 13; }
 
 /* A slip in the corner: what the page has to say, never the battle. */
@@ -326,6 +332,11 @@ body.at-table:not(.has-army):not(.has-works) #command { display: none; }
 #command .gangs { font: italic 400 15px/1.2 var(--fell); }
 #command kbd { font: 500 11px/1 var(--ui); padding: 2px 5px; background: var(--press); color: var(--paper); border-radius: 3px; border: 0; }
 body:not(.has-works) .tb-works { display: none; }
+/* The word your companies are waiting for. */
+body.word-due #command [data-order="2"] { color: var(--wax); border-radius: 2px; animation: due 1.3s ease-in-out infinite; }
+body.word-due .field:not(.at-table) .f-table { color: #ffcf6a; animation: due-pale 1.3s ease-in-out infinite; }
+@keyframes due { 50% { box-shadow: 0 0 0 7px rgba(163, 32, 42, 0.16); background: rgba(163, 32, 42, 0.12); } }
+@keyframes due-pale { 50% { opacity: 0.55; } }
 body:not(.has-army) .tb-army { display: none; }
 
 body.at-table .gm-in b { font: 400 17px/18px var(--fell); }

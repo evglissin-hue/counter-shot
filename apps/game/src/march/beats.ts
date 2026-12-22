@@ -40,8 +40,9 @@ export interface Beat extends SayOptions {
   id: string;
   when: (c: BeatCtx) => boolean;
   say: string | string[];
-  /** Said again each time it comes due (the lines in turn), not once. */
+  /** Said again each time it comes due (the lines in turn), not once: so many times at most, if given. */
   often?: boolean;
+  times?: number;
 }
 
 const near = (f: Fall, r: number) => Math.abs(f.over) < r && Math.abs(f.right) < r;
@@ -84,6 +85,7 @@ export const BEATS: Record<string, Beat[]> = {
   ford: [
     { id: "hello", when: (c) => c.t > 0.6, prio: 2, say: "Here they come. Chain shot for a crowd, the swivel once they are close." },
     { id: "lead", when: (c) => c.t > 12 && c.shots > 0, prio: 1, say: "Shoot where they will be, not where they are." },
+    { id: "tricks", when: (c) => c.t > 32, prio: 1, say: "Three men with one ball, one off the bounce, a wall on their heads. I call those tricks." },
     { id: "road", when: (c) => c.t > 48, prio: 2, say: "A dozen on the centre road. Catch them on the bridge." },
     { id: "two", when: (c) => c.t > 72, prio: 2, say: "Both flanks at once. Somebody over there can count." },
     { id: "ladder", when: (c) => c.t > 98, prio: 2, say: "They have brought a ladder. Shoot the men carrying it." },
@@ -99,7 +101,7 @@ export const BEATS: Record<string, Beat[]> = {
     { id: "hello", when: (c) => c.t > 0.6, prio: 2, say: "Two companies at the bridge. Break that gate and they will go through it." },
     { id: "sally", when: (c) => c.t > 52 && !c.info.gateOpen[c.foe], prio: 2, say: "She is coming out to meet them. Mind our own men." },
     { id: "send", when: (c) => c.info.gateOpen[c.foe] && c.info.order === 1, prio: 3, ms: 7000, say: "The gate is open! {Table}, then Charge." },
-    { id: "nag", often: true, again: 14000, when: (c) => c.info.gateOpen[c.foe] && c.info.order === 1 && c.since("send") > 13, prio: 2, say: ["They are still waiting for the word. {Table}, then Charge.", "An open gate, and nobody going through it."] },
+    { id: "nag", often: true, times: 3, again: 21000, when: (c) => c.info.gateOpen[c.foe] && c.info.order === 1 && c.since("send") > 13, prio: 2, say: ["They are still waiting for the word. {Table}, then Charge.", "An open gate, and nobody going through it.", "The men are asking whether you have changed your mind."] },
   ],
   brothers: [
     { id: "hello", when: (c) => c.t > 0.6, prio: 2, say: "Four guns over there, one brother to each. Watch for the flash, then answer it." },
@@ -141,10 +143,13 @@ export function pressWords(text: string, touch: boolean): string {
   return text.replace(/\{\w+\}/g, (k) => PRESS[k]?.[touch ? 1 : 0] ?? k);
 }
 
-/** The game's own notes a siege's beats already say better. */
-export const MUTED: Record<string, readonly string[]> = {
+/** The game's own notes a siege's beats already say better (how each begins). */
+const MUTED: Record<string, readonly string[]> = {
   gate: ["Their gate is open."],
+  brothers: ["That is their "],
+  daily: ["That is their "],
 };
+export const muted = (id: string | null, text: string): boolean => !!id && !!MUTED[id.split(":")[0]]?.some((m) => text.startsWith(m));
 
 /** The sergeant's place in a siege: what he has said, and what is due now. */
 export class Beats {
@@ -167,6 +172,7 @@ export class Beats {
       if (b.often && this.said.has(b.id) && (c.t - this.said.get(b.id)!) * 1000 < (b.again ?? 0)) continue;
       if (!b.when(ctx)) continue;
       const k = this.turn.get(b.id) ?? 0;
+      if (b.times !== undefined && k >= b.times) continue;
       this.turn.set(b.id, k + 1);
       this.said.set(b.id, c.t);
       const text = typeof b.say === "string" ? b.say : b.say[Math.min(k, b.say.length - 1)];

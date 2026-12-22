@@ -4,6 +4,8 @@
 // its turn or is let go, and the same thing is not said twice in a row. Pure
 // (the page draws the line it is given), so it is tested in Node.
 
+import type { MarchSiege } from "@keepfall/content";
+
 export type Tone = "info" | "good" | "bad";
 
 export interface Line {
@@ -105,21 +107,41 @@ export class Voice {
   }
 }
 
-/** The game's own notes in the sergeant's words. null: not worth his breath. The first that matches wins; $1 is the first bracket. */
-const WORDS: Array<[RegExp, string | ((m: RegExpExecArray) => string) | null, (0 | 1 | 2 | 3)?]> = [
-  [/^Your gate is under attack/, "They are at the gate.", 2],
-  [/^Your gate is down/, "The gate is down. Every man to the yard!", 3],
-  [/^The enemy gate is down/, "Their gate is open.", 3],
-  [/^Your gate is repaired/, "The gate is back on its hinges.", 1],
-  [/^The enemy gate is repaired/, "They have hung a new gate.", 1],
-  [/^Enemy ladder on your wall/, "Ladder on the wall!", 3],
+/**
+ * What a line is about, where a siege may have none of it: gold to spend, companies of yours to order, the castle's works,
+ * men of theirs on their way, a gate worth breaking. He does not bring up what is not there.
+ */
+export type About = "gold" | "army" | "works" | "foes" | "gate";
+
+/** What there is to talk about: everything in a match, and in a siege only what it has. */
+export function talkOf(s: Pick<MarchSiege, "rules" | "shows"> | null): (about: About) => boolean {
+  if (!s) return () => true;
+  const goal = s.rules.goal.kind;
+  const has: Record<About, boolean> = {
+    gold: s.shows.build,
+    army: s.shows.army,
+    works: s.shows.works,
+    foes: s.rules.barracks[0] || s.rules.waves.some((w) => w.team === 0),
+    gate: s.shows.army || goal === "keep" || goal === "match" || goal === "storm" || s.rules.honours.some((h) => h.kind === "gateOpen"),
+  };
+  return (about) => has[about];
+}
+
+/** The game's own notes in the sergeant's words. null: not worth his breath. The first that matches wins; $1 is the first bracket; the last says what it is about, where that matters. */
+const WORDS: Array<[RegExp, string | ((m: RegExpExecArray) => string) | null, (0 | 1 | 2 | 3)?, About?]> = [
+  [/^Your gate is under attack/, "They are at the gate.", 2, "foes"],
+  [/^Your gate is down/, "The gate is down. Every man to the yard!", 3, "foes"],
+  [/^The enemy gate is down/, "Their gate is open.", 3, "gate"],
+  [/^Your gate is repaired/, "The gate is back on its hinges.", 1, "foes"],
+  [/^The enemy gate is repaired/, "They have hung a new gate.", 1, "gate"],
+  [/^Enemy ladder on your wall/, "Ladder on the wall!", 3, "foes"],
   [/^Your ladder is up/, "Our ladder is up.", 1],
   [/^Storming their courtyard/, "We are in their yard. Hold it twenty seconds and it is ours.", 3],
   [/^Your storm was beaten off/, "They threw us out. We will go again.", 2],
   [/^Your courtyard is being stormed/, "They are in the courtyard!", 3],
   [/^Storm beaten off/, "That is them out. Shut the door.", 2],
   [/^Enemy masons repairing/, null],
-  [/^Your masons are waiting for gold/, "The masons would like paying.", 1],
+  [/^Your masons are waiting for gold/, "The masons would like paying.", 1, "gold"],
   [/^Sudden death/, "Both sides are throwing in all they have.", 2],
   [/^Your (.+) is out: /, "We have lost the $1. They will have it back up in half a minute.", 2],
   [/^Enemy (.+) silenced/, "That is their $1 quiet.", 2],
@@ -128,8 +150,8 @@ const WORDS: Array<[RegExp, string | ((m: RegExpExecArray) => string) | null, (0
   [/^(?:The enemy|.+'s) banner is on its last floor/, "Their banner is on its last floor!", 3],
   [/^Your roof is in/, "Our roof is in. Two floors left.", 3],
   [/^Your banner is on its last floor/, "One floor left under our banner!", 3],
-  [/^(\d+) gold unspent/, "There is a chest of gold back here doing nothing, captain.", 1],
-  [/^(\w+) bridge down/, "The $1 bridge is down. Send men that way and they will relay it.", 1],
+  [/^(\d+) gold unspent/, "There is a chest of gold back here doing nothing, captain.", 1, "gold"],
+  [/^(\w+) bridge down/, "The $1 bridge is down. Send men that way and they will relay it.", 1, "army"],
   [/bridge relaid$/, null],
   [/^They relaid/, null],
   [/^Bridge gang/, null],
@@ -154,14 +176,14 @@ const WORDS: Array<[RegExp, string | ((m: RegExpExecArray) => string) | null, (0
   [/^Who's/, null],
   [/^The Knight takes over (.+)'s castle/, "$1 has gone. A Knight has the other castle now.", 3],
   // The works: the bell, the crane, the mast, and who keeps them.
-  [/^Your bell is down/, "They have had the bell down. The guns will be slow to wake.", 2],
-  [/^Your crane is down/, "The crane is down. The masons cannot reach above the door.", 1],
-  [/^Your signal mast is down/, "The mast is down. Only new companies will hear your orders.", 2],
-  [/^Your bell rings again/, "There is the bell again.", 1],
+  [/^Your bell is down/, "They have had the bell down. The guns will be slow to wake.", 2, "works"],
+  [/^Your crane is down/, "The crane is down. The masons cannot reach above the door.", 1, "works"],
+  [/^Your signal mast is down/, "The mast is down. Only new companies will hear your orders.", 2, "army"],
+  [/^Your bell rings again/, "There is the bell again.", 1, "works"],
   [/^Your crane is back/, null],
-  [/^Your signal mast is back/, "The mast is up. They can read us again.", 1],
-  [/^Your bell ringer is down/, "The ringer is down, and the bell with him.", 1],
-  [/^Your signaller is down/, "Our signaller is down. The field cannot hear us.", 1],
+  [/^Your signal mast is back/, "The mast is up. They can read us again.", 1, "army"],
+  [/^Your bell ringer is down/, "The ringer is down, and the bell with him.", 1, "works"],
+  [/^Your signaller is down/, "Our signaller is down. The field cannot hear us.", 1, "army"],
   [/ waits for (?:its tower|the keep's roof)$|high work waits$|^Works repairs are off/, null],
   // Powder.
   [/^No powder at the (.+): (?:the (?:magazine|cellar) is empty)/, "The $1 is dry, and so is the store.", 2],
@@ -187,7 +209,7 @@ const WORDS: Array<[RegExp, string | ((m: RegExpExecArray) => string) | null, (0
   [/^Building on plot \d+, (.+)/, "Breaking ground, $1.", 1],
   [/^Buttress rising on the (\w+)/, "Stone against the $1 of the keep. Sensible.", 1],
   [/Q or E for another gun$/, "She is no use to you yet. Try another gun.", 1],
-  [/^Your reserve is empty/, "There is nobody left on the benches. A place that falls empty stays empty.", 2],
+  [/^Your reserve is empty/, "There is nobody left on the benches. A place that falls empty stays empty.", 2, "works"],
   [/^Five minutes left/, "Five minutes of light left. After that the taller keep has it.", 2],
   [/^One minute left/, "One minute, captain.", 3],
 ];
@@ -195,15 +217,16 @@ const WORDS: Array<[RegExp, string | ((m: RegExpExecArray) => string) | null, (0
 export interface Reworded {
   text: string;
   prio: 0 | 1 | 2 | 3;
+  about?: About;
 }
 
 export function reword(text: string, tone: Tone): Reworded | null {
-  for (const [re, to, prio] of WORDS) {
+  for (const [re, to, prio, about] of WORDS) {
     const m = re.exec(text);
     if (!m) continue;
     if (to === null) return null;
     const out = typeof to === "function" ? to(m) : to.replace(/\$(\d)/g, (_, k: string) => m[Number(k)] ?? "");
-    return { text: out[0].toUpperCase() + out.slice(1), prio: prio ?? 1 };
+    return { text: out[0].toUpperCase() + out.slice(1), prio: prio ?? 1, about };
   }
   // Anything else as it is, in a sentence.
   return { text: /[.!?]$/.test(text) ? text : `${text}.`, prio: tone === "bad" ? 2 : 1 };

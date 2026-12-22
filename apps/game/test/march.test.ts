@@ -1,8 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { dailyId, dailySiege, honourHeld, SIEGES } from "@keepfall/content";
-import { readingTime, reword, Voice } from "../src/march/voice";
-import { BEATS, Beats, MUTED, pressWords, type BeatCtx, type Fall } from "../src/march/beats";
+import { readingTime, reword, talkOf, Voice } from "../src/march/voice";
+import { BEATS, Beats, muted, pressWords, type BeatCtx, type Fall } from "../src/march/beats";
 import { Hints, type HintCtx } from "../src/march/hints";
 import { loadMarch, MARCH_KEY, nextSiege, numeral, record, saveMarch, sealsWon, unlocked } from "../src/march/progress";
 import { chargeFor, onArc } from "../src/march/charge";
@@ -76,6 +76,18 @@ test("the game's notes come out in his words, or not at all", () => {
   }
 });
 
+test("he does not bring up what a siege has none of", () => {
+  const said = (id: string, note: string) => {
+    const r = reword(note, "info")!;
+    return !r.about || talkOf(SIEGES.find((s) => s.id === id)!)(r.about);
+  };
+  const crane = "Your crane is down: masons build only the lowest 4 m", mast = "Your signal mast is down: orders reach only new waves", pay = "Your masons are waiting for gold", our = "Your gate is down", their = "The enemy gate is down";
+  assert.deepEqual([crane, mast, pay, our, their].map((n) => said("brothers", n)), [false, false, false, false, false], "guns, and nothing but guns");
+  assert.deepEqual([crane, mast, pay, our, their].map((n) => said("winter", n)), [true, true, true, true, true], "a whole castle");
+  assert.deepEqual([said("ford", our), said("ford", their), said("toll", their), said("gate", mast), said("quoin", their)], [true, false, true, true, true]);
+  assert.ok(talkOf(null)("gold") && talkOf(null)("works"), "a skirmish has everything");
+});
+
 // ---- the beats ------------------------------------------------------------------------
 
 const info = (o: Partial<MatchInfo> = {}) => ({ tick: 0, shots: [0, 0], canMark: [], gateOpen: [false, false], order: 1, siege: { done: 0, need: 2, honours: [0, 0, 0] }, ...o }) as unknown as MatchInfo;
@@ -92,7 +104,7 @@ test("every siege has a good morning, and none of his lines has a dash or runs o
       for (const touch of [false, true]) assert.ok(!/[{}]/.test(pressWords(t, touch)), t);
     }
   }
-  for (const id of Object.keys(MUTED)) assert.ok(SIEGES.some((s) => s.id === id));
+  assert.deepEqual([muted("gate", "Their gate is open."), muted("quoin", "Their gate is open."), muted("brothers", "That is their mortar quiet."), muted(dailyId(20811), "That is their long gun quiet."), muted(null, "Their gate is open.")], [true, false, true, true, false]);
 });
 
 test("the toll: he greets you once, calls the fall of each shot, and says when the first is down", () => {
@@ -119,11 +131,15 @@ test("the gate: he gives the word once it is open, and again if nobody moves", (
   assert.equal(b.due(ctx({ t: 36, info: open })).length, 0);
   assert.match(b.due(ctx({ t: 46, info: open }))[0].text, /waiting for the word/);
   assert.equal(b.due(ctx({ t: 70, info: info({ gateOpen: [true, false], order: 2 } as Partial<MatchInfo>) })).length, 0, "once they go he leaves them to it");
+  // Three times, each in other words, and then he lets it be.
+  let said = 0;
+  for (let t = 70; t < 400; t += 1) said += b.due(ctx({ t, info: open })).filter((x) => /word|gate|mind/.test(x.text)).length;
+  assert.equal(said, 2);
 });
 
 // ---- the hints --------------------------------------------------------------------------
 
-const hint = (o: Partial<HintCtx> = {}): HintCtx => ({ t: 20, view: "sight", locked: true, touch: false, pad: false, gun: "longGun", loaded: true, shots: 0, guns: 4, shows: SIEGES[7].shows, canVolley: false, gold: 0, building: false, ...o });
+const hint = (o: Partial<HintCtx> = {}): HintCtx => ({ t: 20, view: "sight", locked: true, touch: false, pad: false, gun: "longGun", loaded: true, shots: 0, guns: 4, shows: SIEGES[7].shows, canVolley: false, gold: 0, building: false, tableDue: true, ...o });
 
 test("one key at a time, gone once it has been used, and kept gone", () => {
   const s = store();
@@ -141,6 +157,10 @@ test("nothing is hinted at before the siege that teaches it", () => {
   const h = new Hints(null);
   for (let i = 0; i < 3; i++) h.use("fire"), h.use("take");
   assert.equal(h.next(hint({ shows: SIEGES[0].shows, guns: 1, canVolley: true, gold: 500 })), null);
+  // Through the Gate: the war table is shown once there is a word to give there.
+  for (let i = 0; i < 2; i++) h.use("guns");
+  assert.equal(h.next(hint({ shows: SIEGES[3].shows, tableDue: false })), null);
+  assert.deepEqual(h.next(hint({ shows: SIEGES[3].shows }))?.keys, ["Tab"]);
 });
 
 // ---- the march --------------------------------------------------------------------------

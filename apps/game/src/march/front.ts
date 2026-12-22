@@ -38,6 +38,8 @@ export interface EndPage {
   best: string;
   shots: number;
   fallen: [number, number];
+  /** Feats earned for the first time (their names). */
+  feats: readonly string[];
   tip: string;
   /** Another siege follows (won, and not the last). */
   onward: boolean;
@@ -240,7 +242,8 @@ export class Front {
         ${s ? `<p class="fp-lord"><i class="flag"></i>${s.name}</p>` : ""}
         <p class="fp-story">${e.line}</p>
         ${seals}
-        <p class="fp-tally"><span><b>${e.time}</b>${e.best}</span><span><b>${e.shots}</b>${e.shots === 1 ? "shot" : "shots"}</span><span><b>${e.fallen[1]}</b>of theirs down</span><span><b>${e.fallen[0]}</b>of ours</span></p>
+        <p class="fp-tally"><span><b>${e.time}</b>${e.best}</span><span><b>${e.shots}</b>${e.shots === 1 ? "shot" : "shots"}</span>${e.fallen[0] + e.fallen[1] > 0 ? `<span><b>${e.fallen[1]}</b>of theirs down</span><span><b>${e.fallen[0]}</b>of ours</span>` : ""}</p>
+        ${e.feats.length ? `<p class="fp-new"><button data-do="feats">Book of feats</button> ${e.feats.map((f) => `<b>${f}</b>`).join(", ")}</p>` : ""}
         ${e.last ? `<p class="fp-tip">${e.last}</p>` : ""}
         ${e.today?.share ? `<p class="fp-share"><span>${e.today.share}</span><button data-do="copy">Copy</button></p>` : ""}
         ${e.tip ? `<p class="fp-tip">${e.tip}</p>` : ""}
