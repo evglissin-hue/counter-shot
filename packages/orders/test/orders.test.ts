@@ -498,7 +498,7 @@ test("refused for good: surrender and friends are never sent", () => {
 });
 
 test("refused for good: fire and aim are yours", () => {
-  const why = "Fire and aim are yours: the steward only gives orders";
+  const why = "Aiming and firing are your work: I only pass on orders";
   refuses(fixture(), [
     ["fire", why],
     ["shoot", why],

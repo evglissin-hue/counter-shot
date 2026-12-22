@@ -84,7 +84,7 @@ import {
 const PLOT_ORDER = [6, 7, 4, 5, 2, 3, 1, 0];
 
 const R_SURRENDER = "Not by words: surrender or leave from the menu";
-const R_FIRE = "Fire and aim are yours: the steward only gives orders";
+const R_FIRE = "Aiming and firing are your work: I only pass on orders";
 
 type Tokens = string[];
 type Res = { ok: true; steps: Step[] } | { ok: false; reason: string };

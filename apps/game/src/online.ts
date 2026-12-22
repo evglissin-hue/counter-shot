@@ -157,7 +157,7 @@ export class Online {
       this.role === "guest"
         ? "Joining..."
         : this.role === "host"
-          ? "Your friend opens the game's link, chooses Play a friend and joins your match."
+          ? "Your friend opens the game's link and chooses Against a friend. Your match is in the list there."
           : open.length
           ? "Join a friend's match, or host your own."
           : here
