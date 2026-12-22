@@ -630,7 +630,8 @@ body.touch .gt-n { display: none; }
   .fp-seals { margin-top: 12px !important; gap: 5px; }
   .fp-seals li { font-size: 17px; }
   .art.seal { width: 26px; height: 26px; }
-  .fp-go { margin-top: 18px !important; gap: 14px 24px; }
+  .fp-go { margin-top: 18px !important; gap: 12px 15px; }
+  .front .quiet { font-size: 17.5px; white-space: nowrap; }
   .fp-map { overflow-y: auto; display: block; }
   .map-sheet { height: auto; display: grid; gap: 4px; margin: 14px 0; }
   .map-road { display: none; }

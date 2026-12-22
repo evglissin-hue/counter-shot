@@ -143,7 +143,8 @@ const BAND = 0.11;
 
 /** Draw the film's overlay over what is already on `g` (w by h): the title page, the bands and their caption, the cover. */
 export function drawOverlay(g: Ctx2D, w: number, h: number, st: OverlayState): void {
-  const u = h / 720;
+  // Type keeps to the narrower side: a phone held upright films too.
+  const u = Math.min(h / 720, w / 560);
   g.save();
   g.textBaseline = "alphabetic";
   if (st.cover > 0.001) {
@@ -189,7 +190,7 @@ function fit(g: Ctx2D, text: string, room: number): string {
 
 /** The title page: the day, the game's name, where it was fought, by whom, and how it ended. */
 function drawCard(g: Ctx2D, w: number, h: number, c: TitleCard, alpha: number) {
-  const u = h / 720, cx = w / 2;
+  const u = Math.min(h / 720, w / 760), cx = w / 2;
   g.save();
   g.fillStyle = PAPER;
   g.fillRect(0, 0, w, h);
@@ -201,6 +202,7 @@ function drawCard(g: Ctx2D, w: number, h: number, c: TitleCard, alpha: number) {
     g.lineWidth = Math.max(1, wide * u);
     g.strokeRect(inset * u, inset * u, w - 2 * inset * u, h - 2 * inset * u);
   }
+  g.translate(0, (h - 720 * u) / 2);
   const line = (text: string, y: number, font: string, colour: string) => {
     g.textAlign = "center";
     g.font = font;

@@ -141,7 +141,7 @@ test("play: live keyframe first, then the clip's, the unseen roll forward, the l
   let ended = 0;
   player.play(clip, { onEnd: () => ended++ });
   assert.deepEqual(log.calls.slice(0, 5), ["capture", "closeInset", "hideAids", `clock:${CLOCK_BASE + 100 / 60}`, "apply:clip"]);
-  assert.ok(log.calls.includes("caption:Tower down|A tower of 90 stones"));
+  assert.ok(log.calls.includes("caption:A tower down|A tower of 90 stones"));
   assert.equal(shown[0], true);
   assert.ok(player.playing);
   // Everything before take.start - LEAD_TICKS is already in, nothing later, and nothing was drawn yet.

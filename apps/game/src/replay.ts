@@ -404,7 +404,7 @@ export function domView(doc: Document): ReplayView {
     },
     caption(n, t) {
       if (name) name.textContent = n;
-      if (text) text.textContent = t;
+      if (text) text.textContent = t === n ? "" : t;
     },
     speed(label) {
       if (!mark) return;
