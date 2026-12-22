@@ -1,0 +1,113 @@
+// The march's sieges played by stand-ins, to see that each can be won, how
+// long it takes and which honours come within reach.
+//   who=idle    no inputs at all (what happens to someone who only watches)
+//   who=hand    a hand that aims at what the siege asks for: err= radians of error a shot, wait= seconds of thought between shots
+//   who=knight  the AI's own Knight in your place (the later sieges)
+// npx rolldown packages/ai/scripts/march.ts --format esm --platform node -o node_modules/.scratch/march.mjs && node node_modules/.scratch/march.mjs [siege=toll] [who=hand] [seeds=1-3] [err=0.005] [wait=1.5] [secs=900] [log=1]
+import RD from "@dimforge/rapier3d-deterministic-compat";
+import { buildLayout, GAME_LAYOUT, plotCentre, SIEGES, structureList, type MarchSiege } from "@keepfall/content";
+import { Rng } from "@keepfall/core";
+import { MinionState, Order, solveAim, Spin, type Rapier } from "@keepfall/sim";
+import { Match, siegeOptions, Team } from "@keepfall/rules";
+import { AiPlayer } from "@keepfall/ai";
+
+await RD.init();
+const R = RD as unknown as Rapier;
+const arg = (k: string, d: string) => process.argv.find((a) => a.startsWith(k + "="))?.split("=")[1] ?? d;
+const layout = buildLayout(1, GAME_LAYOUT);
+const list = structureList(layout);
+const clock = (tick: number) => `${Math.floor(tick / 3600)}:${String(Math.floor(tick / 60) % 60).padStart(2, "0")}`;
+
+/** Someone who can shoot: aims where the siege asks, corrects nothing, thinks between shots. */
+function hand(m: Match, s: MarchSiege, rng: Rng, err: number, wait: number) {
+  let next = 60 * 4;
+  let sent = false;
+  const fire = (slot: number, x: number, y: number, z: number): boolean => {
+    const e = m.emplacements[slot];
+    if (e.empty || m.world.reload[slot] > 0 || !m.world.mounts.up(slot)) return false;
+    const a = solveAim(e, x, y, z);
+    if (!a) return false;
+    const g = () => (rng.next() + rng.next() + rng.next() - 1.5) * 1.1;
+    m.queue(m.tick, Team.Player, { kind: "man", emplacement: slot });
+    m.queue(m.tick, Team.Player, { kind: "fire", emplacement: slot, yaw: a.yaw + g() * err, pitch: a.pitch + g() * err, charge: Math.min(1, Math.max(0, a.charge + g() * err * 3)), fuse: 0, spin: Spin.None });
+    return true;
+  };
+  const standing = (pick: (st: (typeof layout.stones)[number]) => boolean) => layout.stones.filter((st) => pick(st) && !m.world.castle.dynamic[st.id]);
+  return () => {
+    const t = m.tick;
+    if (t < next) return;
+    const g = s.rules.goal;
+    let shot = false;
+    if (g.kind === "towers") {
+      const T = [1, 2].map((i) => list[i]).find((d) => d.stones.filter((id) => !m.world.castle.dynamic[id]).length > d.stones.length * 0.45);
+      if (T) shot = fire(0, T.cx, 2, T.cz - 3.4);
+    } else if (g.kind === "magazine") {
+      const p = plotCentre(0, 5);
+      shot = fire(1, p.x, 1.5, p.z);
+    } else if (g.kind === "guns") {
+      for (const slot of [0, 2, 3, 1, 4]) {
+        const t0 = m.emplacements.find((e) => e.id >= 8 && !e.empty && m.world.mounts.up(e.id) && !m.siege!.silenced[e.id - 8] && (slot === 1 || e.y > 5));
+        if (!t0) continue;
+        if (fire(slot, t0.x, t0.y - 0.2, t0.z)) {
+          shot = true;
+          break;
+        }
+      }
+    } else if (g.kind === "storm") {
+      const gate = standing((st) => st.castle === 0 && st.part === "gate");
+      if (gate.length === 2) shot = fire(0, gate[0].x * 0.5, 1.6, gate[0].z);
+      else {
+        if (!sent) {
+          sent = true;
+          m.queue(t, Team.Player, { kind: "order", order: Order.Push });
+        }
+        const gun = m.emplacements.find((e) => e.id >= 8 && !e.empty && m.world.mounts.up(e.id));
+        shot = gun ? fire(0, gun.x, gun.y - 0.2, gun.z) || fire(2, gun.x, gun.y, gun.z) : false;
+      }
+    } else {
+      // The nearest of theirs coming on.
+      let best: { x: number; y: number; z: number; vx: number; vz: number } | null = null, bd = 1e9;
+      for (const n of m.world.minions.list) {
+        if (n.team !== 0 || n.state !== MinionState.Upright || n.wave < 0 || n.z > -25) continue;
+        const d = n.z + 150;
+        if (d < bd) {
+          bd = d;
+          best = n;
+        }
+      }
+      if (best) for (const slot of bd < 75 ? [3, 2, 0] : [2, 0, 3]) {
+        const lead = bd < 75 ? 0.5 : 1.0;
+        if (fire(slot, best.x + best.vx * lead, best.y + 0.9, best.z + best.vz * lead)) {
+          shot = true;
+          break;
+        }
+      }
+    }
+    next = shot ? t + Math.round(wait * 60) : t + 6;
+  };
+}
+
+const [a, b] = arg("seeds", "1-3").split("-").map(Number);
+const only = arg("siege", ""), who = arg("who", "hand"), err = Number(arg("err", "0.005")), wait = Number(arg("wait", "1.5")), secs = Number(arg("secs", "900"));
+for (const s of SIEGES) {
+  if (only && !only.split(",").includes(s.id)) continue;
+  for (let seed = a; seed <= (b || a); seed++) {
+    const m = new Match(R, layout, siegeOptions(s.rules, seed, layout));
+    const foe = s.ai ? new AiPlayer(m, Team.Enemy, s.ai.name, seed, { level: s.ai.level, plan: s.ai.plan }) : null;
+    const me = who === "knight" || who === "warlord" || who === "squire" ? new AiPlayer(m, Team.Player, who, seed) : null;
+    const act = who === "hand" ? hand(m, s, new Rng(seed * 77), err, wait) : null;
+    const loose0 = m.masonryDown(0), t0 = Date.now();
+    let settled = 0;
+    for (let i = 0; i < secs * 60 && !m.result; i++) {
+      foe?.step();
+      me?.step();
+      act?.();
+      m.step();
+      if (i === 120) settled = m.masonryDown(0) - loose0;
+      if (arg("log", "") && i % (15 * 60) === 0) console.log(`   ${clock(i)} goal ${m.siege!.done}/${m.siege!.need} honours ${m.siege!.honours} shots ${m.shots} standing ${m.army.standing(0)}/${m.army.standing(1)} storm ${m.storm} down ${m.masonryDown(0) - loose0}/${m.masonryDown(1)} silenced ${m.economy.silenced}`);
+    }
+    const r = m.result, c = m.armyCounts();
+    console.log(`${s.n} ${s.id.padEnd(9)} seed ${seed} ${who}: ${r ? `${r.winner === 1 ? "WON" : r.winner === 0 ? "LOST" : "DRAW"} by ${r.reason}` : "no end"} at ${clock(m.tick)}  shots ${m.shots[1]}  honours ${m.siege!.honours}  fell ${c.fallen}  ruin ${loose0} (${settled} settled)  ${((Date.now() - t0) / 1000).toFixed(0)}s`);
+    m.free();
+  }
+}

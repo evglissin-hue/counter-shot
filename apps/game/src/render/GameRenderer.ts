@@ -1030,6 +1030,19 @@ export class GameRenderer implements GameRendererApi {
     this.trails.clear();
   }
 
+  /** The march: masonry that is already down when the battle begins (ids, after resetWorld): not drawn, and whatever stood on it (a brazier, a pennant) gone with it. */
+  setRuins(ids: readonly number[]): void {
+    const layout = this.layout;
+    if (!this.stones || !layout || !ids.length) return;
+    const a = new Float32Array(ids.length * 8);
+    ids.forEach((id, i) => {
+      const s = layout.stones[id];
+      a.set([id, s.x, -1000, s.z, s.q[0], s.q[1], s.q[2], s.q[3]], i * 8);
+    });
+    this.stones.updateBodies(a, ids.length);
+    this.braziers.bodies(a, ids.length);
+  }
+
   /** Readability rule 5: slow-moving masonry (settling, about to go) sheds a thin dust trickle. */
   private trickleDust(data: Float32Array, count: number, tick: number) {
     const layout = this.layout;

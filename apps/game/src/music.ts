@@ -11,7 +11,7 @@ export type TrackName = "title" | "siege" | "victory" | "defeat";
 /** What the page shows, as far as the music cares. */
 export interface MusicView {
   /** The mode on screen (null before the first match of a visit). */
-  mode: "versus" | "online" | "guided" | "watch" | "practice" | null;
+  mode: "versus" | "online" | "guided" | "watch" | "practice" | "siege" | "show" | null;
   /** How the match on screen ended for this player, or null while it runs (or on the practice range). */
   result: "won" | "lost" | "draw" | null;
   /** A film is being recorded. */

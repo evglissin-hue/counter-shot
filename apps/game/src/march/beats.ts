@@ -1,0 +1,154 @@
+// What Sergeant Tallow says in each siege, as data: a line and when it is due.
+// He teaches the one new thing, calls your shots while you find the range, and
+// otherwise keeps quiet. Pure: the page hands him what it knows a few times a
+// second (BeatCtx) and says what comes back. Nothing here feeds the match.
+
+import type { MatchInfo } from "../protocol";
+import type { WeaponKind } from "@keepfall/content";
+import type { SayOptions } from "./voice";
+
+/** Where a shot of yours came down, against the thing you were after. */
+export interface Fall {
+  weapon: WeaponKind;
+  /** Metres past the target (short: negative) and to its right, seen from the gun, and its height. */
+  over: number;
+  right: number;
+  y: number;
+  /** How many shots have come down. */
+  n: number;
+}
+
+export interface BeatCtx {
+  /** Seconds since you took the field, and since you last did anything. */
+  t: number;
+  idle: number;
+  shots: number;
+  info: MatchInfo;
+  me: 0 | 1;
+  foe: 0 | 1;
+  gun: WeaponKind | null;
+  view: "sight" | "overview";
+  /** The last shot down, once, on the tick it lands. */
+  fall: Fall | null;
+  /** The keep you are after: how much its weakest course holds (1 whole). */
+  keepHolds: number;
+  /** Seconds since a beat was said (-1: not yet). */
+  since: (id: string) => number;
+}
+
+export interface Beat extends SayOptions {
+  id: string;
+  when: (c: BeatCtx) => boolean;
+  say: string | string[];
+  /** Said again each time it comes due (the lines in turn), not once. */
+  often?: boolean;
+}
+
+const near = (f: Fall, r: number) => Math.abs(f.over) < r && Math.abs(f.right) < r;
+const siege = (c: BeatCtx) => c.info.siege;
+const done = (c: BeatCtx) => siege(c)?.done ?? 0;
+
+/** Finding the range with a flat gun, against a target's foot. */
+const RANGING: Beat[] = [
+  { id: "wide-left", often: true, prio: 1, again: 1500, when: (c) => !!c.fall && c.fall.weapon === "longGun" && c.fall.right < -5, say: ["Left of it. Come right.", "Left still. Right a little.", "Wide on the left."] },
+  { id: "wide-right", often: true, prio: 1, again: 1500, when: (c) => !!c.fall && c.fall.weapon === "longGun" && c.fall.right > 5, say: ["Right of it. Come left.", "Too far right.", "Wide on the right."] },
+  { id: "short", often: true, prio: 1, again: 1500, when: (c) => !!c.fall && c.fall.weapon === "longGun" && c.fall.over < -7, say: ["Short. Lift her a touch.", "Grass again. A hair higher.", "Short still. Up a little."] },
+  { id: "over", often: true, prio: 1, again: 1500, when: (c) => !!c.fall && c.fall.weapon === "longGun" && c.fall.over > 7, say: ["Over the top. Bring her down.", "Long. Down a hair.", "That one is still travelling. Lower."] },
+];
+
+const MORTAR: Beat[] = [
+  { id: "m-short", often: true, prio: 1, again: 1500, when: (c) => !!c.fall && c.fall.weapon === "mortar" && c.fall.over < -9, say: ["Short. Hold the charge longer.", "Short again. More powder.", "Not far enough. Hold it down longer."] },
+  { id: "m-over", often: true, prio: 1, again: 1500, when: (c) => !!c.fall && c.fall.weapon === "mortar" && c.fall.over > 9, say: ["Over. Let go a little sooner.", "Too much powder.", "Long. A shorter hold."] },
+  { id: "m-left", often: true, prio: 1, again: 1500, when: (c) => !!c.fall && c.fall.weapon === "mortar" && c.fall.right < -7 && Math.abs(c.fall.over) <= 9, say: ["Good distance. Come right.", "Right a little more."] },
+  { id: "m-right", often: true, prio: 1, again: 1500, when: (c) => !!c.fall && c.fall.weapon === "mortar" && c.fall.right > 7 && Math.abs(c.fall.over) <= 9, say: ["Good distance. Come left.", "Left a little more."] },
+];
+
+export const BEATS: Record<string, Beat[]> = {
+  toll: [
+    { id: "hello", when: (c) => c.t > 0.6, prio: 2, say: "Morning, captain. Two towers still standing. Hit them low and they will not be." },
+    { id: "toll-high", often: true, prio: 1, again: 6000, when: (c) => !!c.fall && near(c.fall, 6) && c.fall.y > 5.5 && done(c) === 0, say: ["You have had his hat off. Go for the boots.", "Good line. Lower: it is the foot that holds it up."] },
+    { id: "toll-wall", prio: 1, when: (c) => !!c.fall && Math.abs(c.fall.right) > 5 && Math.abs(c.fall.right) < 14 && Math.abs(c.fall.over) < 7, say: "That is only wall. The towers are the round ones." },
+    { id: "one", when: (c) => done(c) === 1, prio: 3, tone: "good", say: "And down she comes. Now the other." },
+    ...RANGING,
+    { id: "slow", when: (c) => c.idle > 16 && c.shots === 0, prio: 0, say: "In your own time, captain. The toll goes up at noon." },
+    { id: "zoom", when: (c) => c.shots >= 2 && done(c) === 0, prio: 1, say: "The right mouse button brings it closer." },
+  ],
+  ford: [
+    { id: "hello", when: (c) => c.t > 0.6, prio: 2, say: "Here they come. Chain shot for a crowd, the swivel once they are close." },
+    { id: "lead", when: (c) => c.t > 12 && c.shots > 0, prio: 1, say: "Shoot where they will be, not where they are." },
+    { id: "road", when: (c) => c.t > 48, prio: 2, say: "A dozen on the centre road. Catch them on the bridge." },
+    { id: "two", when: (c) => c.t > 72, prio: 2, say: "Both flanks at once. Somebody over there can count." },
+    { id: "ladder", when: (c) => c.t > 98, prio: 2, say: "They have brought a ladder. Shoot the men carrying it." },
+    { id: "bell", when: (c) => !!siege(c) && siege(c)!.need - done(c) <= 30 && siege(c)!.need - done(c) > 0, prio: 2, say: "Half a minute to the bell." },
+  ],
+  powder: [
+    { id: "hello", when: (c) => c.t > 0.6, prio: 2, say: "You cannot see the magazine from here. The mortar does not care. Hold to charge it, let go to fire." },
+    { id: "yard", when: (c) => !!c.fall && c.fall.weapon === "mortar" && near(c.fall, 9), prio: 2, tone: "good", say: "In the yard! Same again." },
+    ...MORTAR,
+    { id: "wrong", when: (c) => c.gun === "longGun" && c.shots > 1 && done(c) === 0, prio: 1, say: "The long gun will never clear that wall. Try the mortar." },
+  ],
+  gate: [
+    { id: "hello", when: (c) => c.t > 0.6, prio: 2, say: "Two companies at the bridge. Break that gate and they will go through it." },
+    { id: "sally", when: (c) => c.t > 52 && !c.info.gateOpen[c.foe], prio: 2, say: "She is coming out to meet them. Mind our own men." },
+    { id: "send", when: (c) => c.info.gateOpen[c.foe] && c.info.order === 1, prio: 3, ms: 7000, say: "The gate is open! Tab for the war table, then Charge." },
+    { id: "nag", often: true, again: 14000, when: (c) => c.info.gateOpen[c.foe] && c.info.order === 1 && c.since("send") > 13, prio: 2, say: ["They are still waiting for the word. Tab, then Charge.", "An open gate, and nobody going through it."] },
+  ],
+  brothers: [
+    { id: "hello", when: (c) => c.t > 0.6, prio: 2, say: "Four guns over there, one brother to each. Watch for the flash, then answer it." },
+    { id: "volley", when: (c) => c.info.canMark.length > 0 && c.t > 6, prio: 2, say: "Good ground, that. Press F and every gun we have fires where it fell." },
+    { id: "one", when: (c) => done(c) === 1, prio: 2, tone: "good", say: "One brother quiet. Three to go." },
+    { id: "two", when: (c) => done(c) === 2, prio: 2, tone: "good", say: "Two. They will be blaming each other by now." },
+    { id: "three", when: (c) => done(c) === 3, prio: 2, tone: "good", say: "Three. One left, and he is frightened." },
+    { id: "pit", when: (c) => c.t > 40 && done(c) < 4, prio: 1, say: "One of them is down in a pit behind the wall. That is mortar work." },
+  ],
+  winter: [
+    { id: "hello", when: (c) => c.t > 0.6, prio: 2, say: "Nothing in this yard but snow, captain. Press B and put up a second barracks." },
+    { id: "gold", when: (c) => c.t > 40, prio: 1, say: "Every man of theirs you knock down is gold in the chest." },
+    { id: "wave", when: (c) => c.t > 70 && c.info.order === 0, prio: 1, say: "A company leaves by the gate every half minute. The war table tells them where to go." },
+    { id: "foundry", when: (c) => c.t > 150, prio: 1, say: "A foundry makes a good gun better. So does a second mortar." },
+  ],
+  quoin: [
+    { id: "hello", when: (c) => c.t > 0.6, prio: 2, say: "Look at the foot of that keep. Hold C and you will see what is carrying the weight." },
+    { id: "gate", when: (c) => c.t > 14 && !c.info.gateOpen[c.foe], prio: 1, say: "Open the gate first. You can see the keep's boots through it." },
+    { id: "masons", when: (c) => c.t > 75, prio: 1, say: "His masons are at it already. Hit the same side again before they finish." },
+    { id: "half", when: (c) => c.keepHolds < 0.6, prio: 2, tone: "good", say: "She is leaning on what is left. Same side, captain." },
+    { id: "most", when: (c) => c.keepHolds < 0.3, prio: 3, tone: "good", say: "She is going. One more!" },
+  ],
+  keepfall: [
+    { id: "hello", when: (c) => c.t > 0.6, prio: 2, say: "That is him. Everything we have learned, captain, and all at once." },
+    { id: "first", when: (c) => c.t > 20, prio: 1, say: "He shells first and asks nothing. Get the masons paid." },
+    { id: "dawn", when: (c) => c.t > 470, prio: 2, say: "First light. Let us have this finished by breakfast." },
+  ],
+};
+
+/** The sergeant's place in a siege: what he has said, and what is due now. */
+export class Beats {
+  private said = new Map<string, number>();
+  private turn = new Map<string, number>();
+  private list: Beat[] = [];
+
+  start(id: string | null) {
+    this.list = id ? BEATS[id] ?? [] : [];
+    this.said.clear();
+    this.turn.clear();
+  }
+
+  /** The beats that have come due, each marked as said. */
+  due(c: Omit<BeatCtx, "since">): Array<{ text: string; o: SayOptions }> {
+    const ctx: BeatCtx = { ...c, since: (id) => (this.said.has(id) ? c.t - this.said.get(id)! : -1) };
+    const out: Array<{ text: string; o: SayOptions }> = [];
+    for (const b of this.list) {
+      if (!b.often && this.said.has(b.id)) continue;
+      if (b.often && this.said.has(b.id) && (c.t - this.said.get(b.id)!) * 1000 < (b.again ?? 0)) continue;
+      if (!b.when(ctx)) continue;
+      const k = this.turn.get(b.id) ?? 0;
+      this.turn.set(b.id, k + 1);
+      this.said.set(b.id, c.t);
+      const text = typeof b.say === "string" ? b.say : b.say[Math.min(k, b.say.length - 1)];
+      out.push({ text, o: { prio: b.prio, tone: b.tone, ms: b.ms, key: b.often ? `${b.id}:${k}` : b.id, again: b.often ? 0 : undefined } });
+      // One call a shot is enough.
+      if (c.fall) break;
+    }
+    return out;
+  }
+}

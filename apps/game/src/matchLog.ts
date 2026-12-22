@@ -15,7 +15,7 @@ export const REPLAY_FORMAT = "keepfall-replay";
 export const REPLAY_V = 1;
 
 /** Modes whose matches have a log (the Practice range has no match). */
-export type LoggedMode = "versus" | "guided" | "online";
+export type LoggedMode = "versus" | "guided" | "online" | "siege";
 
 export interface ReplaySetup {
   mode: LoggedMode;

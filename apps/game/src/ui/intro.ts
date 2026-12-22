@@ -10,7 +10,7 @@ export const TEAM_NAMES = ["green", "oxblood"] as const;
 /** Seconds the card stays, and its fade. */
 export const INTRO = { hold: 4.5, fade: 0.6 } as const;
 
-export type IntroMode = "versus" | "online" | "guided" | "practice" | "watch";
+export type IntroMode = "versus" | "online" | "guided" | "practice" | "watch" | "siege" | "show";
 
 export interface IntroInput {
   mode: IntroMode | null;

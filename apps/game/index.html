@@ -6,9 +6,6 @@
 <!-- artifact-head-start -->
 <title>Keepfall</title>
 <meta name="claude:viewport-fit-sides" content="cover">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IM+Fell+English+SC&family=Barlow+Semi+Condensed:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
 <style>
 /* Smoked-glass siege instruments over the scene, one look in light and dark (the game is always dark). */
 :root {
@@ -24,7 +21,7 @@
   --bad: #e2715a;
   --display: "IM Fell English SC", "Iowan Old Style", Georgia, serif;
   --ui: "Barlow Semi Condensed", "Avenir Next Condensed", "Arial Narrow", system-ui, sans-serif;
-  --mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
+  --mono: ui-monospace, "SF Mono", Menlo, monospace;
   color-scheme: dark;
 }
 [hidden] { display: none !important; }
@@ -1023,7 +1020,7 @@ body.title-screen #menu-title { font-size: 76px; line-height: 0.95; }
 </style>
 <!-- artifact-head-end -->
 </head>
-<body>
+<body class="unlit">
 <!-- artifact-body-start -->
 <div id="app">
   <canvas id="scene" aria-label="The battlefield"></canvas>

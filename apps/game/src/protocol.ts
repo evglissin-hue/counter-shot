@@ -1,7 +1,7 @@
 // Messages between the game page and its simulation worker.
 
 import type { Difficulty, RepairKind, RouteName } from "@keepfall/content";
-import type { MatchInput, MatchResult, TeamStats } from "@keepfall/rules";
+import type { MatchInput, MatchResult, SiegeStatus, TeamStats } from "@keepfall/rules";
 import type { FrameData, HouseholdRoster, SandboxInput, TerrainPatch } from "@keepfall/sim";
 import type { NetState } from "./lockstep";
 import type { ReplayFile } from "./matchLog";
@@ -11,8 +11,11 @@ import type { ReplayFile } from "./matchLog";
  * against the AI castle, one against a friend online (M5), or the guided first
  * match against the tutor (M6: GUIDED_OPTIONS in @keepfall/rules).
  */
-/** "watch" (S6): a saved match played again from its log (no AI, no lockstep; the file rides in `replay`). */
-export type Mode = "practice" | "versus" | "online" | "guided" | "watch";
+/**
+ * "watch" (S6): a saved match played again from its log (no AI, no lockstep; the file rides in `replay`).
+ * "siege": a siege of the march (content march.ts), by its id. "show": two AI castles fighting for the title page to draw.
+ */
+export type Mode = "practice" | "versus" | "online" | "guided" | "watch" | "siege" | "show";
 
 /** How a match is set up: against the AI at a difficulty, or online as one team (the other is the friend's). */
 export interface MatchSetup {
@@ -21,6 +24,8 @@ export interface MatchSetup {
   team?: 0 | 1;
   /** Online: the input delay to start with (ticks). */
   delay?: number;
+  /** A siege of the march: its id. */
+  siege?: string;
 }
 
 export type ToWorker =
@@ -248,6 +253,8 @@ export interface MatchInfo extends RegisterInfo {
    * first report of a match (they are fixed after its start); null on every other. For naming what a shot of yours knocked down.
    */
   stationKinds: Int8Array | null;
+  /** The march: how the siege's goal and its three honours stand; null in any other match. */
+  siege: SiegeStatus | null;
 }
 
 /** 3.6: ticks between MatchInfo.household rosters. */

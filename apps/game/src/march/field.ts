@@ -1,0 +1,228 @@
+// The field: all the page shows while you are at the guns. One line at the top
+// (what to do, and how far it has come), your guns along the bottom, one voice
+// between them, and the purse only where a siege has gold to spend. The page
+// hands it a FieldState a few times a second; it touches the DOM only where
+// something changed. The old panels (orders, repairs, the build menu, the
+// minimap) live on the war table; this file moves the ones it needs.
+
+import type { WeaponKind } from "@keepfall/content";
+import { BANNER, COIN, GUN_ART } from "./art";
+import type { Line } from "./voice";
+
+export interface GunToken {
+  weapon: WeaponKind | null;
+  name: string;
+  /** 0..1 loaded. */
+  load: number;
+  state: "ready" | "loading" | "out" | "dry" | "nocrew" | "empty";
+  /** Shots left in its box, of how many (powder only). */
+  pips: [number, number] | null;
+}
+
+export interface FieldState {
+  /** Playing, with no page over the field. */
+  on: boolean;
+  view: "sight" | "overview";
+  order: string;
+  /** Pips for a goal counted in a few (towers, guns), or a share of time left with its clock. */
+  goal: { kind: "pips"; done: number; need: number } | { kind: "clock"; left: number; share: number } | null;
+  /** Floors under each banner and how sound the top one is (yours first), when a keep is at stake. */
+  keeps: Array<{ floors: number; sound: number; name: string }> | null;
+  clock: string;
+  guns: GunToken[];
+  current: number;
+  rack: boolean;
+  gold: number | null;
+  income: number;
+  /** The volley: none to order, ready, or seconds until it is. */
+  volley: "none" | "ready" | number;
+  line: Line | null;
+  hint: { keys: string[]; text: string } | null;
+  seals: readonly number[] | null;
+  sealText: readonly string[] | null;
+}
+
+const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, html = ""): HTMLElementTagNameMap[K] => {
+  const e = document.createElement(tag);
+  e.className = cls;
+  if (html) e.innerHTML = html;
+  return e;
+};
+
+export interface FieldActions {
+  pick(slot: number): void;
+  menu(): void;
+  table(): void;
+  build(): void;
+  volley(): void;
+}
+
+export class Field {
+  readonly root = el("div", "field");
+  private top = el("div", "f-top");
+  private order = el("div", "f-order");
+  private orderText = el("span", "f-order-text");
+  private goal = el("span", "f-goal");
+  private keeps = el("div", "f-keeps");
+  private clock = el("span", "f-clock");
+  private mine = el("span", "f-keep mine");
+  private theirs = el("span", "f-keep theirs");
+  private seals = el("div", "f-seals");
+  private foot = el("div", "f-foot");
+  private voice = el("p", "f-voice");
+  private hint = el("div", "f-hint");
+  private rack = el("div", "f-rack");
+  private purse = el("button", "f-purse");
+  private gold = el("b", "");
+  private rate = el("small", "");
+  private volley = el("button", "f-volley");
+  private menu = el("button", "f-menu", '<i></i><i></i><i></i>');
+  private table = el("button", "f-table");
+  readonly right = el("div", "f-right");
+  private tokens: HTMLButtonElement[] = [];
+  private seen = new Map<HTMLElement, string>();
+  private lineKey = "";
+
+  constructor(host: HTMLElement, private act: FieldActions) {
+    this.order.append(this.orderText, this.goal);
+    this.keeps.append(this.mine, this.clock, this.theirs);
+    this.top.append(this.keeps, this.order, this.seals);
+    this.foot.append(this.voice, this.hint, this.rack);
+    this.purse.append(this.rate);
+    this.purse.innerHTML = COIN;
+    this.purse.append(this.gold, this.rate, el("span", "f-build", "Build <kbd>B</kbd>"));
+    this.purse.title = "Your gold. Build, buy guns and upgrades (B)";
+    this.volley.innerHTML = "<b>Volley</b><kbd>F</kbd>";
+    this.volley.title = "Every gun that can reach it fires where your last shot fell (F)";
+    this.menu.title = "Pause (Esc or P)";
+    this.menu.setAttribute("aria-label", "Pause");
+    this.table.title = "The war table (Tab)";
+    this.voice.setAttribute("role", "status");
+    this.voice.setAttribute("aria-live", "polite");
+    this.root.append(this.top, this.foot, this.purse, this.volley, this.right, this.menu, this.table);
+    host.append(this.root);
+    const press = (b: HTMLElement, fn: () => void) =>
+      b.addEventListener("click", () => {
+        b.blur();
+        fn();
+      });
+    press(this.menu, () => this.act.menu());
+    press(this.table, () => this.act.table());
+    press(this.purse, () => this.act.build());
+    press(this.volley, () => this.act.volley());
+  }
+
+  /** Set a node's HTML when it changed. */
+  private set(e: HTMLElement, html: string) {
+    if (this.seen.get(e) === html) return;
+    this.seen.set(e, html);
+    e.innerHTML = html;
+  }
+
+  private show(e: HTMLElement, on: boolean) {
+    if (e.hidden === on) e.hidden = !on;
+  }
+
+  private keepHtml(k: { floors: number; sound: number; name: string }): string {
+    let s = `<small>${k.name}</small>`;
+    for (let f = 0; f < 3; f++) s += `<i class="${f >= k.floors ? "gone" : ""}" style="--s:${f === k.floors - 1 ? Math.max(0.12, Math.round(k.sound * 12) / 12) : 1}"></i>`;
+    return s;
+  }
+
+  update(s: FieldState) {
+    this.show(this.root, s.on);
+    if (!s.on) return;
+    const sight = s.view === "sight";
+    this.root.classList.toggle("at-table", !sight);
+    this.set(this.orderText, s.order);
+    this.show(this.order, s.order !== "");
+    // The goal.
+    const g = s.goal;
+    this.show(this.goal, !!g && !(g.kind === "pips" && g.need <= 1));
+    if (g?.kind === "pips") {
+      let h = "";
+      for (let k = 0; k < g.need; k++) h += `<i class="${k < g.done ? "on" : ""}"></i>`;
+      this.set(this.goal, h);
+      this.goal.className = "f-goal pips";
+    } else if (g?.kind === "clock") {
+      const m = Math.floor(g.left / 60);
+      this.set(this.goal, `${m}:${String(Math.floor(g.left % 60)).padStart(2, "0")}`);
+      this.goal.className = `f-goal clock${g.left <= 30 ? " late" : ""}`;
+    }
+    this.show(this.keeps, !!s.keeps);
+    if (s.keeps) {
+      this.set(this.mine, this.keepHtml(s.keeps[0]));
+      this.set(this.theirs, this.keepHtml(s.keeps[1]));
+      this.set(this.clock, s.clock);
+    }
+    // The three honours: a small ring each, filled once earned, struck out once lost.
+    this.show(this.seals, !!s.seals);
+    if (s.seals) this.set(this.seals, s.seals.map((k, i) => `<i class="${k > 0 ? "won" : k < 0 ? "lost" : ""}" title="${s.sealText?.[i] ?? ""}"></i>`).join(""));
+    // The guns.
+    this.show(this.rack, sight && s.guns.some((t) => t.weapon));
+    this.rack.classList.toggle("solo", !s.rack);
+    if (sight) this.guns(s);
+    this.show(this.purse, s.gold !== null);
+    if (s.gold !== null) {
+      this.set(this.gold, String(s.gold));
+      this.set(this.rate, s.income > 0 ? `+${s.income.toFixed(1)} a second` : "");
+    }
+    this.show(this.volley, s.volley !== "none" && sight);
+    if (s.volley !== "none") {
+      const wait = typeof s.volley === "number";
+      this.volley.classList.toggle("wait", wait);
+      this.set(this.volley, wait ? `<b>Volley</b><small>${Math.ceil(s.volley as number)} s</small>` : "<b>Volley</b><kbd>F</kbd>");
+    }
+    this.show(this.table, s.rack);
+    this.set(this.table, sight ? `${BANNER}<span>War table</span><kbd>Tab</kbd>` : `${GUN_ART.longGun}<span>To the guns</span><kbd>Tab</kbd>`);
+    // The voice.
+    const L = s.line;
+    const key = L ? `${L.until}|${L.text}` : "";
+    if (key !== this.lineKey) {
+      this.lineKey = key;
+      this.voice.classList.remove("in", "good", "bad", "now");
+      if (L) {
+        this.voice.textContent = L.text;
+        if (L.tone !== "info") this.voice.classList.add(L.tone);
+        if (L.prio === 3) this.voice.classList.add("now");
+        void this.voice.offsetWidth; // restart the fade
+        this.voice.classList.add("in");
+      }
+    }
+    this.show(this.hint, !!s.hint);
+    if (s.hint) this.set(this.hint, `${s.hint.keys.map((k) => `<kbd>${k}</kbd>`).join("")}<span>${s.hint.text}</span>`);
+  }
+
+  private guns(s: FieldState) {
+    if (this.tokens.length !== s.guns.length) {
+      this.rack.textContent = "";
+      this.tokens = s.guns.map((_, i) => {
+        const b = el("button", "gt");
+        b.addEventListener("click", () => {
+          b.blur();
+          this.act.pick(i);
+        });
+        this.rack.append(b);
+        return b;
+      });
+      this.seen.clear();
+    }
+    s.guns.forEach((t, i) => {
+      const b = this.tokens[i];
+      // An empty slot shows only where guns can be bought.
+      this.show(b, t.weapon !== null || s.gold !== null);
+      const cls = `gt ${t.state}${i === s.current ? " on" : ""}`;
+      if (b.className !== cls) b.className = cls;
+      const load = String(Math.round(t.load * 60) / 60);
+      if (b.style.getPropertyValue("--load") !== load) b.style.setProperty("--load", load);
+      let pips = "";
+      if (t.pips && t.pips[1] > 0) for (let k = 0; k < t.pips[1]; k++) pips += `<i class="${k < t.pips[0] ? "on" : ""}"></i>`;
+      this.set(b, `<span class="gt-ring"></span>${t.weapon ? GUN_ART[t.weapon] : '<span class="gt-plus">+</span>'}<span class="gt-n">${i + 1}</span>${pips ? `<span class="gt-pips">${pips}</span>` : ""}<span class="gt-name">${t.name}</span>`);
+      const title = t.weapon ? t.name : "Empty: buy a gun for this place";
+      if (b.title !== title) {
+        b.title = title;
+        b.setAttribute("aria-label", title);
+      }
+    });
+  }
+}
