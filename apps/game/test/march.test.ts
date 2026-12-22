@@ -29,8 +29,16 @@ test("one line at a time: a heavier one cuts in, a lighter one waits its turn, i
   v.say("They are in the courtyard!", { prio: 3, tone: "bad" });
   assert.equal(v.tick()?.text, "They are in the courtyard!");
   now += readingTime("They are in the courtyard!") + 1;
-  assert.equal(v.tick()?.text, "Marked.");
-  now += 8000;
+  assert.equal(v.tick(), null, "he takes a breath");
+  now += 1000;
+  v.say("Short. Lift her a touch.", { prio: 1 });
+  assert.equal(v.tick(), null, "what can wait for it waits");
+  now += 2600;
+  assert.equal(v.tick()?.text, "Short. Lift her a touch.", "and the news it waited behind is old by now");
+  now += readingTime("Short. Lift her a touch.") + 1;
+  v.say("Both flanks at once.", { prio: 2 });
+  assert.equal(v.tick()?.text, "Both flanks at once.", "what cannot, does not");
+  now += 12000;
   assert.equal(v.tick(), null);
 });
 
@@ -86,6 +94,15 @@ test("he does not bring up what a siege has none of", () => {
   assert.deepEqual([crane, mast, pay, our, their].map((n) => said("winter", n)), [true, true, true, true, true], "a whole castle");
   assert.deepEqual([said("ford", our), said("ford", their), said("toll", their), said("gate", mast), said("quoin", their)], [true, false, true, true, true]);
   assert.ok(talkOf(null)("gold") && talkOf(null)("works"), "a skirmish has everything");
+});
+
+test("the more often a thing has been said, the longer until it is said again", () => {
+  let now = 0;
+  const v = new Voice(() => now);
+  const at: number[] = [];
+  for (; now < 400_000; now += 500) if (v.say("They threw us out. We will go again.", { prio: 2 })) at.push(now / 1000);
+  assert.deepEqual(at.slice(0, 5), [0, 9, 27, 63, 135]);
+  assert.ok(at.length <= 9, `${at.length} times in seven minutes`);
 });
 
 // ---- the beats ------------------------------------------------------------------------
@@ -151,6 +168,19 @@ test("one key at a time, gone once it has been used, and kept gone", () => {
   const again = new Hints(s);
   assert.equal(again.next(hint())?.text, "change guns");
   assert.deepEqual(new Hints(null).next(hint({ touch: true }))?.keys, ["Drag"], "a finger is told what a finger does");
+});
+
+test("a hint stays up long enough to read, rests, and does not take turns with another", () => {
+  const h = new Hints(null);
+  for (let i = 0; i < 3; i++) h.use("fire"), h.use("take"), h.use("guns");
+  const shows = SIEGES[4].shows;
+  const seen: string[] = [];
+  // A volley that can be ordered every other second, as a busy battle has it.
+  for (let t = 10; t < 130; t += 0.5) seen.push(h.next(hint({ t, shows, canVolley: Math.floor(t) % 2 === 0 }))?.text ?? "");
+  const turns = seen.filter((x, i) => x !== (seen[i - 1] ?? "")).filter(Boolean).length;
+  assert.ok(turns <= 3, `came up ${turns} times in two minutes`);
+  assert.ok(seen.filter(Boolean).length <= 3 * 19, "nine seconds at a time");
+  assert.equal(h.next(hint({ t: 1, shows, canVolley: true }))?.text, "a volley where that fell", "a new battle starts afresh");
 });
 
 test("nothing is hinted at before the siege that teaches it", () => {

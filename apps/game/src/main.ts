@@ -918,18 +918,24 @@ function showTally() {
   if (!tally) return;
   const down = Math.max(0, foesDown() - tally.down0);
   const parts: string[] = [];
-  // A gun, then men (whoever they were), then masonry worth the name.
+  // Men (whoever they were), then masonry worth the name. A gun silenced is the sergeant's to say.
   const men = down + tally.crew + tally.masons + tally.boys;
-  if (tally.guns) parts.push(tally.guns === 1 ? "a gun silenced" : `${tally.guns} guns silenced`);
   if (men) parts.push(`${men} ${men === 1 ? "man" : "men"} down`);
-  if (tally.stones >= 6) parts.push(`${tally.stones} stones down`);
+  if (tally.stones >= 20) parts.push(`${tally.stones} stones down`);
   tally = null;
   if (!parts.length) return;
   parts[0] = parts[0][0].toUpperCase() + parts[0].slice(1);
+  // One result a shot: a trick shot's banner still up takes the count under it.
+  const trick = $("trick");
+  if (!trick.hidden) {
+    trick.querySelector("small")?.remove();
+    const s = document.createElement("small");
+    s.textContent = parts.join(", ");
+    trick.append(s);
+    return;
+  }
   const el = $("tally");
   el.textContent = parts.join(", ");
-  // One result at a time under the match bar: the tally takes the place of a trick shot's banner.
-  $("trick").hidden = true;
   el.hidden = false;
   el.classList.remove("show");
   void el.offsetWidth; // restart the fade
@@ -3378,7 +3384,7 @@ function organNotes(prev: MatchInfo, info: MatchInfo) {
   });
   info.organs[FOE].forEach((o, k) => {
     if (prev.organs[FOE][k].up && !o.up) {
-      voice.say(`${ORGAN_THEIRS[k]}.`, { prio: 1, tone: "good", key: ORGAN_THEIRS[k] });
+      if (talks("works")) voice.say(`${ORGAN_THEIRS[k]}.`, { prio: 1, tone: "good", key: ORGAN_THEIRS[k] });
       logMoment(ORGAN_THEIRS[k]);
     }
   });

@@ -32,13 +32,15 @@ interface Hint {
   text: string;
   /** Used this often, it is known. */
   uses: number;
+  /** Without this nothing goes on: it stays up until it is done. */
+  must?: boolean;
   when: (c: HintCtx) => boolean;
 }
 
 const HINTS: Hint[] = [
-  { id: "take", keys: ["Click"], text: "take the gun", uses: 3, when: (c) => c.view === "sight" && !c.locked && !c.touch && !c.pad },
-  { id: "charge", keys: ["Hold", "let go"], touchKeys: ["Hold"], touchText: "the red button to charge, let go to fire", text: "charge, and fire", uses: 3, when: (c) => c.view === "sight" && c.gun === "mortar" && c.loaded && (c.locked || c.touch) },
-  { id: "fire", keys: ["Mouse", "Click"], touchKeys: ["Drag"], touchText: "to aim", text: "aim, and fire", uses: 3, when: (c) => c.view === "sight" && c.gun !== null && c.gun !== "mortar" && c.loaded && (c.locked || c.touch) },
+  { id: "take", keys: ["Click"], text: "take the gun", uses: 3, must: true, when: (c) => c.view === "sight" && !c.locked && !c.touch && !c.pad },
+  { id: "charge", keys: ["Hold", "let go"], touchKeys: ["Hold"], touchText: "the red button to charge, let go to fire", text: "charge, and fire", uses: 3, must: true, when: (c) => c.view === "sight" && c.gun === "mortar" && c.loaded && (c.locked || c.touch) },
+  { id: "fire", keys: ["Mouse", "Click"], touchKeys: ["Drag"], touchText: "to aim", text: "aim, and fire", uses: 3, must: true, when: (c) => c.view === "sight" && c.gun !== null && c.gun !== "mortar" && c.loaded && (c.locked || c.touch) },
   { id: "guns", keys: ["1", "2", "3"], text: "change guns", uses: 2, when: (c) => c.view === "sight" && c.shows.rack && c.guns > 1 && c.t > 8 && !c.touch },
   { id: "volley", keys: ["F"], text: "a volley where that fell", uses: 2, when: (c) => c.view === "sight" && c.shows.volley && c.canVolley && !c.touch },
   { id: "eye", keys: ["C"], text: "hold for the mason's eye", uses: 2, when: (c) => c.view === "sight" && c.shows.eye && c.t > 3 && !c.touch },
@@ -48,9 +50,16 @@ const HINTS: Hint[] = [
 ];
 
 const KEY = "keepfall.known";
+/** Any other hint is up this long (s), rests this long, comes twice in a battle at most, and nothing takes its place for a while. One whose moment passes stays a little, so it can be read. */
+const UP = 9, REST = 60, TIMES = 2, GAP = 12, LINGER = 3;
 
 export class Hints {
   private used: Record<string, number> = {};
+  private up: { h: Hint; since: number; seen: number } | null = null;
+  private rest = new Map<string, number>();
+  private shown = new Map<string, number>();
+  private quiet = -1;
+  private lastT = -1;
   /** The player wants to be told keys at all. */
   on = true;
 
@@ -85,12 +94,41 @@ export class Hints {
     }
   }
 
+  private known(h: Hint) {
+    return (this.used[h.id] ?? 0) >= h.uses;
+  }
+
   next(c: HintCtx): { keys: string[]; text: string } | null {
     if (!this.on) return null;
-    for (const h of HINTS) {
-      if ((this.used[h.id] ?? 0) >= h.uses || !h.when(c)) continue;
-      return { keys: c.touch && h.touchKeys ? h.touchKeys : h.keys, text: c.touch && h.touchText ? h.touchText : h.text };
+    if (c.t < this.lastT) {
+      // Another battle: nothing is resting.
+      this.up = null;
+      this.rest.clear();
+      this.shown.clear();
+      this.quiet = -1;
     }
-    return null;
+    this.lastT = c.t;
+    const show = (h: Hint) => ({ keys: c.touch && h.touchKeys ? h.touchKeys : h.keys, text: c.touch && h.touchText ? h.touchText : h.text });
+    // What cannot wait goes first, whatever is up.
+    const must = HINTS.find((h) => h.must && !this.known(h) && h.when(c));
+    if (must) {
+      this.up = null;
+      return show(must);
+    }
+    const u = this.up;
+    if (u) {
+      const now = u.h.when(c);
+      if (now) u.seen = c.t;
+      if (!this.known(u.h) && c.t - u.since < UP && c.t - u.seen < LINGER) return show(u.h);
+      this.up = null;
+      this.rest.set(u.h.id, c.t + REST);
+      this.quiet = c.t + GAP;
+    }
+    if (c.t < this.quiet) return null;
+    const h = HINTS.find((x) => !x.must && !this.known(x) && (this.shown.get(x.id) ?? 0) < TIMES && c.t >= (this.rest.get(x.id) ?? -1) && x.when(c));
+    if (!h) return null;
+    this.up = { h, since: c.t, seen: c.t };
+    this.shown.set(h.id, (this.shown.get(h.id) ?? 0) + 1);
+    return show(h);
   }
 }

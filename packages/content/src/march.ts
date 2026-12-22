@@ -389,7 +389,7 @@ export const SIEGES: MarchSiege[] = [
     moodTo: { mood: "night", from: 240, over: 300 },
     brief: "Every hole you make, Quoin's masons fill by supper. Knocking his keep down from the top is a way to grow old. Cut it at the foot, on one side, and let it fall over.",
     order: "Fell the keep",
-    toy: "The mason's eye",
+    toy: "The mason's eye, and powder that runs out",
     won: "Quoin walked twice round the stump of his keep and asked who had done the sums.",
     honours: ["Forty shots or fewer", "Won in eight minutes", "Without the mortar"],
     ai: { name: "squire", level: { warmup: 60 * 60, buttresses: true, raids: false }, plan: [{ kind: "build", plot: 1, building: "mill", after: 60 }, { kind: "buy", slot: 4, weapon: "swivel", after: 150 }, { kind: "buy", slot: 5, weapon: "chainShot", after: 330 }] },

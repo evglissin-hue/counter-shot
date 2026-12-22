@@ -120,6 +120,7 @@ export const BEATS: Record<string, Beat[]> = {
   quoin: [
     { id: "hello", when: (c) => c.t > 0.6, prio: 2, say: "Look at the foot of that keep. Hold {eye} and you will see what is carrying the weight." },
     { id: "gate", when: (c) => c.t > 14 && !c.info.gateOpen[c.foe], prio: 1, say: "Open the gate first. You can see the keep's boots through it." },
+    { id: "powder", when: (c) => c.t > 30, prio: 1, say: "Powder is counted from here on. The dots over a gun are the shots left in her box." },
     { id: "masons", when: (c) => c.t > 75, prio: 1, say: "His masons are at it already. Hit the same side again before they finish." },
     { id: "half", when: (c) => c.keepHolds < 0.6, prio: 2, tone: "good", say: "She is leaning on what is left. Same side, captain." },
     { id: "most", when: (c) => c.keepHolds < 0.3, prio: 3, tone: "good", say: "She is going. One more!" },
@@ -175,7 +176,9 @@ export class Beats {
       if (b.times !== undefined && k >= b.times) continue;
       this.turn.set(b.id, k + 1);
       this.said.set(b.id, c.t);
-      const text = typeof b.say === "string" ? b.say : b.say[Math.min(k, b.say.length - 1)];
+      // The lines in turn, and then round again without the first (it was for the first time).
+      const L = typeof b.say === "string" ? [b.say] : b.say;
+      const text = L[k < L.length ? k : L.length === 1 ? 0 : 1 + ((k - 1) % (L.length - 1))];
       out.push({ text, o: { prio: b.prio, tone: b.tone, ms: b.ms, key: b.often ? `${b.id}:${k}` : b.id, again: b.often ? 0 : undefined } });
       // One call a shot is enough.
       if (c.fall) break;

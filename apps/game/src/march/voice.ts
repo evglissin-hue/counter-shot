@@ -34,14 +34,18 @@ export function readingTime(text: string): number {
   return Math.max(2300, Math.min(7500, 1500 + text.length * 52));
 }
 
-const AGAIN = 9000;
+/** How long before the same line may come again: longer each time he has said it, up to a minute and a quarter. */
+const AGAIN = 9000, AGAIN_MOST = 75000;
 /** A waiting line that has not been said by now is stale. */
 const STALE = 6000;
+/** He takes a breath between lines: anything short of "you should hear this" waits so long after the last one. */
+const BREATH = 3500;
 
 export class Voice {
   current: Line | null = null;
+  private breath = -1e9;
   private waiting: Array<{ line: Omit<Line, "until">; ms: number; at: number }> = [];
-  private said = new Map<string, number>();
+  private said = new Map<string, { at: number; n: number }>();
   /** Everything said, newest last (the war table keeps a short log). */
   readonly log: Array<{ text: string; tone: Tone; at: number }> = [];
 
@@ -51,17 +55,19 @@ export class Voice {
     const now = this.clock();
     const prio = o.prio ?? 1, key = o.key ?? text, tone = o.tone ?? "info";
     const last = this.said.get(key);
-    if (last !== undefined && now - last < (o.again ?? AGAIN)) return false;
+    if (last && now - last.at < (o.again ?? Math.min(AGAIN_MOST, AGAIN * 2 ** (last.n - 1)))) return false;
+    const mark = { at: now, n: (last?.n ?? 0) + 1 };
     const line = { text, prio, tone, key };
     const ms = o.ms ?? readingTime(text);
     const cur = this.current;
-    if (!cur || now >= cur.until || prio > cur.prio) {
-      this.said.set(key, now);
+    const free = !cur || now >= cur.until;
+    if (free ? prio >= 2 || now >= this.breath : prio > cur!.prio) {
+      this.said.set(key, mark);
       this.show(line, ms, now);
       return true;
     }
     if (prio === 0) return false;
-    this.said.set(key, now);
+    this.said.set(key, mark);
     // One or two may wait; the lightest gives way.
     this.waiting.push({ line, ms, at: now });
     if (this.waiting.length > 2) {
@@ -76,6 +82,7 @@ export class Voice {
 
   private show(line: Omit<Line, "until">, ms: number, now: number) {
     this.current = { ...line, until: now + ms };
+    this.breath = now + ms + BREATH;
     this.log.push({ text: line.text, tone: line.tone, at: now });
     if (this.log.length > 40) this.log.shift();
   }
@@ -91,6 +98,11 @@ export class Voice {
       this.waiting.forEach((w, i) => {
         if (w.line.prio > this.waiting[k].line.prio) k = i;
       });
+      if (this.waiting[k].line.prio < 2 && now < this.breath) {
+        // Nothing that cannot wait for his breath: but what goes stale meanwhile is let go.
+        this.waiting = this.waiting.filter((w) => now - w.at <= STALE);
+        return null;
+      }
       const [w] = this.waiting.splice(k, 1);
       if (now - w.at > STALE && w.line.prio < 3) continue;
       this.show(w.line, w.ms, now);
@@ -101,6 +113,7 @@ export class Voice {
 
   clear() {
     this.current = null;
+    this.breath = -1e9;
     this.waiting = [];
     this.said.clear();
     this.log.length = 0;
@@ -144,20 +157,20 @@ const WORDS: Array<[RegExp, string | ((m: RegExpExecArray) => string) | null, (0
   [/^Your masons are waiting for gold/, "The masons would like paying.", 1, "gold"],
   [/^Sudden death/, "Both sides are throwing in all they have.", 2],
   [/^Your (.+) is out: /, "We have lost the $1. They will have it back up in half a minute.", 2],
-  [/^Enemy (.+) silenced/, "That is their $1 quiet.", 2],
+  [/^Enemy (.+) silenced/, "That is their $1 quiet.", 1],
   [/^Your (.+) is back, reloading/, "The $1 is back up.", 1],
   [/roof is in: two floors to go/, "Their roof is in. Two floors to go.", 2],
   [/^(?:The enemy|.+'s) banner is on its last floor/, "Their banner is on its last floor!", 3],
   [/^Your roof is in/, "Our roof is in. Two floors left.", 3],
   [/^Your banner is on its last floor/, "One floor left under our banner!", 3],
   [/^(\d+) gold unspent/, "There is a chest of gold back here doing nothing, captain.", 1, "gold"],
-  [/^(\w+) bridge down/, "The $1 bridge is down. Send men that way and they will relay it.", 1, "army"],
+  [/^(\w+) bridge down/, (m) => `The ${m[1].toLowerCase()} bridge is down. Send men that way and they will relay it.`, 1, "army"],
   [/bridge relaid$/, null],
   [/^They relaid/, null],
   [/^Bridge gang/, null],
   [/^Marked: (.+) \(/, "Marked.", 0],
   [/^Nothing to mark/, "Fire a shot first, then mark where it fell.", 1],
-  [/^Salvo ready in (\d+) s/, "Still loading. $1 seconds.", 1],
+  [/^(?:Salvo ready in |Guns loading \()(\d+) s/, "Still loading. $1 seconds.", 1],
   [/^Fire for effect/, "All guns on the mark. Fire!", 2],
   [/^Waves take the (.+)/, "By the $1, then.", 1],
   [/^Waves advance on the gate/, "Forward!", 2],
@@ -165,9 +178,9 @@ const WORDS: Array<[RegExp, string | ((m: RegExpExecArray) => string) | null, (0
   [/^Waves push the breach/, "In you go, lads. All of you!", 2],
   [/^(Gate|Wall|Tower|Keep|Works) repairs (on|off)/, (m) => `The masons will ${m[2] === "on" ? "see to" : "leave"} the ${{ Wall: "walls", Tower: "towers" }[m[1]] ?? m[1].toLowerCase()}.`, 1],
   [/^(.+) built: (.+)/, (m) => `The ${m[1].toLowerCase()} is up. ${m[2][0].toUpperCase()}${m[2].slice(1)}.`, 1],
-  [/^Your (.+) is wrecked/, (m) => `They have wrecked the ${m[1].toLowerCase()}. Half price to put it back.`, 2],
+  [/^Your (.+) is wrecked/, (m) => `They have wrecked the ${m[1].toLowerCase()}. Half price to put it back.`, 2, "gold"],
   [/^The enemy is building/, null],
-  [/^Enemy (.+?) wrecked/, (m) => `That was their ${m[1].toLowerCase()}.`, 2],
+  [/^Enemy (.+?) wrecked/, (m) => `That was their ${m[1].toLowerCase()}.`, 1],
   [/^The last blow/, null],
   [/of your household are down$/, null],
   [/ is down\. (?:A green hand|The reserve)/, null],
@@ -187,13 +200,14 @@ const WORDS: Array<[RegExp, string | ((m: RegExpExecArray) => string) | null, (0
   [/ waits for (?:its tower|the keep's roof)$|high work waits$|^Works repairs are off/, null],
   // Powder.
   [/^No powder at the (.+): (?:the (?:magazine|cellar) is empty)/, "The $1 is dry, and so is the store.", 2],
-  [/^No powder at the (.+): a boy is/, "The $1 is dry. A boy is running with a keg.", 2],
+  [/^No powder at the (.+): a boy is/, "The $1 is dry. A boy is running with a keg. Use another gun.", 2],
   [/^No powder at the (.+): /, "The $1 is dry. The boys have their hands full.", 2],
   [/^Magazine full/, "The magazine is full to the door.", 1],
   [/^Our magazine blew up/, "That was our own magazine!", 3],
   [/^Their magazine went up/, "There goes their powder!", 3],
-  [/^Our Powder Mill blew up/, "Our mill has gone up.", 2],
-  [/^Their Powder Mill went up/, "That was their mill.", 2],
+  // (That it is wrecked, and what it costs to put back, is said in the same breath.)
+  [/^Our Powder Mill blew up/, null],
+  [/^Their Powder Mill went up/, "That was their powder mill.", 1],
   [/^A powder boy's keg went off/, "We have lost a boy, and his keg with him.", 1],
   // What is about to fall, and what has.
   [/^Your (.+) groans/, "Our $1 is groaning. Masons to it!", 3],
