@@ -1,11 +1,11 @@
 // The march's sieges played by stand-ins, to see that each can be won, how
 // long it takes and which honours come within reach.
 //   who=idle    no inputs at all (what happens to someone who only watches)
-//   who=hand    a hand that aims at what the siege asks for: err= radians of error a shot, wait= seconds of thought between shots
+//   who=hand    a hand that aims at what the siege asks for and corrects by where its last shot fell: err= radians of error a shot, wait= seconds of thought between shots
 //   who=knight  the AI's own Knight in your place (the later sieges)
 // npx rolldown packages/ai/scripts/march.ts --format esm --platform node -o node_modules/.scratch/march.mjs && node node_modules/.scratch/march.mjs [siege=toll] [who=hand] [seeds=1-3] [err=0.005] [wait=1.5] [secs=900] [log=1]
 import RD from "@dimforge/rapier3d-deterministic-compat";
-import { buildLayout, GAME_LAYOUT, plotCentre, SIEGES, structureList, type MarchSiege } from "@keepfall/content";
+import { buildLayout, dailyId, GAME_LAYOUT, marchSiege, plotCentre, SIEGES, structureList, type MarchSiege } from "@keepfall/content";
 import { Rng } from "@keepfall/core";
 import { MinionState, Order, solveAim, Spin, type Rapier } from "@keepfall/sim";
 import { Match, siegeOptions, Team } from "@keepfall/rules";
@@ -22,10 +22,25 @@ const clock = (tick: number) => `${Math.floor(tick / 3600)}:${String(Math.floor(
 function hand(m: Match, s: MarchSiege, rng: Rng, err: number, wait: number) {
   let next = 60 * 4;
   let sent = false;
+  const seedSide = m.seed % 2 ? 1 : -1;
+  // What each gun's last shot missed by (the wind, mostly), taken off the next: a gunner's eye.
+  const bias = new Map<number, { x: number; z: number; tx: number; ty: number; tz: number }>();
+  const watch = () => {
+    for (const l of m.world.landings) {
+      const b = bias.get(l.emplacement);
+      if (!b || l.auto || l.emplacement >= 8 || l.y > b.ty + 3 || Math.hypot(l.x - b.tx, l.z - b.tz) > 25) continue;
+      b.x += (b.tx - l.x) * 0.75;
+      b.z += (b.tz - l.z) * 0.75;
+    }
+  };
   const fire = (slot: number, x: number, y: number, z: number): boolean => {
     const e = m.emplacements[slot];
     if (e.empty || m.world.reload[slot] > 0 || !m.world.mounts.up(slot)) return false;
-    const a = solveAim(e, x, y, z);
+    const b = bias.get(slot) ?? { x: 0, z: 0, tx: x, ty: y, tz: z };
+    bias.set(slot, { ...b, tx: x, ty: y, tz: z });
+    const lob = s.rules.guns[1][slot] === "mortar";
+    // Into a stiff wind the full correction can be out of reach: as much of it as there is.
+    const a = lob ? solveAim(e, x + b.x, y, z + b.z) ?? solveAim(e, x + b.x, y, z + b.z * 0.5) ?? solveAim(e, x + b.x, y, z) : solveAim(e, x, y, z);
     if (!a) return false;
     const g = () => (rng.next() + rng.next() + rng.next() - 1.5) * 1.1;
     m.queue(m.tick, Team.Player, { kind: "man", emplacement: slot });
@@ -35,15 +50,35 @@ function hand(m: Match, s: MarchSiege, rng: Rng, err: number, wait: number) {
   const standing = (pick: (st: (typeof layout.stones)[number]) => boolean) => layout.stones.filter((st) => pick(st) && !m.world.castle.dynamic[st.id]);
   return () => {
     const t = m.tick;
+    watch();
     if (t < next) return;
     const g = s.rules.goal;
     let shot = false;
     if (g.kind === "towers") {
-      const T = [1, 2].map((i) => list[i]).find((d) => d.stones.filter((id) => !m.world.castle.dynamic[id]).length > d.stones.length * 0.45);
-      if (T) shot = fire(0, T.cx, 2, T.cz - 3.4);
+      const ruined = s.rules.ruins.flatMap((r) => ("tower" in r ? [r.tower as number] : []));
+      const up = [1, 2, 3, 4].filter((i) => !ruined.includes(i)).map((i) => list[i]).filter((d) => d.stones.filter((id) => !m.world.castle.dynamic[id]).length > d.stones.length * 0.45);
+      const front = up.find((d) => d.index <= 2), back = up.find((d) => d.index > 2);
+      if (front) shot = fire(0, front.cx, 2, front.cz - 3.4);
+      // The back towers: over the wall at what shows of them, or a shell at their foot.
+      if (!shot && back) shot = (m.shots[1] % 3 !== 2 && fire(0, back.cx, 8.6, back.cz - 3.2)) || fire(1, back.cx, 1.5, back.cz - 4.2);
     } else if (g.kind === "magazine") {
-      const p = plotCentre(0, 5);
+      const p = plotCentre(0, s.rules.buildings[0].find((b) => b.kind === "magazine")!.plot);
       shot = fire(1, p.x, 1.5, p.z);
+    } else if (g.kind === "keep") {
+      if (s.rules.guns[1][0] === null) {
+        // Mortars only: down through its floors.
+        const K = list[0], top = layout.stones.filter((st) => st.castle === 0 && st.part === "storey" && !m.world.castle.dynamic[st.id]).reduce((y, st) => Math.max(y, st.y), 4);
+        shot = fire(1, K.cx, top, K.cz) || fire(7, K.cx, top, K.cz);
+      } else {
+        // The keep's foot, all on one side.
+        const K = list[0], side = seedSide;
+        const foot = K.stones.map((id) => layout.stones[id]).filter((st) => !m.world.castle.dynamic[st.id] && st.z < K.cz - 3 && st.x * side > -1 && st.y > 0.6 && st.y < 5);
+        const pick = foot.sort((p, q) => p.y - q.y || p.x * side - q.x * side)[0];
+        for (const slot of [0, 4, 5]) if (pick && fire(slot, pick.x, Math.max(1.4, pick.y), pick.z - 0.6)) {
+          shot = true;
+          break;
+        }
+      }
     } else if (g.kind === "guns") {
       for (const slot of [0, 2, 3, 1, 4]) {
         const t0 = m.emplacements.find((e) => e.id >= 8 && !e.empty && m.world.mounts.up(e.id) && !m.siege!.silenced[e.id - 8] && (slot === 1 || e.y > 5));
@@ -89,7 +124,10 @@ function hand(m: Match, s: MarchSiege, rng: Rng, err: number, wait: number) {
 
 const [a, b] = arg("seeds", "1-3").split("-").map(Number);
 const only = arg("siege", ""), who = arg("who", "hand"), err = Number(arg("err", "0.005")), wait = Number(arg("wait", "1.5")), secs = Number(arg("secs", "900"));
-for (const s of SIEGES) {
+// days=20810-20817: those days' sieges in place of the march's.
+const [d0, d1] = arg("days", "0-0").split("-").map(Number);
+const all = d0 ? Array.from({ length: d1 - d0 + 1 }, (_, k) => marchSiege(dailyId(d0 + k))!) : SIEGES;
+for (const s of all) {
   if (only && !only.split(",").includes(s.id)) continue;
   for (let seed = a; seed <= (b || a); seed++) {
     const m = new Match(R, layout, siegeOptions(s.rules, seed, layout));

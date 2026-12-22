@@ -22,6 +22,8 @@ export const WEATHER = {
   leaf: uniform(new THREE.Color(1, 1, 1)) as N,
   /** Tint of each castle's masonry (castle 0, the granite one; castle 1, the brick one). */
   stone: [uniform(new THREE.Color(1, 1, 1)), uniform(new THREE.Color(1, 1, 1))] as [N, N],
+  /** What the light of the hour does to smoke and dust, which no lamp lights (white: a clear afternoon). */
+  air: uniform(new THREE.Color(1, 1, 1)) as N,
   /** Each team's cloth: banners and pennants. */
   cloth: [uniform(new THREE.Color(0xb9bf2c)), uniform(new THREE.Color(0xa31c22))] as [N, N],
 };

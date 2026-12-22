@@ -722,6 +722,13 @@ export class GameRenderer implements GameRendererApi {
     WEATHER.night.value = n.night;
     WEATHER.grass.value.copy(c.grass);
     WEATHER.leaf.value.copy(c.leaf);
+    // Smoke is as bright as the sky and the sun make it: about 1 on a clear afternoon, a blue fifth of that by moonlight.
+    const air = WEATHER.air.value as THREE.Color;
+    air.copy(c.hemiSky).multiplyScalar(n.hemiI * 0.72);
+    air.r += c.sun.r * n.sunI * 0.082;
+    air.g += c.sun.g * n.sunI * 0.082;
+    air.b += c.sun.b * n.sunI * 0.082;
+    air.multiplyScalar(1.2 - 0.5 * n.night);
     this.fall.set(n.rain, n.flakes, c.hemiSky);
   }
 
@@ -1532,12 +1539,12 @@ export class GameRenderer implements GameRendererApi {
     const h = Math.max(1, this.canvas.clientHeight || this.canvas.height || 1);
     const t = TIERS[this.tier];
     const dpr = typeof window !== "undefined" ? window.devicePixelRatio || 1 : 1;
-    this.pixelRatio = Math.min(dpr, t.pixelRatioCap) * t.pixelRatioScale;
+    // A phone packs its picture into a third of the page pixels of a laptop: give it as many real ones as the laptop gets at this tier.
+    const room = Math.sqrt(1_300_000 / Math.max(1, this.canvas.clientWidth * this.canvas.clientHeight));
+    this.pixelRatio = Math.min(dpr, Math.max(t.pixelRatioCap, Math.min(2, room))) * t.pixelRatioScale;
     this.renderer.setPixelRatio(this.pixelRatio);
     this.renderer.setSize(w, h, false);
-    const cam = this.views.camera;
-    cam.aspect = w / h;
-    cam.updateProjectionMatrix();
+    this.views.setAspect(w / h);
   }
 
   /**

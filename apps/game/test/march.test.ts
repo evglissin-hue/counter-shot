@@ -1,0 +1,218 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { dailyId, dailySiege, SIEGES } from "@keepfall/content";
+import { readingTime, reword, Voice } from "../src/march/voice";
+import { BEATS, Beats, MUTED, pressWords, type BeatCtx, type Fall } from "../src/march/beats";
+import { Hints, type HintCtx } from "../src/march/hints";
+import { loadMarch, MARCH_KEY, nextSiege, numeral, record, saveMarch, sealsWon, unlocked } from "../src/march/progress";
+import { chargeFor, onArc } from "../src/march/charge";
+import { bestLine, DAILY_KEY, dateWords, loadDays, recordDay, saveDays, shareLine, week } from "../src/march/today";
+import type { MatchInfo } from "../src/protocol";
+
+const store = () => {
+  const m = new Map<string, string>();
+  return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v), m };
+};
+
+// ---- the voice ------------------------------------------------------------------------
+
+test("one line at a time: a heavier one cuts in, a lighter one waits its turn, idle talk is let go", () => {
+  let now = 0;
+  const v = new Voice(() => now);
+  assert.ok(v.say("Left of it. Come right.", { prio: 1 }));
+  assert.equal(v.tick()?.text, "Left of it. Come right.");
+  assert.equal(v.say("Nice morning.", { prio: 0 }), false);
+  v.say("Marked.", { prio: 1 });
+  assert.equal(v.tick()?.text, "Left of it. Come right.", "the second waits");
+  v.say("They are in the courtyard!", { prio: 3, tone: "bad" });
+  assert.equal(v.tick()?.text, "They are in the courtyard!");
+  now += readingTime("They are in the courtyard!") + 1;
+  assert.equal(v.tick()?.text, "Marked.");
+  now += 8000;
+  assert.equal(v.tick(), null);
+});
+
+test("the same thing is not said twice in a row, and what has waited too long is not said at all", () => {
+  let now = 0;
+  const v = new Voice(() => now);
+  assert.ok(v.say("They are at the gate.", { key: "gate" }));
+  now += 5000;
+  assert.equal(v.say("They are at the gate.", { key: "gate" }), false);
+  now += 6000;
+  assert.ok(v.say("They are at the gate.", { key: "gate", ms: 7400 }));
+  v.say("The masons would like paying.");
+  now += 7401;
+  assert.equal(v.tick(), null, "stale news");
+});
+
+test("no line is up for less than it takes to read", () => {
+  for (const s of SIEGES) for (const b of BEATS[s.id]) for (const t of typeof b.say === "string" ? [b.say] : b.say) assert.ok(readingTime(t) >= 1500 + Math.min(6000, t.length * 40), t);
+});
+
+test("the game's notes come out in his words, or not at all", () => {
+  assert.equal(reword("Your gate is under attack", "bad")?.text, "They are at the gate.");
+  assert.equal(reword("Enemy mortar silenced", "good")?.text, "That is their mortar quiet.");
+  assert.equal(reword("Enemy masons repairing the gate", "info"), null);
+  assert.equal(reword("Your courtyard is being stormed", "bad")?.prio, 3);
+  assert.equal(reword("Something nobody thought of", "info")?.text, "Something nobody thought of.");
+});
+
+// ---- the beats ------------------------------------------------------------------------
+
+const info = (o: Partial<MatchInfo> = {}) => ({ tick: 0, shots: [0, 0], canMark: [], gateOpen: [false, false], order: 1, siege: { done: 0, need: 2, honours: [0, 0, 0] }, ...o }) as unknown as MatchInfo;
+const ctx = (o: Partial<Omit<BeatCtx, "since">> = {}): Omit<BeatCtx, "since"> => ({ t: 1, idle: 0, shots: 0, info: info(), me: 1, foe: 0, gun: "longGun", view: "sight", fall: null, keepHolds: 1, ...o });
+const fell = (over: number, right: number, y = 0): Fall => ({ weapon: "longGun", over, right, y, n: 1 });
+
+test("every siege has a good morning, and none of his lines has a dash or runs on", () => {
+  for (const s of SIEGES) {
+    const list = BEATS[s.id];
+    assert.ok(list?.some((b) => b.id === "hello"), s.id);
+    for (const b of list) for (const t of typeof b.say === "string" ? [b.say] : b.say) {
+      assert.ok(!/[\u2013\u2014]/.test(t), t);
+      assert.ok(t.length <= 110, `${t.length}: ${t}`);
+      for (const touch of [false, true]) assert.ok(!/[{}]/.test(pressWords(t, touch)), t);
+    }
+  }
+  for (const id of Object.keys(MUTED)) assert.ok(SIEGES.some((s) => s.id === id));
+});
+
+test("the toll: he greets you once, calls the fall of each shot, and says when the first is down", () => {
+  const b = new Beats();
+  b.start("toll");
+  assert.match(b.due(ctx())[0].text, /^Morning, captain/);
+  assert.equal(b.due(ctx({ t: 2 })).length, 0);
+  assert.equal(b.due(ctx({ t: 5, shots: 1, fall: fell(-20, 0) }))[0].text, "Short. Lift her a touch.");
+  assert.equal(b.due(ctx({ t: 9, shots: 1, fall: fell(0, 20) }))[0].text, "Right of it. Come left.");
+  assert.equal(b.due(ctx({ t: 13, shots: 1, fall: fell(-18, 1) }))[0].text, "Grass again. A hair higher.", "the next way of saying it");
+  assert.match(b.due(ctx({ t: 17, shots: 1, fall: fell(1, 1, 9) }))[0].text, /hat off/);
+  const one = b.due(ctx({ t: 20, shots: 1, info: info({ siege: { done: 1, need: 2, honours: [0, 0, 0] } }) }));
+  assert.ok(one.some((x) => x.text === "And down she comes. Now the other." && x.o.prio === 3));
+  b.start("toll");
+  assert.equal(b.due(ctx()).length, 1, "a new day, a new good morning");
+});
+
+test("the gate: he gives the word once it is open, and again if nobody moves", () => {
+  const b = new Beats();
+  b.start("gate");
+  b.due(ctx());
+  const open = info({ gateOpen: [true, false], order: 1 } as Partial<MatchInfo>);
+  assert.match(b.due(ctx({ t: 30, info: open }))[0].text, /gate is open/);
+  assert.equal(b.due(ctx({ t: 36, info: open })).length, 0);
+  assert.match(b.due(ctx({ t: 46, info: open }))[0].text, /waiting for the word/);
+  assert.equal(b.due(ctx({ t: 70, info: info({ gateOpen: [true, false], order: 2 } as Partial<MatchInfo>) })).length, 0, "once they go he leaves them to it");
+});
+
+// ---- the hints --------------------------------------------------------------------------
+
+const hint = (o: Partial<HintCtx> = {}): HintCtx => ({ t: 20, view: "sight", locked: true, touch: false, pad: false, gun: "longGun", loaded: true, shots: 0, guns: 4, shows: SIEGES[7].shows, canVolley: false, gold: 0, building: false, ...o });
+
+test("one key at a time, gone once it has been used, and kept gone", () => {
+  const s = store();
+  const h = new Hints(s);
+  assert.deepEqual(h.next(hint({ locked: false }))?.keys, ["Click"]);
+  assert.equal(h.next(hint())?.text, "aim, and fire");
+  for (let i = 0; i < 3; i++) h.use("fire");
+  assert.equal(h.next(hint())?.text, "change guns");
+  const again = new Hints(s);
+  assert.equal(again.next(hint())?.text, "change guns");
+  assert.deepEqual(new Hints(null).next(hint({ touch: true }))?.keys, ["Drag"], "a finger is told what a finger does");
+});
+
+test("nothing is hinted at before the siege that teaches it", () => {
+  const h = new Hints(null);
+  for (let i = 0; i < 3; i++) h.use("fire"), h.use("take");
+  assert.equal(h.next(hint({ shows: SIEGES[0].shows, guns: 1, canVolley: true, gold: 500 })), null);
+});
+
+// ---- the march --------------------------------------------------------------------------
+
+test("the road opens one castle at a time and a win is kept", () => {
+  const s = store();
+  let m = loadMarch(s);
+  assert.ok(unlocked(m, "toll") && !unlocked(m, "ford"));
+  assert.equal(nextSiege(m), "toll");
+  const lost = record(m, "toll", { won: false, honours: [1, 1, 1], ticks: 100, shots: 2 });
+  assert.equal(sealsWon(lost.march), 0, "a lost siege earns nothing");
+  const won = record(lost.march, "toll", { won: true, honours: [1, -1, 0], ticks: 3000, shots: 4 });
+  m = won.march;
+  assert.deepEqual(won.news, { fresh: [true, false, false], first: true, faster: false });
+  assert.deepEqual([m.toll.won, m.toll.best, m.toll.shots, m.toll.tries], [true, 3000, 4, 2]);
+  assert.ok(unlocked(m, "ford") && !unlocked(m, "powder"));
+  // Seals add up over tries; the best time and the fewest shots stay.
+  const better = record(m, "toll", { won: true, honours: [-1, 1, -1], ticks: 2000, shots: 9 });
+  assert.deepEqual(better.march.toll.seals, [true, true, false]);
+  assert.deepEqual([better.news.faster, better.march.toll.best, better.march.toll.shots], [true, 2000, 4]);
+  saveMarch(s, better.march);
+  assert.deepEqual(loadMarch(s), better.march);
+});
+
+test("junk in the browser's store is a fresh march, not a broken one", () => {
+  const s = store();
+  for (const raw of ["", "nonsense", "[]", '{"toll":7}', '{"toll":{"won":"yes","seals":"all","best":-4}}']) {
+    s.m.set(MARCH_KEY, raw);
+    const m = loadMarch(s);
+    assert.deepEqual(m.toll, { won: false, seals: [false, false, false], best: 0, shots: 0, tries: 0 }, raw);
+  }
+  const blocked = { getItem: () => { throw new Error("blocked"); }, setItem: () => { throw new Error("blocked"); } };
+  saveMarch(blocked, loadMarch(blocked));
+});
+
+test("the last castle stays the next one once all are down", () => {
+  let m = loadMarch(null);
+  for (const s of SIEGES) m = record(m, s.id, { won: true, honours: [1, 1, 1], ticks: 60, shots: 1 }).march;
+  assert.equal(nextSiege(m), "keepfall");
+  assert.equal(sealsWon(m), 24);
+  assert.deepEqual([1, 4, 8].map(numeral), ["I", "IV", "VIII"]);
+});
+
+// ---- the mortar's arc --------------------------------------------------------------------
+
+test("the arc runs from near at its foot to far at its head", () => {
+  assert.equal(chargeFor(20, 170, 95), 0.5);
+  assert.equal(chargeFor(20, 170, 10), null);
+  assert.equal(chargeFor(20, 170, 171), null);
+  assert.ok(onArc(0).y > 60 && onArc(1).y < -60, "screen y grows downwards");
+  assert.ok(Math.abs(onArc(0.5).y) < 1e-9);
+});
+
+// ---- today's siege --------------------------------------------------------------------------
+
+test("the day's best is the fewest shots, then the quickest, and the line says so", () => {
+  const s = store(), day = 20809;
+  let d = loadDays(s);
+  assert.equal(bestLine(d[day]), "Not fought yet");
+  d = recordDay(d, day, { won: false, honours: [0, 0, 0], ticks: 900, shots: 1 }).days;
+  assert.equal(bestLine(d[day]), "One try, not taken yet");
+  let r = recordDay(d, day, { won: true, honours: [1, -1, 1], ticks: 3240, shots: 5 });
+  assert.deepEqual([r.news.best, r.news.fresh], [true, [true, false, true]]);
+  r = recordDay(r.days, day, { won: true, honours: [1, -1, 1], ticks: 3000, shots: 6 });
+  assert.equal(r.news.best, false, "quicker, but with more shots");
+  r = recordDay(r.days, day, { won: true, honours: [1, 1, 1], ticks: 3250, shots: 3 });
+  assert.deepEqual([r.news.best, r.days[day].tries, r.days[day].seals], [true, 4, [true, true, true]]);
+  assert.equal(bestLine(r.days[day]), "Your best: 3 shots, 0:54");
+  assert.equal(dateWords(day), "22 December");
+  assert.equal(shareLine(dailySiege(day), day, r.days[day]), `Keepfall, 22 December. ${dailySiege(day).order}: 3 shots, 0:54.`);
+  saveDays(s, r.days);
+  assert.deepEqual(loadDays(s), r.days);
+  const w = week(r.days, day);
+  assert.deepEqual(w.map((x) => x.date), [16, 17, 18, 19, 20, 21, 22]);
+  assert.deepEqual([w[6].shots, w[6].today, w[5].shots], [3, true, null]);
+});
+
+test("the book of days keeps two months and shrugs at junk", () => {
+  let d = loadDays(null);
+  for (let k = 0; k < 80; k++) d = recordDay(d, 20000 + k, { won: true, honours: [1, 1, 1], ticks: 60, shots: 1 }).days;
+  assert.equal(Object.keys(d).length, 60);
+  assert.ok(d[20079] && !d[20000]);
+  const s = store();
+  for (const raw of ["x", "[1]", '{"a":1,"20809":{"shots":"many"}}']) {
+    s.m.set(DAILY_KEY, raw);
+    for (const r of Object.values(loadDays(s))) assert.deepEqual(r, { won: false, shots: 0, ticks: 0, tries: 0, seals: [false, false, false] });
+  }
+});
+
+test("the day's siege has the sergeant's lines too", () => {
+  const b = new Beats();
+  b.start(dailyId(20809));
+  assert.match(b.due(ctx())[0].text, /^One castle, captain/);
+});

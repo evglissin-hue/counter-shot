@@ -12,6 +12,7 @@ import type { UnitKind } from "./army";
 import type { BuildingKind } from "./buildings";
 import type { CastleLayout } from "./castle";
 import { CASTLE_SHAPE } from "./castle";
+import { dailyDay, dailySiege } from "./daily";
 import type { RouteName } from "./map";
 import type { OrganKind } from "./organs";
 import { structureList } from "./structure";
@@ -46,8 +47,8 @@ export type SiegeHonour =
   | { kind: "kills"; min: number }
   /** Your gate never took a blow. */
   | { kind: "gate" }
-  /** None of your guns was knocked out. */
-  | { kind: "gunsKept" }
+  /** At most so many times a gun of yours was knocked out. */
+  | { kind: "gunsKept"; max: number }
   /** One of their organs brought down (their bell). */
   | { kind: "organ"; organ: OrganKind }
   /** Their gate broken open. */
@@ -323,11 +324,11 @@ export const SIEGES: MarchSiege[] = [
     order: "Silence all four of their guns",
     toy: "The volley",
     won: "Three of the brothers have surrendered. The fourth would like his gun back.",
-    honours: ["Lose no gun of your own", "Done in three minutes", "Order three volleys"],
+    honours: ["Lose no more than one gun", "Done in three minutes", "Order three volleys"],
     ai: { name: "knight", level: { warmup: 12 * 60, counter: 0.9, counterRest: 20 * 60, raids: false, cut: 0, organs: false, gangs: false, firstErr: 0.02, noise: 0.006 }, plan: [] },
     rules: {
       goal: { kind: "guns", count: 4 },
-      honours: [{ kind: "gunsKept" }, { kind: "time", max: 180 }, { kind: "volleys", min: 3 }],
+      honours: [{ kind: "gunsKept", max: 1 }, { kind: "time", max: 180 }, { kind: "volleys", min: 3 }],
       guns: [["longGun", "mortar", "chainShot", "swivel", NONE, NONE, NONE, NONE], ["longGun", "mortar", "chainShot", "swivel", "longGun", NONE, NONE, NONE]],
       buildings: [[{ plot: 0, kind: "barracks" }, { plot: 5, kind: "magazine" }], [{ plot: 0, kind: "barracks" }, { plot: 5, kind: "magazine" }]],
       gold: [0, 0],
@@ -443,8 +444,10 @@ export const SIEGES: MarchSiege[] = [
   },
 ];
 
+/** A siege by its id: one of the eight on the road, or a day's ("daily:20809"). */
 export function marchSiege(id: string): MarchSiege | null {
-  return SIEGES.find((s) => s.id === id) ?? null;
+  const day = dailyDay(id);
+  return day !== null ? dailySiege(day) : SIEGES.find((s) => s.id === id) ?? null;
 }
 
 /** A fixed hash of a few whole numbers to 0..1 (plain integer arithmetic: the same everywhere). */

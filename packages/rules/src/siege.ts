@@ -199,7 +199,7 @@ export class Siege {
           broken = this.gateLeaves.some((id) => (m.army.gateHits.get(id) ?? 0) > 0 || m.world.castle.dynamic[id] === 1);
           break;
         case "gunsKept":
-          broken = this.gunsLost > 0;
+          broken = this.gunsLost > h.max;
           break;
         case "without":
           broken = this.fired[h.weapon] > 0;

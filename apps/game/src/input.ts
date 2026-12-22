@@ -68,6 +68,10 @@ export class Input {
   usedPad = false;
   /** The left mouse button is down with the gun taken (the mortar's charge goes in while it is held). */
   private mouse0 = false;
+  /** A phone or a tablet: one finger aims, two look closer, and the page's fire button is the trigger. */
+  touch = false;
+  /** How far two fingers have spread since the last read (1: not at all). */
+  pinch = 1;
 
   constructor(private canvas: HTMLCanvasElement) {
     window.addEventListener("keydown", (e) => {
@@ -96,6 +100,7 @@ export class Input {
       this.mouse0 = false;
     });
     canvas.addEventListener("mousedown", (e) => {
+      if (this.touch) return; // the finger's own shadow
       if (e.button === 0) {
         if (!this.locked) {
           const refused = () => (this.lockRefusedAt = performance.now());
@@ -142,6 +147,46 @@ export class Input {
 
   down(code: string): boolean {
     return this.keys.has(code);
+  }
+
+  /** Take fingers instead of a mouse: the gun is always taken, and a drag on the field turns it. */
+  useTouch() {
+    this.touch = this.locked = true;
+    const at = new Map<number, { x: number; y: number }>();
+    const spread = () => {
+      const [a, b] = [...at.values()];
+      return a && b ? Math.hypot(a.x - b.x, a.y - b.y) : 0;
+    };
+    this.canvas.addEventListener("pointerdown", (e) => {
+      if (e.pointerType === "mouse") return;
+      at.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    });
+    const up = (e: PointerEvent) => at.delete(e.pointerId);
+    window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", up);
+    window.addEventListener("pointermove", (e) => {
+      const was = at.get(e.pointerId);
+      if (!was) return;
+      if (at.size === 1) {
+        this.mouseX += e.clientX - was.x;
+        this.mouseY += e.clientY - was.y;
+      }
+      const before = at.size === 2 ? spread() : 0;
+      at.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (before > 12) this.pinch *= spread() / before;
+    });
+  }
+
+  /** The page's fire button went down or came up. */
+  trigger(on: boolean) {
+    if (on) this.edges.add("Mouse0");
+    this.mouse0 = on;
+  }
+
+  /** A button on the page stands in for a key held down (the mason's eye on a phone). */
+  hold(code: string, on: boolean) {
+    if (on) this.keys.add(code);
+    else this.keys.delete(code);
   }
 
   /** Is a fire control held down now: Space, the mouse button with the gun taken, or the gamepad's right trigger? */

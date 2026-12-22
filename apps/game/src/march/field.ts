@@ -32,6 +32,8 @@ export interface FieldState {
   guns: GunToken[];
   current: number;
   rack: boolean;
+  /** The war table has something to order. */
+  table: boolean;
   gold: number | null;
   income: number;
   /** The volley: none to order, ready, or seconds until it is. */
@@ -40,6 +42,11 @@ export interface FieldState {
   hint: { keys: string[]; text: string } | null;
   seals: readonly number[] | null;
   sealText: readonly string[] | null;
+  /** The trigger's word (a phone): what a press does now, and whether it can. */
+  trigger: { word: string; ready: boolean } | null;
+  /** Looking through the glass (a phone), and whether this siege has the mason's eye. */
+  glass: boolean;
+  eye: boolean;
 }
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, html = ""): HTMLElementTagNameMap[K] => {
@@ -55,7 +62,14 @@ export interface FieldActions {
   table(): void;
   build(): void;
   volley(): void;
+  /** A phone's trigger went down or came up; its glass was tapped; its eye was pressed or let go. */
+  trigger(on: boolean): void;
+  glass(): void;
+  eye(on: boolean): void;
 }
+
+const GLASS = '<svg class="art" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="10" cy="10" r="6.2"/><path d="m14.8 14.8 6 6"/></svg>';
+const EYE = '<svg class="art" viewBox="0 0 28 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="M2 10C6 4 10 2.4 14 2.4S22 4 26 10c-4 6-8 7.600-12 7.600S6 16 2 10z"/><circle cx="14" cy="10" r="3.600" fill="currentColor" stroke="none"/></svg>';
 
 export class Field {
   readonly root = el("div", "field");
@@ -78,6 +92,9 @@ export class Field {
   private volley = el("button", "f-volley");
   private menu = el("button", "f-menu", '<i></i><i></i><i></i>');
   private table = el("button", "f-table");
+  private trig = el("button", "f-trigger");
+  private glass = el("button", "f-glass", GLASS);
+  private eye = el("button", "f-glass f-eye", EYE);
   readonly right = el("div", "f-right");
   private tokens: HTMLButtonElement[] = [];
   private seen = new Map<HTMLElement, string>();
@@ -99,7 +116,9 @@ export class Field {
     this.table.title = "The war table (Tab)";
     this.voice.setAttribute("role", "status");
     this.voice.setAttribute("aria-live", "polite");
-    this.root.append(this.top, this.foot, this.purse, this.volley, this.right, this.menu, this.table);
+    this.glass.setAttribute("aria-label", "Look closer");
+    this.eye.setAttribute("aria-label", "Hold for the mason's eye");
+    this.root.append(this.top, this.foot, this.purse, this.volley, this.right, this.menu, this.table, this.trig, this.glass, this.eye);
     host.append(this.root);
     const press = (b: HTMLElement, fn: () => void) =>
       b.addEventListener("click", () => {
@@ -110,6 +129,30 @@ export class Field {
     press(this.table, () => this.act.table());
     press(this.purse, () => this.act.build());
     press(this.volley, () => this.act.volley());
+    press(this.glass, () => this.act.glass());
+    // Held buttons: the trigger (a mortar charges while it is down) and the eye.
+    const held = (b: HTMLElement, fn: (on: boolean) => void) => {
+      let on = false;
+      b.addEventListener("pointerdown", (e) => {
+        e.preventDefault();
+        try {
+          b.setPointerCapture?.(e.pointerId);
+        } catch {
+          // the finger is already gone
+        }
+        on = true;
+        fn(true);
+      });
+      const up = () => {
+        if (on) fn(false);
+        on = false;
+      };
+      b.addEventListener("pointerup", up);
+      b.addEventListener("pointercancel", up);
+      b.addEventListener("contextmenu", (e) => e.preventDefault());
+    };
+    held(this.trig, (on) => this.act.trigger(on));
+    held(this.eye, (on) => this.act.eye(on));
   }
 
   /** Set a node's HTML when it changed. */
@@ -173,7 +216,15 @@ export class Field {
       this.volley.classList.toggle("wait", wait);
       this.set(this.volley, wait ? `<b>Volley</b><small>${Math.ceil(s.volley as number)} s</small>` : "<b>Volley</b><kbd>F</kbd>");
     }
-    this.show(this.table, s.rack);
+    this.show(this.table, s.table || !sight);
+    this.show(this.trig, sight && !!s.trigger);
+    if (s.trigger) {
+      this.set(this.trig, `<span>${s.trigger.word}</span>`);
+      this.trig.classList.toggle("wait", !s.trigger.ready);
+    }
+    this.show(this.glass, sight && !!s.trigger);
+    this.glass.classList.toggle("on", s.glass);
+    this.show(this.eye, sight && !!s.trigger && s.eye);
     this.set(this.table, sight ? `${BANNER}<span>War table</span><kbd>Tab</kbd>` : `${GUN_ART.longGun}<span>To the guns</span><kbd>Tab</kbd>`);
     // The voice.
     const L = s.line;
@@ -207,10 +258,11 @@ export class Field {
       });
       this.seen.clear();
     }
+    // Where guns can be bought, one empty place shows: the next.
+    const next = s.gold !== null ? s.guns.findIndex((t) => t.weapon === null) : -1;
     s.guns.forEach((t, i) => {
       const b = this.tokens[i];
-      // An empty slot shows only where guns can be bought.
-      this.show(b, t.weapon !== null || s.gold !== null);
+      this.show(b, t.weapon !== null || i === next || i === s.current);
       const cls = `gt ${t.state}${i === s.current ? " on" : ""}`;
       if (b.className !== cls) b.className = cls;
       const load = String(Math.round(t.load * 60) / 60);

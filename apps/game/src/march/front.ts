@@ -11,8 +11,18 @@ import { numeral, nextSiege, sealsWon, unlocked, type March, type News } from ".
 
 export type Page = "title" | "road" | "brief" | "end" | "skirmish" | "pause" | "gone";
 
+/** Today's siege, as its pages tell it. */
+export interface TodayPage {
+  /** "22 December". */
+  date: string;
+  /** How the day stands: "Your best: 4 shots, 0:54". */
+  best: string;
+  seals: readonly boolean[];
+  week: Array<{ date: number; shots: number | null; today: boolean }>;
+}
+
 export type FrontAct =
-  | { do: "road" | "title" | "skirmish" | "online" | "practice" | "replay" | "feats" | "settings" | "field" | "resume" | "again" | "leave" | "save" | "surrender" | "numbers" | "sound" | "last" | "next" }
+  | { do: "road" | "title" | "skirmish" | "online" | "practice" | "replay" | "feats" | "settings" | "field" | "resume" | "again" | "leave" | "save" | "surrender" | "numbers" | "sound" | "last" | "next" | "today" | "copy" }
   | { do: "siege"; id: string }
   | { do: "fight"; level: Difficulty; light: string };
 
@@ -31,6 +41,8 @@ export interface EndPage {
   tip: string;
   /** Another siege follows (won, and not the last). */
   onward: boolean;
+  /** Today's siege: how the day stands, and the line to send a friend (once it is won). */
+  today: (TodayPage & { share: string }) | null;
   replay: boolean;
 }
 
@@ -130,7 +142,7 @@ export class Front {
     if (on && b && document.activeElement === document.body) b.focus({ preventScroll: true });
   }
 
-  title(m: March, o: { sound: boolean }) {
+  title(m: March, o: { sound: boolean; today: { order: string; best: string; done: boolean } }) {
     const next = SIEGES.find((s) => s.id === nextSiege(m))!;
     const begun = SIEGES.some((s) => m[s.id]?.won || (m[s.id]?.tries ?? 0) > 0);
     const over = SIEGES.every((s) => m[s.id]?.won);
@@ -141,6 +153,7 @@ export class Front {
         <p class="fp-sub">Eight castles, one road, and a great deal of powder</p>
         <nav class="fp-nav">
           <button data-do="road" data-first><b>${begun ? "The march" : "Begin the march"}</b><span>${over ? `The whole road, with ${sealsWon(m)} of ${SIEGES.length * 3} seals` : begun ? `Next: ${next.name}` : "A campaign in eight short sieges"}</span></button>
+          <button data-do="today"><b>Today's siege</b><span>${o.today.done ? o.today.best : `${o.today.order}, in the fewest shots`}</span></button>
           <button data-do="skirmish"><b>Skirmish</b><span>A full match against a castle of your choosing</span></button>
           <button data-do="online"><b>Against a friend</b><span>The same match, two laptops</span></button>
           <button data-do="practice"><b>The range</b><span>Every gun, nobody shooting back</span></button>
@@ -186,18 +199,24 @@ export class Front {
     );
   }
 
-  brief(s: MarchSiege, m: March) {
-    const r = m[s.id];
+  /** The week behind you, a stroke for each day. */
+  private weekHtml(w: TodayPage["week"]): string {
+    return `<ol class="fp-week" aria-label="This week">${w.map((d) => `<li class="${d.today ? "today" : ""}${d.shots === null ? " none" : ""}"><b>${d.shots ?? "&middot;"}</b><span>${d.date}</span></li>`).join("")}</ol>`;
+  }
+
+  brief(s: MarchSiege, m: March, today: TodayPage | null = null) {
+    const r = today ? { seals: today.seals } : m[s.id];
     this.open(
       "brief",
       `<div class="fp-sheet" style="--cloth:${hex(s.lord.cloth)}">
-        <p class="fp-num">${numeral(s.n)}</p>
+        <p class="fp-num${today ? " fp-date" : ""}">${today ? today.date : numeral(s.n)}</p>
         <h2>${s.name}</h2>
         <p class="fp-lord"><i class="flag"></i>${s.lord.name}, ${s.lord.style}</p>
         <p class="fp-story">${s.brief}</p>
-        <dl class="fp-orders"><dt>Your order</dt><dd>${s.order}</dd><dt>New to you</dt><dd>${s.toy}</dd></dl>
+        <dl class="fp-orders"><dt>Your order</dt><dd>${s.order}</dd>${today ? `<dt>Today</dt><dd>${today.best}</dd>` : `<dt>New to you</dt><dd>${s.toy}</dd>`}</dl>
         <ul class="fp-seals" aria-label="Seals to earn">${s.honours.map((h, k) => `<li class="${r?.seals[k] ? "got" : ""}">${sealArt(!!r?.seals[k])}<span>${h}</span></li>`).join("")}</ul>
-        <p class="fp-go"><button class="big" data-do="field" data-first disabled>Take the field</button><button class="quiet" data-do="road">Back to the road</button></p>
+        <p class="fp-go"><button class="big" data-do="field" data-first disabled>Take the field</button>${today ? '<button class="quiet" data-do="title">Back</button>' : '<button class="quiet" data-do="road">Back to the road</button>'}</p>
+        ${today ? this.weekHtml(today.week) : ""}
       </div>`,
     );
     this.ready(false);
@@ -214,14 +233,16 @@ export class Front {
     this.open(
       "end",
       `<div class="fp-sheet" style="--cloth:${s ? hex(s.lord.cloth) : "#a3202a"}">
-        <p class="fp-num">${s ? numeral(s.n) : ""}</p>
+        <p class="fp-num${e.today ? " fp-date" : ""}">${e.today ? e.today.date : s ? numeral(s.n) : ""}</p>
         <h2>${e.title}</h2>
         ${s ? `<p class="fp-lord"><i class="flag"></i>${s.name}</p>` : ""}
         <p class="fp-story">${e.line}</p>
         ${seals}
         <p class="fp-tally"><span><b>${e.time}</b>${e.best}</span><span><b>${e.shots}</b>${e.shots === 1 ? "shot" : "shots"}</span><span><b>${e.fallen[1]}</b>of theirs down</span><span><b>${e.fallen[0]}</b>of ours</span></p>
+        ${e.today?.share ? `<p class="fp-share"><span>${e.today.share}</span><button data-do="copy">Copy</button></p>` : ""}
         ${e.tip ? `<p class="fp-tip">${e.tip}</p>` : ""}
-        <p class="fp-go">${e.onward ? '<button class="big" data-do="next" data-first>Onward</button><button class="quiet" data-do="again">Fight it again</button>' : `<button class="big" data-do="again" data-first>${e.won ? "Fight it again" : "Once more"}</button>`}${s ? '<button class="quiet" data-do="road">The road</button>' : '<button class="quiet" data-do="title">Leave the field</button>'}</p>
+        <p class="fp-go">${e.onward ? '<button class="big" data-do="next" data-first>Onward</button><button class="quiet" data-do="again">Fight it again</button>' : `<button class="big" data-do="again" data-first>${e.won ? "Fight it again" : "Once more"}</button>`}${s && !e.today ? '<button class="quiet" data-do="road">The road</button>' : '<button class="quiet" data-do="title">Leave the field</button>'}</p>
+        ${e.today ? this.weekHtml(e.today.week) : ""}
         <p class="fp-foot">${e.replay ? '<button data-do="last">Watch the last blow</button>' : ""}<button data-do="numbers">All the numbers</button><button data-do="save">Save the replay</button></p>
       </div>`,
     );
@@ -245,7 +266,7 @@ export class Front {
     );
   }
 
-  pause(o: { siege: MarchSiege | null; online: boolean; range: boolean; canYield: boolean }) {
+  pause(o: { siege: MarchSiege | null; online: boolean; range: boolean; watching: boolean; canYield: boolean }) {
     this.open(
       "pause",
       `<div class="fp-card" role="dialog" aria-label="Paused">
@@ -253,9 +274,9 @@ export class Front {
         ${o.siege ? `<p class="fp-lord">${numeral(o.siege.n)}. ${o.siege.name}</p><p class="fp-story">${o.siege.order}.</p>` : ""}
         <nav class="fp-list">
           <button data-do="resume" data-first>Back to it</button>
-          ${o.online ? "" : `<button data-do="again">${o.range ? "Rebuild the castles" : "Start again"}</button>`}
+          ${o.online || o.watching ? "" : `<button data-do="again">${o.range ? "Rebuild the castles" : "Start again"}</button>`}
           <button data-do="settings">Settings and keys</button>
-          ${o.range ? "" : '<button data-do="save">Save the replay</button>'}
+          ${o.range || o.watching ? "" : '<button data-do="save">Save the replay</button>'}
           ${o.canYield ? '<button data-do="surrender">Give up the match</button>' : ""}
           <button data-do="leave">Leave the field</button>
         </nav>

@@ -49,6 +49,7 @@ import type { ClearView } from "./clearview";
 import { screenCap, type FlashLight } from "./bursts";
 import { N, qrot } from "./tslUtils";
 import { applyCloudShadow } from "./clouds";
+import { WEATHER } from "./weather";
 
 const SLOTS = 16;
 const CHIPS_PER = 64;
@@ -269,7 +270,7 @@ export class Effects {
       const nz = sqrt(max(float(1).sub(r2d), 0.0));
       const n = vec3(vuv.x, vuv.y, nz);
       const lit = clamp(dot(n, sunView).mul(0.5).add(0.5), 0.0, 1.0);
-      const c = dustCol.mul(mix(0.5, 1.05, lit)).mul(mix(0.85, 1.0, nz)).add(color(0xff8f45).mul(vFlash));
+      const c = dustCol.mul(WEATHER.air).mul(mix(0.5, 1.05, lit)).mul(mix(0.85, 1.0, nz)).add(color(0xff8f45).mul(vFlash));
       return vec4(c, 1.0);
     })();
     m.opacityNode = Fn(() => {

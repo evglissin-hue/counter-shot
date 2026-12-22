@@ -43,6 +43,7 @@ import {
   viewportDepthTexture,
   sin,
 } from "three/tsl";
+import { WEATHER } from "./weather";
 import type { FrameData } from "@keepfall/sim";
 import { EVENT_STRIDE, EventKind } from "@keepfall/sim";
 import { sectionOf, type CastleLayout } from "@keepfall/content";
@@ -130,7 +131,7 @@ export class Haze {
     m.colorNode = Fn(() => {
       const nz = sqrt(max(float(1).sub(dot(vuv, vuv)), 0.0));
       const lit = clamp(dot(vec3(vuv.x, vuv.y, nz), sunView).mul(0.5).add(0.5), 0.0, 1.0);
-      return vec4(base.mul(mix(0.78, 0.98, lit)), 1.0);
+      return vec4(base.mul(WEATHER.air).mul(mix(0.78, 0.98, lit)), 1.0);
     })();
     m.opacityNode = Fn(() => {
       const r2d = dot(vuv, vuv);

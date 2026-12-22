@@ -157,7 +157,7 @@ export interface MatchLine {
    */
   result: {
     winner: 0 | 1 | -1 | null;
-    reason: "keep" | "storm" | "surrender" | "time" | null;
+    reason: "keep" | "storm" | "surrender" | "time" | "goal" | null;
     tick: number;
     hash: { state: string; world: string };
     /** 3.4: a keep win in which the losing keep toppled or crushed in this match (else the floors went: "keep (floors)"). Older lines lack it. */

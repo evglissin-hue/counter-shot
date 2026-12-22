@@ -191,6 +191,7 @@ function build(mode: Mode, seed: number, minions: number, setup: MatchSetup = {}
     const log = (matchLog = new MatchLog());
     match.onInput = (tick, team, input) => log.record(tick, team, input);
     logSetup = makeSetup(mode as LoggedMode, opts, me as 0 | 1, NET_VERSION, layout, mode === "versus" ? (setup.difficulty ?? "knight") : undefined);
+    if (mode === "siege") logSetup.siege = setup.siege;
   }
   navSent = -1;
   bridgesSent = -1;

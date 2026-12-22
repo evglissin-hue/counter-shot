@@ -6,7 +6,7 @@
 //
 // No DOM, no worker here: Node tests use this module as the page does.
 
-import { AI_LEVELS, buildLayout, BODY_CAP, BUILDING_WORKS, BUILDINGS, GAME_LAYOUT, GOLD, GUN_HITS, KEG, LADDER, MATCH, MATCH_EMPLACEMENTS, MUSKET, PLOTS, REMOUNT, REPAIR, START_BUILDINGS, STORM, UNITS, UNMANNED, UPGRADES, WAVES, WEAPONS, type CastleLayout, type Difficulty } from "@keepfall/content";
+import { AI_LEVELS, buildLayout, BODY_CAP, BUILDING_WORKS, BUILDINGS, GAME_LAYOUT, GOLD, GUN_HITS, KEG, LADDER, marchSiege, MATCH, MATCH_EMPLACEMENTS, MUSKET, PLOTS, REMOUNT, REPAIR, START_BUILDINGS, STORM, UNITS, UNMANNED, UPGRADES, WAVES, WEAPONS, type CastleLayout, type Difficulty } from "@keepfall/content";
 import { hashString } from "@keepfall/core";
 import { MATCH_RULES_VERSION, type MatchInput, type MatchOptions } from "@keepfall/rules";
 import { RULES_VERSION } from "@keepfall/sim";
@@ -23,6 +23,8 @@ export interface ReplaySetup {
   opts: MatchOptions;
   /** The AI's difficulty (for the label only: the log holds what it did). */
   difficulty?: Difficulty;
+  /** The siege it was (its id), for its name and its colours: its rules are in opts. */
+  siege?: string;
   /** The team the saver played. */
   team: 0 | 1;
   rulesVersion: number;
@@ -131,7 +133,7 @@ export function replayFileName(d = new Date()): string {
 }
 
 const KINDS = ["fire", "aim", "order", "route", "man", "repair", "surrender", "build", "buy", "upgrade", "barracks", "mark", "salvo", "powder", "buttress"];
-const MODES = ["versus", "guided", "online"];
+const MODES: readonly string[] = ["versus", "guided", "online", "siege"] satisfies LoggedMode[];
 /** A bound against a file made to hang the page: no match is longer than this. */
 const MAX_TICKS = 200000;
 const MAX_INPUTS = 400000;
@@ -170,7 +172,7 @@ export function readLog(text: string, now: Versions = currentVersions()): ReadRe
 /** A line for the menu: what was played and how long it ran. */
 export function describeLog(log: ReplayFile): string {
   const s = log.setup;
-  const label = s.mode === "versus" ? `Versus AI${s.difficulty ? `: ${AI_LEVELS[s.difficulty].name}` : ""}` : s.mode === "guided" ? "Guided match" : "Online match";
+  const label = s.mode === "siege" ? marchSiege(s.siege ?? "")?.name ?? "A siege" : s.mode === "versus" ? `Versus AI${s.difficulty ? `: ${AI_LEVELS[s.difficulty].name}` : ""}` : s.mode === "guided" ? "Guided match" : "Online match";
   const secs = Math.round(log.final.tick / 60);
   return `${label}, ${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, "0")}`;
 }

@@ -433,7 +433,7 @@ export class BuildWheel {
     // Gold first (the cheapest and the one a new castle wants), then waves, then upgrades.
     for (const k of ["mill", "barracks", "foundry", "magazine", "spotter"] as BuildingKind[]) {
       const b = BUILDINGS[k];
-      if (k === "magazine" && s.powder === null) continue; // a match without powder has no use for one
+      if ((k === "magazine" || k === "mill") && s.powder === null) continue; // a match without powder has no use for either
       const one = k === "magazine" && hasMagazine;
       const free = freeFor(k);
       const ok = free !== undefined && s.gold >= b.cost && !one;
@@ -449,18 +449,27 @@ export class BuildWheel {
       const why = powderBuyWhy(s.powder ?? null, s.gold);
       out.push({ label: `Powder, ${POWDER.buy.charges} for ${POWDER.buy.gold} gold`, icon: "keg", group: "Supplies", detail: why || "Into the magazine at once", cost: POWDER.buy.gold, ok: !why, short: why.startsWith("Not enough gold"), input: { kind: "powder" } });
     }
-    s.guns.forEach((e, slot) => {
-      if (!e.empty) return;
-      const kinds = e.allowed ?? [];
-      const cheapest = Math.min(...kinds.map((k) => WEAPON_COST[k]));
-      const down = s.mountDown?.[slot] === true;
-      out.push({ label: `Gun for slot ${slot + 1}`, icon: kinds.length === 1 && kinds[0] === "mortar" ? "mortar" : "gun", group: "Guns", short: !down && s.gold < cheapest, detail: down ? "Its masonry is down: masons first" : kinds.map((k) => WEAPONS[k].name.toLowerCase()).join(", "), cost: cheapest, from: kinds.length > 1, ok: !down && s.gold >= cheapest, input: null, sub: SLOT + slot });
-    });
-    if (s.guns.some((e) => !e.empty && !e.upgrade && upgradesFor(e.weapon).length)) {
-      out.push({ label: "Upgrade a gun", icon: "upgrade", group: "Works", detail: s.foundry ? "One per gun" : "Needs a working Foundry", cost: 0, ok: s.foundry, input: null, sub: UPGRADE_LIST });
+    // Guns: one row for the next empty place on the wall and one for the second mortar's (a place pressed in the rack opens its own page).
+    const down = (slot: number) => s.mountDown?.[slot] === true;
+    const mortarOnly = (e: Emplacement) => e.allowed?.length === 1 && e.allowed[0] === "mortar";
+    const free = s.guns.map((e, slot) => ({ e, slot })).filter((x) => x.e.empty);
+    const wall = free.filter((x) => !mortarOnly(x.e)), pit = free.filter((x) => mortarOnly(x.e));
+    const next = wall.find((x) => !down(x.slot)) ?? wall[0];
+    if (next) {
+      const cheapest = Math.min(...(next.e.allowed ?? []).map((k) => WEAPON_COST[k])), out1 = down(next.slot);
+      out.push({ label: "A gun for the wall", icon: "gun", group: "Guns", short: !out1 && s.gold < cheapest, detail: out1 ? "Its masonry is down: masons first" : "Long gun, chain shot or swivel", cost: cheapest, from: true, ok: !out1 && s.gold >= cheapest, input: null, sub: SLOT + next.slot });
+    }
+    const second = pit.find((x) => !down(x.slot)) ?? pit[0];
+    if (second) {
+      const cost = WEAPON_COST.mortar, out1 = down(second.slot);
+      out.push({ label: "A second mortar", icon: "mortar", group: "Guns", short: !out1 && s.gold < cost, detail: out1 ? "Its masonry is down: masons first" : gunBlurb("mortar"), cost, ok: !out1 && s.gold >= cost, input: { kind: "buy", emplacement: second.e.id, weapon: "mortar" } });
+    }
+    // Upgrades need a foundry: no row for what cannot be had yet.
+    if (s.foundry && s.guns.some((e) => !e.empty && !e.upgrade && upgradesFor(e.weapon).length)) {
+      out.push({ label: "Better a gun", icon: "upgrade", group: "Works", detail: "One upgrade for each", cost: 0, ok: true, input: null, sub: UPGRADE_LIST });
     }
     // 3.4: the keep's buttresses, a page of four faces (front, back, left, right).
-    if (s.buttresses) out.push({ label: "Buttress the keep", icon: "buttress", group: "Works", detail: "Four faces, a stone buttress on the one you choose", cost: BUTTRESS.gold, ok: s.buttresses.some((b) => b === 0) && s.gold >= BUTTRESS.gold, short: s.buttresses.some((b) => b === 0) && s.gold < BUTTRESS.gold, input: null, sub: BUTTRESS_LIST });
+    if (s.buttresses) out.push({ label: "Buttress the keep", icon: "buttress", group: "Works", detail: "Stone against the side you choose", cost: BUTTRESS.gold, ok: s.buttresses.some((b) => b === 0) && s.gold >= BUTTRESS.gold, short: s.buttresses.some((b) => b === 0) && s.gold < BUTTRESS.gold, input: null, sub: BUTTRESS_LIST });
     return out;
   }
 

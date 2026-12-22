@@ -64,6 +64,14 @@ const MORTAR: Beat[] = [
 ];
 
 export const BEATS: Record<string, Beat[]> = {
+  daily: [
+    { id: "hello", when: (c) => c.t > 0.6, prio: 2, say: "One castle, captain, and nobody counting but the whole valley." },
+    { id: "yard", when: (c) => !!c.fall && c.fall.weapon === "mortar" && near(c.fall, 7), prio: 2, tone: "good", say: "That is the place. Same again." },
+    ...RANGING,
+    ...MORTAR,
+    { id: "one", when: (c) => done(c) === 1 && (siege(c)?.need ?? 1) > 1, prio: 2, tone: "good", say: "There is one." },
+    { id: "last", when: (c) => (siege(c)?.need ?? 1) > 1 && done(c) === (siege(c)?.need ?? 1) - 1, prio: 2, tone: "good", say: "One left. Take your time over it." },
+  ],
   toll: [
     { id: "hello", when: (c) => c.t > 0.6, prio: 2, say: "Morning, captain. Two towers still standing. Hit them low and they will not be." },
     { id: "toll-high", often: true, prio: 1, again: 6000, when: (c) => !!c.fall && near(c.fall, 6) && c.fall.y > 5.5 && done(c) === 0, say: ["You have had his hat off. Go for the boots.", "Good line. Lower: it is the foot that holds it up."] },
@@ -71,7 +79,7 @@ export const BEATS: Record<string, Beat[]> = {
     { id: "one", when: (c) => done(c) === 1, prio: 3, tone: "good", say: "And down she comes. Now the other." },
     ...RANGING,
     { id: "slow", when: (c) => c.idle > 16 && c.shots === 0, prio: 0, say: "In your own time, captain. The toll goes up at noon." },
-    { id: "zoom", when: (c) => c.shots >= 2 && done(c) === 0, prio: 1, say: "The right mouse button brings it closer." },
+    { id: "zoom", when: (c) => c.shots >= 2 && done(c) === 0, prio: 1, say: "{zoom} brings it closer." },
   ],
   ford: [
     { id: "hello", when: (c) => c.t > 0.6, prio: 2, say: "Here they come. Chain shot for a crowd, the swivel once they are close." },
@@ -82,7 +90,7 @@ export const BEATS: Record<string, Beat[]> = {
     { id: "bell", when: (c) => !!siege(c) && siege(c)!.need - done(c) <= 30 && siege(c)!.need - done(c) > 0, prio: 2, say: "Half a minute to the bell." },
   ],
   powder: [
-    { id: "hello", when: (c) => c.t > 0.6, prio: 2, say: "You cannot see the magazine from here. The mortar does not care. Hold to charge it, let go to fire." },
+    { id: "hello", when: (c) => c.t > 0.6, prio: 2, say: "You cannot see the magazine from here. The mortar does not care." },
     { id: "yard", when: (c) => !!c.fall && c.fall.weapon === "mortar" && near(c.fall, 9), prio: 2, tone: "good", say: "In the yard! Same again." },
     ...MORTAR,
     { id: "wrong", when: (c) => c.gun === "longGun" && c.shots > 1 && done(c) === 0, prio: 1, say: "The long gun will never clear that wall. Try the mortar." },
@@ -90,25 +98,25 @@ export const BEATS: Record<string, Beat[]> = {
   gate: [
     { id: "hello", when: (c) => c.t > 0.6, prio: 2, say: "Two companies at the bridge. Break that gate and they will go through it." },
     { id: "sally", when: (c) => c.t > 52 && !c.info.gateOpen[c.foe], prio: 2, say: "She is coming out to meet them. Mind our own men." },
-    { id: "send", when: (c) => c.info.gateOpen[c.foe] && c.info.order === 1, prio: 3, ms: 7000, say: "The gate is open! Tab for the war table, then Charge." },
-    { id: "nag", often: true, again: 14000, when: (c) => c.info.gateOpen[c.foe] && c.info.order === 1 && c.since("send") > 13, prio: 2, say: ["They are still waiting for the word. Tab, then Charge.", "An open gate, and nobody going through it."] },
+    { id: "send", when: (c) => c.info.gateOpen[c.foe] && c.info.order === 1, prio: 3, ms: 7000, say: "The gate is open! {Table}, then Charge." },
+    { id: "nag", often: true, again: 14000, when: (c) => c.info.gateOpen[c.foe] && c.info.order === 1 && c.since("send") > 13, prio: 2, say: ["They are still waiting for the word. {Table}, then Charge.", "An open gate, and nobody going through it."] },
   ],
   brothers: [
     { id: "hello", when: (c) => c.t > 0.6, prio: 2, say: "Four guns over there, one brother to each. Watch for the flash, then answer it." },
-    { id: "volley", when: (c) => c.info.canMark.length > 0 && c.t > 6, prio: 2, say: "Good ground, that. Press F and every gun we have fires where it fell." },
+    { id: "volley", when: (c) => c.info.canMark.length > 0 && c.t > 6, prio: 2, say: "Good ground, that. Press {volley} and every gun we have fires where it fell." },
     { id: "one", when: (c) => done(c) === 1, prio: 2, tone: "good", say: "One brother quiet. Three to go." },
     { id: "two", when: (c) => done(c) === 2, prio: 2, tone: "good", say: "Two. They will be blaming each other by now." },
     { id: "three", when: (c) => done(c) === 3, prio: 2, tone: "good", say: "Three. One left, and he is frightened." },
     { id: "pit", when: (c) => c.t > 40 && done(c) < 4, prio: 1, say: "One of them is down in a pit behind the wall. That is mortar work." },
   ],
   winter: [
-    { id: "hello", when: (c) => c.t > 0.6, prio: 2, say: "Nothing in this yard but snow, captain. Press B and put up a second barracks." },
+    { id: "hello", when: (c) => c.t > 0.6, prio: 2, say: "Nothing in this yard but snow, captain. Press {build} and put up a second barracks." },
     { id: "gold", when: (c) => c.t > 40, prio: 1, say: "Every man of theirs you knock down is gold in the chest." },
     { id: "wave", when: (c) => c.t > 70 && c.info.order === 0, prio: 1, say: "A company leaves by the gate every half minute. The war table tells them where to go." },
     { id: "foundry", when: (c) => c.t > 150, prio: 1, say: "A foundry makes a good gun better. So does a second mortar." },
   ],
   quoin: [
-    { id: "hello", when: (c) => c.t > 0.6, prio: 2, say: "Look at the foot of that keep. Hold C and you will see what is carrying the weight." },
+    { id: "hello", when: (c) => c.t > 0.6, prio: 2, say: "Look at the foot of that keep. Hold {eye} and you will see what is carrying the weight." },
     { id: "gate", when: (c) => c.t > 14 && !c.info.gateOpen[c.foe], prio: 1, say: "Open the gate first. You can see the keep's boots through it." },
     { id: "masons", when: (c) => c.t > 75, prio: 1, say: "His masons are at it already. Hit the same side again before they finish." },
     { id: "half", when: (c) => c.keepHolds < 0.6, prio: 2, tone: "good", say: "She is leaning on what is left. Same side, captain." },
@@ -121,6 +129,23 @@ export const BEATS: Record<string, Beat[]> = {
   ],
 };
 
+/** What a player presses, in the sergeant's mouth: the keys of a keyboard, or the buttons a phone shows. */
+const PRESS: Record<string, [string, string]> = {
+  "{zoom}": ["The right mouse button", "The glass"],
+  "{Table}": ["Tab for the war table", "Open the war table"],
+  "{volley}": ["F", "Volley"],
+  "{build}": ["B", "Build"],
+  "{eye}": ["C", "the eye"],
+};
+export function pressWords(text: string, touch: boolean): string {
+  return text.replace(/\{\w+\}/g, (k) => PRESS[k]?.[touch ? 1 : 0] ?? k);
+}
+
+/** The game's own notes a siege's beats already say better. */
+export const MUTED: Record<string, readonly string[]> = {
+  gate: ["Their gate is open."],
+};
+
 /** The sergeant's place in a siege: what he has said, and what is due now. */
 export class Beats {
   private said = new Map<string, number>();
@@ -128,7 +153,7 @@ export class Beats {
   private list: Beat[] = [];
 
   start(id: string | null) {
-    this.list = id ? BEATS[id] ?? [] : [];
+    this.list = id ? BEATS[id.split(":")[0]] ?? [] : [];
     this.said.clear();
     this.turn.clear();
   }

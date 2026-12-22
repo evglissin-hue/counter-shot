@@ -1,5 +1,5 @@
-// The steward's ear on the game page (track V): the order line (Enter), voice
-// (hold Y), the answer, and the standing orders. Every order goes out through
+// The sergeant's ear on the game page (track V, then called the steward): the
+// order line (Enter), voice (hold Y), the answer, and the standing orders. Every order goes out through
 // the page's own functions (`act`), so the HUD stays in step and the match sees
 // only the inputs a key or a button would send.
 
@@ -20,6 +20,8 @@ export interface StewardDeps {
   /** The page's own function for one input (order, route, repair, man, build and the rest). */
   act: (input: MatchInput) => void;
   note: (text: string, ms: number) => void;
+  /** Say the answer in the one place the page speaks from (false: it cannot now, and the line shows it itself). */
+  answer?: (text: string, bad: boolean) => boolean;
   /** Opening the line closes the build menu. */
   closeBuild: () => void;
   standingCtx: () => StandingCtx | null;
@@ -55,6 +57,8 @@ export interface Steward {
   /** A new match: standing orders off, the line shut. */
   reset: () => void;
   close: () => void;
+  /** Read a line out, if the player asked for that. */
+  aloud: (text: string) => void;
 }
 
 export function createSteward(deps: StewardDeps): Steward {
@@ -165,6 +169,7 @@ export function createSteward(deps: StewardDeps): Steward {
   }
 
   function say(text: string, bad = false) {
+    if (deps.answer?.(text, bad)) return; // and read out by whoever shows it
     answerEl.textContent = text;
     answerEl.classList.toggle("bad", bad);
     answerEl.hidden = false;
@@ -319,6 +324,9 @@ export function createSteward(deps: StewardDeps): Steward {
       return open;
     },
     close,
+    aloud(text: string) {
+      if (speakOn) speaker.speak(text);
+    },
     standing: () => standing.list(),
     reset() {
       standing.reset();
