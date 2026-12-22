@@ -1208,6 +1208,8 @@ function fire(charge = 1, pitch?: number) {
   send({ t: "input", input: { kind: "fire", emplacement: gid(current), yaw: a.yaw, pitch: pitch ?? a.pitch, charge, fuse: fuseTicks, spin: e.weapon === "longGun" ? spin : Spin.None } });
   reload[gid(current)] = weaponOf(e).reload; // until the worker confirms
   if (isMatch()) firePending.set(gid(current), performance.now() + 1500);
+  // A phone that can gives the hand a kick.
+  if (touch) navigator.vibrate?.(e.weapon === "mortar" ? 34 : 18);
 }
 
 /**
@@ -2929,6 +2931,7 @@ $("menu-back").addEventListener("click", () => {
   $("menu").hidden = true;
   if (front.page === "pause") front.hide();
   setPause(false);
+  if (wantMouse && view === "sight" && !estate.wheelOpen && mode !== "watch" && mode !== "show") takeMouse();
 });
 // The quality pass: each time the menu opens, its records and its "Paused" line; a tip that changes every 9 s while it shows, and every 6 s on the loading screen.
 fillIcons($("menu"));
@@ -3710,7 +3713,6 @@ function showFeatToast(list: Array<{ def: FeatDef; value: number }>) {
   featTimer = setTimeout(() => (el.hidden = true), featToastMs);
 }
 
-
 /** The book of feats: earned ones with their date and best, the rest dimmed with their hint. */
 function showBook() {
   // The quality pass: earned feats first, a lock on the rest, a brass bar under the count.
@@ -3997,7 +3999,10 @@ function countKeyUses(p: ReturnType<typeof input.read>, blocked: boolean, salvo:
   const sight = view === "sight" && !ride;
   if (sight && p.fire && !estate.wheelOpen) keyHints.use("fire");
   if (p.fire || p.weapon >= 0 || p.next || p.prev || p.overview || input.mouseX || input.mouseY) actedAt = clock();
-  if (sight && p.fire && !estate.wheelOpen && rl(current) === 0) hints.use(EMP[current]?.weapon === "mortar" ? "charge" : "fire");
+  if (sight && p.fire && !estate.wheelOpen && rl(current) === 0) {
+    hints.use(EMP[current]?.weapon === "mortar" ? "charge" : "fire");
+    if (input.clickRefused) hints.use("nomouse");
+  }
   if (p.weapon >= 0 || p.next || p.prev) hints.use("guns");
   if (p.overview) hints.use("table");
   if (input.zoomHeld) hints.use("zoom");
@@ -5050,7 +5055,8 @@ function takeField(at = false) {
   beats.start(siege?.id ?? null);
   sound.ui("field");
   renderer.setInk(0, at ? 0 : 1.6, { wash: 0, from: [0.62, 0.42] });
-  wantMouse = true;
+  // While the click that took the field still counts as one: a browser gives the mouse to nothing less.
+  if (mode !== "watch") takeMouse();
 }
 
 /** The same again, from the start and without its order read out. */
@@ -5522,7 +5528,7 @@ function stageFrame(now: number, _dt: number, blocked: boolean) {
     income: info ? info.income[ME] : 0,
     volley: !sh.volley || !r || looking ? "none" : r.salvoReady > 0 ? r.salvoReady / 60 : canVolley || r.marks.length > 0 ? "ready" : "none",
     line,
-    hint: on && ready && (atGun || view === "overview") && line?.text.includes("Tab") !== true ? hints.next({ t, view, locked: input.locked || performance.now() - Math.max(unlockedAt, askedAt) < 900 || t < 0.9, keys: performance.now() - keyAimAt < 30000, touch, pad: input.usedPad, gun: e && !e.empty && !isOut(current) ? e.weapon : null, loaded: rl(current) === 0, shots: info?.shots[ME] ?? falls, guns: EMP.filter((g) => !g.empty).length, shows: sh, canVolley, gold: info?.gold[ME] ?? 0, building: estate.wheelOpen, tableDue: siege?.id !== "gate" || wordDue }) : null,
+    hint: on && ready && (atGun || view === "overview") && line?.text.includes("Tab") !== true ? hints.next({ t, view, locked: input.locked || performance.now() - Math.max(unlockedAt, askedAt) < 900 || t < 0.9, keys: performance.now() - keyAimAt < 30000, noMouse: input.clickRefused, touch, pad: input.usedPad, gun: e && !e.empty && !isOut(current) ? e.weapon : null, loaded: rl(current) === 0, shots: info?.shots[ME] ?? falls, guns: EMP.filter((g) => !g.empty).length, shows: sh, canVolley, gold: info?.gold[ME] ?? 0, building: estate.wheelOpen, tableDue: siege?.id !== "gate" || wordDue }) : null,
     seals: st ? st.honours : null,
     sealText: dressed?.honours ?? null,
     sealHeld: dressed?.rules.honours.map(honourHeld) ?? null,

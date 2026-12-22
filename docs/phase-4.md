@@ -48,6 +48,9 @@ Its seals (first, second, and the time for the third): magazine 6 and 3 shells, 
 - The three seals lie under the order while you fight: wax while it is still yours to keep, a dotted ring for one still to be done, faint once lost.
 - The title turns slow plates of two AI castles at war.
 - A replay of a siege is shown in its own light and colours, with its order and seals at the top.
+- The mouse is the gun's while you are at it. A menu, a page or the war table frees it, and the gun has it back when they close, without a click. Esc pauses a battle against the game in one press. Where a browser will not give the page a mouse at all, the hint names the keys.
+- The film of a battle (its best moments) is offered on the last page, and is a book of plates: a title page with the place, the lord and how it ended, then each moment between two bands of paper with its caption. A saved film looks the same.
+- "All the numbers" is a page of the ledger with only the rows in which something happened.
 - It can be played on a phone, either way up: drag to aim, hold the red button for the mortar, pinch or the glass to look closer. Laptops stay the platform it is tuned for.
 - The guided match, the coach, the threat strip and the old HUD are no longer reached from the page. Their code still runs in part and can go once the owner is happy with this.
 

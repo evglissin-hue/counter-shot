@@ -156,13 +156,14 @@ test("the gate: he gives the word once it is open, and again if nobody moves", (
 
 // ---- the hints --------------------------------------------------------------------------
 
-const hint = (o: Partial<HintCtx> = {}): HintCtx => ({ t: 20, view: "sight", locked: true, touch: false, pad: false, keys: false, gun: "longGun", loaded: true, shots: 0, guns: 4, shows: SIEGES[7].shows, canVolley: false, gold: 0, building: false, tableDue: true, ...o });
+const hint = (o: Partial<HintCtx> = {}): HintCtx => ({ t: 20, view: "sight", locked: true, touch: false, pad: false, keys: false, noMouse: false, gun: "longGun", loaded: true, shots: 0, guns: 4, shows: SIEGES[7].shows, canVolley: false, gold: 0, building: false, tableDue: true, ...o });
 
 test("one key at a time, gone once it has been used, and kept gone", () => {
   const s = store();
   const h = new Hints(s);
   assert.deepEqual(h.next(hint({ locked: false }))?.keys, ["Click"]);
   assert.equal(h.next(hint({ locked: false, keys: true }))?.text, "aim, and fire", "nobody who aims with the keys is asked for a mouse");
+  assert.deepEqual(h.next(hint({ locked: false, noMouse: true }))?.keys, ["W A S D", "Space"], "nor anybody whose page may not have one");
   assert.equal(h.next(hint())?.text, "aim, and fire");
   for (let i = 0; i < 3; i++) h.use("fire");
   assert.equal(h.next(hint())?.text, "change guns");

@@ -65,6 +65,9 @@ export class Input {
    * soon after Esc, or a page framed without pointer lock. The keys still aim; the page says so.
    */
   lockRefusedAt = 0;
+  /** A click on the field was refused the mouse: this page may not have it, and the keys do the aiming. */
+  clickRefused = false;
+  private clickAt = -1e9;
   usedPad = false;
   /** The left mouse button is down with the gun taken (the mortar's charge goes in while it is held). */
   private mouse0 = false;
@@ -103,7 +106,11 @@ export class Input {
       if (this.touch) return; // the finger's own shadow
       if (e.button === 0) {
         if (!this.locked) {
-          const refused = () => (this.lockRefusedAt = performance.now());
+          this.clickAt = performance.now();
+          const refused = () => {
+            this.lockRefusedAt = performance.now();
+            this.clickRefused = true;
+          };
           try {
             const p: unknown = canvas.requestPointerLock?.();
             if (p instanceof Promise) p.catch(refused);
@@ -125,9 +132,15 @@ export class Input {
     document.addEventListener("pointerlockchange", () => {
       this.locked = document.pointerLockElement === canvas;
       if (!this.locked) this.mouse0 = false;
-      else this.lockRefusedAt = 0;
+      else {
+        this.lockRefusedAt = 0;
+        this.clickRefused = false;
+      }
     });
-    document.addEventListener("pointerlockerror", () => (this.lockRefusedAt = performance.now()));
+    document.addEventListener("pointerlockerror", () => {
+      this.lockRefusedAt = performance.now();
+      if (this.lockRefusedAt - this.clickAt < 1000) this.clickRefused = true;
+    });
     window.addEventListener("mousemove", (e) => {
       if (!this.locked) return;
       this.mouseX += e.movementX;

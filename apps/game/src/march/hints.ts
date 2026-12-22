@@ -13,6 +13,8 @@ export interface HintCtx {
   pad: boolean;
   /** Aiming with the keys: the mouse is not wanted. */
   keys: boolean;
+  /** The browser will not give this page the mouse, even for a click. */
+  noMouse: boolean;
   /** The gun you are at (null: an empty place, or a gun off its wheels). */
   gun: WeaponKind | null;
   loaded: boolean;
@@ -41,7 +43,8 @@ interface Hint {
 
 const HINTS: Hint[] = [
   // (Never known: it shows only where the browser would not give the gun the mouse by itself.)
-  { id: "take", keys: ["Click"], text: "take the gun", uses: Infinity, must: true, when: (c) => c.view === "sight" && !c.locked && !c.touch && !c.pad && !c.keys },
+  { id: "take", keys: ["Click"], text: "take the gun", uses: Infinity, must: true, when: (c) => c.view === "sight" && !c.locked && !c.touch && !c.pad && !c.keys && !c.noMouse },
+  { id: "nomouse", keys: ["W A S D", "Space"], text: "aim, and fire: the mouse is not to be had here", uses: 4, must: true, when: (c) => c.view === "sight" && !c.locked && !c.touch && !c.pad && c.noMouse && c.loaded },
   { id: "charge", keys: ["Hold", "let go"], touchKeys: ["Hold"], touchText: "the red button to charge, let go to fire", text: "charge, and fire", uses: 3, must: true, when: (c) => c.view === "sight" && c.gun === "mortar" && c.loaded && (c.locked || c.touch || c.keys) },
   { id: "fire", keys: ["Mouse", "Click"], touchKeys: ["Drag"], touchText: "to aim", text: "aim, and fire", uses: 3, must: true, when: (c) => c.view === "sight" && c.gun !== null && c.gun !== "mortar" && c.loaded && (c.locked || c.touch || c.keys) },
   { id: "guns", keys: ["1", "2", "3"], text: "change guns", uses: 2, when: (c) => c.view === "sight" && c.shows.rack && c.guns > 1 && c.t > 8 && !c.touch },
