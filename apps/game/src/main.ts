@@ -1085,6 +1085,8 @@ function ridePose(now: number, dt: number): CameraPose | null {
 let aimAcc = 0;
 /** Key aiming has weight: each axis's speed, as a share of the gun's top turning speed (signed). */
 const keyVel = { yaw: 0, pitch: 0 };
+/** When the keys last turned a gun: someone who aims with them is not asked for a mouse. */
+let keyAimAt = -1e9;
 
 /** Ease a key-driven speed towards its target: `up` a tick while gathering speed, `down` a tick while slowing or turning back. */
 function easeSpeed(v: number, target: number, up: number, down: number): number {
@@ -1113,6 +1115,7 @@ function aimTick() {
   const K = w.keys;
   const top = K.rate * (fine ? w.fine : 1);
   const up = K.rate / (K.spinUp * 60), down = K.rate / (K.coast * 60);
+  if (keyYaw || keyPitch) keyAimAt = performance.now();
   keyVel.yaw = easeSpeed(keyVel.yaw, keyYaw * top, up, down);
   keyVel.pitch = easeSpeed(keyVel.pitch, keyPitch * top, up, down);
   // A stick turns it directly: how far it is pushed sets the speed.
@@ -2206,6 +2209,7 @@ function renderHousehold() {
 function openHousehold() {
   if (!playing() || !matchInfo?.household) return;
   hhPanel.hidden = false;
+  document.exitPointerLock?.(); // its buttons are for the mouse
   hhShown = "";
   renderHousehold();
 }
@@ -4658,7 +4662,7 @@ function frame(wall: number) {
   if (p.help) helpPanel.toggle();
   if (p.household && !estate.wheelOpen) toggleHousehold();
   // Esc on the menu of a running match goes back to the game, as its first button does (the Controls drawer, the book and the lobby take the key first).
-  if (p.esc && help.hidden && !$("menu").hidden && !$("menu-back").hidden && $("book").hidden && $("online").hidden && $("end").hidden && $("gone").hidden) $("menu-back").click();
+  if (p.esc && performance.now() - unlockedAt > 350 && help.hidden && !$("menu").hidden && !$("menu-back").hidden && $("book").hidden && $("online").hidden && $("end").hidden && $("gone").hidden) $("menu-back").click();
   if (p.esc && !help.hidden && hhPanel.hidden && !estate.wheelOpen) helpPanel.close();
   if (p.esc && !hhPanel.hidden && !estate.wheelOpen) closeHousehold();
   if (p.pause && $("menu").hidden && $("end").hidden) $("menu-btn").click();
@@ -5026,14 +5030,7 @@ function takeField(at = false) {
   beats.start(siege?.id ?? null);
   sound.ui("field");
   renderer.setInk(0, at ? 0 : 1.6, { wash: 0, from: [0.62, 0.42] });
-  if (!touch && !at && !FIXED) {
-    try {
-      const p: unknown = canvas.requestPointerLock?.();
-      if (p instanceof Promise) p.catch(() => {});
-    } catch {
-      // the first click takes the gun
-    }
-  }
+  wantMouse = true;
 }
 
 /** The same again, from the start and without its order read out. */
@@ -5357,10 +5354,48 @@ $("march-over").addEventListener("click", () => {
   else if (front.page === "road") front.road(march);
 });
 
+// The mouse and the gun. The gun has the mouse while you are at it; the page frees it for a menu, a page or the war table,
+// and takes it back when that closes, so nobody has to click to get the gun back. Esc (or another window) is the player
+// letting go: a battle against the game pauses then, in one press.
 let unlockedAt = -1e9;
+/** The page has let the mouse go itself, and the browser has not said so yet (every part of the page frees it through the document). */
+let freedByUs = false;
+/** The gun was in hand when something took it, and gets the mouse back when that is done. */
+let wantMouse = false;
+{
+  const free = document.exitPointerLock?.bind(document);
+  if (free)
+    document.exitPointerLock = () => {
+      if (document.pointerLockElement) freedByUs = wantMouse = true;
+      free();
+    };
+}
+/** When the page last asked the browser for the mouse. */
+let askedAt = -1e9;
+function takeMouse() {
+  wantMouse = false;
+  askedAt = performance.now();
+  if (touch || FIXED || document.pointerLockElement) return;
+  try {
+    const p: unknown = canvas.requestPointerLock?.();
+    if (p instanceof Promise) p.catch(() => {}); // the first click on the field takes it
+  } catch {
+    // (the same)
+  }
+}
 document.addEventListener("pointerlockchange", () => {
-  if (document.pointerLockElement) hints.use("take");
-  else unlockedAt = performance.now();
+  if (document.pointerLockElement) {
+    wantMouse = false;
+    hints.use("take");
+    return;
+  }
+  unlockedAt = performance.now();
+  const byUs = freedByUs;
+  freedByUs = false;
+  if (byUs || mode === null || mode === "show" || mode === "online" || mode === "watch") return;
+  if (front.page || !$("menu").hidden || !$("end").hidden || endFlow || matchInfo?.result || userPause) return;
+  wantMouse = true;
+  $("menu-btn").click();
 });
 
 /** What the fire button of a phone says: the gun's trigger, a charge going in, or how long until it can. */
@@ -5383,6 +5418,8 @@ let eyeUsed = false;
 /** Once a page frame: the light turning, the war table's ink, and a few times a second the sergeant and the field HUD. */
 function stageFrame(now: number, _dt: number, blocked: boolean) {
   turnPlates(now);
+  const atGun = mode !== null && mode !== "show" && mode !== "watch" && !front.page && !blocked && !userPause && view === "sight" && !estate.wheelOpen && hhPanel.hidden && help.hidden && !steward.isOpen && !photo && !player.playing;
+  if (atGun && wantMouse) takeMouse();
   const on = mode !== null && mode !== "show" && mode !== "watch" && !front.page && !blocked && !estate.wheelOpen;
   const info = isMatch() ? matchInfo : null;
   const tick = info?.tick ?? 0;
@@ -5455,7 +5492,7 @@ function stageFrame(now: number, _dt: number, blocked: boolean) {
     income: info ? info.income[ME] : 0,
     volley: !sh.volley || !r || looking ? "none" : r.salvoReady > 0 ? r.salvoReady / 60 : canVolley || r.marks.length > 0 ? "ready" : "none",
     line,
-    hint: on && ready && line?.text.includes("Tab") !== true ? hints.next({ t, view, locked: input.locked, touch, pad: input.usedPad, gun: e && !e.empty && !isOut(current) ? e.weapon : null, loaded: rl(current) === 0, shots: info?.shots[ME] ?? falls, guns: EMP.filter((g) => !g.empty).length, shows: sh, canVolley, gold: info?.gold[ME] ?? 0, building: estate.wheelOpen, tableDue: siege?.id !== "gate" || wordDue }) : null,
+    hint: on && ready && line?.text.includes("Tab") !== true ? hints.next({ t, view, locked: input.locked || performance.now() - Math.max(unlockedAt, askedAt) < 900 || t < 0.9, keys: performance.now() - keyAimAt < 30000, touch, pad: input.usedPad, gun: e && !e.empty && !isOut(current) ? e.weapon : null, loaded: rl(current) === 0, shots: info?.shots[ME] ?? falls, guns: EMP.filter((g) => !g.empty).length, shows: sh, canVolley, gold: info?.gold[ME] ?? 0, building: estate.wheelOpen, tableDue: siege?.id !== "gate" || wordDue }) : null,
     seals: st ? st.honours : null,
     sealText: dressed?.honours ?? null,
     sealHeld: dressed?.rules.honours.map(honourHeld) ?? null,
