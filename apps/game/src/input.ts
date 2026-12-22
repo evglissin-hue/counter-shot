@@ -207,6 +207,11 @@ export class Input {
     });
   }
 
+  /** As if this key had been pressed. */
+  press(code: string) {
+    this.edges.add(code);
+  }
+
   /** The page's fire button went down or came up. */
   trigger(on: boolean) {
     if (on) this.edges.add("Mouse0");

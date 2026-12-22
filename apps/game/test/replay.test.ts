@@ -6,7 +6,7 @@ import type { Take } from "../src/director";
 import type { Moment, MomentKind } from "../src/moments";
 import type { Clip, FrameExtras, RecEntry } from "../src/recorder";
 import type { RenderKeyframe } from "../src/render/keyframe";
-import { CLOCK_BASE, LEAD_TICKS, MOMENT_NAMES, ReplayPlayer, quiet, speedLabel, type ReplayHost, type ReplayView } from "../src/replay";
+import { CLOCK_BASE, LEAD_TICKS, MOMENT_NAMES, ReplayPlayer, captionOf, quiet, speedLabel, type ReplayHost, type ReplayView } from "../src/replay";
 
 const layout = buildLayout(1, GAME_LAYOUT);
 const empty = new Float32Array(0);
@@ -115,6 +115,12 @@ test("every kind of moment has a short name, and nothing is empty", () => {
   for (const k of kinds) assert.ok(MOMENT_NAMES[k] && MOMENT_NAMES[k].length <= 20, k);
   assert.equal(MOMENT_NAMES.towerDown, "A tower down");
   assert.equal(MOMENT_NAMES.multiKill, "Several at a blow");
+  // The line after the name does not say it again.
+  assert.equal(captionOf({ kind: "towerDown", text: "Tower down: 212 stones, 9 men, a gun" }), "212 stones, 9 men, a gun");
+  assert.equal(captionOf({ kind: "magazine", text: "Magazine blown up: 32 charges" }), "32 charges");
+  assert.equal(captionOf({ kind: "bridgeDown", text: "Bridge down with 5 men on it" }), "Down with 5 men on it");
+  assert.equal(captionOf({ kind: "gateDown", text: "Gate broken down" }), "Off its hinges");
+  assert.equal(captionOf({ kind: "thrown", text: "A man thrown 38 m" }), "A man thrown 38 m");
 });
 
 test("the speed mark: 1/4 when slowed, none at real speed", () => {

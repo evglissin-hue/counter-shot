@@ -4656,7 +4656,7 @@ function playReplay(clip: Clip, opts: { hold: boolean; budget?: number; onEnd?: 
 
 /** X: replay the last clip in the Practice range, Versus AI and the guided match, never against a friend. */
 function replayKey(blocked: boolean) {
-  if (mode !== "practice" && mode !== "versus" && mode !== "guided") return;
+  if (mode !== "practice" && mode !== "versus" && mode !== "siege") return;
   if (blocked || player.playing || ride) return;
   const clip = recorder.lastClip();
   if (!clip) {
@@ -4745,8 +4745,11 @@ function frame(wall: number) {
     return;
   }
   if (player.playing) {
-    if (p.skip) player.skip();
-    else {
+    if (p.skip) {
+      player.skip();
+      // The key was the replay's: it does not pause the battle as well.
+      p.esc = p.back = false;
+    } else {
       replayLoop(dt, p.mute);
       requestAnimationFrame(frame);
       return;
@@ -5523,6 +5526,12 @@ document.addEventListener("pointerlockchange", () => {
   unlockedAt = performance.now();
   const byUs = freedByUs;
   freedByUs = false;
+  // Esc over a replay goes to the browser, which lets the mouse go: that is the replay's Esc all the same.
+  if (!byUs && (player.playing || film.active)) {
+    wantMouse = true;
+    input.press("Escape");
+    return;
+  }
   if (byUs || !atTheGun() || mode === "online" || endFlow || matchInfo?.result) return;
   wantMouse = true;
   $("menu-btn").click();

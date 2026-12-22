@@ -94,6 +94,11 @@ const CAPTIONS: Partial<Record<MomentKind, string>> = {
   bannerDown: "On the ground, and everything under it",
   gateDown: "Off its hinges",
 };
+/** The caption's line: "A tower down", then "212 stones, 9 men", not "Tower down" a second time. */
+export function captionOf(m: { kind: MomentKind; text: string }): string {
+  const t = CAPTIONS[m.kind] ?? m.text.replace(/^(Tower down|Breach in the wall|Magazine blown up): /, "").replace(/^Bridge down/, "Down");
+  return t.charAt(0).toUpperCase() + t.slice(1);
+}
 
 /** A replay's clock starts here (seconds) plus the clip's keyframe tick. */
 export const CLOCK_BASE = 1000;
@@ -206,7 +211,7 @@ export class ReplayPlayer {
         { blocked: (ax, ay, az, bx, by, bz) => host.sightBlocked(ax, ay, az, bx, by, bz), ground: (x, z) => host.groundAt(x, z) },
         { budget: opts.budget ?? DEFAULT_BUDGET },
       );
-      this.view.caption(MOMENT_NAMES[clip.moment.kind] ?? "Replay", CAPTIONS[clip.moment.kind] ?? clip.moment.text);
+      this.view.caption(MOMENT_NAMES[clip.moment.kind] ?? "Replay", captionOf(clip.moment));
       // The frames, in a timeline of our own, seeded with where the keyframe put the stones.
       const tl = this.tl;
       tl.reset();
