@@ -4575,6 +4575,15 @@ document.querySelectorAll<HTMLElement>("#photo [data-look]").forEach((b) =>
 );
 /** The film was asked for on the last page (else on the page of numbers). */
 let filmPage = false;
+/** Watch the film from the last page: it steps aside, and comes back after. */
+function filmFromPage(scale = 1): boolean {
+  front.hide();
+  $("menu").hidden = true;
+  filmPage = true;
+  const on = startFilm(false, scale);
+  if (!on) endPage();
+  return on;
+}
 for (const [id, saving] of [["end-film", false], ["end-film-save", true]] as const)
   $(id).addEventListener("click", () => {
     filmPage = false;
@@ -5255,11 +5264,7 @@ function onFront(a: FrontAct) {
       front.hide();
       return $("end-back").focus({ preventScroll: true });
     case "film":
-      front.hide();
-      $("menu").hidden = true;
-      filmPage = true;
-      if (!startFilm(false)) endPage();
-      return;
+      return void filmFromPage();
     case "last": {
       const clip = recorder.lastClip();
       if (!clip) return;
@@ -5832,10 +5837,17 @@ if (hashMode) {
   get film() {
     return { active: film.active, phase: film.phase, index: film.index, saving: film.saving, elapsed: film.elapsed, frames: film.frames, planned: film.planned.total, count: film.planned.clips, played: film.played.slice(), replay: player.playing, held: replayHold, endShown: !$("end").hidden, status: $("film-status").textContent, buttons: [!$("end-film").hidden, !$("end-film-save").hidden], overlay: { ...film.overlay, card: !!film.overlay.card } };
   },
+  /** (From the last page as its button does, or in the middle of a match.) */
   playFilm(budgetScale = 1) {
-    return startFilm(false, budgetScale);
+    return front.page === "end" ? filmFromPage(budgetScale) : startFilm(false, budgetScale);
   },
   saveFilm(budgetScale = 1): Promise<FilmResult> {
+    // (Its button is on the page of numbers.)
+    if (front.page === "end") {
+      front.hide();
+      $("menu").hidden = true;
+      filmPage = false;
+    }
     return new Promise((resolve) => {
       filmResolve = resolve;
       if (!startFilm(true, budgetScale)) {
