@@ -98,6 +98,12 @@ if (only.includes("march")) {
   ok("and is kept", await S(page, () => JSON.parse(localStorage.getItem("keepfall.march") ?? "{}").toll?.won === true));
   await sleep(1500);
   await shot(page, "end");
+  await page.keyboard.press("KeyO");
+  ok("O takes a picture of what is left", await matchIs(page, () => !document.getElementById("photo").hidden && !document.body.dataset.page));
+  const [left] = await Promise.all([page.waitForEvent("download"), page.keyboard.press("KeyC")]);
+  await left.saveAs(`${out}march-end-plate.png`);
+  await page.keyboard.press("Escape");
+  ok("and Esc goes back to the last page", await matchIs(page, () => document.body.dataset.page === "end" && document.getElementById("photo").hidden));
   await press(page, "next");
   ok("onward is the next castle", (await text(page, ".front h2")) === "The Ford");
   await page.context().close();

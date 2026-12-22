@@ -4721,7 +4721,8 @@ function frame(wall: number) {
   const now = clock();
   const p = input.read();
   // Behind the menu, the end screen or the friend-gone dialog the field takes no keys (only M, H and Esc, which closes what is open).
-  const blocked = !$("menu").hidden || !$("end").hidden || !$("gone").hidden || endFlow !== null;
+  // (A picture being taken has them all: the page it was asked for from has stepped aside.)
+  const blocked = !photo && (!$("menu").hidden || !$("end").hidden || !$("gone").hidden || endFlow !== null);
   if (blocked) {
     // (And P and O on the pause page, O on the last one: with nothing else open over them.)
     const bare = help.hidden && $("book").hidden, page = bare ? front.page : null;
