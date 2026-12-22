@@ -41,6 +41,8 @@ export interface EndPage {
   tip: string;
   /** Another siege follows (won, and not the last). */
   onward: boolean;
+  /** The march is over: what it came to (empty otherwise). */
+  last: string;
   /** Today's siege: how the day stands, and the line to send a friend (once it is won). */
   today: (TodayPage & { share: string }) | null;
   replay: boolean;
@@ -239,9 +241,10 @@ export class Front {
         <p class="fp-story">${e.line}</p>
         ${seals}
         <p class="fp-tally"><span><b>${e.time}</b>${e.best}</span><span><b>${e.shots}</b>${e.shots === 1 ? "shot" : "shots"}</span><span><b>${e.fallen[1]}</b>of theirs down</span><span><b>${e.fallen[0]}</b>of ours</span></p>
+        ${e.last ? `<p class="fp-tip">${e.last}</p>` : ""}
         ${e.today?.share ? `<p class="fp-share"><span>${e.today.share}</span><button data-do="copy">Copy</button></p>` : ""}
         ${e.tip ? `<p class="fp-tip">${e.tip}</p>` : ""}
-        <p class="fp-go">${e.onward ? '<button class="big" data-do="next" data-first>Onward</button><button class="quiet" data-do="again">Fight it again</button>' : `<button class="big" data-do="again" data-first>${e.won ? "Fight it again" : "Once more"}</button>`}${s && !e.today ? '<button class="quiet" data-do="road">The road</button>' : '<button class="quiet" data-do="title">Leave the field</button>'}</p>
+        <p class="fp-go">${e.last ? '<button class="big" data-do="road" data-first>The road behind you</button><button class="quiet" data-do="again">Fight it again</button><button class="quiet" data-do="title">Leave the field</button>' : e.onward ? '<button class="big" data-do="next" data-first>Onward</button><button class="quiet" data-do="again">Fight it again</button>' : `<button class="big" data-do="again" data-first>${e.won ? "Fight it again" : "Once more"}</button>`}${e.last ? "" : s && !e.today ? '<button class="quiet" data-do="road">The road</button>' : '<button class="quiet" data-do="title">Leave the field</button>'}</p>
         ${e.today ? this.weekHtml(e.today.week) : ""}
         <p class="fp-foot">${e.replay ? '<button data-do="last">Watch the last blow</button>' : ""}<button data-do="numbers">All the numbers</button><button data-do="save">Save the replay</button></p>
       </div>`,

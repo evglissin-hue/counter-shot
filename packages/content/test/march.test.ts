@@ -107,8 +107,8 @@ test("four years of days: each can be built, has its goal in it, and is not the 
     if (r.goal.kind === "towers") assert.equal(4 - r.ruins.filter((x) => "tower" in x).length, r.goal.count, String(d));
     assert.notEqual(r.goal.kind, dailySiege(d + 1).rules.goal.kind);
     assert.ok(!/[\u2013\u2014]/.test(s.brief + s.order + s.honours.join()) && s.order.length < 48, String(d));
-    seen.add(`${r.goal.kind}|${s.lord.name}|${s.mood}|${r.buildings[0][1].plot}`);
+    seen.add(JSON.stringify([s.lord, s.mood, r]));
   }
-  assert.ok(seen.size > 700, `only ${seen.size} different days`);
+  assert.ok(seen.size > 1400, `only ${seen.size} different days`);
   for (const k of DAILY_KINDS) assert.ok(DAILY_PAR[k].fine < DAILY_PAR[k].good);
 });

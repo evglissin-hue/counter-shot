@@ -8,6 +8,8 @@ import { loadMarch, MARCH_KEY, nextSiege, numeral, record, saveMarch, sealsWon, 
 import { chargeFor, onArc } from "../src/march/charge";
 import { bestLine, DAILY_KEY, dateWords, loadDays, recordDay, saveDays, shareLine, week } from "../src/march/today";
 import type { MatchInfo } from "../src/protocol";
+import { dryNote, FULL_NOTE, KEG_BOY_NOTE, magazineBlewNote, millBlewNote } from "../src/powder";
+import { structureWords } from "../src/eye";
 
 const store = () => {
   const m = new Map<string, string>();
@@ -55,6 +57,23 @@ test("the game's notes come out in his words, or not at all", () => {
   assert.equal(reword("Enemy masons repairing the gate", "info"), null);
   assert.equal(reword("Your courtyard is being stormed", "bad")?.prio, 3);
   assert.equal(reword("Something nobody thought of", "info")?.text, "Something nobody thought of.");
+  // Everything the game says of itself in a battle has been given to him: none of it comes through as it was.
+  for (const t of [
+    "Your bell is down: your guns fire late", "Your crane is down: masons build only the lowest 4 m", "Your signal mast is down: orders reach only new waves", "Your bell rings again", "Your crane is back", "Your signal mast is back up",
+    "The bell waits for its tower", "The signal mast waits for the keep's roof", "The crane is down: high work waits", "Works repairs are off (Alt+5)", "Your bell ringer is down: the bell is silent", "Your signaller is down: the signal mast is silent",
+    dryNote("Long gun", { eta: 200 } as never, 5, false), dryNote("Mortar", { eta: -1 } as never, 5, true), dryNote("Mortar", { eta: -1 } as never, 0, false), dryNote("Mortar", { eta: -1 } as never, 0, false, true), dryNote("Mortar", { eta: -1 } as never, 9, false),
+    FULL_NOTE, KEG_BOY_NOTE, magazineBlewNote(true, 40).note, magazineBlewNote(false, 40).note, millBlewNote(true).note, millBlewNote(false).note,
+    ...(["keep", "tower"] as const).flatMap((kind) => [true, false].flatMap((mine) => { const w = structureWords({ kind, name: "the front left tower" }, mine); return [w.groan, w.falling, w.saved]; })),
+    "Not enough gold: 220 needed", "Barracks: not now", "Building on plot 3, left, by the keep", "Buttress rising on the front of your keep", "Out: back in 24 s: Q or E for another gun",
+    "Your reserve is empty: places stay empty until it gains one (one a minute)", "4 of your household are down", "Tom Ash, mason, is down. A green hand takes his place.", "Five minutes left: then the taller keep wins", "One minute left",
+    "Your gate is down", "Your gate is under attack", "The enemy gate is down", "Your gate is repaired", "The enemy gate is repaired", "Enemy ladder on your wall", "Your ladder is up", "Storming their courtyard: hold it for 20 s", "Your storm was beaten off", "Your courtyard is being stormed", "Storm beaten off",
+    "Enemy masons repairing the gate", "Your masons are waiting for gold", "Sudden death: double income, faster reloads", "Your mortar is out: a shell", "Enemy long gun silenced", "Your swivel gun is back, reloading", "300 gold unspent: press B to build", "left bridge down: send a wave down that road to relay it",
+    "Waves take the centre road", "Waves take the left flank", "Gate repairs on", "Tower repairs off", "Barracks built: eight men", "Your Foundry is wrecked: rebuild it for half (B)", "The enemy is building a Powder Mill", "Enemy Barracks wrecked: its waves stop",
+  ]) {
+    const r = reword(t, "info");
+    assert.ok(r === null || (r.text.replace(/[.!?]$/, "").toLowerCase() !== t.toLowerCase() && r.text.length <= 90), `as it was: ${t} -> ${r?.text}`);
+    assert.ok(!r || (/^[A-Z]/.test(r.text) && /[.!?]$/.test(r.text) && !/\$\d/.test(r.text)), r?.text);
+  }
 });
 
 // ---- the beats ------------------------------------------------------------------------

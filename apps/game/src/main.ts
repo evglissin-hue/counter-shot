@@ -138,7 +138,7 @@ import { reword, Voice, type Line } from "./march/voice";
 import { Beats, MUTED, pressWords, type Fall } from "./march/beats";
 import { Hints } from "./march/hints";
 import { ChargeArc } from "./march/charge";
-import { browserStore, loadMarch, nextSiege, record as recordSiege, saveMarch, type News as MarchNews } from "./march/progress";
+import { browserStore, loadMarch, nextSiege, record as recordSiege, saveMarch, sealsWon, type News as MarchNews } from "./march/progress";
 import type { MoodId } from "./render/moods";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -1878,10 +1878,6 @@ const PLATES: Array<(t: number) => CameraPose> = [
   (t) => ({ mode: "free", x: 33 - t * 0.12, y: 7.5, z: -47, tx: canvas.clientWidth > canvas.clientHeight ? 14 : 0, ty: canvas.clientWidth > canvas.clientHeight ? 2 : -5, tz: -76, fov: 45 }),
   (t) => plate(0, -0.95 + t * 0.004, 82, 26),
 ];
-const PLATE_MS = 21000;
-let plateNo = 0;
-let plateSince = 0;
-let plateTurning = 0;
 function titlePose(now: number): CameraPose {
   if (!plateSince) plateSince = now;
   return PLATES[plateNo % PLATES.length]((now - plateSince) / 1000);
@@ -4909,10 +4905,18 @@ const field = new Field($("app"), {
   cmd.prepend(orders, roads, works, people);
 }
 
+/** The title's plates (PLATES): which one is up, since when, and whether it is being turned. */
+const PLATE_MS = 21000;
+let plateNo = 0;
+let plateSince = 0;
+let plateTurning = 0;
 /** Hide the picture under the paper until the next world has been drawn. */
 let litWait = 0;
 function unlit(on: boolean) {
   document.body.classList.toggle("unlit", on);
+  // A page of the title half turned stays with the title.
+  document.body.classList.remove("turning");
+  plateTurning = plateSince = 0;
   litWait = on ? 3 : 0;
 }
 /** A frame of the world has come in: after a few, the picture may be seen (and a siege's order may be taken). */
@@ -5072,7 +5076,7 @@ function onFront(a: FrontAct) {
       return takeField();
     case "next":
       $("end").hidden = true;
-      return openBrief(nextSiege(march));
+      return openBrief(siege ? (SIEGES[siege.n] ?? SIEGES[SIEGES.length - 1]).id : nextSiege(march));
     case "again":
       $("end").hidden = true;
       return again();
@@ -5213,7 +5217,7 @@ function endCard(info: MatchInfo, r: NonNullable<MatchInfo["result"]>, won: bool
     siege,
     won,
     draw,
-    title: siege ? (won ? "Taken" : draw ? "Both down" : "Driven off") : won ? "Victory" : draw ? "A draw" : "Defeat",
+    title: siege ? (won ? (siege.id === last ? "The end of the road" : "Taken") : draw ? "Both down" : "Driven off") : won ? "Victory" : draw ? "A draw" : "Defeat",
     line: siege && won ? (now ? (marchNews?.faster ? `${siege.won} That is your best of the day.` : `${siege.won} ${now.best}.`) : siege.won) : endLine(r).long,
     honours: info.siege?.honours ?? [],
     news: siege ? marchNews : null,
@@ -5223,6 +5227,7 @@ function endCard(info: MatchInfo, r: NonNullable<MatchInfo["result"]>, won: bool
     fallen: [info.fallen[ME], info.fallen[FOE]],
     tip: siege ? (won ? "" : LOST_TIPS[siege.id] ?? "") : $("end-tip").textContent ?? "",
     onward: !!siege && !now && won && siege.id !== last,
+    last: !!siege && won && siege.id === last ? `${sealsWon(march)} of ${SIEGES.length * 3} seals, and eight castles down. ${sealsWon(march) === SIEGES.length * 3 ? "There is nobody left to fight, captain. I will put the kettle on." : "The ones you missed are still back along the road."}` : "",
     today: now ? { ...now, share: shareText } : null,
     replay: recorder.lastClip() !== null && mode !== "online",
   });

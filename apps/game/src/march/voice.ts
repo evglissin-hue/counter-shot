@@ -106,7 +106,7 @@ export class Voice {
 }
 
 /** The game's own notes in the sergeant's words. null: not worth his breath. The first that matches wins; $1 is the first bracket. */
-const WORDS: Array<[RegExp, string | null, (0 | 1 | 2 | 3)?, string?]> = [
+const WORDS: Array<[RegExp, string | ((m: RegExpExecArray) => string) | null, (0 | 1 | 2 | 3)?]> = [
   [/^Your gate is under attack/, "They are at the gate.", 2],
   [/^Your gate is down/, "The gate is down. Every man to the yard!", 3],
   [/^The enemy gate is down/, "Their gate is open.", 3],
@@ -141,17 +141,55 @@ const WORDS: Array<[RegExp, string | null, (0 | 1 | 2 | 3)?, string?]> = [
   [/^Waves advance on the gate/, "Forward!", 2],
   [/^Waves hold at midfield/, "Hold at the bridges!", 2],
   [/^Waves push the breach/, "In you go, lads. All of you!", 2],
-  [/^(\w+) repairs (on|off)/, "$1 repairs $2.", 0],
-  [/^(.+) built: (.+)/, "The $1 is up. $2", 1],
-  [/^Your (.+) is wrecked/, "They have wrecked the $1. Half price to put it back.", 2],
+  [/^(Gate|Wall|Tower|Keep|Works) repairs (on|off)/, (m) => `The masons will ${m[2] === "on" ? "see to" : "leave"} the ${{ Wall: "walls", Tower: "towers" }[m[1]] ?? m[1].toLowerCase()}.`, 1],
+  [/^(.+) built: (.+)/, (m) => `The ${m[1].toLowerCase()} is up. ${m[2][0].toUpperCase()}${m[2].slice(1)}.`, 1],
+  [/^Your (.+) is wrecked/, (m) => `They have wrecked the ${m[1].toLowerCase()}. Half price to put it back.`, 2],
   [/^The enemy is building/, null],
-  [/^Enemy (.+) wrecked/, "That was their $1.", 2],
+  [/^Enemy (.+?) wrecked/, (m) => `That was their ${m[1].toLowerCase()}.`, 2],
   [/^The last blow/, null],
   [/of your household are down$/, null],
   [/ is down\. (?:A green hand|The reserve)/, null],
   [/ takes the .+ place$/, null],
   [/^Steward: (.+)/, "$1", 1],
-  [/^Who's|^The Knight takes over/, null],
+  [/^Who's/, null],
+  [/^The Knight takes over (.+)'s castle/, "$1 has gone. A Knight has the other castle now.", 3],
+  // The works: the bell, the crane, the mast, and who keeps them.
+  [/^Your bell is down/, "They have had the bell down. The guns will be slow to wake.", 2],
+  [/^Your crane is down/, "The crane is down. The masons cannot reach above the door.", 1],
+  [/^Your signal mast is down/, "The mast is down. Only new companies will hear your orders.", 2],
+  [/^Your bell rings again/, "There is the bell again.", 1],
+  [/^Your crane is back/, null],
+  [/^Your signal mast is back/, "The mast is up. They can read us again.", 1],
+  [/^Your bell ringer is down/, "The ringer is down, and the bell with him.", 1],
+  [/^Your signaller is down/, "Our signaller is down. The field cannot hear us.", 1],
+  [/ waits for (?:its tower|the keep's roof)$|high work waits$|^Works repairs are off/, null],
+  // Powder.
+  [/^No powder at the (.+): (?:the (?:magazine|cellar) is empty)/, "The $1 is dry, and so is the store.", 2],
+  [/^No powder at the (.+): a boy is/, "The $1 is dry. A boy is running with a keg.", 2],
+  [/^No powder at the (.+): /, "The $1 is dry. The boys have their hands full.", 2],
+  [/^Magazine full/, "The magazine is full to the door.", 1],
+  [/^Our magazine blew up/, "That was our own magazine!", 3],
+  [/^Their magazine went up/, "There goes their powder!", 3],
+  [/^Our Powder Mill blew up/, "Our mill has gone up.", 2],
+  [/^Their Powder Mill went up/, "That was their mill.", 2],
+  [/^A powder boy's keg went off/, "We have lost a boy, and his keg with him.", 1],
+  // What is about to fall, and what has.
+  [/^Your (.+) groans/, "Our $1 is groaning. Masons to it!", 3],
+  [/^Their (.+) groans/, "Hear that? Their $1 is going.", 2],
+  [/^Your (.+) is coming down/, "She is going. Get clear of the $1!", 3],
+  [/^Their (.+) is coming down/, "Stand back and watch.", 3],
+  [/^Your (.+) fell/, "We have lost the $1.", 2],
+  [/^Their (.+) fell/, "Timber! That was their $1.", 2],
+  [/^Your masons saved the (.+)/, "The masons have saved the $1. Buy them a drink.", 2],
+  // Building and buying.
+  [/^Not enough gold: (\d+) needed/, "That is $1 gold, captain, and we have not got it.", 1],
+  [/: not now$/, "Not just now.", 1],
+  [/^Building on plot \d+, (.+)/, "Breaking ground, $1.", 1],
+  [/^Buttress rising on the (\w+)/, "Stone against the $1 of the keep. Sensible.", 1],
+  [/Q or E for another gun$/, "She is no use to you yet. Try another gun.", 1],
+  [/^Your reserve is empty/, "There is nobody left on the benches. A place that falls empty stays empty.", 2],
+  [/^Five minutes left/, "Five minutes of light left. After that the taller keep has it.", 2],
+  [/^One minute left/, "One minute, captain.", 3],
 ];
 
 export interface Reworded {
@@ -164,7 +202,7 @@ export function reword(text: string, tone: Tone): Reworded | null {
     const m = re.exec(text);
     if (!m) continue;
     if (to === null) return null;
-    const out = to.replace(/\$(\d)/g, (_, k: string) => m[Number(k)] ?? "");
+    const out = typeof to === "function" ? to(m) : to.replace(/\$(\d)/g, (_, k: string) => m[Number(k)] ?? "");
     return { text: out[0].toUpperCase() + out.slice(1), prio: prio ?? 1 };
   }
   // Anything else as it is, in a sentence.

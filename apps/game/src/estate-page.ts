@@ -5,7 +5,7 @@
 // foundries at work, of muskets and burning fuses. It reads what the worker
 // reports and sends the player's inputs; the match decides everything.
 
-import { BUILDING_KINDS, BUILDINGS, Earn, KEG, PLOTS, plotCentre, type Emplacement } from "@keepfall/content";
+import { BUILDING_KINDS, BUILDINGS, Earn, KEG, PLOTS, plotCentre, type Emplacement, type BuildingKind } from "@keepfall/content";
 import type { MatchInput } from "@keepfall/rules";
 import { EVENT_STRIDE, EventKind, PLOT_STRIDE, type FrameData } from "@keepfall/sim";
 import { BuildWheel } from "./buildwheel";
@@ -45,6 +45,15 @@ interface Float {
   /** Pixels above its point, so numbers rising from one spot stack instead of printing over each other. */
   lift: number;
 }
+
+/** What a building of yours is good for, said as it goes up. */
+const BUILT: Record<BuildingKind, string> = {
+  mill: "more powder every second",
+  barracks: "another company every half minute",
+  foundry: "now we can better a gun",
+  magazine: "somewhere to keep the powder",
+  spotter: "we can see what we are doing",
+};
 
 export class Estate {
   readonly wheel: BuildWheel;
@@ -213,8 +222,7 @@ export class Estate {
         if (castle === this.team) {
           if (state === RISING && (was.state === EMPTY || was.state === RUINED)) this.onBuilt?.();
           if (state === STANDING && was.state === RISING) {
-            const what = BUILDING_KINDS[kind] === "mill" ? `+${BUILDINGS.mill.income} gold a second` : BUILDING_KINDS[kind] === "barracks" ? "more waves" : "gun upgrades in the build menu";
-            this.note(`${name} built: ${what}`, 4000);
+            this.note(`${name} built: ${BUILT[BUILDING_KINDS[kind]]}`, 4000);
           } else if (state === RUINED) this.note(`Your ${name} is wrecked: rebuild it for half (B)`, 5000);
         } else {
           if (state === RISING && was.state === EMPTY) this.note(`The enemy is building a ${name}`, 3500);
