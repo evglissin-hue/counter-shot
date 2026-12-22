@@ -1685,7 +1685,7 @@ let windRingAt: { x: number; y: number; z: number } | null = null;
 function updateAimHelp() {
   windRingAt = null;
   const e = EMP[current], w = weaponOf(e), a = aims[current];
-  const showing = view === "sight" && !follow && !ride && !e.empty;
+  const showing = view === "sight" && !follow && !ride && !e.empty && mode !== "show" && !front.page;
   aimHit = null;
   let marker: { x: number; y: number; z: number; nx?: number; ny?: number; nz?: number } | null = null;
   if (!showing) {
@@ -1864,7 +1864,7 @@ function plate(castle: 0 | 1, a: number, r: number, h: number): CameraPose {
   const wide = canvas.clientWidth / Math.max(1, canvas.clientHeight) > 1.15 && canvas.clientWidth > 640;
   const dx = -x / r, dz = (cz - z) / r, off = wide ? r * 0.24 : 0;
   // Upright, the words are below: look lower, and the castle stands above them.
-  return { mode: "free", x, y: h, z, tx: dz * off, ty: wide ? 7.5 : canvas.clientHeight > canvas.clientWidth ? -9 : 7.5, tz: cz - dx * off, fov: 45 };
+  return { mode: "free", x, y: h, z, tx: dz * off, ty: wide ? 7.5 : canvas.clientHeight > canvas.clientWidth ? -9 : 7.5, tz: cz - dx * off, fov: canvas.clientHeight < 520 && wide ? 35 : 45 };
 }
 
 /**
@@ -4102,7 +4102,9 @@ function showError(msg: string) {
 
 /** Shake and a quick widening of the view after a burst, stronger when it is close. */
 function applyShake(pose: CameraPose, now: number) {
-  const age = (now - shake.at) / 1000;
+  if (mode === "show" || front.page) return; // a plate stands still
+  // Never before its burst: a burst that came late in a long frame is dated after the frame's own start, and the kick grows without end backwards.
+  const age = Math.max(0, (now - shake.at) / 1000);
   if (age > (shake.long ? 3.2 : 1.1) || (pose.mode !== "sight" && pose.mode !== "free")) return;
   const fall = Math.exp(-age / (shake.long ? 0.8 : 0.22));
   const amp = 0.03 * shake.s * fall;
@@ -4755,12 +4757,14 @@ function frame(wall: number) {
     }
   }
   const pose = cameraPose(now, dt);
-  if (!testCamera && (pose.mode === "sight" || (pose.mode === "free" && !ride))) pose.fov = shownFov;
+  if (!testCamera && mode !== "show" && !front.page && (pose.mode === "sight" || (pose.mode === "free" && !ride))) pose.fov = shownFov;
   applyShake(pose, now);
   renderer.setCamera(pose);
   // L1.6: the sight, and the mortar's spotter, are a telescope when zoomed well in (not in a test camera; replays and photo mode never reach here).
   renderer.setGlass(!testCamera && (pose.mode === "sight" || (pose.mode === "free" && !ride && EMP[current].weapon === "mortar")) ? glassFromFov(shownFov, w.fov[0], w.fov[1]) : 0);
   {
+    // Nobody's shot is yours on a page: no inset over the plate.
+    if (mode === "show" || front.page) closeImpactCam();
     const ic = updateImpactCam(now, dt);
     renderer.setInset(ic.pose, placeImpactFrame(ic, canvas), ic.swapped);
   }
