@@ -85,7 +85,7 @@ These add to `CLAUDE.md` and the "Build and review loop" in `docs/handoff.md`; t
 7. **Budget.** Kat's laptop (Apple M3) is the floor: about 550 stones moving in 6 ms. Each spec states its cost; the observatory reports the most stones moving and the worst step of every match.
 8. **What can be seen is gameplay.** Once smoke, fog and night arrive (3.7, 3.8), quality tiers must not change what they hide. Tiers change only the look.
 9. **The castle shows it first.** A new system adds at most one element to the HUD. Its state should be readable in the world (kegs by the magazine, a crew at a gun, cracks in a course) before it is a number. Every new line of text is read in place in the player's chair round.
-10. **The guided match keeps up.** When a milestone changes what a first-time player must know (3.2, 3.3, 3.4), the coach gains or changes a step and `tools/guided-check.mjs` covers it.
+10. **The march keeps up.** (Until phase 4 this was the guided match and its coach.) When a milestone changes what a first-time player must know, a siege of the march teaches it, one new thing at a time, and `tools/march-check.mjs` walks it. Nothing new shows on a siege's screen before the siege that teaches it (`SiegeShows`), and the sergeant says it (`beats.ts`, `voice.ts`).
 11. **Closing a milestone.** Checks green; the observatory's quick run against the targets; the dead-end hunt with the milestone's new hunts; the player's chair; the build published; the milestone's Status filled in; its rules folded into `SPEC.md` (bump the draft); `docs/handoff.md` and this file's status table updated.
 
 ## How a milestone spec is laid out

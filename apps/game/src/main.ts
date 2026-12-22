@@ -5238,7 +5238,8 @@ function endCard(info: MatchInfo, r: NonNullable<MatchInfo["result"]>, won: bool
     shots: info.shots[ME],
     fallen: [info.fallen[ME], info.fallen[FOE]],
     feats: newFeats,
-    tip: siege ? (won ? "" : LOST_TIPS[siege.id] ?? "") : $("end-tip").textContent ?? "",
+    // (Without the keys in brackets where there is no keyboard.)
+    tip: siege ? (won ? "" : LOST_TIPS[siege.id] ?? "") : ($("end-tip").textContent ?? "").replace(touch ? / \([A-Z][^)]*\)/g : /$^/, ""),
     onward: !!siege && !now && won && siege.id !== last,
     last: !!siege && won && siege.id === last ? `${sealsWon(march)} of ${SIEGES.length * 3} seals, and eight castles down. ${sealsWon(march) === SIEGES.length * 3 ? "There is nobody left to fight, captain. I will put the kettle on." : "The ones you missed are still back along the road."}` : "",
     today: now ? { ...now, share: shareText } : null,

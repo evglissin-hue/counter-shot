@@ -55,13 +55,9 @@ node tools/game-shots.mjs  # screenshots of every camera view into tools/.shots/
 node tools/wave-shots.mjs  # a match on the real clock: waves forming up, meeting, fighting, at the gates
 node tools/estate-shots.mjs  # M3: buildings on the Practice range, then a match: a mill rising, the build wheel, sappers and musketeers
 node tools/online-check.mjs  # M5: two headless pages play each other through the lobby (lockstep must hold), then Versus AI
+node tools/march-check.mjs  # phase 4: the page walked the way a player does (title, road, a siege to its last page, today's siege, a skirmish with the ledger and the war table, a siege watched again, a phone both ways up): ok or FAIL a step; only=march,today,skirmish,replay,phone picks parts
 node tools/anim-shots.mjs  # contact sheets of the minions' animation on the renderer test page (gait, turning, fights, musket reload, sapper, climbing, a fall); --bench=200 times them
-node tools/hud-check.mjs  # every HUD control in a Versus AI match: the command card's buttons and keys, Build and the build menu, gun tabs, sound, Controls, shot camera, overview, pause
-node tools/orders-check.mjs  # every way to order the waves and pick a road (card, keys, order line, build menu) sends the right input and the card shows it without flicker
-node tools/first-match-shots.mjs  # the first seconds of a match at the artifact panel's size (1100 x 810), its short-lived messages slowed so they can be seen together
 node tools/guns-shots.mjs  # the mortar's spotter and charge ring, a chain shot silencing a gun, a tower gun falling with its masonry
-node tools/guided-check.mjs  # M6: the guided match step by step (the coach, its rings and marks, its interruptions, Skip and Hide, its end screen)
-node tools/overview-shots.mjs  # M6: the threat strip and the overview's pennants in a Versus AI match
 npx rolldown packages/ai/scripts/dead-ends.ts --format esm --platform node -o node_modules/.scratch/dead-ends.mjs && node node_modules/.scratch/dead-ends.mjs enemy=knight player=knight seed=21  # the dead-end hunt: an AI match that flags guns stuck out, slots that cannot be bought, idle gunners, hoarded gold
 npx rolldown packages/ai/scripts/army-hunt.ts --format esm --platform node -o node_modules/.scratch/army-hunt.mjs && node node_modules/.scratch/army-hunt.mjs [only=advance,hold,push,route,sealed,stuck,keg,musket,targets,ladder]  # the army hunts: scripted scenarios (orders obeyed, men not stuck, sealed courtyards, kegs, muskets, targets, ladders), thresholds in the table at its top; exits 1 if flagged (the dead-end hunt above also watches the army in its AI match)
 npx rolldown packages/ai/scripts/guided.ts --format esm --platform node -o node_modules/.scratch/guided.mjs && node node_modules/.scratch/guided.mjs player=newcomer seed=31  # M6: a guided match with a stand-in player (idle, newcomer, waves, squire): the tutor's stages and the result

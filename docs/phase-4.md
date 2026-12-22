@@ -26,7 +26,7 @@ Eight sieges as data: a lord, a light, a brief of three lines, an order, one new
 | IV | Through the Gate | harvest | the war table and your companies | Break the gate, then send your companies in |
 | V | Four Brothers | moonlight | the volley | Silence all four of their guns |
 | VI | The Long Winter | deep winter | gold and building | Topple his keep or storm his courtyard |
-| VII | The Mason Lord | red dusk to night | the mason's eye | Fell the keep |
+| VII | The Mason Lord | red dusk to night | the mason's eye, and powder that runs out | Fell the keep |
 | VIII | Keepfall | night to dawn | everything | Bring him down |
 
 `SiegeRules` travels inside `MatchOptions`, so a siege replays from its log like any match. A match without siege rules is unchanged: no pinned hash moved, no rules version was raised. `SiegeShows` says which parts of the page a siege needs.
@@ -44,12 +44,22 @@ Its seals (first, second, and the time for the third): magazine 6 and 3 shells, 
 - `front.ts`: the pages (title, road, brief, end, skirmish, pause). `field.ts`: all the page shows at the guns. `voice.ts` and `beats.ts`: what the sergeant says, and when; `reword()` turns the match's old notes into his words or drops them. `hints.ts`: one key at a time, gone once used. `charge.ts`: the mortar's charge as an arc round the sight. `progress.ts` and `today.ts`: what is kept in the browser. `march.css`: paper, ink and one red. The faces are IM Fell English and Barlow Semi Condensed, served from the build (no outside font host).
 - F is the volley in one press: a mark where your last shot fell and every gun that bears on it. T still only marks.
 - The build menu is a page of the ledger by your purse, with the battle in view. It lists only what can be had: one row for the next empty place on the wall, one for the second mortar, upgrades once there is a foundry.
-- The war table is the overview drawn as a hand coloured map; orders, roads and repairs lie on it.
+- The war table is the overview drawn as a hand coloured map; orders, roads and repairs lie on it, and the household is a muster roll at its side.
 - The three seals lie under the order while you fight: wax while it is still yours to keep, a dotted ring for one still to be done, faint once lost.
 - The title turns slow plates of two AI castles at war.
 - A replay of a siege is shown in its own light and colours, with its order and seals at the top.
 - It can be played on a phone, either way up: drag to aim, hold the red button for the mortar, pinch or the glass to look closer. Laptops stay the platform it is tuned for.
 - The guided match, the coach, the threat strip and the old HUD are no longer reached from the page. Their code still runs in part and can go once the owner is happy with this.
+
+### How much he says
+
+The complaint was too much at once, so what may be on the screen is rationed, and the rations are tested (`apps/game/test/march.test.ts`):
+
+- The sergeant says nothing about what a siege does not have (no gold, no masons to pay; no companies, no signal mast): `talkOf` in `voice.ts`.
+- He breathes: a line that can wait waits three and a half seconds after the last one. A line said before waits longer each time (9 s, 18, 36, up to 75). A reminder to act comes three times and then he lets it be.
+- A key is hinted at for nine seconds, twice in a battle at most, with twelve seconds before the next; only what nothing goes on without (take the gun, aim and fire) stays up.
+- A shot has one result: a trick shot's name with the count under it. Fewer than twenty stones are not counted out loud.
+- New feats wait for the last page. So do the seals' names; in battle they are three dots of wax.
 
 ### The look (`apps/game/src/render/`)
 
@@ -69,7 +79,10 @@ Its seals (first, second, and the time for the third): magazine 6 and 3 shells, 
 - `npm run check` passes with every pinned hash as it was, and `npm run check:browser` gives the same hashes in Chromium.
 - Every page of the march, today's siege, the end pages, the skirmish through a whole day, the war table, the replay of a siege, and all of it on a phone held both ways, looked at in headless Chromium (software rendering, Low).
 - The WebGPU path compiled and read back at Low, Medium and High with a software adapter.
-- Not checked: frame rates, and anything on a real graphics card or a real phone.
+- Every siege fought through in the browser by a stand-in with a person's aim, on the game's own clock, with everything the page said written down and read (that is where the rations above come from).
+- `node tools/march-check.mjs` walks all of it as a player does and says ok or FAIL; it took the place of the tools for the old screen (hud-check, orders-check, guided-check, first-match-shots, overview-shots).
+- The new picture against version 30 at High, same place, software rendering: 533 draw calls against 531, 1.67 million triangles against 1.62, the same time a frame. Rain, snow, night and the engraving add a tenth at most.
+- Not checked: frame rates on a real graphics card, and anything on a real phone.
 
 ## Measured
 
@@ -84,7 +97,7 @@ Stand-ins (`packages/ai/scripts/march.ts`: a hand that aims where the siege asks
 | Brothers | 1:42 to past 5:00 | |
 | Winter | | Knight wins at 4:59 |
 | Quoin | | Knight fells the keep at 4:55 |
-| Keepfall | | Knight loses at 3:52; Warlord wins by storm at 10:35 |
+| Keepfall | | as first set, a Knight lost it twice (3:52, 9:29) and a Warlord won (10:35); eased since: a Knight wins two of four (4:21, 7:38), loses one (9:39), and one is even at 15:00 |
 | Today's | magazine 2 to 15 shells, towers 10 or 11 shots, guns 6 or 7, keep 10 to 18 shells | |
 
 ## To hear from the owner
