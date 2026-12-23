@@ -4,7 +4,7 @@
 // their own screen distance to that polyline and to the screen centre.
 
 import * as THREE from "three/webgpu";
-import { cameraProjectionMatrix, cameraViewMatrix, float, length, max, min, mix, select, smoothstep, uniform, uniformArray, vec2, vec4 } from "three/tsl";
+import { cameraProjectionMatrix, cameraViewMatrix, float, length, max, min, mix, screenUV, select, smoothstep, uniform, uniformArray, vec2, vec4 } from "three/tsl";
 import type { N } from "./tslUtils";
 
 const POINTS = 9;
@@ -53,6 +53,15 @@ export class ClearView {
   suspend() {
     this.count.value = 0;
     this.crosshair.value = 0;
+  }
+
+  /**
+   * The crosshair's own clearing, measured at the pixel, for the fragment stage: a puff close by is larger than the
+   * clearing, so its corners alone would never open one. A dozen layers of smoke still leave the target in sight.
+   */
+  hole(): N {
+    const p: N = vec2(screenUV.x.sub(0.5).mul(2).mul(this.aspect), screenUV.y.sub(0.5).mul(2));
+    return mix(float(1), mix(0.05, 1.0, smoothstep(0.05, 0.38, length(p))), this.crosshair);
   }
 
   /**

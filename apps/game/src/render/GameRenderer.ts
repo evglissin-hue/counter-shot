@@ -276,6 +276,8 @@ export class GameRenderer implements GameRendererApi {
       },
     };
     this.effects = new Effects(this.time, this.sky.sunDir);
+    const groundAt = (x: number, z: number) => this.terrain.heightAt(x, z);
+    this.effects.ground = groundAt;
     this.effects.clear = this.clear;
     this.effects.flash = glow;
     this.scene.add(this.effects.root);
@@ -295,6 +297,7 @@ export class GameRenderer implements GameRendererApi {
     this.scene.add(this.decals.mesh);
     const mk = (cfg: ConstructorParameters<typeof Burst>[0]) => {
       const b = new Burst(cfg, this.time, this.wind, this.sky.sunDir, this.noise, this.clear, glow);
+      b.ground = groundAt;
       this.scene.add(b.mesh);
       return b;
     };
@@ -303,11 +306,11 @@ export class GameRenderer implements GameRendererApi {
       fire: mk({ name: "fire", slots: 8, per: 18, life: [0.45, 1.0], color: 0xffb060, colorEnd: 0x2a2420, additive: false, fire: true, glow: 3.4, speed: [2, 7], size: [0.4, 1.2], grow: 4, gravity: 0, rise: 1.5, drag: 4, windScale: 0.2, spread: 1.2, opacity: 0.85, floor: true }),
       // A powder burst's fireball: big, short, rolling upwards.
       fireball: mk({ name: "fireball", slots: 4, per: 18, life: [0.6, 1.35], color: 0xffd08a, colorEnd: 0x2a2420, additive: false, fire: true, glow: 4.2, speed: [2, 8], size: [1.2, 3.4], grow: 5, gravity: 0, rise: 2.5, drag: 3.5, windScale: 0.1, spread: 1.0, opacity: 0.9, floor: true }),
-      smoke: mk({ name: "smoke", slots: 10, per: 26, life: [4.5, 7.5], color: 0x2d2a28, colorEnd: 0x4a4642, additive: false, glow: 1, speed: [1.5, 5], size: [0.6, 2.0], grow: 0.8, gravity: 0, rise: 1.0, drag: 1.6, windScale: 0.6, spread: 1.0, opacity: 0.85, floor: true, lighting: 0.3, clearAim: true }),
+      smoke: mk({ name: "smoke", slots: 10, per: 26, life: [4.5, 7.5], color: 0x37312b, colorEnd: 0x575048, additive: false, glow: 1, speed: [1.5, 5], size: [0.6, 2.0], grow: 0.8, gravity: 0, rise: 1.0, drag: 1.6, windScale: 0.6, spread: 1.0, opacity: 0.85, floor: true, lighting: 0.3, clearAim: true }),
       // A tall column of dark smoke that leans with the wind and lingers.
-      column: mk({ name: "column", slots: 4, per: 22, life: [6, 11], color: 0x2b2725, colorEnd: 0x55504a, additive: false, glow: 1, speed: [1.5, 6], size: [1.0, 4.2], grow: 0.55, gravity: 0, rise: 3.2, drag: 1.0, windScale: 0.85, spread: 0.55, opacity: 0.82, floor: true, lighting: 0.35, clearAim: true }),
+      column: mk({ name: "column", slots: 4, per: 22, life: [6, 11], color: 0x352f2a, colorEnd: 0x5f584f, additive: false, glow: 1, speed: [1.5, 6], size: [1.0, 4.2], grow: 0.55, gravity: 0, rise: 3.2, drag: 1.0, windScale: 0.85, spread: 0.55, opacity: 0.82, floor: true, lighting: 0.35, clearAim: true }),
       // Dust thrown out along the ground by the blast.
-      skirt: mk({ name: "skirt", slots: 4, per: 24, life: [2.2, 4.2], color: 0xa08c6e, colorEnd: 0xb3a48c, additive: false, glow: 1, speed: [10, 22], size: [0.8, 3.2], grow: 1.4, gravity: 0, rise: 0.35, drag: 2.6, windScale: 0.5, spread: 1.0, opacity: 0.84, floor: true, lighting: 1.1, clearAim: true }),
+      skirt: mk({ name: "skirt", slots: 4, per: 24, life: [2.2, 4.2], color: 0xa08c6e, colorEnd: 0xb3a48c, additive: false, glow: 1, speed: [10, 22], size: [0.8, 3.2], grow: 1.4, gravity: 0, rise: 0.35, drag: 2.6, windScale: 0.5, spread: 1.0, opacity: 0.8, floor: true, lighting: 0.9, clearAim: true }),
       muzzleSmoke: mk({ name: "muzzle", slots: 10, per: 18, life: [2.5, 4.5], color: 0x8f8c87, additive: false, glow: 1, speed: [3, 14], size: [0.4, 2.4], grow: 1.1, gravity: 0, rise: 0.5, drag: 2.2, windScale: 0.7, spread: 0.35, opacity: 0.42, floor: true, clearAim: true }),
       // L1, the blast: a bank of grey-white powder smoke that stands before the sight and drifts off with the wind (eye only; it thins near the aim line), and a low ring of pale dust thrown up from the wall walk round a gun (settling in a second or two; it never sinks below where it was thrown from). Sized for a salvo of 8 guns.
       bank: mk({ name: "bank", slots: 16, per: 20, life: [3, 5], color: 0xb4b2ac, colorEnd: 0x94928d, additive: false, glow: 1, speed: [1.2, 5], size: [0.9, 3.6], grow: 0.8, gravity: 0, rise: 0.35, drag: 1.7, windScale: 0.9, spread: 0.8, opacity: 0.34, floor: true, lighting: 0.55, clearAim: true }),

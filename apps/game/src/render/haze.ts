@@ -133,6 +133,7 @@ export class Haze {
       const lit = clamp(dot(vec3(vuv.x, vuv.y, nz), sunView).mul(0.5).add(0.5), 0.0, 1.0);
       return vec4(base.mul(WEATHER.air).mul(mix(0.78, 0.98, lit)), 1.0);
     })();
+    const hole: N = clear ? clear.hole() : float(1);
     m.opacityNode = Fn(() => {
       const r2d = dot(vuv, vuv);
       const wisp = texture(noise, vuv.mul(0.18).add(vec2(vSeed, vSeed.mul(1.7)))).r;
@@ -140,7 +141,7 @@ export class Haze {
       // Soft where a puff meets a wall or the ground: fade out within SOFT m of what lies behind it (no hard line where the quad cuts in).
       const sceneZ: N = perspectiveDepthToViewZ(viewportDepthTexture(), cameraNear, cameraFar);
       const soft: N = clamp(positionView.z.sub(sceneZ).div(SOFT), 0.0, 1.0);
-      return clamp(disc.mul(disc).mul(wisp.mul(1.1).add(0.5)).mul(vAlpha).mul(soft), 0.0, 1.0);
+      return clamp(disc.mul(disc).mul(wisp.mul(1.1).add(0.5)).mul(vAlpha).mul(soft), 0.0, 1.0).mul(hole);
     })();
     this.mesh = new THREE.Mesh(geo, m);
     this.mesh.name = "haze";

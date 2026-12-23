@@ -6,6 +6,7 @@
 
 import { AI_LEVELS, DIFFICULTIES, SIEGES, type Difficulty, type MarchSiege } from "@keepfall/content";
 import { MOOD_IDS, MOODS } from "../render/moods";
+import { armsHtml } from "./arms";
 import { castleArt, sealArt } from "./art";
 import { numeral, nextSiege, sealsWon, unlocked, type March, type News } from "./progress";
 
@@ -216,9 +217,9 @@ export class Front {
     this.open(
       "brief",
       `<div class="fp-sheet" style="--cloth:${hex(s.lord.cloth)}">
-        <p class="fp-num${today ? " fp-date" : ""}">${today ? today.date : numeral(s.n)}</p>
+        <p class="fp-num${today ? " fp-date" : ""}">${today ? today.date : numeral(s.n)}${armsHtml(s.lord.name, s.lord.cloth)}</p>
         <h2>${s.name}</h2>
-        <p class="fp-lord"><i class="flag"></i>${s.lord.name}, ${s.lord.style}</p>
+        <p class="fp-lord">${s.lord.name}, ${s.lord.style}</p>
         <p class="fp-story">${s.brief}</p>
         <dl class="fp-orders"><dt>Your order</dt><dd>${s.order}</dd>${today ? `<dt>Today</dt><dd>${today.best}</dd>` : `<dt>New to you</dt><dd>${s.toy}</dd>`}</dl>
         <ul class="fp-seals" aria-label="Seals to earn">${s.honours.map((h, k) => `<li class="${r?.seals[k] ? "got" : ""}">${sealArt(!!r?.seals[k])}<span>${h}</span></li>`).join("")}</ul>
@@ -240,9 +241,9 @@ export class Front {
     this.open(
       "end",
       `<div class="fp-sheet" style="--cloth:${s ? hex(s.lord.cloth) : "#a3202a"}">
-        <p class="fp-num${e.today ? " fp-date" : ""}">${e.today ? e.today.date : s ? numeral(s.n) : ""}</p>
+        <p class="fp-num${e.today ? " fp-date" : ""}">${e.today ? e.today.date : s ? numeral(s.n) : ""}${s ? armsHtml(s.lord.name, s.lord.cloth) : ""}</p>
         <h2>${e.title}</h2>
-        ${s ? `<p class="fp-lord"><i class="flag"></i>${s.name}</p>` : ""}
+        ${s ? `<p class="fp-lord">${s.name}</p>` : ""}
         <p class="fp-story">${e.line}</p>
         ${seals}
         <p class="fp-tally"><span><b>${e.time}</b>${e.best}</span><span><b>${e.shots}</b>${e.shots === 1 ? "shot" : "shots"}</span>${e.fallen[0] + e.fallen[1] > 0 ? `<span><b>${e.fallen[1]}</b>of theirs down</span><span><b>${e.fallen[0]}</b>of ours</span>` : ""}</p>

@@ -266,43 +266,58 @@ function placeStumps(logs: Spot[]): Spot[] {
 
 // --- geometries -----------------------------------------------------------------
 
-/** A reed clump: thin curved blades and a few seed heads, leaning out. */
-function reeds(seed: number, blades = 12): THREE.BufferGeometry {
+/**
+ * A clump of reeds: thin blades that rise, bend over and end in a point, and among them bulrushes, each a straight stalk
+ * with its brown head. aShade runs up a blade (0 to 1); aPart is 1 for green, 0 for a head.
+ */
+function reeds(seed: number, blades = 18, rushes = 4, segs = 4): THREE.BufferGeometry {
   const rng = new Rng(seed);
-  const pos: number[] = [];
-  const nrm: number[] = [];
-  const shade: number[] = [];
-  const idx: number[] = [];
-  for (let b = 0; b < blades; b++) {
-    const h = 0.9 + rng.next() * 0.9;
-    const a = rng.next() * Math.PI * 2;
-    const lean = 0.08 + rng.next() * 0.28;
-    const w = 0.035 + rng.next() * 0.02;
-    const bx = (rng.next() - 0.5) * 0.5, bz = (rng.next() - 0.5) * 0.5;
-    const dx = Math.cos(a), dz = Math.sin(a);
-    const sx = -dz, sz = dx; // blade width across the lean
+  const pos: number[] = [], nrm: number[] = [], shade: number[] = [], part: number[] = [], idx: number[] = [];
+  const blade = (x: number, z: number, h: number, a: number, lean: number, w: number, n: number) => {
+    const dx = Math.cos(a), dz = Math.sin(a), sx = -dz, sz = dx;
     const base = pos.length / 3;
-    const segs = 3;
-    for (let s = 0; s <= segs; s++) {
-      const t = s / segs;
-      const off = lean * h * t * t;
-      const ww = w * (1 - t * 0.85);
-      const cx = bx + dx * off, cy = h * t, cz = bz + dz * off;
+    for (let s = 0; s <= n; s++) {
+      const t = s / n;
+      // It stands up from the water and only then bends.
+      const off = lean * h * t * t * t, ww = w * Math.pow(1 - t, 0.6) * (0.55 + 0.45 * Math.min(1, t * 4));
+      const cx = x + dx * off, cy = h * (t - lean * lean * 0.5 * t * t * t), cz = z + dz * off;
       pos.push(cx - sx * ww, cy, cz - sz * ww, cx + sx * ww, cy, cz + sz * ww);
-      // Normals face across the blade, tilted up a little.
       nrm.push(dx * 0.8, 0.6, dz * 0.8, dx * 0.8, 0.6, dz * 0.8);
       shade.push(t, t);
+      part.push(1, 1);
     }
-    for (let s = 0; s < segs; s++) {
+    for (let s = 0; s < n; s++) {
       const i0 = base + s * 2;
       idx.push(i0, i0 + 1, i0 + 2, i0 + 1, i0 + 3, i0 + 2);
+    }
+  };
+  for (let b = 0; b < blades; b++) {
+    const r = Math.sqrt(rng.next()) * 0.42, at = rng.next() * Math.PI * 2;
+    blade(Math.cos(at) * r, Math.sin(at) * r, 0.8 + rng.next() * 0.95, at + (rng.next() - 0.5) * 2.2, 0.1 + rng.next() * 0.55, 0.016 + rng.next() * 0.014, segs);
+  }
+  for (let b = 0; b < rushes; b++) {
+    const r = Math.sqrt(rng.next()) * 0.3, at = rng.next() * Math.PI * 2, x = Math.cos(at) * r, z = Math.sin(at) * r;
+    const h = 1.35 + rng.next() * 0.6, a = rng.next() * Math.PI * 2, tip = 0.05 + rng.next() * 0.08;
+    blade(x, z, h, a, tip, 0.012, 2);
+    // Its head, near the top of the stalk: five sides, blunt at both ends.
+    const y0 = h * 0.76, y1 = h * 0.93, cx = x + Math.cos(a) * tip * h * 0.6, cz = z + Math.sin(a) * tip * h * 0.6, base = pos.length / 3;
+    for (const [y, k] of [[y0, 0.4], [y0 + 0.03, 1], [y1 - 0.03, 1], [y1, 0.4]] as const) for (let q = 0; q < 5; q++) {
+      const c = Math.cos((q / 5) * Math.PI * 2), n = Math.sin((q / 5) * Math.PI * 2);
+      pos.push(cx + c * 0.034 * k, y, cz + n * 0.034 * k);
+      nrm.push(c, 0.2, n);
+      shade.push(0.4 + 0.6 * (y - y0) / (y1 - y0));
+      part.push(0);
+    }
+    for (let k = 0; k < 3; k++) for (let q = 0; q < 5; q++) {
+      const i0 = base + k * 5 + q, i1 = base + k * 5 + ((q + 1) % 5);
+      idx.push(i0, i0 + 5, i1, i1, i0 + 5, i1 + 5);
     }
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute("normal", new THREE.Float32BufferAttribute(nrm, 3));
   g.setAttribute("aShade", new THREE.Float32BufferAttribute(shade, 1));
-  g.setAttribute("aPart", new THREE.Float32BufferAttribute(new Array(shade.length).fill(1), 1));
+  g.setAttribute("aPart", new THREE.Float32BufferAttribute(part, 1));
   g.setIndex(idx);
   return g;
 }
@@ -326,10 +341,11 @@ function reedMaterial(name: string, P: Palette, time: N, wind: WindField): THREE
   const vShade: N = varying(attribute("aShade", "float"), "vReedShade");
   const lp: N = positionLocal;
   mat.positionNode = lp.add(plantLean(wind, time, vec2(lp.x, lp.z), positionGeometry.y.div(1.8), 0.7, float(1)));
+  const vPart: N = varying(attribute("aPart", "float"), "vReedPart");
   mat.colorNode = Fn(() => {
-    const leaf = mix(color(P.leafDark), color(P.leaf), smoothstep(0.25, 0.75, vShade)).toVar();
-    leaf.assign(mix(leaf, color(P.leafLight), smoothstep(0.75, 1.1, vShade)));
-    return leaf.mul(WEATHER.leaf);
+    const leaf = mix(color(P.leafDark), color(P.leaf), smoothstep(0.1, 0.55, vShade)).toVar();
+    leaf.assign(mix(leaf, color(P.leafLight), smoothstep(0.6, 1.1, vShade)));
+    return mix(color(0x5a3a22).mul(vShade.mul(0.5).add(0.7)), leaf.mul(WEATHER.leaf), vPart);
   })();
   // Thin blades take the light of the open sky on both faces (a face turned away would be black).
   mat.normalNode = transformNormalToView(vec3(0, 1, 0));
@@ -520,7 +536,7 @@ export class Scatter {
       c.offsetHSL((s.tint - 0.5) * 0.05, 0, 0);
       c.multiplyScalar(0.8 + s.tint * 0.3);
     };
-    this.instance(`reeds-${style.name}`, reeds(61), reedMat, this.reeds, reed, out, reeds(61, 6));
+    this.instance(`reeds-${style.name}`, reeds(61), reedMat, this.reeds, reed, out, reeds(61, 7, 1, 2));
 
     const rock: Placer = (s, m, c) => {
       _p.set(s.x, s.y, s.z);

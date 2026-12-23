@@ -109,6 +109,28 @@ export function screenCap(centre: N, size: N): { size: N; near: N } {
   return { size: min(size, depth.mul(2 * MAX_SCREEN_SHARE).div(focal)), near: smoothstep(1.5, 5.0, depth) };
 }
 
+/** The lie of the ground at a point, for bursts and dust: its height there and its rise along x and along z. Without a ground, far below. */
+export function lieOfGround(ground: ((x: number, z: number) => number) | null, x: number, z: number, out: THREE.Vector4) {
+  if (!ground) out.set(-1000, 0, 0, 0);
+  else {
+    // Read a few metres off: under the burst itself there may be a crater by now.
+    const e = 4;
+    const l = ground(x - e, z), r = ground(x + e, z), n = ground(x, z - e), f = ground(x, z + e);
+    out.set((l + r + n + f) / 4, (r - l) / (2 * e), (f - n) / (2 * e), 0);
+  }
+}
+
+/** How high that ground is under a point (`G` from lieOfGround at `at`), level again past a few metres. */
+export function groundUnder(p: N, G: N, at: N): N {
+  const d: N = p.xz.sub(at.xz).clamp(-7, 7);
+  return G.x.add(G.y.mul(d.x)).add(G.z.mul(d.y));
+}
+
+/** How much of a billow shows at this height over the ground: it lies on it, and is not cut off by it in a line. */
+export function restsOn(above: N, size: N): N {
+  return smoothstep(0.0, size.mul(0.38).clamp(0.1, 1.3), above);
+}
+
 function rnd(i: N, salt: number): N {
   return hash(i.toUint().mul(9781).add(salt));
 }
@@ -117,6 +139,10 @@ export class Burst {
   readonly mesh: THREE.Mesh;
   private a: THREE.Vector4[] = [];
   private b: THREE.Vector4[] = [];
+  /** The ground under each burst. */
+  private g: THREE.Vector4[] = [];
+  /** The height of the ground, once there is one (GameRenderer sets it). */
+  ground: ((x: number, z: number) => number) | null = null;
   private next = 0;
   private cfg: BurstConfig;
 
@@ -125,7 +151,9 @@ export class Burst {
     for (let i = 0; i < cfg.slots; i++) {
       this.a.push(new THREE.Vector4(0, -100, 0, -1000));
       this.b.push(new THREE.Vector4(0, 0, 1, 0));
+      this.g.push(new THREE.Vector4(-1000, 0, 0, 0));
     }
+    const uG: N = uniformArray(this.g, "vec4");
     const uA: N = uniformArray(this.a, "vec4");
     const uB: N = uniformArray(this.b, "vec4");
     const quad = new THREE.PlaneGeometry(1, 1);
@@ -161,7 +189,8 @@ export class Burst {
     const drift: N = vec3((wind as N).x.mul(cfg.windScale), cfg.rise, (wind as N).y.mul(cfg.windScale)).mul(t);
     const size: N = mix(cfg.size[0], cfg.size[1], float(1).sub(exp(t.mul(-cfg.grow)))).mul(scale).mul(mix(0.7, 1.3, r5));
     const p0: N = A.xyz.add(dir.mul(speed).mul(travel)).add(drift).add(vec3(0, -0.5 * cfg.gravity, 0).mul(t.mul(t)));
-    const centre: N = cfg.floor ? vec3(p0.x, max(p0.y, size.mul(0.3).add(cfg.floorAtSpawn ? A.y : 0)), p0.z) : p0;
+    const G: N = uG.element(slot);
+    const centre: N = cfg.floor ? vec3(p0.x, max(p0.y, size.mul(0.3).add(cfg.floorAtSpawn ? A.y : max(groundUnder(p0, G, A), -0.3))), p0.z) : p0;
     const alive: N = cfg.sink === undefined ? t.greaterThanEqual(0.0).and(t.lessThan(life)) : t.greaterThanEqual(0.0).and(t.lessThan(life)).and(p0.y.greaterThan(cfg.sink));
     const right: N = (cameraWorldMatrix as N).element(0).xyz;
     const up: N = (cameraWorldMatrix as N).element(1).xyz;
@@ -175,6 +204,8 @@ export class Burst {
     m.positionNode = wpos;
     const clearFade: N = (clear && cfg.clearAim ? clear.fade(wpos) : float(1)).mul(cap.near);
 
+    // How high each corner stands over the ground, in the billow's own softness.
+    const vAbove: N = varying(vec2(wpos.y.sub(groundUnder(wpos, G, A)), s), `v${cfg.name}Above`);
     const vuv: N = varying(qp.mul(2.0), `v${cfg.name}UV`);
     const age: N = clamp(t.div(life), 0.0, 1.0);
     const vAge: N = varying(age, `v${cfg.name}Age`);
@@ -213,12 +244,13 @@ export class Burst {
       const warm: N = vec3(1.0, 0.42, 0.14).mul(vFlash).mul(puff.light.mul(0.8).add(0.3)).mul(base.mul(1.5).add(0.05));
       return vec4(base.mul(WEATHER.air).mul(tone).mul(cfg.glow).add(warm), 1.0);
     })();
+    const hole: N = clear && cfg.clearAim ? clear.hole() : float(1);
     m.opacityNode = Fn(() => {
-      if (puff) return clamp(puff.body.mul(vAlpha), 0.0, 1.0);
+      if (puff) return clamp(puff.body.mul(vAlpha), 0.0, 1.0).mul(cfg.floor && !cfg.floorAtSpawn ? restsOn(vAbove.x, vAbove.y) : float(1)).mul(hole);
       const r2d = dot(vuv, vuv);
       const wisp = texture(noise, vuv.mul(0.22).add(vec2(vSeed, vSeed.mul(1.7)))).r;
       const disc = float(1).sub(smoothstep(cfg.additive ? 0.0 : 0.05, 1.0, r2d));
-      return clamp(disc.mul(disc).mul(wisp.mul(1.2).add(0.45)).mul(vAlpha), 0.0, 1.0);
+      return clamp(disc.mul(disc).mul(wisp.mul(1.2).add(0.45)).mul(vAlpha), 0.0, 1.0).mul(hole);
     })();
     this.mesh = new THREE.Mesh(geo, m);
     this.mesh.name = `burst-${cfg.name}`;
@@ -232,6 +264,7 @@ export class Burst {
     this.next = (k + 1) % this.cfg.slots;
     this.a[k].set(x, y, z, now);
     this.b[k].set(Math.max(0.01, scale), dx, dy, dz);
+    lieOfGround(this.ground, x, z, this.g[k]);
   }
 
   clear() {

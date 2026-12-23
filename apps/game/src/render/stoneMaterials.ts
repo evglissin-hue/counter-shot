@@ -99,6 +99,13 @@ function newMaterial(style: StylePreset): THREE.MeshStandardNodeMaterial {
   return m;
 }
 
+/** The light that comes back off the ground and the walls around, so timber or tile in the shade keeps its colour. */
+function bounce(mat: THREE.MeshStandardNodeMaterial, k: number) {
+  const m = mat as unknown as { emissiveNode: N | null };
+  const back: N = vec3((diffuseColor as N).rgb).mul(WEATHER.air).mul(k);
+  m.emissiveNode = m.emissiveNode ? m.emissiveNode.add(back) : back;
+}
+
 function masonry(ctx: Ctx, isWedge: boolean): THREE.MeshStandardNodeMaterial {
   const { style, wedge, noise } = ctx;
   const S = style.stone;
@@ -241,8 +248,8 @@ function masonry(ctx: Ctx, isWedge: boolean): THREE.MeshStandardNodeMaterial {
   const lit: N = (mat as unknown as { emissiveNode: N }).emissiveNode;
   const warm: N = hole.mul(WEATHER.night).mul(smoothstep(0.06, 0.3, gap.z));
   // And the light that comes back off the ground and the other walls, so red brick in the shade stays brick and does not go black.
-  const bounce: N = vec3((diffuseColor as N).rgb).mul(WEATHER.air).mul(0.075);
-  mat.emissiveNode = lit.add(bounce).add(vec3(1.0, 0.52, 0.2).mul(warm).mul(1.5));
+  const back: N = vec3((diffuseColor as N).rgb).mul(WEATHER.air).mul(0.075);
+  mat.emissiveNode = lit.add(back).add(vec3(1.0, 0.52, 0.2).mul(warm).mul(1.5));
   return mat;
 }
 
@@ -302,6 +309,7 @@ function wood(ctx: Ctx): THREE.MeshStandardNodeMaterial {
   })();
   mat.roughness = 0.88;
   applyCloudShadow(mat);
+  bounce(mat, 0.09);
   return mat;
 }
 
@@ -321,40 +329,61 @@ function plaster(ctx: Ctx): THREE.MeshStandardNodeMaterial {
   const H: N = sz.y;
   const big: N = sideZ.or(sideX);
   const wear: N = wearVarying();
+  // Windows, spaced along the wall.
+  const count: N = max(floor(L.div(2.3)), 1.0);
+  const cell: N = L.div(count);
+  const wx: N = fract(u.add(L.mul(0.5)).div(cell)).sub(0.5).mul(cell);
+  const wy: N = v.sub(H.mul(0.12));
+  const dx: N = abs(wx).sub(0.34), dy: N = abs(wy).sub(0.42);
+  const wall: N = select(big, 1.0, 0.0);
+  const win: N = float(1).sub(step(0.0, max(dx, dy))).mul(wall);
+  // Lead between small panes, a post and a rail through the middle.
+  const lead: N = max(aaLine(abs(fract(wx.add(wy).mul(5.2)).sub(0.5)).div(7.3), 0.007), aaLine(abs(fract(wx.sub(wy).mul(5.2)).sub(0.5)).div(7.3), 0.007));
+  const bars: N = max(aaLine(abs(wx), 0.022), aaLine(abs(wy.sub(0.08)), 0.018));
   mat.colorNode = Fn(() => {
     const tex = texture(noise, boxUV(p, n).mul(0.6).add(I.vShade.mul(11.0)));
-    const c: N = color(style.plaster).mul(tex.r.sub(0.5).mul(0.12).add(1.0)).toVar();
-    // Damp at the bottom.
-    c.mulAssign(mix(0.82, 1.0, smoothstep(0.0, 0.9, positionWorld.y)));
-    // Windows, spaced along the wall.
-    const count = max(floor(L.div(2.3)), 1.0);
-    const cell = L.div(count);
-    const local = fract(u.add(L.mul(0.5)).div(cell)).sub(0.5).mul(cell);
-    const wy = v.sub(H.mul(0.12));
-    const winHalf = vec2(0.34, 0.42);
-    const dx = abs(local).sub(winHalf.x);
-    const dy = abs(wy).sub(winHalf.y);
-    const inside = float(1).sub(step(0.0, max(dx, dy)));
-    const frame = float(1).sub(step(0.0, max(dx.sub(0.08), dy.sub(0.08)))).sub(inside);
-    const win: N = select(big, inside, float(0.0));
-    const frm: N = select(big, frame, float(0.0));
-    // Glass: dark with a faint sky tint at the top.
-    const glass = mix(vec3(0.05, 0.05, 0.06), vec3(0.18, 0.22, 0.28), smoothstep(-0.4, 0.4, wy));
+    const c: N = color(style.plaster).mul(tex.r.sub(0.5).mul(0.2).add(1.0)).toVar();
+    // Damp at the bottom, and rain run down from the eaves.
+    c.mulAssign(mix(0.78, 1.0, smoothstep(0.0, 0.9, positionWorld.y)));
+    c.mulAssign(float(1).sub(smoothstep(0.5, 0.75, texture(noise, vec2(u.mul(0.9), v.mul(0.06)).add(I.vShade.mul(7.0))).r).mul(0.18)));
+    // Here and there it has come off the wattle.
+    const bared: N = texture(noise, boxUV(p, n).mul(0.23).add(I.vShade.mul(5.0)));
+    const off: N = smoothstep(0.7, 0.72, bared.g.mul(0.75).add(tex.g.mul(0.25)));
+    c.assign(mix(c, color(0x7a6244).mul(sin(v.mul(70.0)).mul(0.16).add(0.86)), off.mul(0.75)));
     {
-      // Half timbering: corner posts, sill and head beams.
-      const post = aaLine(L.mul(0.5).sub(abs(u)), 0.16);
+      // Half timbering: corner posts, sill and head beams, a rail, and a brace in each corner.
+      const edge: N = L.mul(0.5).sub(abs(u)), rise: N = v.add(H.mul(0.42));
+      const post = aaLine(edge, 0.16);
       const beamTop = aaLine(H.sub(v), 0.14);
       const beamBot = aaLine(v.add(H), 0.16);
-      const mid = aaLine(abs(v.add(H.mul(0.42))), 0.07);
-      const timber: N = select(big, max(max(post, beamTop), max(beamBot, mid)), float(0.0));
-      c.assign(mix(c, color(style.timber), clamp(timber, 0, 1)));
-      c.assign(mix(c, color(style.timber).mul(1.1), frm));
+      const mid = aaLine(abs(rise), 0.07);
+      const brace = aaLine(abs(edge.sub(0.16).sub(rise.mul(0.55))).mul(0.88), 0.055).mul(step(0.0, rise)).mul(step(edge, 0.95));
+      const stud = aaLine(abs(fract(u.add(L.mul(0.5)).div(cell)).sub(0.5).abs().sub(0.5)).mul(cell), 0.055);
+      const timber: N = max(max(max(post, beamTop), max(beamBot, mid)), max(brace, stud)).mul(wall);
+      const grain: N = texture(noise, vec2(u.mul(1.7), v.mul(1.7)).add(I.vShade.mul(3.0))).g;
+      c.assign(mix(c, color(style.timber).mul(grain.mul(0.5).add(0.75)), clamp(timber, 0, 1)));
     }
-    c.assign(mix(c, glass, win));
+    // Shutters in the lord's colour, long weathered, and the frame between them.
+    const near: N = step(-75.0, positionWorld.z);
+    const paint: N = mix(WEATHER.cloth[1], WEATHER.cloth[0], near).mul(0.4).add(vec3(0.05, 0.045, 0.035)).mul(tex.g.mul(0.5).add(0.7));
+    const leafOf: N = step(0.08, dx).mul(step(dx, 0.4)).mul(step(dy, 0.04)).mul(wall);
+    const slat: N = aaLine(abs(fract(dx.mul(9.5)).sub(0.5)).div(9.5), 0.009);
+    c.assign(mix(c, paint.mul(float(1).sub(slat.mul(0.45))), leafOf));
+    const frame: N = float(1).sub(step(0.0, max(dx.sub(0.08), dy.sub(0.08)))).mul(wall).sub(win);
+    c.assign(mix(c, color(style.timber).mul(1.15), clamp(frame, 0, 1)));
+    // Glass: dark, a little of the sky at its top.
+    const glass: N = mix(vec3(0.045, 0.045, 0.05), vec3(0.17, 0.18, 0.19), smoothstep(-0.4, 0.4, wy));
+    c.assign(mix(c, mix(mix(glass, vec3(0.03, 0.03, 0.035), lead), color(style.timber), bars), win));
     return wearFinish(c, wear, noise);
   })();
+  // Which panes are lit after dark: every other window or so.
+  const vLit: N = win.mul(float(1).sub(max(lead.mul(0.7), bars))).mul(step(0.35, hash(floor(u.add(L.mul(0.5)).div(cell)).add(I.vShade.mul(317.0)))));
   mat.roughness = 0.92;
   applyCloudShadow(mat);
+  bounce(mat, 0.05);
+  // Somebody is at home after dark.
+  const m = mat as unknown as { emissiveNode: N };
+  m.emissiveNode = m.emissiveNode.add(vec3(1.0, 0.52, 0.2).mul(vLit).mul(WEATHER.night).mul(0.85));
   return mat;
 }
 
@@ -393,6 +422,7 @@ function roof(ctx: Ctx): THREE.MeshStandardNodeMaterial {
   })();
   mat.roughness = 0.7;
   applyCloudShadow(mat);
+  bounce(mat, 0.06);
   return mat;
 }
 
@@ -405,6 +435,7 @@ function pole(ctx: Ctx): THREE.MeshStandardNodeMaterial {
   mat.colorNode = wearFinish(color(style.pole).mul(texture(noise, vec2(p.x.add(p.z).mul(3.0), p.y.mul(0.3))).g.mul(0.4).add(0.8)), wearVarying(), noise);
   mat.roughness = 0.7;
   applyCloudShadow(mat);
+  bounce(mat, 0.08);
   return mat;
 }
 
@@ -419,6 +450,7 @@ function iron(ctx: Ctx): THREE.MeshStandardNodeMaterial {
   mat.roughness = 0.38;
   mat.metalness = 0.55;
   applyCloudShadow(mat);
+  bounce(mat, 0.08);
   return mat;
 }
 

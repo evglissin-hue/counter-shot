@@ -159,6 +159,19 @@ const FIELD: Partial<Record<number, Shape>> = {
   [ARMS.key]: (x, y) => (x + y) * 0.707,
 };
 
+/** What arms `k` show at (x, y) of their square (-1 to 1, y up): how far from the charge and from the field's darker half (below 0: on it; no such half: 9). */
+export function armsAt(k: number, x: number, y: number): [number, number] {
+  const f = FIELD[k];
+  return [CHARGE[k](x, y), f ? f(x, y) : 9];
+}
+
+/** What a charge is painted in on a cloth of this colour (sRGB hex): pale on a dark one, dark on a light one, as heralds do. */
+export const CHARGE_PALE = 0xf0dfae, CHARGE_DARK = 0x2b2320;
+export function chargeOn(cloth: number): number {
+  const lin = (c: number) => Math.pow(c / 255, 2.2);
+  return 0.3 * lin((cloth >> 16) & 255) + 0.6 * lin((cloth >> 8) & 255) + 0.1 * lin(cloth & 255) > 0.36 ? CHARGE_DARK : CHARGE_PALE;
+}
+
 /** RGBA bytes, rows from the bottom up (as a texture is read). */
 export function paintArms(size = ARMS_SIZE): Uint8Array {
   const out = new Uint8Array(size * size * 4), cell = size / ARMS_CELLS;
@@ -167,13 +180,13 @@ export function paintArms(size = ARMS_SIZE): Uint8Array {
   const cover = (d: number) => Math.round(255 * Math.min(1, Math.max(0, 0.5 - d / px)));
   for (let k = 0; k < CHARGE.length; k++) {
     const cx = (k % ARMS_CELLS) * cell, cy = Math.floor(k / ARMS_CELLS) * cell;
-    const field = FIELD[k];
     for (let j = 0; j < cell; j++) for (let i = 0; i < cell; i++) {
       // A little room is left round each, so its neighbours never show in the smaller levels.
       const x = (((i + 0.5) / cell) * 2 - 1) * 1.12, y = (((j + 0.5) / cell) * 2 - 1) * 1.12;
       const o = ((cy + j) * size + cx + i) * 4;
-      out[o] = cover(CHARGE[k](x, y));
-      out[o + 1] = field ? cover(field(x, y)) : 0;
+      const [charge, field] = armsAt(k, x, y);
+      out[o] = cover(charge);
+      out[o + 1] = cover(field);
       out[o + 3] = 255;
     }
   }

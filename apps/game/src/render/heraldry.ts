@@ -38,3 +38,9 @@ export function blazon(team: N, whole: N, badge: N): N {
   const inside: N = step(0.02, badge.x).mul(step(badge.x, 0.98)).mul(step(0.02, badge.y)).mul(step(badge.y, 0.98));
   return mix(cloth.mul(read(team, whole).g.mul(-0.5).add(1)), charge, read(team, badge).r.mul(inside).mul(0.92));
 }
+
+/** The arms of a side cast in metal: how high their charge stands (0..1) at `p` over their square. */
+export function armsRelief(team: N, p: N): N {
+  const inside: N = step(0.02, p.x).mul(step(p.x, 0.98)).mul(step(0.02, p.y)).mul(step(p.y, 0.98));
+  return read(team, p).r.mul(inside);
+}

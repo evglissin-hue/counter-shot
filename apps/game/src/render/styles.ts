@@ -180,7 +180,7 @@ export const PAINTED: StylePreset = {
   broadleaf: { leaf: 0x5c7230, leafLight: 0x8f9c40, leafDark: 0x35502a, trunk: 0x5a4d3e },
   birch: { leaf: 0x8e9a3c, leafLight: 0xc9c25c, leafDark: 0x4f6126, trunk: 0xc6bca8 },
   bushes: { leaf: 0x4c6a30, leafLight: 0x7c8e3e, leafDark: 0x28401e, trunk: 0x46382a, flower: 0xe8c040 },
-  reeds: { leaf: 0x8c8c48, leafLight: 0xc4b06a, leafDark: 0x465026, trunk: 0x50502e },
+  reeds: { leaf: 0x7f8a42, leafLight: 0xbcae62, leafDark: 0x3d4c24, trunk: 0x50502e },
   deadwood: 0x665c4e,
   rock: 0x7e7a70,
   iron: 0x34322f,

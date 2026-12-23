@@ -20,6 +20,7 @@ import {
   bronzeMaterial,
   carriageGeos,
   platformGeos,
+  towerDeck,
   glowGeometry,
   glowMaterial,
   ironMaterial,
@@ -334,9 +335,11 @@ export class Guns {
     if (sup.ring - sup.under > 1.5) {
       // Inside a tower: a timber deck across the top of the ring.
       floor = sup.ring;
-      const deck = new THREE.CylinderGeometry(layout.wedge.rIn + 0.05, layout.wedge.rIn + 0.05, 0.25, 20, 1);
-      deck.translate(0, floor - 0.125 - em.y, 0);
-      rootWood.push(deck);
+      for (const p of towerDeck(layout.wedge.rIn + 0.05)) {
+        p.rotateY(em.baseYaw);
+        p.translate(0, floor - em.y, 0);
+        rootWood.push(p);
+      }
     }
     const drop = Math.max(0.3, em.y - floor);
     g.floorY = em.y - drop;

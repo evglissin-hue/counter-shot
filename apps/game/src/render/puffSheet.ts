@@ -43,13 +43,13 @@ export function puffSheet(): Uint8Array {
         a[i] = h.a[o];
       }
     }
-    blur(z, C, C, 3, tmp);
+    blur(z, C, C, 4, tmp);
     broad.set(z);
-    blur(z, C, C, 2, tmp);
+    blur(z, C, C, 3, tmp);
     blur(broad, C, C, 11, tmp);
     blur(broad, C, C, 7, tmp);
-    blur(a, C, C, 6, tmp);
-    blur(a, C, C, 5, tmp);
+    blur(a, C, C, 9, tmp);
+    blur(a, C, C, 7, tmp);
     const ox = (c % PUFF_GRID) * C, oy = Math.floor(c / PUFF_GRID) * C;
     for (let y = 0; y < C; y++) {
       for (let x = 0; x < C; x++) {
@@ -62,7 +62,7 @@ export function puffSheet(): Uint8Array {
         const thick = clamp01(a[i] * (0.86 - far * far * 0.5) + (rag[q] - 0.5) * 1.15 * a[i]) * clamp01((1 - far) / 0.12);
         out[o] = Math.round(clamp01((gx / gl) * 0.5 + 0.5) * 255);
         out[o + 1] = Math.round(clamp01((gy / gl) * 0.5 + 0.5) * 255);
-        out[o + 2] = Math.round(clamp01(0.62 - Math.max(0, crease) * 0.034 + Math.max(0, -crease) * 0.03) * 255);
+        out[o + 2] = Math.round(clamp01(0.62 - Math.max(0, crease) * 0.027 + Math.max(0, -crease) * 0.03) * 255);
         out[o + 3] = Math.round(thick * 255);
       }
     }

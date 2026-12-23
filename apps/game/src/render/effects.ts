@@ -45,7 +45,7 @@ import { chipGeometry } from "./geometry";
 import type { StyleName, StylePreset } from "./styles";
 import type { ClearView } from "./clearview";
 import { billow, billowLight } from "./billow";
-import { screenCap, type FlashLight } from "./bursts";
+import { groundUnder, lieOfGround, restsOn, screenCap, type FlashLight } from "./bursts";
 import { N, qrot } from "./tslUtils";
 import { applyCloudShadow } from "./clouds";
 import { WEATHER } from "./weather";
@@ -78,6 +78,10 @@ export class Effects {
   // impacts
   private impA: THREE.Vector4[] = [];
   private impB: THREE.Vector4[] = [];
+  /** The ground under each blow, and where its height comes from (GameRenderer sets it). */
+  private impG: THREE.Vector4[] = [];
+  private uImpG: N;
+  ground: ((x: number, z: number) => number) | null = null;
   private uImpA: N;
   private uImpB: N;
   private nextSlot = 0;
@@ -112,7 +116,9 @@ export class Effects {
     for (let i = 0; i < SLOTS; i++) {
       this.impA.push(new THREE.Vector4(0, -100, 0, -1000));
       this.impB.push(new THREE.Vector4(0, 0, 0, 0));
+      this.impG.push(new THREE.Vector4(-1000, 0, 0, 0));
     }
+    this.uImpG = uniformArray(this.impG, "vec4");
     this.uImpA = uniformArray(this.impA, "vec4");
     this.uImpB = uniformArray(this.impB, "vec4");
 
@@ -247,7 +253,8 @@ export class Effects {
     const travel: N = float(1).sub(exp(t.mul(-1.7))).div(1.7);
     const size: N = mix(0.7, 1.6, r3).mul(min(strength, 1.3).mul(1.4).add(0.6)).mul(float(1).sub(exp(t.mul(-1.3))).mul(1.7).add(0.35));
     const centre0: N = A.xyz.add(dir.mul(speed).mul(travel)).add(vec3(this.wind.x.mul(0.3), 0.45, this.wind.y.mul(0.3)).mul(t));
-    const centre: N = vec3(centre0.x, max(centre0.y, size.mul(0.42)), centre0.z);
+    const G: N = this.uImpG.element(slot);
+    const centre: N = vec3(centre0.x, max(centre0.y, size.mul(0.36).add(max(groundUnder(centre0, G, A), -0.3))), centre0.z);
     const alive: N = t.greaterThanEqual(0.0).and(t.lessThan(life)).and(float(local).lessThan(puffs));
     const right: N = (cameraWorldMatrix as N).element(0).xyz;
     const up: N = (cameraWorldMatrix as N).element(1).xyz;
@@ -260,6 +267,7 @@ export class Effects {
     const wpos: N = centre.add(right.mul(rq.x.mul(s))).add(up.mul(rq.y.mul(s)));
     m.positionNode = wpos;
     const clearFade: N = (this.clear ? this.clear.fade(wpos) : float(1)).mul(cap.near);
+    const vAbove: N = varying(vec2(wpos.y.sub(groundUnder(wpos, G, A)), s), "vDustAbove");
     const vuv: N = varying(qp.mul(2.0), "vDustUV");
     const vAge: N = varying(clamp(t.div(life), 0.0, 1.0), "vDustAge");
     const vAlpha: N = varying(smoothstep(0.0, 0.12, t).mul(float(1).sub(smoothstep(life.mul(0.5), life, t))).mul(mix(0.5, 0.85, r2)).mul(clearFade), "vDustA");
@@ -273,7 +281,7 @@ export class Effects {
       const warm: N = vec3(1.0, 0.42, 0.14).mul(vFlash).mul(puff.light.mul(0.8).add(0.3)).mul(dustCol);
       return vec4(dustCol.mul(WEATHER.air).mul(mix(0.52, 1.14, billowLight(puff, sunView))).add(warm), 1.0);
     })();
-    m.opacityNode = clamp(puff.body.mul(vAlpha), 0.0, 1.0);
+    m.opacityNode = clamp(puff.body.mul(vAlpha), 0.0, 1.0).mul(restsOn(vAbove.x, vAbove.y)).mul(this.clear ? this.clear.hole() : 1);
     return m;
   }
 
@@ -361,6 +369,7 @@ export class Effects {
     const bx = this.bias.x, bz = this.bias.z;
     const bl = Math.hypot(bx, bz) || 1;
     this.impB[k].set(s, Math.max(0, Math.min(1, dust)), bx / bl, bz / bl);
+    lieOfGround(this.ground, x, z, this.impG[k]);
   }
 
   /** Keyframe (S3): no impacts in flight, and the ring back at its first slot (the chips draw their motion from the slot). */

@@ -8,9 +8,12 @@ import {
   float,
   int,
   interleavedGradientNoise,
+  min,
+  mix,
   reference,
   renderGroup,
   screenCoordinate,
+  smoothstep,
   texture,
   vec2,
   vogelDiskSample,
@@ -37,7 +40,9 @@ export function makeSoftShadowFilter(taps: number) {
       const off: N = vogelDiskSample(int(i), int(taps), phi).mul(r);
       sum = sum.add((texture(depthTexture, shadowCoord.xy.add(off)) as N).compare(shadowCoord.z));
     }
-    return sum.mul(1 / taps);
+    // The map ends at the battlefield's edge: the shadows there thin out over some metres instead of stopping at a line.
+    const rim: N = min(min(shadowCoord.x, float(1).sub(shadowCoord.x)), min(shadowCoord.y, float(1).sub(shadowCoord.y)));
+    return mix(float(1), sum.mul(1 / taps), smoothstep(0.0, 0.07, rim));
   });
 }
 
