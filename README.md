@@ -6,7 +6,7 @@ A physics-heavy 3D castle game for the browser. You aim siege guns in first pers
 
 ![At the long gun: one line at the top, your guns along the bottom](docs/img/field.jpg)
 
-![The war table: the valley as a hand-coloured map, with your orders on it](docs/img/table.jpg)
+![The war table: a surveyor's map of the valley, your companies' road marked in red](docs/img/table.jpg)
 
 ![A picture taken in the game: The Long Winter, saved as a hand coloured plate](docs/img/plate.jpg)
 
@@ -18,6 +18,7 @@ Keepfall is a working title; the repo keeps the name counter-shot until the fina
 - **Today's siege:** one a day, drawn from the date and the same for everybody; the fewest shots win.
 - **Skirmish, a friend, the range:** a full match against an AI at three levels, in the light you choose or as the day turns; the same match against a friend online in lockstep; and every gun with nobody shooting back.
 - **One thing at a time:** at the guns you see the valley, your guns and one line; everything about running a castle is at the war table (Tab). Sergeant Tallow tells you the rest, one line at a time.
+- **A painted valley:** leaves, turf, clouds and smoke drawn as strokes, castles with ivy and their lords' arms on the walls, in eight lights from first light to deep winter; all of it made by code at load, without an image file.
 - **Pictures and films:** stop a battle and take a picture from anywhere in the valley, painted, engraved or hand coloured, saved as a plate from the game's own book; a battle's best moments come as a film, and any battle saves as a replay.
 - **Siege guns you aim yourself:** long gun, mortar, chain shot and swivel gun, with wind, masonry that breaks and falls, and a shot camera.
 - **A castle to run:** gold, buildings and upgrades, barracks, repairs, and orders for the waves (advance, hold or push, down the left, centre or right road).
@@ -39,10 +40,10 @@ The code is written by AI coding agents working from the owner's spec and playte
 
 ## Where things are
 
-- `SPEC.md`: the game spec (draft 0.12). `docs/phase-4.md`: the march, the newest work: what it is, why, what was measured and what to ask the owner. `docs/plan.md`: decisions and findings. `docs/phase-1.md`: the Sandbox plan and its status. `docs/phase-2.md`: the plan for a full match versus the AI, its decisions and status. `docs/handoff.md`: a brief for the next session.
+- `SPEC.md`: the game spec (draft 0.12). `docs/phase-4.md`: the march and the painted world, the newest work: what they are, why, what was measured and what to ask the owner. `docs/plan.md`: decisions and findings. `docs/phase-1.md`: the Sandbox plan and its status. `docs/phase-2.md`: the plan for a full match versus the AI, its decisions and status. `docs/handoff.md`: a brief for the next session.
 - `docs/phase-3.md`: the plan for what is built next (the parts of a match made to depend on each other): the targets, the order, the rules for every milestone. `docs/phase-3/`: a spec for each milestone (`01-observatory.md` to `13-two-seats.md`) and each track on the page (`show.md`: the kill cam, replays and the film; `steward.md`: orders typed and spoken; `look.md`: the visual rounds, with `minimap-mock.svg` as the minimap's target). `docs/future.md`: ideas kept for later and what was dropped.
 - `packages/`: DOM-free, deterministic code. `core` (maths, Rng, hashing), `content` (castles with the sturdy match keep, the valley map, weapons, the economy, buildings and guns, pikemen, sappers, musketeers and waves, repairs, the garrison, storming and ladders, the AI's levels and build plans, as data), `sim` (the Rapier simulation: masonry, bridges, buildings, projectiles, wind, terrain, minions, the nav grid, flow fields, the army, masons and repairs, ladders, gunnery, guns on their masonry, the chain shot's whirling chain), `rules` (the match: teams, gold, the clock, plots and buildings, guns and upgrades, barracks, orders, guns nobody rides, the garrison, repairs, storming, sudden death, surrender, who has won), `ai` (the AI castle: a player in the sim that sends the same inputs you do).
-- `apps/game`: the game page. `src/march/`: the pages (title, road, a siege's order, how it ended), all that shows at the guns, the sergeant's words, the hints, today's siege. `src/render/`: the renderer (eight lights, weather, the engraver, the minions' procedural rig). `src/sim.worker.ts` runs the match, the AI or the lockstep. The war table, the build menu, the household, replays, the film, sound and music are beside them. Parts of the old HUD and the guided match's coach still run unseen.
+- `apps/game`: the game page. `src/march/`: the pages (title, road, a siege's order, how it ended), all that shows at the guns, the sergeant's words, the hints, today's siege. `src/render/`: the renderer (eight lights, weather, the painted sheets and what is made of them, the engraver, the minions' procedural rig). `src/sim.worker.ts` runs the match, the AI or the lockstep. The war table, the build menu, the household, replays, the film, sound and music are beside them. Parts of the old HUD and the guided match's coach still run unseen.
 - `lab/`: the device test page (physics budget, graphics tiers, determinism hash).
 
 ## Commands

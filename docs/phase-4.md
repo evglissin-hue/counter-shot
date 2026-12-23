@@ -67,10 +67,43 @@ The complaint was too much at once, so what may be on the screen is rationed, an
 
 ### The look (`apps/game/src/render/`)
 
+- (How the world itself is drawn has changed since: see "The painted world" below.)
 - `moods.ts`: eight lights as data (sun, sky, fog, stone, leaf, cloth, lamps, snow, rain). A skirmish is fought in one of them or as the day turns.
 - `weather.ts`: snow that lies on what faces up, wet stone, firelight, and smoke that takes the light of the hour. `fall.ts`: rain and snow. `dressing.ts`, `pennants.ts`, `braziers.ts`: castles somebody lives in.
 - `ink.ts`: the engraver, a post pass. It costs one branch while it is off.
 - `teams.ts`: a lord's cloth and stone colour his castle, his men and his flags.
+
+## The painted world (version 32)
+
+The owner's word (December 23): "let's continue with further quality & visual developments, make it even nicer". So this round is the picture only: no rule, no pinned hash and no online version changed, and the worker's built file is the same byte for byte.
+
+What it follows:
+
+- **Everything is painted.** Leaves, turf, clouds, smoke and arms are strokes on a handful of sheets drawn at load by plain code (no image files). A shape reads from across the valley first and gains detail as you come near; nothing is a ball, a cone or a flat blot.
+- **What is fixed to a castle belongs to one stone.** Mouldings, ivy, banners and shields go where their stone goes, so a breach tears them off with the wall (`riders.ts`).
+- **Light in the shade.** Leaves, brick, timber, cloth and guns take back a little of the light around them, so nothing turned from the sun is black.
+- **The shot comes first.** Smoke opens a clearing at the crosshair, measured at the pixel, and nothing new stands between you and what you aim at. The dots of the aim's flight keep clear of one another in your eye, where they used to run together into a black cord over the very stones you aimed at (`flightDots.ts`).
+- **A page is mostly paper.** The one complaint about the game has been that it can be too much, and its busiest screens were drawn ones: every shade was ruled in black. A plate now raises its light until lit ground is bare paper, by moonlight as by day (`plate` in `moods.ts`), and cuts far things lighter, so a castle stands clear of the woods behind it.
+
+| What | Where (`apps/game/src/render/`) |
+|---|---|
+| Trees, birches, bushes, gorse, fallen trunks and stumps of painted leaves, full from every side, their far cards painted from the same strokes | `leafAtlas.ts`, `treeShapes.ts`, `plantMaterial.ts`, `treeRaster.ts`, `treeCards.ts`, `scatter.ts` |
+| Ground in strokes at three sizes, roads and mud with an edge of grass blades, crags read along their face; grass near you, a meadow with flowers over the field | `turfSheet.ts`, `groundPaint.ts`, `terrain.ts`, `grassCards.ts`, `grass.ts`, `meadow.ts` |
+| Rocks cut from planes, with worn edges and moss | `rockShapes.ts` |
+| Heaped clouds lit from the sun's side; a clear stream over pebbles, with bulrushes | `heapPaint.ts`, `cloudSheet.ts`, `cloudHeaps.ts`, `stream.ts` |
+| Smoke and dust as billows that roll, are eaten away and rest on the ground; fire with heat in it; real flames on the braziers | `puffSheet.ts`, `billow.ts`, `bursts.ts`, `effects.ts`, `braziers.ts` |
+| Soldiers, masons and gun crews modelled as men of the pike and shot years, with kit and hats | `figureShapes.ts`, `figureModel.ts`, `minions.ts`, `crews.ts` |
+| Castles with a sloping foot, piers, corbelled parapets, capped merlons, sills, jambs; ivy; half-timbered houses with leaded windows, lit at night | `trims.ts`, `trimMesh.ts`, `ivyGrowth.ts`, `ivy.ts`, `stoneMaterials.ts` |
+| Each lord's arms (three coins, the ford's waves, a grenade, a portcullis, four balls, a sheaf, a chevron of cut stones, a tower; yours a ring and ball) on his flags, his walls, over his gate, cast in his guns and printed beside his siege's number | `armsSheet.ts`, `heraldry.ts`, `hangings.ts`, `march/arms.ts` |
+| Bronze guns with crisp rings, bands of leaves and lifting handles, on planked platforms carried on struts | `gunModel.ts`, `guns.ts` |
+
+The war table is no longer a plate with colour on it but a surveyor's map (`chart.ts`): pale paper under a thin wash of the land's own colours, contour lines a metre apart with every fifth heavier, the road with two edges, the two paths dashed, the stream with its banks and the fine lines old engravers laid along a shore, the castles with their names written along their feet (`mapNames.ts`), and bare paper past the edges of the field. The roads your companies take are marked with red arrows, the way they march, so Left, Centre and Right show what they mean. The valley is centred in what the page's panels leave free (`setCovered` in `views.ts`), and on a phone held either way both castles and all three roads are in view, where the orders used to cover your own castle.
+
+Tested in Node without three.js (`apps/game/test/paintedWorld.test.ts`, `treeShapes.test.ts`, `flightDots.test.ts`, `mapNames.test.ts`): the leaf sheet keeps its cover at every level, sheets close and stay inside their squares, rocks are closed bodies, men are whole and in size, trimmings, ivy and hangings sit on their stones clear of the gate and the ladders, and no two lords bear the same arms.
+
+Measured against version 31 in software rendering, the same six places: at Low 1.19 to 1.33 million triangles a frame (it was 1.12 to 1.21) and about 9% more time in all (from 10% less to 39% more by place); at High 1.83 to 2.04 million (1.67 to 1.83) and 17 to 47% more time, most of it leaves drawn over leaves, which a real card does far better than this. Draw calls 0 to 5% more; fewer shader programs (141, it was 159). Painting the sheets takes a little over a second at load on a slow machine, and in software the first lit picture at Low came after 22 to 26 s where it was 16 to 19.5. The map and the plates were also drawn through WebGPU with a software adapter and read back. Not checked: a real graphics card, a real phone.
+
+To hear from the owner: is it nicer, and is anything too much? Is the war table calm enough now, and are the red arrows clear? Does the first load feel longer? Does it still run smoothly on the M3 at High, and on the phone?
 
 ## Found and fixed on the way
 
