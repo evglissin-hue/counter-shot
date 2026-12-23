@@ -1,0 +1,181 @@
+// The arms of the lords, painted once onto one sheet: what flies on a keep,
+// hangs down its walls and is carved over its gate. Sixteen squares, four a
+// row. R is the charge (painted in a pale or a dark colour, whichever shows on
+// the lord's cloth), G where the cloth is dyed darker (a field in two halves,
+// or quartered). Drawn from distances, so edges are smooth; no three.js in
+// here, so Node can test it.
+
+export const ARMS_SIZE = 512;
+export const ARMS_CELLS = 4;
+
+/** Which square bears what. */
+export const ARMS = {
+  coins: 0,
+  waves: 1,
+  grenade: 2,
+  portcullis: 3,
+  quarters: 4,
+  sheaf: 5,
+  chevron: 6,
+  tower: 7,
+  ring: 8,
+  saltire: 9,
+  cross: 10,
+  star: 11,
+  crescent: 12,
+  pale: 13,
+  fess: 14,
+  key: 15,
+} as const;
+
+/** The lords of the march by name; anyone else draws a device by the letters of his. */
+const LORDS: Record<string, number> = {
+  "Gaffer Pence": ARMS.coins,
+  "Dame Oda Wick": ARMS.waves,
+  "Brother Cinder": ARMS.grenade,
+  "The Widow Hask": ARMS.portcullis,
+  "The brothers Vane": ARMS.quarters,
+  "Marl of the Barns": ARMS.sheaf,
+  "Master Quoin": ARMS.chevron,
+  "The Baron of Keepfall": ARMS.tower,
+};
+const OTHERS = [ARMS.saltire, ARMS.cross, ARMS.star, ARMS.crescent, ARMS.pale, ARMS.fess, ARMS.key, ARMS.coins, ARMS.chevron, ARMS.waves];
+
+export function armsOf(name: string): number {
+  const own = LORDS[name];
+  if (own !== undefined) return own;
+  let h = 7;
+  for (let i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) >>> 0;
+  return OTHERS[h % OTHERS.length];
+}
+
+type Shape = (x: number, y: number) => number;
+
+const circle = (x: number, y: number, cx: number, cy: number, r: number) => Math.hypot(x - cx, y - cy) - r;
+const box = (x: number, y: number, cx: number, cy: number, hx: number, hy: number) => {
+  const dx = Math.abs(x - cx) - hx, dy = Math.abs(y - cy) - hy;
+  return Math.hypot(Math.max(dx, 0), Math.max(dy, 0)) + Math.min(Math.max(dx, dy), 0);
+};
+/** A stroke from a to b, r wide at a and r2 at b. */
+const stroke = (x: number, y: number, ax: number, ay: number, bx: number, by: number, r: number, r2 = r) => {
+  const ux = bx - ax, uy = by - ay, t = Math.min(1, Math.max(0, ((x - ax) * ux + (y - ay) * uy) / (ux * ux + uy * uy)));
+  return Math.hypot(x - ax - ux * t, y - ay - uy * t) - (r + (r2 - r) * t);
+};
+const turned = (x: number, y: number, a: number): [number, number] => [x * Math.cos(a) + y * Math.sin(a), y * Math.cos(a) - x * Math.sin(a)];
+
+/** The charges, in a square from -1 to 1 each way, y up: below 0 is on it. */
+const CHARGE: Shape[] = [
+  // Three coins, each with a rim struck into it.
+  (x, y) => {
+    let d = 9;
+    for (const [cx, cy] of [[-0.43, 0.38], [0.43, 0.38], [0, -0.42]]) {
+      const c = circle(x, y, cx, cy, 0.33);
+      d = Math.min(d, Math.max(c, -(Math.abs(c + 0.1) - 0.025)));
+    }
+    return d;
+  },
+  // The ford: three waves.
+  (x, y) => {
+    let d = 9;
+    for (const y0 of [0.52, 0, -0.52]) d = Math.min(d, Math.abs(y - y0 - 0.1 * Math.sin(x * Math.PI * 2)) - 0.12);
+    return Math.max(d, Math.abs(x) - 0.92);
+  },
+  // A grenade with its fuse alight.
+  (x, y) => {
+    let d = Math.max(circle(x, y, 0, -0.34, 0.44), -circle(x, y, -0.15, -0.2, 0.09));
+    d = Math.min(d, box(x, y, 0, 0.12, 0.13, 0.08));
+    for (const [cx, h, w, lean] of [[0, 0.72, 0.17, 0.05], [-0.24, 0.5, 0.12, -0.12], [0.24, 0.54, 0.12, 0.14]]) {
+      const t = (y - 0.17) / h;
+      const half = t < 0 || t > 1 ? -0.02 : w * Math.sqrt(t * 3 + 0.12) * Math.pow(1 - t, 0.85);
+      d = Math.min(d, Math.max(Math.abs(x - cx - lean * t) - half, 0.14 - y));
+    }
+    return d;
+  },
+  // A portcullis.
+  (x, y) => {
+    let d = 9;
+    for (const cx of [-0.66, -0.22, 0.22, 0.66]) d = Math.min(d, box(x, y, cx, 0.12, 0.065, 0.62), stroke(x, y, cx, -0.5, cx, -0.8, 0.1, 0.0));
+    for (const cy of [0.62, 0.22, -0.18]) d = Math.min(d, box(x, y, 0, cy, 0.78, 0.06));
+    return d;
+  },
+  // Four balls, one for each brother.
+  (x, y) => circle(Math.abs(x), Math.abs(y), 0.47, 0.47, 0.2),
+  // A sheaf of corn.
+  (x, y) => {
+    let d = Math.max(box(x, y, 0, -0.16, 0.24, 0.075), -(Math.abs(y + 0.16) - 0.02));
+    for (let k = -3; k <= 3; k++) {
+      const top = k * 0.21, h = 0.78 - Math.abs(k) * 0.07;
+      d = Math.min(d, stroke(x, y, k * 0.05, -0.05, top * 0.82, h - 0.3, 0.032), stroke(x, y, k * 0.05, -0.26, k * 0.15, -0.82 + Math.abs(k) * 0.03, 0.04, 0.05));
+      d = Math.min(d, stroke(x, y, top * 0.84, h - 0.3, top * 1.05, h, 0.085, 0.03));
+    }
+    return d;
+  },
+  // A chevron of cut stones over a wedge.
+  (x, y) => {
+    const along = Math.abs(x), v = y - 0.38 + along * 0.82;
+    let d = Math.max(Math.abs(v) * 0.77 - 0.15, along - 0.9);
+    for (const at of [0, 0.36, 0.72]) d = Math.max(d, 0.02 - Math.abs(along - at + v * 0.3));
+    const wedge = Math.max(Math.abs(x) - 0.24 - (y + 0.55) * 0.35, Math.abs(y + 0.55) - 0.22);
+    return Math.min(d, wedge);
+  },
+  // A tower with its gate shut behind it.
+  (x, y) => {
+    let d = Math.min(box(x, y, 0, -0.18, 0.38, 0.5), box(x, y, 0, -0.74, 0.5, 0.1), box(x, y, 0, 0.36, 0.5, 0.1));
+    for (const cx of [-0.38, 0, 0.38]) d = Math.min(d, box(x, y, cx, 0.56, 0.115, 0.14));
+    d = Math.max(d, -Math.min(circle(x, y, 0, -0.34, 0.16), box(x, y, 0, -0.56, 0.16, 0.24)));
+    return Math.max(d, -box(x, y, 0, 0.08, 0.05, 0.12));
+  },
+  // Yours: a ring about a ball.
+  (x, y) => Math.min(Math.abs(circle(x, y, 0, 0, 0.56)) - 0.085, circle(x, y, 0, 0, 0.24)),
+  (x, y) => Math.max(Math.min(Math.abs(x - y), Math.abs(x + y)) * 0.707 - 0.15, Math.max(Math.abs(x), Math.abs(y)) - 0.9),
+  (x, y) => Math.min(box(x, y, 0, 0, 0.17, 0.88), box(x, y, 0, 0.1, 0.78, 0.17)),
+  // A star of six points.
+  (x, y) => {
+    let d = 9;
+    for (let k = 0; k < 6; k++) {
+      const [u, v] = turned(x, y, (k * Math.PI) / 3);
+      d = Math.min(d, Math.max(Math.abs(u) - 0.24 * (1 - v / 0.85), -v));
+    }
+    return d;
+  },
+  (x, y) => Math.max(circle(x, y, 0, -0.06, 0.68), -circle(x, y, 0, 0.24, 0.55)),
+  (x, y) => Math.max(Math.abs(Math.abs(x) - 0.36) - 0.17, Math.abs(y) - 0.92),
+  (x, y) => Math.min(Math.max(Math.abs(y) - 0.24, Math.abs(x) - 0.94), circle(Math.abs(x), y, 0.46, 0.62, 0.16), circle(Math.abs(x), y, 0.46, -0.62, 0.16)),
+  // A key.
+  (x, y) => {
+    let d = Math.min(Math.abs(circle(x, y, 0, 0.5, 0.27)) - 0.085, box(x, y, 0, -0.26, 0.08, 0.52));
+    d = Math.min(d, box(x, y, 0.21, -0.66, 0.2, 0.09), box(x, y, 0.17, -0.38, 0.16, 0.08));
+    return d;
+  },
+];
+
+/** The fields dyed in two: below 0 is the darker half. */
+const FIELD: Partial<Record<number, Shape>> = {
+  [ARMS.quarters]: (x, y) => (x * y > 0 ? -1 : 1) * Math.min(Math.abs(x), Math.abs(y)),
+  [ARMS.portcullis]: (_x, y) => y - 0.98,
+  [ARMS.tower]: (x) => x,
+  [ARMS.waves]: (_x, y) => y + 0.02,
+  [ARMS.star]: (x) => -x,
+  [ARMS.key]: (x, y) => (x + y) * 0.707,
+};
+
+/** RGBA bytes, rows from the bottom up (as a texture is read). */
+export function paintArms(size = ARMS_SIZE): Uint8Array {
+  const out = new Uint8Array(size * size * 4), cell = size / ARMS_CELLS;
+  // How soft an edge is: one pixel.
+  const px = 2.3 / cell;
+  const cover = (d: number) => Math.round(255 * Math.min(1, Math.max(0, 0.5 - d / px)));
+  for (let k = 0; k < CHARGE.length; k++) {
+    const cx = (k % ARMS_CELLS) * cell, cy = Math.floor(k / ARMS_CELLS) * cell;
+    const field = FIELD[k];
+    for (let j = 0; j < cell; j++) for (let i = 0; i < cell; i++) {
+      // A little room is left round each, so its neighbours never show in the smaller levels.
+      const x = (((i + 0.5) / cell) * 2 - 1) * 1.12, y = (((j + 0.5) / cell) * 2 - 1) * 1.12;
+      const o = ((cy + j) * size + cx + i) * 4;
+      out[o] = cover(CHARGE[k](x, y));
+      out[o + 1] = field ? cover(field(x, y)) : 0;
+      out[o + 3] = 255;
+    }
+  }
+  return out;
+}

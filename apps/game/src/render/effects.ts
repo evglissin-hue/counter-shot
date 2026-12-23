@@ -17,7 +17,6 @@ import {
   clamp,
   color,
   cos,
-  dot,
   exp,
   float,
   floor,
@@ -35,7 +34,6 @@ import {
   sin,
   smoothstep,
   sqrt,
-  texture,
   uniform,
   uniformArray,
   varying,
@@ -46,6 +44,7 @@ import {
 import { chipGeometry } from "./geometry";
 import type { StyleName, StylePreset } from "./styles";
 import type { ClearView } from "./clearview";
+import { billow, billowLight } from "./billow";
 import { screenCap, type FlashLight } from "./bursts";
 import { N, qrot } from "./tslUtils";
 import { applyCloudShadow } from "./clouds";
@@ -75,7 +74,6 @@ export class Effects {
   readonly root = new THREE.Group();
   private time: N;
   private sunDir: N;
-  private noise: THREE.Texture;
 
   // impacts
   private impA: THREE.Vector4[] = [];
@@ -85,6 +83,7 @@ export class Effects {
   private nextSlot = 0;
   private now = 0;
   private chips: THREE.Mesh;
+  private primed = false;
   private dust: THREE.Mesh;
 
   // lines
@@ -106,10 +105,9 @@ export class Effects {
   /** Lights the dust near a burst's flash (set before the first setStyle). */
   flash: FlashLight | null = null;
 
-  constructor(time: N, sunDir: N, noise: THREE.Texture) {
+  constructor(time: N, sunDir: N) {
     this.time = time;
     this.sunDir = sunDir;
-    this.noise = noise;
     this.root.name = "effects";
     for (let i = 0; i < SLOTS; i++) {
       this.impA.push(new THREE.Vector4(0, -100, 0, -1000));
@@ -200,7 +198,7 @@ export class Effects {
     const dir: N = vec3(cos(el).mul(cos(az)), sin(el), cos(el).mul(sin(az)));
     const bias: N = vec3(B.z, 0.0, B.w);
     const v0: N = dir.add(bias.mul(0.7)).mul(speed);
-    const size: N = mix(0.05, 0.2, r4.mul(r4)).mul(strength.mul(0.8).add(0.6));
+    const size: N = mix(0.04, 0.17, r4.mul(r4).mul(r4)).mul(strength.mul(0.7).add(0.6));
     const y0: N = A.y;
     const g = 9.81;
     const floorY: N = size.mul(0.5);
@@ -256,29 +254,26 @@ export class Effects {
     const qp: N = positionGeometry.xy;
     const cap = screenCap(centre, size);
     const s: N = select(alive, cap.size, float(0.0));
-    const wpos: N = centre.add(right.mul(qp.x.mul(s))).add(up.mul(qp.y.mul(s)));
+    // Each stands at a turn of its own and rolls slowly on from it.
+    const ang: N = r4.mul(6.283).add(t.mul(r1.sub(0.5)).mul(0.5));
+    const rq: N = vec2(qp.x.mul(cos(ang)).sub(qp.y.mul(sin(ang))), qp.x.mul(sin(ang)).add(qp.y.mul(cos(ang))));
+    const wpos: N = centre.add(right.mul(rq.x.mul(s))).add(up.mul(rq.y.mul(s)));
     m.positionNode = wpos;
     const clearFade: N = (this.clear ? this.clear.fade(wpos) : float(1)).mul(cap.near);
     const vuv: N = varying(qp.mul(2.0), "vDustUV");
-    const vAlpha: N = varying(smoothstep(0.0, 0.12, t).mul(float(1).sub(smoothstep(life.mul(0.35), life, t))).mul(mix(0.45, 0.8, r2)).mul(clearFade), "vDustA");
+    const vAge: N = varying(clamp(t.div(life), 0.0, 1.0), "vDustAge");
+    const vAlpha: N = varying(smoothstep(0.0, 0.12, t).mul(float(1).sub(smoothstep(life.mul(0.5), life, t))).mul(mix(0.5, 0.85, r2)).mul(clearFade), "vDustA");
     const vSeed: N = varying(r1, "vDustSeed");
+    const vTurn: N = varying(vec2(cos(ang), sin(ang)), "vDustTurn");
     const vFlash: N = this.flash ? varying(this.flash.at(centre), "vDustFlash") : float(0);
     const sunView: N = normalize(cameraViewMatrix.mul(vec4(this.sunDir, 0.0)).xyz);
     const dustCol = color(style.dust);
+    const puff = billow(vuv, vSeed, vTurn, smoothstep(0.1, 1.0, vAge));
     m.colorNode = Fn(() => {
-      const r2d = dot(vuv, vuv);
-      const nz = sqrt(max(float(1).sub(r2d), 0.0));
-      const n = vec3(vuv.x, vuv.y, nz);
-      const lit = clamp(dot(n, sunView).mul(0.5).add(0.5), 0.0, 1.0);
-      const c = dustCol.mul(WEATHER.air).mul(mix(0.5, 1.05, lit)).mul(mix(0.85, 1.0, nz)).add(color(0xff8f45).mul(vFlash));
-      return vec4(c, 1.0);
+      const warm: N = vec3(1.0, 0.42, 0.14).mul(vFlash).mul(puff.light.mul(0.8).add(0.3)).mul(dustCol);
+      return vec4(dustCol.mul(WEATHER.air).mul(mix(0.52, 1.14, billowLight(puff, sunView))).add(warm), 1.0);
     })();
-    m.opacityNode = Fn(() => {
-      const r2d = dot(vuv, vuv);
-      const wisp = texture(this.noise, vuv.mul(0.22).add(vec2(vSeed, vSeed.mul(1.7)))).r;
-      const disc = float(1).sub(smoothstep(0.05, 1.0, r2d));
-      return clamp(disc.mul(disc).mul(wisp.mul(1.4).add(0.35)).mul(vAlpha), 0.0, 1.0);
-    })();
+    m.opacityNode = clamp(puff.body.mul(vAlpha), 0.0, 1.0);
     return m;
   }
 
@@ -344,6 +339,16 @@ export class Effects {
 
   setTime(now: number) {
     this.now = now;
+    // A thousand chips and their dust are only drawn while a blow is fresh.
+    let live = this.primed;
+    for (const a of this.impA) if (now - a.w < Math.max(CHIP_LIFE, DUST_LIFE)) live = true;
+    this.chips.visible = this.dust.visible = live;
+  }
+
+  /** Draw them all the same, for the frames that warm up the shaders. */
+  prime(on: boolean) {
+    this.primed = on;
+    this.setTime(this.now);
   }
 
   /** One impact: chips and dust. `dust` is the share of dust puffs to show (0..1). */

@@ -19,6 +19,7 @@ import {
   barrelGeos,
   bronzeMaterial,
   carriageGeos,
+  platformGeos,
   glowGeometry,
   glowMaterial,
   ironMaterial,
@@ -265,7 +266,8 @@ export class Guns {
     this.kegMesh = new THREE.InstancedMesh(kegGeometry(), this.kegMat, n * BOX_KEGS);
     this.kegMesh.name = "gun-kegs";
     this.kegMesh.frustumCulled = false;
-    this.kegMesh.castShadow = true;
+    // Thumb-high kegs packed in a box: their shadows would never be seen.
+    this.kegMesh.castShadow = false;
     this.kegMesh.receiveShadow = true;
     // Room past one uniform block, so it shares the crews' match glow program (see instancing.ts).
     this.glowMesh = new THREE.InstancedMesh(glowGeometry(), this.glowMat, sharedCapacity(n));
@@ -338,7 +340,7 @@ export class Guns {
     }
     const drop = Math.max(0.3, em.y - floor);
     g.floorY = em.y - drop;
-    this.model(g, em.weapon, em.barrel, drop, rootWood);
+    this.model(g, em.weapon, em.barrel, drop, rootWood, rootIron);
     // What stands beside it, on the floor, turned with the gun's rest aim (it does not turn when the gun does).
     const props = propsFor(em.weapon);
     const place = (geos: Geo[], into: Geo[]) => {
@@ -359,8 +361,24 @@ export class Guns {
     this.applyKick(g, true);
   }
 
+  /** How far in front of a gun's middle the masonry under it ends (m), or null if it goes on past the gun's platform (a tower's top). */
+  private wallEnd(em: Emplacement): number | null {
+    const layout = this.layout!;
+    const dx = Math.sin(em.baseYaw), dz = Math.cos(em.baseYaw);
+    let end = -Infinity;
+    for (const s of layout.stones) {
+      if (s.castle !== (em.z < (layout.castleZ[0] + layout.castleZ[1]) / 2 ? 1 : 0) || s.part !== "wall" || Math.abs(s.x - em.x) > 3 || Math.abs(s.z - em.z) > 3) continue;
+      const b = stoneBounds(s, layout.wedge);
+      if (b[4] > em.y || b[4] < em.y - 4) continue;
+      const mx = (b[0] + b[3]) / 2 - em.x, mz = (b[2] + b[5]) / 2 - em.z;
+      if (Math.abs(mx * dz - mz * dx) > 1.2) continue;
+      end = Math.max(end, mx * dx + mz * dz + (Math.abs(dx) * (b[3] - b[0]) + Math.abs(dz) * (b[5] - b[2])) / 2);
+    }
+    return Number.isFinite(end) ? end : null;
+  }
+
   /** The gun's model: carriage or bed or post, and the barrel. */
-  private model(g: Gun, kind: WeaponKind, len: number, drop: number, rootWood: Geo[]) {
+  private model(g: Gun, kind: WeaponKind, len: number, drop: number, rootWood: Geo[], rootIron: Geo[]) {
     const { yaw, slide, pitch } = g;
     if (kind === "longGun" || kind === "chainShot") {
       const chain = kind === "chainShot";
@@ -381,15 +399,14 @@ export class Guns {
       g.rope.mesh.castShadow = false;
       yaw.add(g.rope.mesh);
       if (drop > ch + 0.05) {
-        // A timber platform makes up the rest of the height to the wall walk: courses of beams, each a little proud or shy of the next.
-        const h = drop - ch;
-        const n = Math.max(1, Math.round(h / 0.3));
-        const t = h / n;
-        for (let i = 0; i < n; i++) {
-          const inset = (i % 2) * 0.04 + (i % 3) * 0.015;
-          const p = new THREE.BoxGeometry(2.0 - inset * 2, t - 0.014, 2.6 - inset * 2);
-          p.translate(0, -ch - (i + 0.5) * t, 0);
-          rootWood.push(p);
+        // A timber platform makes up the rest of the height to the wall walk, carried on struts where it stands out past the wall.
+        const deck = platformGeos(drop - ch, this.wallEnd(g.em));
+        for (const [geos, into] of [[deck.wood, rootWood], [deck.iron, rootIron]] as const) {
+          for (const p of geos) {
+            p.rotateY(g.em.baseYaw);
+            p.translate(0, -ch, 0);
+            into.push(p);
+          }
         }
       }
     } else if (kind === "mortar") {

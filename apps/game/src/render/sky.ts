@@ -1,6 +1,7 @@
-// The sky dome: a gradient, the sun's (or the moon's) glow and disc, heaped
-// clouds lit from the sun's side, thin high streaks, stars at night, plus a
-// matching height fog. The fog colour blends into the sky's own horizon colour
+// The sky dome: a gradient, the sun's (or the moon's) glow and disc, thin high
+// streaks, stars at night, and a deck of cloud when the sky is quite covered
+// (the heaped clouds of a fair one are cloudHeaps.ts), plus a matching height
+// fog. The fog colour blends into the sky's own horizon colour
 // with distance, so far hills melt into the sky. Every number comes from the
 // mood (moods.ts) through uniforms.
 
@@ -49,7 +50,8 @@ export class Sky {
   readonly glass = uniform(0);
   /** Where the clouds overhead have drifted to (noise units): they ride the game's wind, as their shadows on the land do. */
   readonly cloudDrift = uniform(new THREE.Vector2(0, 0));
-  private readonly u = {
+  /** The mood's colours and numbers as uniforms (cloudHeaps.ts lights the clouds by them too). */
+  readonly u = {
     zenith: u3(0x5f97d6),
     horizon: u3(0xf6e3c4),
     mid: u3(0xb8d0e0),
@@ -156,13 +158,15 @@ export class Sky {
         const lit = clamp(n.sub(n3).mul(2.6).add(0.68).sub(depth2.mul(0.55)), 0.0, 1.0);
         const rim = dens.mul(float(1).sub(dens)).mul(4.0).mul(pow(sd, 5.0));
         const cloudCol: N = (mix(u.cloudShade, u.cloudColor, lit) as N).add(u.glow.mul(pow(sd, 4.0).mul(0.22))).add(u.glow.mul(rim.mul(0.7)));
-        const fade = smoothstep(0.0, this.u.cloudFade, y);
+        // A fair sky's clouds are heaps of their own (cloudHeaps.ts): this deck closes over as the sky fills.
+        const deck = smoothstep(0.56, 0.76, u.clouds);
+        const fade = smoothstep(0.0, this.u.cloudFade, y).mul(deck);
         // Far clouds take the haze's colour, as far hills do.
         const farCol: N = mix(cloudCol, u.haze, exp(up.div(0.1).negate()).mul(0.5));
         c.assign(mix(c, farCol, dens.mul(fade)));
         // Sun disc (HDR, feeds the bloom), dimmed behind clouds.
         const disc = smoothstep(u.sunDiscSize, u.sunDiscSize.add(0.00025), dot(dir, sunDir));
-        c.addAssign(u.sunDisc.mul(disc.mul(float(1).sub(dens.mul(0.92))).mul(u.sunIntensity).mul(22.0)));
+        c.addAssign(u.sunDisc.mul(disc.mul(float(1).sub(dens.mul(deck).mul(0.92))).mul(u.sunIntensity).mul(22.0)));
       }
       // Below the horizon.
       c.assign(mix(c, u.ground, float(1).sub(smoothstep(-0.06, 0.0, y))));

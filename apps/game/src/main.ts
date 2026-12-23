@@ -98,6 +98,7 @@ import { BOY_STRIDE, EARN_STRIDE, type FromWorker, type MasonInfo, type MatchInf
 import { bearWhy, MarkChips, newestMark, SalvoKeys, salvoLine } from "./marks";
 import { Online, type OnlineStart } from "./online";
 import type { CameraPose, PathHit, QualityTier } from "./render/api";
+import { armsOf } from "./render/armsSheet";
 import { GameRenderer } from "./render/GameRenderer";
 import { LAY_SECONDS } from "./render/works";
 import { glassFromFov } from "./render/glassLogic";
@@ -5069,7 +5070,7 @@ let talks = talkOf(null);
 function dress(m: Mode, replay?: ReplayFile) {
   const s = (dressed = siege ?? (replay?.setup.siege ? marchSiege(replay.setup.siege) : null));
   talks = talkOf(s);
-  renderer.setColours(s ? { stone: [s.lord.stone, undefined], cloth: [s.lord.cloth, undefined] } : {});
+  renderer.setColours(s ? { stone: [s.lord.stone, undefined], cloth: [s.lord.cloth, undefined], arms: [armsOf(s.lord.name), undefined] } : {});
   document.documentElement.style.setProperty("--foe", setFoeColour(s?.lord.cloth));
   renderer.setMood((s ? s.mood : m === "versus" && light !== "day" ? light : "gold") as MoodId, 0);
   moodTurned = false;

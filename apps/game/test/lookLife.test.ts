@@ -49,8 +49,9 @@ test("the ring never needs more slots than the tufts have", () => {
     ring.update(x, z, () => {}, () => {});
     assert.ok(ring.count <= MAX_TILES, `${ring.count} tiles at ${x},${z}`);
   }
-  // The advertised budget: about 20,000 blades in the ring at most.
-  assert.ok(MAX_TILES * CLUMPS_PER_TILE * BLADES_PER_CLUMP <= 24000);
+  // The budget: a clump is two painted squares of some forty blades, so half a million blades are under 50,000 triangles.
+  assert.ok(MAX_TILES * CLUMPS_PER_TILE * 4 <= 50000);
+  assert.ok(MAX_TILES * CLUMPS_PER_TILE * BLADES_PER_CLUMP >= 400000);
 });
 
 test("no grass on the road, the flank paths, the stream, the bridges or the castle pads", () => {

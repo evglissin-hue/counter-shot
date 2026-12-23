@@ -11,6 +11,7 @@ import {
   attribute,
   clamp,
   color,
+  diffuseColor,
   float,
   floor,
   fract,
@@ -158,7 +159,10 @@ function masonry(ctx: Ctx, isWedge: boolean): THREE.MeshStandardNodeMaterial {
   const reach: N = select(gv.greaterThan(spring), length(vec2(gu, gv.sub(spring))), max(abs(gu), gv.negate().sub(gap.w.sub(gap.z))));
   const has: N = step(0.01, gap.z).mul(upright);
   const px: N = positionWorld.sub(cameraPosition).length().mul(0.0009);
-  const hole: N = float(1).sub(smoothstep(gap.z.sub(px), gap.z.add(px), reach)).mul(has);
+  // The wide ones have a stone cross in them.
+  const cross: N = min(abs(gu), abs(gv.sub(0.16)));
+  const bars: N = smoothstep(float(0.035).sub(px), float(0.035).add(px), cross).add(step(gap.z, 0.2)).min(1);
+  const hole: N = float(1).sub(smoothstep(gap.z.sub(px), gap.z.add(px), reach)).mul(has).mul(bars);
   const frame: N = float(1).sub(smoothstep(gap.z.add(0.1), gap.z.add(0.1).add(px), reach)).mul(has);
 
   const colorFn = Fn(() => {
@@ -236,7 +240,9 @@ function masonry(ctx: Ctx, isWedge: boolean): THREE.MeshStandardNodeMaterial {
   // Lit windows at night (the wide ones: a slit shows only a thread).
   const lit: N = (mat as unknown as { emissiveNode: N }).emissiveNode;
   const warm: N = hole.mul(WEATHER.night).mul(smoothstep(0.06, 0.3, gap.z));
-  mat.emissiveNode = lit.add(vec3(1.0, 0.52, 0.2).mul(warm).mul(1.5));
+  // And the light that comes back off the ground and the other walls, so red brick in the shade stays brick and does not go black.
+  const bounce: N = vec3((diffuseColor as N).rgb).mul(WEATHER.air).mul(0.075);
+  mat.emissiveNode = lit.add(bounce).add(vec3(1.0, 0.52, 0.2).mul(warm).mul(1.5));
   return mat;
 }
 
@@ -276,7 +282,10 @@ function wood(ctx: Ctx): THREE.MeshStandardNodeMaterial {
     c.assign(mix(c, color(style.woodDark).mul(0.55), aaLine(seamDist, 0.014)));
     // Iron bands across the gate leaves.
     const band = max(aaLine(abs(p.y.sub(1.35)), 0.09), aaLine(abs(p.y.add(1.35)), 0.09)).mul(select(isGate, 1.0, 0.0));
+    // A stud through every plank where a band crosses it.
+    const stud: N = float(1).sub(smoothstep(0.026, 0.036, length(vec2(fract(pc).sub(0.5).mul(plankW), min(abs(p.y.sub(1.35)), abs(p.y.add(1.35))))))).mul(select(isGate, 1.0, 0.0));
     c.assign(mix(c, color(style.iron), band));
+    c.assign(mix(c, color(style.iron).mul(2.4).add(0.03), stud));
     // Beams: long streaks of grain, checks (cracks) along the length, darker arrises; pale end grain with rings.
     const bg = texture(noise, vec2(beamAlong.mul(0.12).add(I.vShade.mul(17.0)), beamA.add(beamB).mul(2.6))).g;
     const check = aaLine(abs(fract(beamA.add(beamB).mul(3.1).add(bg.mul(0.6))).sub(0.5)), 0.03).mul(0.6);

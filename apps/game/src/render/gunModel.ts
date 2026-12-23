@@ -315,6 +315,45 @@ export function quoinGeo(): Geo {
   return prep(g);
 }
 
+/**
+ * What a long gun stands on where the walk is too low for it: a deck of planks on cross timbers and two sills, its foot
+ * `h` below the deck's top (at y = 0), its front along +z. `out`: how far (m, from its middle) the wall below it ends;
+ * past that it is carried on struts that lean back to the wall's face.
+ */
+export function platformGeos(h: number, out: number | null): { wood: Geo[]; iron: Geo[] } {
+  const wood: Geo[] = [], iron: Geo[] = [];
+  const W = 1.0, L = 1.3, PLANK = 0.07;
+  const tone = (g: Geo, k: number) => paint(g, k, k * 0.97, k * 0.93);
+  // Planks across, each a little longer or shorter than the next, some newer.
+  const n = 11;
+  for (let i = 0; i < n; i++) {
+    const j = (i * 7) % 5, z = -L + (i + 0.5) * ((2 * L) / n);
+    wood.push(tone(box(2 * W + 0.1 - j * 0.022, PLANK, (2 * L) / n - 0.014, ((i * 3) % 4) * 0.012 - 0.018, -PLANK / 2 - (j % 2) * 0.006, z), 0.96 + ((i * 5) % 7) * 0.06));
+    for (const sx of [-1, 1]) iron.push(box(0.03, 0.014, 0.03, sx * (W - 0.14), 0.002, z));
+  }
+  // The timbers under them, laid log-cabin fashion down to the walk.
+  const layers = Math.max(1, Math.round((h - PLANK) / 0.24)), t = (h - PLANK) / layers;
+  for (let k = 0; k < layers; k++) {
+    const y = -PLANK - (k + 0.5) * t;
+    if (k % 2 === 0) for (const sx of [-1, 0, 1]) wood.push(tone(box(0.2, t - 0.012, 2 * L + 0.16, sx * (W - 0.14), y, 0), 0.8));
+    else for (const sz of [-1, -0.34, 0.34, 1]) wood.push(tone(box(2 * W + 0.06, t - 0.012, 0.2, 0, y, sz * (L - 0.14)), 0.74));
+  }
+  if (out !== null && out < L - 0.3) {
+    // A sill along the outer end, and struts from it back to a foot against the wall.
+    const y0 = -h - 0.09, drop = 1.25, z1 = L - 0.12, z0 = out + 0.09;
+    wood.push(tone(box(2 * W + 0.14, 0.18, 0.2, 0, y0, z1), 0.78), tone(box(2 * W + 0.02, 0.18, 0.16, 0, y0 - drop, z0), 0.72));
+    const len = Math.hypot(drop, z1 - z0), lean = Math.atan2(z1 - z0, drop);
+    for (const sx of [-1, 1]) {
+      const strut = box(0.17, len, 0.17, 0, 0, 0);
+      strut.rotateX(lean);
+      strut.translate(sx * (W - 0.14), y0 - drop / 2, (z0 + z1) / 2);
+      wood.push(tone(strut, 0.84), tone(box(0.18, 0.18, z1 - z0, sx * (W - 0.14), y0, (z0 + z1) / 2), 0.76), tone(box(0.18, drop, 0.14, sx * (W - 0.14), y0 - drop / 2, z0 - 0.03), 0.7));
+      for (const [y, z] of [[y0, z1], [y0 - drop, z0]] as const) iron.push(box(0.215, 0.05, 0.215, sx * (W - 0.14), y, z));
+    }
+  }
+  return { wood, iron };
+}
+
 /** A mortar's bed: two thick cheeks, a base and cross timbers, with iron straps and trunnion caps. */
 export function mortarBedGeos(drop: number): { wood: Geo[]; iron: Geo[] } {
   const wood: Geo[] = [];
@@ -606,14 +645,14 @@ export function kegGeometry(): Geo {
   const cols: Array<[number, number, number]> = [];
   const wood: [number, number, number] = [1, 1, 1];
   const band: [number, number, number] = [0.34, 0.32, 0.3];
-  const prof: Array<[number, number, boolean]> = [[0, 0, false], [0.085, 0, false], [0.095, 0.03, false], [0.103, 0.09, false], [0.108, 0.095, true], [0.108, 0.12, true], [0.11, 0.125, false], [0.116, 0.18, false], [0.11, 0.235, false], [0.108, 0.24, true], [0.108, 0.265, true], [0.103, 0.27, false], [0.097, 0.33, false], [0.088, 0.355, false], [0.085, 0.36, false], [0, 0.36, false]];
+  const prof: Array<[number, number, boolean]> = [[0, 0, false], [0.085, 0, false], [0.103, 0.09, false], [0.108, 0.095, true], [0.108, 0.12, true], [0.116, 0.18, false], [0.108, 0.24, true], [0.108, 0.265, true], [0.103, 0.27, false], [0.086, 0.36, false], [0, 0.36, false]];
   for (const [r, y, b] of prof) {
     pts.push([r, y]);
     cols.push(b ? band : wood);
   }
   const g = new THREE.LatheGeometry(
     pts.map(([r, y]) => new THREE.Vector2(Math.max(1e-4, r), y)),
-    12,
+    10,
   );
   const n = g.attributes.position.count;
   const a = new Float32Array(n * 3);

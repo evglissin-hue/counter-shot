@@ -1,7 +1,7 @@
-// Minions: a low-detail human figure built from the ragdoll's own capsules
-// (MINION_PARTS) plus a kettle helmet and each unit's kit (a pike, a mason's
-// mallet and cap and apron, a crewman's axe, a sapper's keg, a musketeer's
-// musket and ramrod). Upright minions are posed by the rig (minionRig.ts)
+// Minions: a small modelled figure (figureShapes.ts) in the eleven parts of the
+// ragdoll (MINION_PARTS), with a morion, a musketeer's hat or a workman's cap
+// and each unit's kit (a pike, a mason's mallet and apron, a crewman's axe, a
+// sapper's keg, a musketeer's musket and ramrod). Upright minions are posed by the rig (minionRig.ts)
 // every rendered frame from what they are doing: a walk whose stride follows
 // their real speed, idle life, fights with a wind-up, a thrust and a parry,
 // masons' strokes, ladders carried, raised and climbed, kegs set, muskets
@@ -10,7 +10,7 @@
 // from the pose he had and drops what he held. The fallen arrive once, when
 // they freeze, and are kept until they move again or sink away, so a field
 // of bodies costs nothing per frame. One instanced mesh per part shape,
-// colours per instance (team tabard, cloth, skin).
+// colours per instance (his side's coat, breeches, stockings, skin).
 //
 // Gore (cosmetic only, the sim never knows): a heavy hit can take off an arm
 // or a leg of a ragdoll. The renderer hides that limb's two parts, caps the
@@ -19,12 +19,12 @@
 
 import * as THREE from "three/webgpu";
 import { EVENT_STRIDE, EventKind, MINION_PARTS, MINION_STRIDE, PART_STRIDE, type FrameData } from "@keepfall/sim";
-import { mergeGeometries } from "./geometry";
+import { figureMaterial, kitMaterial, shapeGeometry } from "./figureModel";
+import { axe, bodyShapes, cap, hat, helmet, keg, mallet, musket, pike, ramrod } from "./figureShapes";
 import { markInstances, sharedCapacity } from "./instancing";
 import { drawnByCrews } from "./crewLogic";
 import {
   HEAD,
-  LARM_L,
   MASON,
   POWDER_BOY,
   HOUSEHOLD,
@@ -34,6 +34,8 @@ import {
   PIKEMAN,
   Rig,
   SAPPER,
+  SHIN_L,
+  SHIN_R,
   SHOW_KEG,
   SHOW_KIT,
   SHOW_ROD,
@@ -51,7 +53,7 @@ import {
   type FigureSink,
 } from "./minionRig";
 import { applyCloudShadow } from "./clouds";
-import { TEAM_COLORS, TEAM_RGB } from "./teams";
+import { TEAM_RGB } from "./teams";
 
 /** Figures drawn at once: upright, falling and the fallen (the sim keeps at most 240 bodies). */
 const MAX_FIGURES = 640;
@@ -70,26 +72,43 @@ const APRON = 0x5b3f29;
 const STUMP = 0x2b0d0a;
 const DROP_PIKE = 0, DROP_MUSKET = 1, DROP_AXE = 2, DROP_MALLET = 3, DROP_KEG = 4;
 
-const CLOTH = 0x4a443b;
-const LEGS = 0x2c2925;
-const SKINS = [0x8c6d58, 0x7d604c, 0x957563];
-const IRON = 0x3b3b39;
-const POLE = 0x4f4840;
-
 /** Linear RGB of an sRGB hex colour (what setColorAt would store). */
 function lin(hex: number): [number, number, number] {
   const c = new THREE.Color(hex);
   return [c.r, c.g, c.b];
 }
-const C_CLOTH = lin(CLOTH);
-const C_LEGS = lin(LEGS);
-const C_SKIN = SKINS.map(lin);
+type Rgb = [number, number, number];
+/** Skins, and the breeches and stockings that go with them: three of each, by the man. */
+export const C_SKIN: Rgb[] = [0xb0805f, 0x8f684d, 0xbf9373].map(lin);
+const C_BREECHES: Rgb[] = [0x5f4c39, 0x4c453d, 0x6c5a41].map(lin);
+const C_STOCKINGS: Rgb[] = [0xb3a88e, 0x7d7566, 0xc6bca4].map(lin);
 const C_APRON = lin(APRON);
+/** A gunner's or a labourer's shirt sleeves, and a gunner's waistcoat. */
+const C_SHIRT = lin(0xd0c4a6);
+const C_VEST = lin(0x5b4636);
 /** A powder boy's plain smock: undyed linen over his body and thighs. */
 const C_SMOCK = lin(0xcbbf9f);
-/** How a unit is dressed: 1 a mason (apron, cap), 2 a powder boy (smock, cap), 3 one of the household (dark cloth, leather apron, cap: the crews' figures), 0 a soldier (helmet). */
+/** How a unit is dressed: 1 a mason (apron, shirt sleeves, cap), 2 a powder boy (smock, cap), 3 one of the household (waistcoat, shirt sleeves, apron, cap: the crews' figures), 0 a soldier (coat, morion or hat). */
 function dressOf(unit: number | undefined): number {
   return unit === MASON ? 1 : unit === POWDER_BOY ? 2 : unit === HOUSEHOLD ? 3 : 0;
+}
+
+const COAT = 0.7;
+
+/**
+ * The colour of a part of a figure: his side's coat, his breeches and stockings, his skin; an apron over a workman's hips
+ * and thighs. `look` picks his skin and cloth (0 to 2).
+ */
+export function partColour(part: number, team: number, dress: number, look: number): Rgb {
+  // A dyed coat is darker than a banner with the light through it: in full sun the banner's own colour would bleach.
+  const c = TEAM_RGB[team & 1];
+  const coat: Rgb = [c[0] * COAT, c[1] * COAT, c[2] * COAT];
+  if (part === HEAD) return C_SKIN[look] ?? C_SKIN[0];
+  if (part === SHIN_L || part === SHIN_R) return C_STOCKINGS[look] ?? C_STOCKINGS[0];
+  if (part === TORSO) return dress === 2 ? C_SMOCK : dress === 3 ? C_VEST : coat;
+  if (part === PELVIS) return dress === 2 ? C_SMOCK : dress ? C_APRON : coat;
+  if (part === THIGH_L || part === THIGH_R) return dress === 2 ? C_SMOCK : dress ? C_APRON : (C_BREECHES[look] ?? C_BREECHES[0]);
+  return dress === 2 ? C_SMOCK : dress ? C_SHIRT : coat;
 }
 
 const _m = new THREE.Matrix4();
@@ -192,9 +211,12 @@ export class Minions implements FigureSink {
   private mallet: THREE.InstancedMesh;
   private axe: THREE.InstancedMesh;
   private cap: THREE.InstancedMesh;
+  /** Musketeers' hats. */
+  private hat: THREE.InstancedMesh;
   private nMallet = 0;
   private nAxe = 0;
   private nCap = 0;
+  private nHat = 0;
   private counts = new Int32Array(NPARTS);
   private teamOf = new Map<number, number>();
   /** The unit kind of every minion seen upright (so a fallen mason still wears his cap and apron). */
@@ -217,6 +239,7 @@ export class Minions implements FigureSink {
   private frozenStumps = 0;
   private frozenHelmets = 0;
   private frozenCaps = 0;
+  private frozenHats = 0;
   // M3: a sapper's keg on his shoulder, a musketeer's musket and ramrod.
   private keg: THREE.InstancedMesh;
   private musket: THREE.InstancedMesh;
@@ -239,61 +262,33 @@ export class Minions implements FigureSink {
 
   constructor() {
     this.root.name = "minions";
-    const mat = new THREE.MeshStandardNodeMaterial();
-    applyCloudShadow(mat);
-    mat.name = "minion-cloth";
-    mat.roughness = 0.92;
-    mat.metalness = 0;
-    for (let i = 0; i < NPARTS; i++) {
-      const p = MINION_PARTS[i];
-      const geo = p.half > 0 ? new THREE.CapsuleGeometry(p.radius, p.half * 2, 3, 8) : new THREE.SphereGeometry(p.radius, 10, 8);
-      const mesh = new THREE.InstancedMesh(geo, mat, sharedCapacity(CAPACITY));
-      mesh.name = `minion-${p.name}`;
+    const cloth = figureMaterial("minion-cloth"), kit = kitMaterial("minion-kit");
+    /** One instanced mesh of a shape; `own`: it takes a colour per instance. */
+    const mk = (name: string, geo: THREE.BufferGeometry, mat: THREE.Material, n: number, own: boolean) => {
+      const mesh = new THREE.InstancedMesh(geo, mat, sharedCapacity(n));
+      mesh.name = `minion-${name}`;
       mesh.count = 0;
       mesh.frustumCulled = false;
       mesh.castShadow = true;
       mesh.receiveShadow = true;
       // Allocate the colour buffer up front.
-      mesh.setColorAt(0, _c.setHex(CLOTH));
-      this.parts.push(mesh);
+      if (own) mesh.setColorAt(0, _c.setRGB(1, 1, 1));
       this.root.add(mesh);
-    }
-    // Kettle helmet: a shallow dome on a wide brim.
-    const dome = new THREE.SphereGeometry(0.135, 10, 5, 0, Math.PI * 2, 0, Math.PI / 2);
-    dome.deleteAttribute("uv");
-    dome.translate(0, 0.02, 0);
-    const brim = new THREE.CylinderGeometry(0.2, 0.21, 0.025, 12, 1);
-    brim.deleteAttribute("uv");
-    brim.translate(0, 0.02, 0);
-    const iron = new THREE.MeshStandardNodeMaterial();
-    applyCloudShadow(iron);
-    iron.name = "minion-iron";
-    iron.color = new THREE.Color(IRON);
-    iron.metalness = 0.55;
-    iron.roughness = 0.55;
-    this.helmet = new THREE.InstancedMesh(mergeGeometries([dome, brim]), iron, sharedCapacity(MAX_FIGURES));
-    this.helmet.name = "minion-helmet";
-    this.helmet.count = 0;
-    this.helmet.frustumCulled = false;
-    this.helmet.castShadow = true;
-    // Pike: a 4.4 m shaft with an iron head (local +Y up from the butt).
-    const shaft = new THREE.CylinderGeometry(0.022, 0.028, 4.2, 5, 1);
-    shaft.deleteAttribute("uv");
-    shaft.translate(0, 2.1, 0);
-    const head = new THREE.ConeGeometry(0.045, 0.32, 5, 1);
-    head.deleteAttribute("uv");
-    head.translate(0, 4.36, 0);
-    const pikeGeo = mergeGeometries([shaft, head]);
-    const pm = new THREE.MeshStandardNodeMaterial();
-    applyCloudShadow(pm);
-    pm.name = "minion-pike";
-    pm.color = new THREE.Color(POLE);
-    pm.roughness = 0.8;
-    this.pike = new THREE.InstancedMesh(pikeGeo, pm, sharedCapacity(MAX_PIKES));
-    this.pike.name = "minion-pike";
-    this.pike.count = 0;
-    this.pike.frustumCulled = false;
-    this.pike.castShadow = true;
+      return mesh;
+    };
+    const shapes = bodyShapes(true).map(shapeGeometry);
+    for (let i = 0; i < NPARTS; i++) this.parts.push(mk(MINION_PARTS[i].name, shapes[i], cloth, CAPACITY, true));
+    this.helmet = mk("helmet", shapeGeometry(helmet()), cloth, MAX_FIGURES, true);
+    this.hat = mk("hat", shapeGeometry(hat()), cloth, MAX_FIGURES, true);
+    this.cap = mk("cap", shapeGeometry(cap()), cloth, MAX_FIGURES, true);
+    // Kit: a pike (local +y up from the butt), a mallet and an axe (+y from the grip to the head), a keg (its axis along x), a musket (+z from the butt), a ramrod out only while he loads.
+    this.pike = mk("pike", shapeGeometry(pike()), kit, MAX_PIKES, false);
+    this.mallet = mk("mallet", shapeGeometry(mallet()), kit, MAX_TOOLS, false);
+    this.axe = mk("axe", shapeGeometry(axe()), kit, MAX_TOOLS, false);
+    this.keg = mk("keg", shapeGeometry(keg()), kit, MAX_KIT, false);
+    this.musket = mk("musket", shapeGeometry(musket()), kit, MAX_KIT, false);
+    this.rod = mk("ramrod", shapeGeometry(ramrod()), kit, MAX_KIT, false);
+    this.rod.castShadow = false;
     // Stump caps: dark, wet discs where a limb came off.
     const sm = new THREE.MeshStandardNodeMaterial();
     applyCloudShadow(sm);
@@ -304,95 +299,7 @@ export class Minions implements FigureSink {
     this.stumps.name = "minion-stumps";
     this.stumps.count = 0;
     this.stumps.frustumCulled = false;
-    this.root.add(this.helmet, this.pike, this.stumps);
-    // A mason's wooden mallet: a short handle and a round-ended head (local +Y from the grip to the head).
-    const handle = new THREE.CylinderGeometry(0.016, 0.02, 0.34, 5, 1);
-    handle.deleteAttribute("uv");
-    handle.translate(0, 0.17, 0);
-    const mhead = new THREE.CylinderGeometry(0.055, 0.055, 0.17, 7, 1);
-    mhead.deleteAttribute("uv");
-    mhead.rotateZ(Math.PI / 2);
-    mhead.translate(0, 0.36, 0);
-    this.mallet = new THREE.InstancedMesh(mergeGeometries([handle, mhead]), pm, sharedCapacity(MAX_TOOLS));
-    this.mallet.name = "minion-mallet";
-    // A crew's axe: a longer haft and a dark iron head.
-    const haft = new THREE.CylinderGeometry(0.017, 0.021, 0.74, 5, 1);
-    haft.deleteAttribute("uv");
-    haft.translate(0, 0.37, 0);
-    const blade = new THREE.BoxGeometry(0.02, 0.15, 0.13);
-    blade.deleteAttribute("uv");
-    blade.translate(0, 0.67, 0.07);
-    this.axe = new THREE.InstancedMesh(mergeGeometries([haft, blade]), iron, sharedCapacity(MAX_TOOLS));
-    this.axe.name = "minion-axe";
-    // A mason's soft cloth cap, in his side's colour.
-    const capGeo = new THREE.SphereGeometry(0.128, 9, 5, 0, Math.PI * 2, 0, Math.PI / 2);
-    capGeo.deleteAttribute("uv");
-    capGeo.scale(1, 0.62, 1.05);
-    capGeo.translate(0, 0.035, -0.01);
-    this.cap = new THREE.InstancedMesh(capGeo, mat, sharedCapacity(MAX_TOOLS));
-    this.cap.name = "minion-cap";
-    this.cap.setColorAt(0, _c.setHex(CLOTH));
-    for (const t of [this.mallet, this.axe, this.cap]) {
-      t.count = 0;
-      t.frustumCulled = false;
-      t.castShadow = true;
-      this.root.add(t);
-    }
-    // M3: a powder keg (black staves, two iron hoops; its axis along local X) and a musket (barrel and stock along local +Z from the butt).
-    const staves = new THREE.CylinderGeometry(0.2, 0.2, 0.46, 10, 1);
-    staves.deleteAttribute("uv");
-    const bulge = new THREE.SphereGeometry(0.23, 10, 6);
-    bulge.deleteAttribute("uv");
-    bulge.scale(1, 0.95, 1);
-    const hoopA = new THREE.TorusGeometry(0.215, 0.018, 4, 12);
-    hoopA.deleteAttribute("uv");
-    hoopA.rotateX(Math.PI / 2);
-    hoopA.translate(0, 0.15, 0);
-    const hoopB = hoopA.clone();
-    hoopB.translate(0, -0.3, 0);
-    const kegGeo = mergeGeometries([staves, bulge, hoopA, hoopB]);
-    kegGeo.rotateZ(Math.PI / 2);
-    const kegMat = new THREE.MeshStandardNodeMaterial();
-    applyCloudShadow(kegMat);
-    kegMat.name = "minion-keg";
-    kegMat.color = new THREE.Color(0x231c15);
-    kegMat.roughness = 0.75;
-    this.keg = new THREE.InstancedMesh(kegGeo, kegMat, MAX_KIT);
-    this.keg.name = "minion-keg";
-    this.keg.count = 0;
-    this.keg.frustumCulled = false;
-    this.keg.castShadow = true;
-    const tube = new THREE.CylinderGeometry(0.014, 0.018, 1.15, 6, 1);
-    tube.deleteAttribute("uv");
-    tube.rotateX(Math.PI / 2);
-    tube.translate(0, 0.035, 0.85);
-    const stock = new THREE.BoxGeometry(0.05, 0.11, 0.55);
-    stock.deleteAttribute("uv");
-    stock.translate(0, 0, 0.27);
-    const lock = new THREE.BoxGeometry(0.035, 0.05, 0.1);
-    lock.deleteAttribute("uv");
-    lock.translate(0.03, 0.04, 0.52);
-    const musketGeo = mergeGeometries([tube, stock, lock]);
-    const musketMat = new THREE.MeshStandardNodeMaterial();
-    applyCloudShadow(musketMat);
-    musketMat.name = "minion-musket";
-    musketMat.color = new THREE.Color(0x3a2f26);
-    musketMat.roughness = 0.6;
-    musketMat.metalness = 0.25;
-    this.musket = new THREE.InstancedMesh(musketGeo, musketMat, MAX_KIT);
-    this.musket.name = "minion-musket";
-    this.musket.count = 0;
-    this.musket.frustumCulled = false;
-    this.musket.castShadow = true;
-    // The ramrod: a thin iron rod a metre long (local +Y from its lower end), out only while he loads.
-    const rodGeo = new THREE.CylinderGeometry(0.006, 0.006, 1.0, 4, 1);
-    rodGeo.deleteAttribute("uv");
-    rodGeo.translate(0, 0.5, 0);
-    this.rod = new THREE.InstancedMesh(rodGeo, iron, sharedCapacity(MAX_KIT));
-    this.rod.name = "minion-ramrod";
-    this.rod.count = 0;
-    this.rod.frustumCulled = false;
-    this.root.add(this.keg, this.musket, this.rod);
+    this.root.add(this.stumps);
     for (let i = 0; i < MAX_DROPS; i++) this.drops.push({ on: false, kind: 0, owner: -1, len: 1, r: 0.03, a: new Float32Array(6), b: new Float32Array(6), age: 0, still: 0, sinkAt: -1 });
   }
 
@@ -411,7 +318,7 @@ export class Minions implements FigureSink {
 
   /** Draw the stump caps, helmets and kit once out of sight, so their shaders compile while loading, not at the first severed limb. */
   prime(on: boolean) {
-    for (const mesh of [this.stumps, this.helmet, this.mallet, this.axe, this.cap, this.keg, this.musket, this.rod]) {
+    for (const mesh of [this.stumps, this.helmet, this.hat, this.mallet, this.axe, this.cap, this.keg, this.musket, this.rod]) {
       if (on && mesh.count === 0) {
         _m.makeTranslation(0, -500, 0);
         mesh.setMatrixAt(0, _m);
@@ -714,6 +621,7 @@ export class Minions implements FigureSink {
     this.nStump = this.frozenStumps;
     this.nHelmet = this.frozenHelmets;
     this.nCap = this.frozenCaps;
+    this.nHat = this.frozenHats;
     this.nPike = this.nKeg = this.nMusket = this.nRod = this.nMallet = this.nAxe = 0;
     // Upright figures.
     const cam = camera?.position;
@@ -741,14 +649,8 @@ export class Minions implements FigureSink {
       writeXf(mesh.instanceMatrix.array as Float32Array, k, X, o + p * XF_STRIDE);
       this.paint(mesh, k, p, team, dress, tint, skin);
     }
-    const g = o + XF_HEAD_GEAR;
-    if (dress) {
-      if (this.nCap < MAX_TOOLS) {
-        writeXf(this.cap.instanceMatrix.array as Float32Array, this.nCap, X, g);
-        this.cap.setColorAt(this.nCap, _c.setHex(TEAM_COLORS[team & 1]).multiplyScalar(0.75));
-        this.nCap++;
-      }
-    } else if (this.nHelmet < MAX_FIGURES) writeXf(this.helmet.instanceMatrix.array as Float32Array, this.nHelmet++, X, g);
+    const g = this.gear(dress, unit, team);
+    if (g) writeXf(g.mesh.instanceMatrix.array as Float32Array, g.k, X, o + XF_HEAD_GEAR);
     if (shows & SHOW_KIT) {
       if (unit === PIKEMAN) {
         if (this.nPike < MAX_PIKES) writeXf(this.pike.instanceMatrix.array as Float32Array, this.nPike++, X, o + XF_KIT);
@@ -762,27 +664,33 @@ export class Minions implements FigureSink {
     if (shows & SHOW_ROD && this.nRod < MAX_KIT) writeXf(this.rod.instanceMatrix.array as Float32Array, this.nRod++, X, o + XF_ROD);
   }
 
-  /** Colour of a part at instance k: the team's tabard, cloth sleeves, dark legs, skin; a mason's apron over hips and thighs. */
-  private paint(mesh: THREE.InstancedMesh, k: number, part: number, team: number, dress: number, tint: number, skin: number) {
-    let c = C_CLOTH;
-    let f = tint;
-    if (part === TORSO || part === PELVIS) {
-      c = TEAM_RGB[team & 1];
-      f = 1 + (tint - 1) * 0.4;
-    } else if (part === HEAD) {
-      c = C_SKIN[skin] ?? C_SKIN[0];
-      f = 1;
-    } else if (part >= THIGH_L) c = C_LEGS;
-    if (dress === 3 && part === TORSO) {
-      c = C_CLOTH;
-      f = 1 + (tint - 1) * 0.4;
+  /** The next free place for what goes on a man's head (a soldier's morion, a musketeer's hat, a workman's cap), painted in his side's colour; null when there is no room. */
+  private gear(dress: number, unit: number | undefined, team: number): { mesh: THREE.InstancedMesh; k: number } | null {
+    const g = this.gearAt;
+    if (dress) {
+      g.mesh = this.cap;
+      g.k = this.nCap++;
+    } else if (unit === MUSKETEER) {
+      g.mesh = this.hat;
+      g.k = this.nHat++;
+    } else {
+      g.mesh = this.helmet;
+      g.k = this.nHelmet++;
     }
-    if ((dress === 1 || dress === 3) && (part === PELVIS || part === THIGH_L || part === THIGH_R)) c = C_APRON;
-    else if (dress === 2 && (part === TORSO || part === PELVIS || part === THIGH_L || part === THIGH_R)) {
-      c = C_SMOCK;
-      f = 1 + (tint - 1) * 0.5;
-    }
-    if (part === PELVIS) f *= 0.8;
+    if (g.k >= MAX_FIGURES) return null;
+    const c = TEAM_RGB[team & 1], a = g.mesh.instanceColor!.array as Float32Array, f = dress ? 0.8 : 1;
+    a[g.k * 3] = c[0] * f;
+    a[g.k * 3 + 1] = c[1] * f;
+    a[g.k * 3 + 2] = c[2] * f;
+    return g;
+  }
+  private readonly gearAt = { mesh: null as unknown as THREE.InstancedMesh, k: 0 };
+
+  /** Colour of a part at instance k, a little lighter or darker from man to man. */
+  private paint(mesh: THREE.InstancedMesh, k: number, part: number, team: number, dress: number, tint: number, look: number) {
+    const c = partColour(part, team, dress, look);
+    // His side's colour hardly varies: it is what tells friend from foe.
+    const f = part === HEAD ? 1 : part >= THIGH_L ? tint : 1 + (tint - 1) * 0.4;
     const a = mesh.instanceColor!.array as Float32Array;
     a[k * 3] = c[0] * f;
     a[k * 3 + 1] = c[1] * f;
@@ -892,18 +800,13 @@ export class Minions implements FigureSink {
     this.counts[part] = k + 1;
     const mesh = this.parts[part];
     writeMat(mesh.instanceMatrix.array as Float32Array, k, px, py, pz, qx, qy, qz, qw, sx, sy, sz);
-    this.paint(mesh, k, part, team, dress, 1, 0);
+    this.paint(mesh, k, part, team, dress, tintOf(id), lookOf(id));
     if (part !== HEAD) return;
     // Headgear rides on the head, along the head's own up.
     _q.set(qx, qy, qz, qw);
     _a.set(0, 0.05 * sy, 0).applyQuaternion(_q);
-    if (dress) {
-      if (this.nCap < MAX_TOOLS) {
-        writeMat(this.cap.instanceMatrix.array as Float32Array, this.nCap, px + _a.x, py + _a.y, pz + _a.z, qx, qy, qz, qw, sx, sy, sz);
-        this.cap.setColorAt(this.nCap, _c.setHex(TEAM_COLORS[team & 1]).multiplyScalar(0.75));
-        this.nCap++;
-      }
-    } else if (this.nHelmet < MAX_FIGURES) writeMat(this.helmet.instanceMatrix.array as Float32Array, this.nHelmet++, px + _a.x, py + _a.y, pz + _a.z, qx, qy, qz, qw, sx, sy, sz);
+    const g = this.gear(dress, this.unitOf.get(id), team);
+    if (g) writeMat(g.mesh.instanceMatrix.array as Float32Array, g.k, px + _a.x, py + _a.y, pz + _a.z, qx, qy, qz, qw, sx, sy, sz);
   }
 
   /** Rewrite the fallen, which come first in every mesh. */
@@ -912,6 +815,7 @@ export class Minions implements FigureSink {
     this.nStump = 0;
     this.nHelmet = 0;
     this.nCap = 0;
+    this.nHat = 0;
     for (const [id, body] of this.frozen) {
       const team = this.teamOf.get(id) ?? 0;
       const dress = dressOf(this.unitOf.get(id));
@@ -925,6 +829,7 @@ export class Minions implements FigureSink {
     this.frozenStumps = this.nStump;
     this.frozenHelmets = this.nHelmet;
     this.frozenCaps = this.nCap;
+    this.frozenHats = this.nHat;
     this.frozenDirty = false;
   }
 
@@ -1069,14 +974,15 @@ export class Minions implements FigureSink {
     }
     this.stumps.count = this.nStump;
     markInstances(this.stumps);
-    show(this.helmet, this.nHelmet);
+    show(this.helmet, Math.min(this.nHelmet, MAX_FIGURES));
+    show(this.hat, Math.min(this.nHat, MAX_FIGURES));
     show(this.pike, this.nPike);
     show(this.keg, this.nKeg);
     show(this.musket, this.nMusket);
     show(this.rod, this.nRod);
     show(this.mallet, this.nMallet);
     show(this.axe, this.nAxe);
-    show(this.cap, this.nCap);
+    show(this.cap, Math.min(this.nCap, MAX_FIGURES));
   }
 
   /**
@@ -1196,13 +1102,14 @@ export class Minions implements FigureSink {
     this.frozenStumps = 0;
     this.frozenHelmets = 0;
     this.frozenCaps = 0;
+    this.frozenHats = 0;
     this.frozenDirty = false;
     this.limbs = [];
     this.nextLimb = 0;
     this.lastPartCount = 0;
     this.stumps.count = 0;
     for (const m of this.parts) m.count = 0;
-    this.helmet.count = 0;
+    this.helmet.count = this.hat.count = 0;
     this.pike.count = 0;
     this.mallet.count = this.axe.count = this.cap.count = 0;
     this.keg.count = 0;
@@ -1216,14 +1123,17 @@ export class Minions implements FigureSink {
   }
 
   dispose() {
-    for (const m of [...this.parts, this.helmet, this.pike, this.stumps, this.mallet, this.axe, this.cap, this.keg, this.musket, this.rod]) m.geometry.dispose();
-    (this.stumps.material as THREE.Material).dispose();
-    (this.parts[0].material as THREE.Material).dispose();
-    (this.helmet.material as THREE.Material).dispose();
-    (this.pike.material as THREE.Material).dispose();
-    (this.keg.material as THREE.Material).dispose();
-    (this.musket.material as THREE.Material).dispose();
+    for (const m of [...this.parts, this.helmet, this.hat, this.pike, this.stumps, this.mallet, this.axe, this.cap, this.keg, this.musket, this.rod]) m.geometry.dispose();
+    for (const m of [this.stumps, this.parts[0], this.pike]) (m.material as THREE.Material).dispose();
   }
+}
+
+/** A man's look by his id, the same standing (minionRig's own variety) and fallen: which of three skins and cloths, and how light. */
+function lookOf(id: number): number {
+  return Math.floor(hash01(id, 12) * 3);
+}
+function tintOf(id: number): number {
+  return 0.9 + hash01(id, 13) * 0.18;
 }
 
 /** Draw the first n instances of a mesh (unless it is primed for loading). */

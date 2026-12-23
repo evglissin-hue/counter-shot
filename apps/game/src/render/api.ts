@@ -105,7 +105,7 @@ export interface GameRendererApi {
   setDay(minutes: number): void;
   readonly moodNow: MoodId;
   /** Each castle's masonry and each team's cloth for this battle (hex; undefined: as painted). */
-  setColours(o?: { stone?: [number | undefined, number | undefined]; cloth?: [number | undefined, number | undefined] }): void;
+  setColours(o?: { stone?: [number | undefined, number | undefined]; cloth?: [number | undefined, number | undefined]; arms?: [number | undefined, number | undefined] }): void;
   /** Towards an engraved plate (1) or the painting (0) over some seconds: how much colour is washed over it, how heavily it is ruled, and where on the screen the paint comes from. */
   setInk(amount: number, seconds?: number, opts?: { wash?: number; rule?: number; from?: [number, number] }): void;
   readonly ink: number;

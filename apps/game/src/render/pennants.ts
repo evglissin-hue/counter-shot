@@ -140,7 +140,7 @@ export class Pennants {
     const cloth: N = mix(WEATHER.cloth[0], WEATHER.cloth[1], vTeam);
     // A pale stripe down the middle.
     const stripe: N = float(1).sub(smoothstep(0.05, 0.075, vY.abs())).mul(float(1).sub(smoothstep(0.55, 0.75, vU)));
-    const dyed: N = mix(cloth, color(0xe9dfc4), stripe.mul(0.75));
+    const dyed: N = mix(cloth, mix(WEATHER.charge[0], WEATHER.charge[1], vTeam), stripe.mul(0.75));
     m.colorNode = select(vKind.lessThan(0.5), dyed, select(vKind.lessThan(1.5), color(0x55483a), color(0xb08a3c)));
     // The sun through the cloth, so its shaded side still shows its colour.
     m.emissiveNode = select(vKind.lessThan(0.5), dyed.mul(0.1), vec3(0, 0, 0));

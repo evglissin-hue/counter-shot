@@ -2,8 +2,10 @@
 // fire and smoke, blood spray, dust puffs. One Burst is one instanced draw of
 // camera-facing quads; each spawn takes the next of a ring of slots (two vec4
 // uniforms: position + spawn time, scale + direction) and every particle
-// computes its own motion from those and its instance index. Purely
-// cosmetic, no allocations after construction.
+// computes its own motion from those and its instance index. Smoke, dust and
+// fire are billows (billow.ts): lit by the sun, dark in their creases, turning
+// a little and eaten away as they age; fire glows by its heat and cools to
+// soot. Purely cosmetic, no allocations after construction.
 
 import * as THREE from "three/webgpu";
 import {
@@ -35,6 +37,7 @@ import {
   vec3,
   vec4,
 } from "three/tsl";
+import { billow, billowLight, fireColour } from "./billow";
 import type { ClearView } from "./clearview";
 import { noAoNormal, type N } from "./tslUtils";
 import { WEATHER } from "./weather";
@@ -49,8 +52,12 @@ export interface BurstConfig {
   color: number;
   /** Colour the particles cool to as they age (fire). Defaults to `color`. */
   colorEnd?: number;
-  /** Additive and unlit (flashes, fire); otherwise alpha blended and lit by the sun. */
+  /** Additive and unlit (flashes, sparks); otherwise alpha blended and lit by the sun. */
   additive: boolean;
+  /** Burning: it glows by its heat, white to red, and cools to soot of `colorEnd` (with `glow` its brightness at its hottest). */
+  fire?: boolean;
+  /** Plain soft drops and sparks, not billows. */
+  drops?: boolean;
   /** Brightness multiplier (above 1 feeds the bloom). */
   glow: number;
   /** Launch speed range, m/s (times the spawn scale). */
@@ -159,8 +166,8 @@ export class Burst {
     const right: N = (cameraWorldMatrix as N).element(0).xyz;
     const up: N = (cameraWorldMatrix as N).element(1).xyz;
     const qp: N = positionGeometry.xy;
-    // Spin each quad a little so overlapping puffs do not line up.
-    const ang: N = r5.mul(6.283);
+    // Each quad stands at a turn of its own, so overlapping puffs do not line up, and rolls slowly on from it.
+    const ang: N = r5.mul(6.283).add(t.mul(r3.sub(0.5)).mul(0.7).div(t.mul(0.35).add(1)));
     const rq: N = vec2(qp.x.mul(cos(ang)).sub(qp.y.mul(sin(ang))), qp.x.mul(sin(ang)).add(qp.y.mul(cos(ang))));
     const cap = screenCap(centre, size);
     const s: N = select(alive, cap.size, float(0.0));
@@ -171,27 +178,43 @@ export class Burst {
     const vuv: N = varying(qp.mul(2.0), `v${cfg.name}UV`);
     const age: N = clamp(t.div(life), 0.0, 1.0);
     const vAge: N = varying(age, `v${cfg.name}Age`);
-    const vAlpha: N = varying(
-      smoothstep(0.0, 0.04, age).mul(float(1).sub(smoothstep(0.35, 1.0, age))).mul(mix(0.6, 1.0, r2)).mul(cfg.opacity).mul(clearFade),
-      `v${cfg.name}A`,
-    );
+    // A billow goes by being eaten away more than by fading; drops and flashes only fade.
+    const fades = cfg.additive || cfg.drops ? smoothstep(0.35, 1.0, age) : smoothstep(0.6, 1.0, age);
+    const vAlpha: N = varying(smoothstep(0.0, 0.04, age).mul(float(1).sub(fades)).mul(mix(0.72, 1.0, r2)).mul(cfg.opacity).mul(clearFade), `v${cfg.name}A`);
     const vSeed: N = varying(r1, `v${cfg.name}Seed`);
+    const vTurn: N = varying(vec2(cos(ang), sin(ang)), `v${cfg.name}Turn`);
     // Lit from inside by a burst's flash: warm, falling off over about 12 m.
-    const vFlash: N = flash && !cfg.additive ? varying(flash.at(centre), `v${cfg.name}Flash`) : float(0);
+    const vFlash: N = flash && !cfg.additive && !cfg.fire ? varying(flash.at(centre), `v${cfg.name}Flash`) : float(0);
     const sunView: N = normalize(cameraViewMatrix.mul(vec4(sunDir, 0.0)).xyz);
     const c0 = color(cfg.color);
     const c1 = color(cfg.colorEnd ?? cfg.color);
+    const soft = cfg.additive || cfg.drops;
+    const puff = soft ? null : billow(vuv, vSeed, vTurn, smoothstep(0.12, 1.0, vAge));
     m.colorNode = Fn(() => {
-      const r2d = dot(vuv, vuv);
-      const nz = sqrt(max(float(1).sub(r2d), 0.0));
-      const base: N = mix(c0, c1, smoothstep(0.0, 0.6, vAge));
+      const base: N = mix(c0 as N, c1 as N, smoothstep(0.0, 0.6, vAge) as N);
       if (cfg.additive) return vec4(base.mul(cfg.glow), 1.0);
-      const n = vec3(vuv.x, vuv.y, nz);
-      const lit = clamp(dot(n, sunView).mul(0.5).add(0.5), 0.0, 1.0);
+      if (!puff) {
+        const nz: N = sqrt(max(float(1).sub(dot(vuv, vuv)), 0.0));
+        const lit: N = clamp(dot(vec3(vuv.x, vuv.y, nz), sunView).mul(0.5).add(0.5), 0.0, 1.0);
+        return vec4(base.mul(WEATHER.air).mul(mix(0.5, 1.05, lit)).mul(cfg.glow), 1.0);
+      }
       const L = cfg.lighting ?? 1;
-      return vec4(base.mul(WEATHER.air).mul(mix(1.0 - 0.5 * L, 1.0 + 0.05 * L, lit)).mul(cfg.glow).add(color(0xff8f45).mul(vFlash)), 1.0);
+      const lit: N = billowLight(puff, sunView);
+      if (cfg.fire) {
+        // Hot where it bulges and while it is young; its creases go to soot first.
+        const heat: N = clamp(float(1.12).sub(vAge.mul(1.5)).mul(puff.light.mul(0.95).add(0.42)), 0.0, 1.0);
+        const soot: N = (c1 as N).mul(WEATHER.air).mul(lit.mul(0.8).add(0.4));
+        const flame: N = fireColour(heat).mul(heat.mul(heat).mul(cfg.glow).add(0.35));
+        const c: N = mix(soot, flame, smoothstep(0.1, 0.34, heat));
+        return vec4(c, 1.0);
+      }
+      // Dark smoke swallows most of the light that falls on it; dust gives it back.
+      const tone: N = mix(1.0 - 0.52 * L, 1.0 + 0.16 * L, lit);
+      const warm: N = vec3(1.0, 0.42, 0.14).mul(vFlash).mul(puff.light.mul(0.8).add(0.3)).mul(base.mul(1.5).add(0.05));
+      return vec4(base.mul(WEATHER.air).mul(tone).mul(cfg.glow).add(warm), 1.0);
     })();
     m.opacityNode = Fn(() => {
+      if (puff) return clamp(puff.body.mul(vAlpha), 0.0, 1.0);
       const r2d = dot(vuv, vuv);
       const wisp = texture(noise, vuv.mul(0.22).add(vec2(vSeed, vSeed.mul(1.7)))).r;
       const disc = float(1).sub(smoothstep(cfg.additive ? 0.0 : 0.05, 1.0, r2d));

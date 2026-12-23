@@ -13,7 +13,7 @@
 import * as THREE from "three/webgpu";
 import { Fn, abs, attribute, cameraPosition, float, fract, dot, max, normalize, positionWorld, screenCoordinate, smoothstep, sqrt, texture, transformDirection, vec2, vec3, varying, cameraViewMatrix } from "three/tsl";
 import { MID_Z } from "@keepfall/content";
-import type { CardImage } from "./treeRaster";
+import { cardLevels, type CardImage } from "./treeRaster";
 import { TREE_FADE, TREE_NEAR_X, TREE_NEAR_Z } from "./treeShapes";
 import { plantLean } from "./plantWind";
 import type { N } from "./tslUtils";
@@ -39,13 +39,11 @@ export function modelVisible(): N {
 }
 
 export function cardTexture(img: CardImage): THREE.DataTexture {
-  // The image is in rows from the top; a texture's first row is the bottom.
-  const flipped = new Uint8Array(img.data.length);
-  const rowBytes = img.width * 4;
-  for (let y = 0; y < img.height; y++) flipped.set(img.data.subarray(y * rowBytes, (y + 1) * rowBytes), (img.height - 1 - y) * rowBytes);
-  const tex = new THREE.DataTexture(flipped, img.width, img.height, THREE.RGBAFormat);
+  const L = cardLevels(img);
+  const tex = new THREE.DataTexture(L[0].data, img.width, img.height, THREE.RGBAFormat);
+  tex.mipmaps = L;
+  tex.generateMipmaps = false;
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.generateMipmaps = true;
   tex.minFilter = THREE.LinearMipmapLinearFilter;
   tex.magFilter = THREE.LinearFilter;
   tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
@@ -117,9 +115,10 @@ export function cardMaterial(name: string, tex: THREE.Texture, wind: WindField, 
   mat.colorNode = Fn(() => tex4.rgb.mul(vTint).mul(WEATHER.leaf))();
   // Alpha is the tree's coverage, cut by the dither that hands the tree over from its model.
   mat.opacityNode = Fn(() => tex4.a.mul(ditherNoise().lessThan(cardShareAt(vOrigin)).select(1, 0)))();
-  // A card is lit as a crown facing the camera and the sky: its normal leans up and toward the viewer.
-  const n: N = normalize(vec3(face.x.mul(0.6), 0.8, face.y.mul(0.6)));
-  mat.normalNode = transformDirection(n, cameraViewMatrix);
+  // A card is lit as the round crown it stands for: its normal turns from one side of the crown to the other and up over its top.
+  const side: N = lp.x.mul(2.0);
+  const vNor: N = varying(vec3(face.x.mul(0.62).add(right.x.mul(side).mul(0.75)), lp.y.mul(0.8).add(0.2), face.y.mul(0.62).add(right.z.mul(side).mul(0.75))), "vCardN");
+  mat.normalNode = transformDirection(normalize(vNor) as N, cameraViewMatrix);
   applyCloudShadow(mat);
   return mat;
 }
