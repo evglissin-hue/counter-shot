@@ -3,7 +3,7 @@
 // Coordinates are metres, Y up; see @keepfall/content for the layout and
 // @keepfall/sim (frame.ts) for the flat array formats.
 
-import type { CastleLayout, Emplacement } from "@keepfall/content";
+import type { CastleLayout, Emplacement, RouteName } from "@keepfall/content";
 import type { FrameData, TerrainPatch } from "@keepfall/sim";
 import type { PowderInfo } from "../protocol";
 import type { KeyframePart, RenderKeyframe } from "./keyframe";
@@ -106,9 +106,13 @@ export interface GameRendererApi {
   readonly moodNow: MoodId;
   /** Each castle's masonry and each team's cloth for this battle (hex; undefined: as painted). */
   setColours(o?: { stone?: [number | undefined, number | undefined]; cloth?: [number | undefined, number | undefined]; arms?: [number | undefined, number | undefined] }): void;
-  /** Towards an engraved plate (1) or the painting (0) over some seconds: how much colour is washed over it, how heavily it is ruled, and where on the screen the paint comes from. */
-  setInk(amount: number, seconds?: number, opts?: { wash?: number; rule?: number; from?: [number, number] }): void;
+  /** Towards an engraved plate (1) or the painting (0) over some seconds: how much colour is washed over it, how heavily it is ruled, whether it is a map to read rather than a plate, and where on the screen the paint comes from. */
+  setInk(amount: number, seconds?: number, opts?: { wash?: number; rule?: number; map?: number; from?: [number, number] }): void;
   readonly ink: number;
+  /** What the page lays over the overview (shares of its height, from the top and from the bottom): the valley is centred in what is left. */
+  setCovered(top: number, bottom: number): void;
+  /** The roads marked on the war table's map (as the match names them), and the way your companies go on them (+1 or -1 along the valley). */
+  setRoads(roads: Iterable<RouteName>, way: 1 | -1): void;
 
   /** Everything the sim reported in one frame (stones at their exact positions, minions, events). Events are fired once. Projectiles come through setProjectiles. */
   applyFrame(frame: FrameData): void;

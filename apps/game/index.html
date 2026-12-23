@@ -498,6 +498,8 @@ body.title-screen .side > * { display: none !important; }
 @media (prefers-reduced-motion: reduce) { .tc.pulse { animation: none; } }
 .ovmarks { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
 .ovmarks[hidden] { display: none; }
+/* A castle's name on the war table's map, written along its foot. */
+.map-name { position: absolute; left: 0; top: 0; transform-origin: 0 0; white-space: nowrap; opacity: 0; transition: opacity 0.6s; font: 400 20px/1.1 "IM Fell English SC", "IM Fell English", Georgia, serif; letter-spacing: 0.05em; color: #2a1c12; text-shadow: 0 0 3px #f0e6cf, 0 0 7px #f0e6cf, 0 0 12px rgba(240, 230, 207, 0.8); }
 .gm { position: absolute; left: 0; top: 0; width: 0; height: 0; will-change: transform; --c: var(--foe, #c8d43a); }
 .gm.team1 { --c: #d8424a; }
 .gm-flag { position: absolute; left: -2px; bottom: 6px; display: block; padding: 1.5px; background: #0b0c0d; clip-path: polygon(0 0, 100% 0, 86% 50%, 100% 100%, 0 100%); }

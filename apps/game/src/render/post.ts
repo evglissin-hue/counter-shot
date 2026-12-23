@@ -222,6 +222,7 @@ export class Post {
     this.grade.apply(n, p);
     this.bloomStrength = n.bloom;
     if (this.bloomNode) this.bloomNode.strength.value = n.bloom;
+    this.ink.u.light.value = n.plate;
   }
 
   /** L1.6: the gunner's glass for the main view (0..1). */

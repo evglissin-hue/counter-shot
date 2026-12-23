@@ -314,9 +314,10 @@ body.at-table .f-right { display: none; }
 .field.at-table .f-hint { padding: 4px 12px 5px 6px; background: rgba(243, 234, 212, 0.94); text-shadow: none; }
 .field.at-table .f-voice.bad, .field.at-table .f-voice.good { color: var(--wax); }
 .field.at-table .f-seals i { border-color: var(--press); }
-.field.at-table .f-foot { bottom: calc(118px + var(--safe-b)); }
+/* (--orders: from the foot of the screen to the top of the orders, as the page measured it; they take one row or several.) */
+.field.at-table .f-foot { bottom: calc(var(--orders, 104px) + 14px); }
 .field.at-table .f-purse { bottom: calc(16px + var(--safe-b)); padding: 8px 14px 10px 10px; background: rgba(243, 234, 212, 0.96); box-shadow: 0 0 0 1px rgba(28, 22, 16, 0.5); text-shadow: none; }
-@media (max-width: 1400px) { .field.at-table .f-purse { bottom: calc(108px + var(--safe-b)); } }
+@media (max-width: 1400px) { .field.at-table .f-purse { bottom: calc(var(--orders, 96px) + 12px); } }
 
 body.at-table .side { left: 0; right: 0; top: auto; bottom: calc(16px + var(--safe-b)); width: auto; display: flex; flex-direction: row; justify-content: center; align-items: flex-end; z-index: 13; pointer-events: none; }
 body.at-table .side > *:not(#command) { display: none; }
@@ -681,10 +682,18 @@ body.touch .gt-n { display: none; }
   body.touch .field .f-volley { right: auto; left: calc(24px + var(--safe-l)); bottom: calc(86px + var(--safe-b)); }
   body.touch .f-right { top: calc(140px + var(--safe-t)); right: calc(14px + var(--safe-r)); }
   .field .f-purse { bottom: calc(26px + var(--safe-b)); }
-  .field.at-table .f-foot { bottom: calc(210px + var(--safe-b)); }
   .field.at-table .f-purse { bottom: auto; top: calc(118px + var(--safe-t)); }
   #feat-toast { top: calc(150px + var(--safe-t)) !important; max-width: 56vw; }
   #build.wheel { left: 12px; right: 12px; width: auto; bottom: calc(14px + var(--safe-b)); max-height: 74vh; }
+}
+
+/* On a phone held sideways the orders keep to one row, or there is no map left. */
+@media (max-height: 520px) {
+  #command.command { gap: 8px 17px; padding: 7px 13px 9px; }
+  #command .tb-head { font-size: 14px; gap: 7px; }
+  #command .seg { gap: 0 11px; }
+  #command .seg button { font-size: 19px; }
+  #command .seg.toggles button, #command .cmd-btn { font-size: 16.5px; }
 }
 
 /* On a phone the way on is always in reach: it keeps to the bottom of a page longer than the screen. */

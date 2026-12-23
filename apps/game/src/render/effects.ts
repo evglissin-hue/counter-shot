@@ -48,6 +48,7 @@ import { billow, billowLight } from "./billow";
 import { groundUnder, lieOfGround, restsOn, screenCap, type FlashLight } from "./bursts";
 import { N, qrot } from "./tslUtils";
 import { applyCloudShadow } from "./clouds";
+import { layDots, type Eye } from "./flightDots";
 import { WEATHER } from "./weather";
 
 const SLOTS = 16;
@@ -59,6 +60,8 @@ const MAX_ARC = 512;
 const MAX_TRAIL = 768;
 /** The half height of the guns' widest sight (55 degrees), as a tangent: the aim help's dots keep the size on screen they have there. */
 const TAN_WIDE = Math.tan((55 / 2) * (Math.PI / 180));
+/** An aim dot's size on screen, as an angle at the widest sight (radians), and how many of its own widths part two dots. */
+const ARC_DOT = 0.008, ARC_GAP = 2.1;
 
 function rnd(i: N, salt: number): N {
   return hash(i.toUint().mul(9781).add(salt));
@@ -296,7 +299,7 @@ export class Effects {
     const dist: N = centre.sub(cameraPosition).length();
     // A dot keeps about the same size on screen however far along the flight it is. The floor is small: the first
     // dots are a few metres off the muzzle, and a larger one (14 cm) swelled them into a string of beads up the sight.
-    const base = trail ? 0.0032 : 0.008;
+    const base = trail ? 0.0032 : ARC_DOT;
     // Zoomed in, a dot shrinks with the view, so it keeps its size on screen: at a fixed angle the full zoom swelled
     // it to some 24 px, wider than a man at the far castle, and an aiming mark must never hide a man or the target.
     const tanHalf: N = float(1).div((cameraProjectionMatrix as N).element(1).y);
@@ -424,8 +427,22 @@ export class Effects {
     attr.needsUpdate = true;
   }
 
-  setAimArc(points: Float32Array | null) {
-    this.fillDots(points, this.arcArr, this.arcAttr, this.arc, MAX_ARC, 0.9, this.arcLen);
+  /** The aim's flight, seen from `eye` through a view of `fov` degrees: its dots keep clear of one another on screen. */
+  setAimArc(points: Float32Array | null, eye: Eye, fov: number) {
+    const g = this.arc.geometry as THREE.InstancedBufferGeometry;
+    if (!points || points.length < 6) {
+      g.instanceCount = 0;
+      this.arc.visible = false;
+      return;
+    }
+    const zoom = Math.min(1, Math.tan((fov / 2) * (Math.PI / 180)) / TAN_WIDE);
+    const { n, length } = layDots(points, eye, 0.9, ARC_DOT * ARC_GAP * zoom, this.arcArr, MAX_ARC);
+    this.arcLen.value = length;
+    g.instanceCount = n;
+    this.arc.visible = n > 0;
+    this.arcAttr.clearUpdateRanges();
+    this.arcAttr.addUpdateRange(0, n * 4);
+    this.arcAttr.needsUpdate = true;
   }
 
   setGhostTrail(points: Float32Array | null) {

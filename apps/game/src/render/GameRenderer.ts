@@ -8,7 +8,7 @@
 
 import * as THREE from "three/webgpu";
 import { float, uniform } from "three/tsl";
-import type { CastleLayout, Emplacement, WeaponKind } from "@keepfall/content";
+import type { CastleLayout, Emplacement, RouteName, WeaponKind } from "@keepfall/content";
 import { EVENT_STRIDE, EventKind, TERRAIN_GRID, type FrameData, type TerrainPatch } from "@keepfall/sim";
 import { STREAM } from "@keepfall/content";
 import type { CameraPose, GameRendererApi, InsetPose, InsetRect, Listener, PathHit, Picture, QualityTier, RenderStats } from "./api";
@@ -234,6 +234,9 @@ export class GameRenderer implements GameRendererApi {
   private washTo = 0;
   private ruleNow = 1;
   private ruleTo = 1;
+  /** A plate (0) or a map to read (1: the war table). */
+  private mapNow = 0;
+  private mapTo = 0;
   private readonly bufSize = new THREE.Vector2();
   private ray = new THREE.Raycaster();
   private ndc = new THREE.Vector2();
@@ -659,15 +662,20 @@ export class GameRenderer implements GameRendererApi {
    * The engraver: turn the picture towards a plate (1) or back to the painting (0) over some seconds (0: at once), with
    * so much of its colour washed over the paper, the paint flooding in from (or draining to) a point on the screen.
    */
-  setInk(amount: number, seconds = 0, opts: { wash?: number; rule?: number; from?: [number, number] } = {}): void {
+  setInk(amount: number, seconds = 0, opts: { wash?: number; rule?: number; map?: number; from?: [number, number] } = {}): void {
     this.inkTo = Math.max(0, Math.min(1, amount));
     if (opts.wash !== undefined) this.washTo = opts.wash;
     if (opts.rule !== undefined) this.ruleTo = opts.rule;
+    if (opts.map !== undefined) this.mapTo = opts.map;
+    // (Out of the painting it is a map, or a plate, from the first stroke.)
+    if (this.inkNow < 0.02) this.mapNow = this.mapTo;
+    if (this.mapTo > 0) this.post?.ink.chart.fill();
     if (opts.from) this.post?.ink.u.from.value.set(opts.from[0], opts.from[1]);
     if (seconds <= 0) {
       this.inkNow = this.inkTo;
       this.washNow = this.washTo;
       this.ruleNow = this.ruleTo;
+      this.mapNow = this.mapTo;
       this.inkRate = 0;
     } else this.inkRate = 1 / seconds;
   }
@@ -677,8 +685,16 @@ export class GameRenderer implements GameRendererApi {
   }
 
   /** How the picture is drawn, or is turning to be drawn: what setInk was last told, so it can be put back. */
-  get inkSet(): { amount: number; wash: number; rule: number } {
-    return { amount: this.inkTo, wash: this.washTo, rule: this.ruleTo };
+  get inkSet(): { amount: number; wash: number; rule: number; map: number } {
+    return { amount: this.inkTo, wash: this.washTo, rule: this.ruleTo, map: this.mapTo };
+  }
+
+  setCovered(top: number, bottom: number): void {
+    this.views.setCovered(top, bottom);
+  }
+
+  setRoads(roads: Iterable<RouteName>, way: 1 | -1): void {
+    this.post?.ink.chart.setRoads(roads, way);
   }
 
   /** Turn the light and the ink on by a frame. */
@@ -695,9 +711,11 @@ export class GameRenderer implements GameRendererApi {
       this.inkNow = Math.abs(d) <= step ? this.inkTo : this.inkNow + Math.sign(d) * step;
       this.washNow += (this.washTo - this.washNow) * (1 - Math.exp(-real * 3));
       this.ruleNow += (this.ruleTo - this.ruleNow) * (1 - Math.exp(-real * 3));
-      if (this.inkNow === this.inkTo && Math.abs(this.washNow - this.washTo) < 0.004 && Math.abs(this.ruleNow - this.ruleTo) < 0.004) {
+      this.mapNow += (this.mapTo - this.mapNow) * (1 - Math.exp(-real * 6));
+      if (this.inkNow === this.inkTo && Math.abs(this.washNow - this.washTo) < 0.004 && Math.abs(this.ruleNow - this.ruleTo) < 0.004 && Math.abs(this.mapNow - this.mapTo) < 0.004) {
         this.washNow = this.washTo;
         this.ruleNow = this.ruleTo;
+        this.mapNow = this.mapTo;
         this.inkRate = 0;
       }
     }
@@ -706,6 +724,7 @@ export class GameRenderer implements GameRendererApi {
       ink.u.amount.value = this.inkNow;
       ink.u.wash.value = this.washNow;
       ink.u.rule.value = this.ruleNow;
+      ink.chart.u.on.value = this.mapNow;
     }
   }
 
@@ -1296,7 +1315,7 @@ export class GameRenderer implements GameRendererApi {
   }
 
   setAimArc(points: Float32Array | null): void {
-    this.effects.setAimArc(points);
+    this.effects.setAimArc(points, this.views.camera.position, this.views.camera.fov);
     this.clear.setArc(points);
   }
 
