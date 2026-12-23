@@ -1325,13 +1325,13 @@ export class Sound {
     this.later(g, t0 + 0.3);
   }
 
-  ui(kind: "switch" | "click" | "order") {
+  ui(kind: "switch" | "click" | "order" | "page" | "stamp" | "field") {
     const ctx = this.ctx;
     if (!ctx) return;
     // A little ahead of the audio clock: very short envelopes scheduled too close to it can be lost.
     const t0 = ctx.currentTime + 0.02;
     const g = ctx.createGain();
-    g.gain.value = kind === "switch" ? 0.6 : kind === "click" ? 0.4 : 0.14;
+    g.gain.value = { switch: 0.6, click: 0.4, order: 0.14, page: 0.5, stamp: 0.42, field: 0.2 }[kind];
     g.connect(this.dry);
     if (kind === "click") {
       this.burstNoise(g, t0, this.white, "bandpass", 2300, 3, 0.001, 0.022, 0.7);
@@ -1341,6 +1341,28 @@ export class Sound {
       this.tone(g, t0, 150, 92, 0.08, 0.002, 0.12, 0.5, 1.2);
       this.burstNoise(g, t0, this.white, "bandpass", 900, 2, 0.001, 0.06, 0.45);
       for (let k = 0; k < 3; k++) this.burstNoise(g, t0 + 0.07 + k * 0.03, this.white, "bandpass", 2600, 4, 0.001, 0.012, 0.3);
+    } else if (kind === "page") {
+      // A stiff sheet turned over: two brushes of air.
+      this.burstNoise(g, t0, this.white, "bandpass", 3600, 0.7, 0.03, 0.1, 0.2);
+      this.burstNoise(g, t0 + 0.07, this.white, "bandpass", 1900, 0.8, 0.02, 0.15, 0.16);
+    } else if (kind === "stamp") {
+      // A seal pressed home: a knock on the table, and the soft give of the wax.
+      this.tone(g, t0, 132, 58, 0.06, 0.001, 0.17, 0.9, 1.4);
+      this.burstNoise(g, t0, this.brown, "lowpass", 420, 0.7, 0.001, 0.1, 0.8);
+      this.burstNoise(g, t0, this.white, "bandpass", 1250, 1.5, 0.001, 0.02, 0.22);
+    } else if (kind === "field") {
+      // The drums of the company: a short roll that lands on two heavy strokes.
+      for (let k = 0; k < 9; k++) {
+        const at = t0 + k * 0.062, l = 0.16 + k * 0.05;
+        this.tone(g, at, 150, 96, 0.05, 0.001, 0.07, l, 1.2);
+        this.burstNoise(g, at, this.white, "bandpass", 1700, 1.1, 0.001, 0.03, l * 0.4);
+      }
+      for (let k = 0; k < 2; k++) {
+        const at = t0 + 0.6 + k * 0.34;
+        this.tone(g, at, 88, 50, 0.14, 0.002, 0.42, 1, 1.7);
+        this.burstNoise(g, at, this.brown, "lowpass", 300, 0.7, 0.002, 0.26, 0.8);
+        this.burstNoise(g, at, this.white, "bandpass", 1500, 1, 0.001, 0.05, 0.2);
+      }
     } else {
       // Two beats of a field drum: the order goes out.
       for (let k = 0; k < 2; k++) {
@@ -1350,7 +1372,7 @@ export class Sound {
         this.burstNoise(g, at, this.white, "bandpass", 1900, 1.2, 0.001, 0.03, 0.12);
       }
     }
-    this.later(g, t0 + 1);
+    this.later(g, t0 + (kind === "field" ? 2 : 1));
   }
 
   private beds: { stream: GainNode; streamBand: BiquadFilterNode; battle: GainNode; battlePan: StereoPannerNode; battleAir: BiquadFilterNode } | null = null;

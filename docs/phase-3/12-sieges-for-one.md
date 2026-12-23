@@ -1,5 +1,7 @@
 # 3.12 Sieges for one
 
+> **Partly built in phase 4** (December 22, `docs/phase-4.md`): the Daily Siege (rules 11 and 12) as "Today's siege", on the game's own castle with parts of it already in ruins instead of forts, and eight sieges with goals and seals as the march. Not built: forts as data (rules 1 to 3), the exam (9 and 10), taking a shot back. A siege's rules travel in `MatchOptions.siege` (`packages/content/src/march.ts`, `packages/rules/src/siege.ts`), so the exam's puzzles can be written as more of the same data.
+
 ## Goal
 
 Play for five minutes alone: a fort, a battery, a wind, and the fewest shots. The Master Gunner's exam teaches every trick in fifty puzzles; the Daily Siege gives everyone the same fort each day; and a shot can be taken back.

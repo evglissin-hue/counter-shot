@@ -1,7 +1,7 @@
 // Post processing per quality tier: GTAO (high, ultra), bloom (medium and
 // up), tone mapping, anti-aliasing (FXAA on low and medium, SMAA on high and
-// ultra) and a light per-style grade (saturation, contrast, lift and gain,
-// vignette, grain) applied after tone mapping.
+// ultra), the mood's grade (saturation, contrast, lift and gain, vignette,
+// grain) and last the engraver (ink.ts), which can draw the picture as a plate.
 
 import * as THREE from "three/webgpu";
 import {
@@ -35,6 +35,8 @@ import { bloom } from "three/addons/tsl/display/BloomNode.js";
 import { fxaa } from "three/addons/tsl/display/FXAANode.js";
 import { smaa } from "three/addons/tsl/display/SMAANode.js";
 import type { Picture } from "./api";
+import { Ink } from "./ink";
+import type { MoodNumbers } from "./moods";
 import type { StylePreset } from "./styles";
 import type { N } from "./tslUtils";
 
@@ -63,8 +65,11 @@ export const TIERS: Record<QualityTier, TierSettings> = {
   ultra: { pixelRatioCap: 2, pixelRatioScale: 1, shadowMap: 4096, shadowTaps: 16, softShadows: true, ao: "full", bloom: true, aa: "smaa", halfTrees: false, tufts: true, chips: true },
 };
 
+/** The muted picture setting: less colour, a little more grain (for those who liked it grim). */
+const MUTED = { saturation: 0.72, grain: 0.02 };
+
 /**
- * The per-style grade (saturation, contrast, lift and gain, vignette, grain) applied after
+ * The mood's grade (saturation, contrast, lift and gain, vignette, grain) applied after
  * tone mapping. `node` takes the uv to measure the vignette from: the screen's for the main
  * view, the quad's own for the impact cam's inset, which covers only part of the screen.
  */
@@ -81,23 +86,15 @@ export class Grade {
     glass: uniform(0),
   };
 
-  apply(style: StylePreset) {
+  /** The mood's numbers, through the player's picture settings (plain uniforms, no rebuild). */
+  apply(n: MoodNumbers, p: Picture) {
     const u = this.u;
-    u.saturation.value = style.grade.saturation;
-    u.contrast.value = style.grade.contrast;
-    u.lift.value.set(...style.grade.lift);
-    u.gain.value.set(...style.grade.gain);
-    u.vignette.value = style.grade.vignette;
-    u.grain.value = style.grade.grain;
-  }
-
-  /** Quality pass: the picture settings' share of the grade (plain uniforms, no rebuild). */
-  setPicture(p: Picture) {
-    const u = this.u;
-    u.saturation.value = p.saturation;
-    u.contrast.value = p.contrast;
-    u.vignette.value = p.vignette;
-    u.grain.value = p.grain;
+    u.saturation.value = n.sat * (p.muted ? MUTED.saturation : 1);
+    u.contrast.value = n.contrast;
+    u.lift.value.set(n.liftR, n.liftG, n.liftB);
+    u.gain.value.set(n.gainR, n.gainG, n.gainB);
+    u.vignette.value = n.vignette;
+    u.grain.value = n.grain + (p.muted ? MUTED.grain : 0);
   }
 
   node(input: N, uvNode: N): N {
@@ -127,14 +124,18 @@ export class Post {
   readonly pipeline: THREE.RenderPipeline;
   private readonly u = { aoStrength: uniform(0.8) };
   private readonly grade = new Grade();
+  /** The engraver, last in the chain. */
+  readonly ink: Ink;
+  private bloomStrength = 0.12;
   private aoNode: N = null;
   private bloomNode: N = null;
   private scenePass: N = null;
   private aoBase = 1;
   private disposables: N[] = [];
 
-  constructor(renderer: THREE.WebGPURenderer) {
+  constructor(renderer: THREE.WebGPURenderer, noise: THREE.Texture) {
     this.pipeline = new THREE.RenderPipeline(renderer);
+    this.ink = new Ink(noise);
   }
 
   build(scene: THREE.Scene, camera: THREE.Camera, tier: TierSettings, style: StylePreset) {
@@ -171,8 +172,8 @@ export class Post {
     } else {
       colorNode = glassed;
     }
-    if (tier.bloom && style.bloom.strength > 0) {
-      const b: N = bloom(colorNode, style.bloom.strength, style.bloom.radius, style.bloom.threshold);
+    if (tier.bloom) {
+      const b: N = bloom(colorNode, this.bloomStrength, style.bloom.radius, style.bloom.threshold);
       this.bloomNode = b;
       this.disposables.push(b);
       colorNode = colorNode.add(b);
@@ -182,7 +183,7 @@ export class Post {
     this.disposables.push(aa);
     const graded: N = this.grade.node(aa, screenUV);
     this.pipeline.outputColorTransform = false;
-    this.pipeline.outputNode = graded;
+    this.pipeline.outputNode = this.ink.node(graded, rawColor, scenePass.getTextureNode("depth"));
     this.pipeline.needsUpdate = true;
     this.applyStyle(style);
   }
@@ -212,9 +213,11 @@ export class Post {
     })();
   }
 
-  /** Quality pass: the picture settings' grade for the main view (call after `build`, which applies the style's own). */
-  setPicture(p: Picture) {
-    this.grade.setPicture(p);
+  /** The mood's grade and glow (plain uniforms). */
+  setMood(n: MoodNumbers, p: Picture) {
+    this.grade.apply(n, p);
+    this.bloomStrength = n.bloom;
+    if (this.bloomNode) this.bloomNode.strength.value = n.bloom;
   }
 
   /** L1.6: the gunner's glass for the main view (0..1). */
@@ -226,14 +229,13 @@ export class Post {
   applyStyle(style: StylePreset) {
     const u = this.u;
     u.aoStrength.value = style.ao.strength;
-    this.grade.apply(style);
     if (this.aoNode) {
       this.aoNode.radius.value = style.ao.radius;
       this.aoNode.thickness.value = style.ao.thickness;
       this.aoNode.scale.value = style.ao.power;
     }
     if (this.bloomNode) {
-      this.bloomNode.strength.value = style.bloom.strength;
+      this.bloomNode.strength.value = this.bloomStrength;
       this.bloomNode.radius.value = style.bloom.radius;
       this.bloomNode.threshold.value = style.bloom.threshold;
     }

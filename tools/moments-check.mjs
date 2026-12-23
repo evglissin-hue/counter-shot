@@ -1,8 +1,9 @@
 // Moments and the book of feats in a Versus AI match on the test clock
 // (headless Chromium, #fixed: the sim steps with the page's frames). The long
 // gun and the mortar fire at the enemy keep by script while the match runs;
-// every moment found is logged with its score and text. Then a feat's toast and
-// the Book of feats are photographed: tools/.shots/feat-toast.png, feat-book.png.
+// every moment found is logged with its score and text. Then a feat is earned: it
+// waits for the match's last page, which is photographed with the Book of feats
+// (tools/.shots/feat-page.png, feat-book.png).
 // Usage: PORT=5183 node tools/moments-check.mjs [match seconds]
 import { createServer } from "vite";
 import { createRequire } from "node:module";
@@ -81,24 +82,20 @@ try {
   const end = await page.evaluate(() => ({ tick: window.__sandbox.match.tick, result: window.__sandbox.match.result }));
   console.log(`match tick ${end.tick}, ${shots} shots laid, ${log.length} moments, result ${JSON.stringify(end.result)}`);
 
-  // A feat's toast (a moment made as the match would make it), looked at over the field.
-  await page.evaluate(() => window.__sandbox.setFeatToastMs(60000));
+  // A feat (a moment made as the match would make it) does not break into the battle: it waits for the last page.
   await page.evaluate(() => window.__sandbox.fakeMoment({ kind: "towerDown", size: 212, men: 9, text: "Tower down: 212 stones, 9 men, a gun", score: 637 }));
-  await page.waitForFunction(() => !document.getElementById("feat-toast").hidden);
-  ok("the toast shows a feat", /Domino/.test(await page.textContent("#feat-toast-name")));
-  await page.waitForFunction(() => getComputedStyle(document.getElementById("feat-toast")).opacity === "1", null, { timeout: 60000, polling: 100 });
-  await page.screenshot({ path: `${out}feat-toast.png` });
-  const box = await page.evaluate(() => {
-    const r = document.getElementById("feat-toast").getBoundingClientRect();
-    return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, w: innerWidth, h: innerHeight };
-  });
-  // The quality pass: the toast sits just above the weapon card (lower left), clear of the guide panel.
-  ok("the toast stays off the middle of the screen", box.right < box.w * 0.4 && (box.bottom < box.h * 0.5 || box.top > box.h * 0.5) && box.left >= 0);
+  await page.waitForTimeout(500);
+  ok("no feat is told in the middle of a battle", await page.evaluate(() => document.getElementById("feat-toast").hidden));
+  await page.evaluate(() => window.__sandbox.input({ kind: "surrender" }));
+  await page.evaluate(() => window.__sandbox.advance(3));
+  await page.waitForFunction(() => document.body.dataset.page === "end", null, { timeout: 300000, polling: 300 });
+  const told = await page.textContent(".front .fp-new");
+  ok(`the last page tells it: ${told.trim().replace(/\s+/g, " ")}`, /Domino/.test(told));
+  await page.waitForTimeout(1500);
+  await page.screenshot({ path: `${out}feat-page.png` });
 
-  // The book, from the pause menu.
-  await page.evaluate(() => document.getElementById("menu-btn").click());
-  await page.waitForSelector("#book-open", { state: "visible" });
-  await page.evaluate(() => document.getElementById("book-open").click());
+  // The book, from there.
+  await page.evaluate(() => document.querySelector('.front .fp-new [data-do="feats"]').click());
   await page.waitForSelector("#book:not([hidden])");
   ok("the book lists the feats, earned ones lit", (await page.$$eval("#book-list li", (l) => l.length)) >= 20 && (await page.$$eval("#book-list li.got", (l) => l.length)) >= 3);
   await page.waitForTimeout(500);

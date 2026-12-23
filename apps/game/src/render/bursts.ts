@@ -37,6 +37,7 @@ import {
 } from "three/tsl";
 import type { ClearView } from "./clearview";
 import { noAoNormal, type N } from "./tslUtils";
+import { WEATHER } from "./weather";
 
 export interface BurstConfig {
   name: string;
@@ -188,7 +189,7 @@ export class Burst {
       const n = vec3(vuv.x, vuv.y, nz);
       const lit = clamp(dot(n, sunView).mul(0.5).add(0.5), 0.0, 1.0);
       const L = cfg.lighting ?? 1;
-      return vec4(base.mul(mix(1.0 - 0.5 * L, 1.0 + 0.05 * L, lit)).mul(cfg.glow).add(color(0xff8f45).mul(vFlash)), 1.0);
+      return vec4(base.mul(WEATHER.air).mul(mix(1.0 - 0.5 * L, 1.0 + 0.05 * L, lit)).mul(cfg.glow).add(color(0xff8f45).mul(vFlash)), 1.0);
     })();
     m.opacityNode = Fn(() => {
       const r2d = dot(vuv, vuv);

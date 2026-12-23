@@ -17,6 +17,8 @@ Draw your own castle in stone, timber and iron under a budget, write its standin
 
 ### The March
 
+A first form is built (phase 4, `docs/phase-4.md`): a road of eight fixed sieges for one, each teaching one thing. What follows is the longer idea, still kept for later.
+
 A campaign for one or two: lead a siege train across a country at war, fortress by fortress.
 
 - **A run**: a map of roads and strongholds; each stop a different fort (a hill fort, a river castle, a cliff abbey, a star fort, and real ones as its great sieges), a lord who plays in his own way, weather and a twist. Between sieges you draft guns, rounds, veterans and relics, mend, and choose the road. Guns and named crews carry on, gain marks and die. Powder is the campaign's fuel.

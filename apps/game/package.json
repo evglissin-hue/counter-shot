@@ -11,6 +11,9 @@
   },
   "dependencies": {
     "@dimforge/rapier3d-deterministic-compat": "0.21.0",
+    "@fontsource/barlow-semi-condensed": "5.3.1",
+    "@fontsource/im-fell-english": "5.3.1",
+    "@fontsource/im-fell-english-sc": "5.3.1",
     "@keepfall/ai": "0.0.0",
     "@keepfall/content": "0.0.0",
     "@keepfall/core": "0.0.0",

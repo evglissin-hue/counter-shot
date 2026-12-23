@@ -14,7 +14,7 @@ import { glowGeometry, glowMaterial } from "./gunModel";
 import { markInstances, sharedCapacity } from "./instancing";
 import { newCrewInfo, type CrewInfo, type Guns } from "./guns";
 import { CREW_MEN, HIDE_NEAR, LINSTOCK, LINSTOCK_TOOL, NO_CARRY, POLE, SHELL, STAFF, CARTRIDGE, liftOf, newCrewGun, newFigures, poseCrew, type CrewGun, type Figure } from "./crewLogic";
-import { TEAM_COLORS } from "./minions";
+import { TEAM_RGB } from "./teams";
 
 /** Figures drawn at most: 16 guns of two men. */
 export const MAX_GUNS = 16;
@@ -41,7 +41,7 @@ const lin = (hex: number): [number, number, number] => {
   _c.setHex(hex);
   return [_c.r, _c.g, _c.b];
 };
-const C_CLOTH = lin(CLOTH), C_LEGS = lin(LEGS), C_APRON = lin(APRON), C_SKIN = SKINS.map(lin), C_TEAM = TEAM_COLORS.map(lin);
+const C_CLOTH = lin(CLOTH), C_LEGS = lin(LEGS), C_APRON = lin(APRON), C_SKIN = SKINS.map(lin);
 
 type V3 = [number, number, number];
 const v3 = (): V3 => [0, 0, 0];
@@ -335,7 +335,7 @@ export class Crews {
     // cap and apron
     _p.set(this.head[0] + ux * 0.03, this.head[1] + uy * 0.03, this.head[2] + uz * 0.03);
     this.cap.setMatrixAt(k, _m4.compose(_p, qTor, _one));
-    setColor(this.cap, k, C_TEAM[team & 1], 0.75);
+    setColor(this.cap, k, TEAM_RGB[team & 1], 0.75);
     _p.set(this.pel[0] + ux * 0.1 + fx * 0.15, this.pel[1] + uy * 0.1 + 0.02, this.pel[2] + uz * 0.1 + fz * 0.15);
     // Hangs from the chest: its long side along the spine, a little forward of the belly.
     this.apron.setMatrixAt(k, _m4.compose(_p, qTor, _one));

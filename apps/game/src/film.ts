@@ -71,26 +71,25 @@ export function filmNote(n: number): string {
   const p = planFilm(n);
   const secs = Math.round(p.total);
   if (!p.clips) return "No film: the reel is empty.";
-  if (p.clips >= FILM.clips) return `The film: a title card and the ${p.clips} best clips, up to ${secs} s.`;
-  return `The film is shorter this time: a title card and ${p.clips} clip${p.clips > 1 ? "s" : ""}, up to ${secs} s (it takes the best ${FILM.clips} moments when there are that many).`;
+  return `The film is its ${p.clips === 1 ? "best moment" : `${p.clips} best moments`}, about ${secs} seconds.`;
 }
 
 // ---- the title card ------------------------------------------------------------------------------
 
-/** The castles' colours (the minimap's: team 0 then team 1). */
-export const TEAM_COLORS = ["#cdd842", "#e2525a"] as const;
-
 export interface TitleSide {
   name: string;
-  /** 0 or 1: picks the castle's colour. */
   team: number;
+  /** Its cloth, for the flag beside its name. */
+  cloth: string;
 }
 
 export interface TitleCard {
   heading: string;
+  /** Where it was fought: "The Toll Tower", "A skirmish". */
+  place: string;
   /** The two castles, the player's first. */
   sides: [TitleSide, TitleSide];
-  /** "Victory", "Defeat", "A draw". */
+  /** "Taken", "Victory", "Defeat", "A draw". */
   result: string;
   /** How it ended and when, a sentence. */
   line: string;
@@ -106,9 +105,9 @@ export function dayText(d: Date): string {
   return `${DAYS[d.getDay()]} ${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}`;
 }
 
-export function titleCard(o: { me: TitleSide; foe: TitleSide; winner: number | null; short: string; clock: string; date: Date }): TitleCard {
-  const result = o.winner === null ? "So far" : o.winner === o.me.team ? "Victory" : o.winner === o.foe.team ? "Defeat" : "A draw";
-  return { heading: "Keepfall", sides: [o.me, o.foe], result, line: `${o.short}, ${o.clock} on the clock`, day: dayText(o.date) };
+export function titleCard(o: { place: string; me: TitleSide; foe: TitleSide; winner: number | null; short: string; clock: string; date: Date; siege?: boolean }): TitleCard {
+  const result = o.winner === null ? "So far" : o.winner === o.me.team ? (o.siege ? "Taken" : "Victory") : o.winner === o.foe.team ? (o.siege ? "Driven off" : "Defeat") : "A draw";
+  return { heading: "Keepfall", place: o.place, sides: [o.me, o.foe], result, line: `${o.short}, ${o.clock} on the clock`, day: dayText(o.date) };
 }
 
 // ---- the picture ---------------------------------------------------------------------------------
@@ -117,13 +116,13 @@ export function titleCard(o: { me: TitleSide; foe: TitleSide; winner: number | n
 export interface OverlayState {
   /** How far the bars have closed (0 open, 1 closed). */
   bars: number;
-  /** A black cover over the picture (1 hides it). */
+  /** A sheet of paper over the picture (1 hides it). */
   cover: number;
   caption: { name: string; text: string } | null;
   /** "1/4" or null. */
   speed: string | null;
   card: TitleCard | null;
-  /** The card's opacity (the world behind it is black). */
+  /** The title page's opacity (the paper behind it stays). */
   cardAlpha: number;
 }
 
@@ -134,119 +133,136 @@ export function emptyOverlay(): OverlayState {
 /** The subset of the 2D context the overlay needs (a test can pass a recorder of calls). */
 export type Ctx2D = CanvasRenderingContext2D;
 
-const INK = "#efe8d6", BRASS = "#c99a46", DIM = "#b5ab95";
-const FONT = `"Barlow Semi Condensed", "Avenir Next Condensed", "Arial Narrow", system-ui, sans-serif`;
-const MONO = `"IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace`;
+/** The page's own paper, ink and red (march.css), so a saved film is a book of plates like the game's. */
+export const PAPER = "#f2e8d0";
+const INK = "#1c1610", DIM = "#5e5140", WAX = "#a3202a", RULE = "rgba(28,22,16,0.62)";
+const FELL = `"IM Fell English", "Iowan Old Style", Palatino, Georgia, serif`;
+const FELL_SC = `"IM Fell English SC", "IM Fell English", "Iowan Old Style", Palatino, Georgia, serif`;
+/** How much of the picture's height each band of paper takes. */
+const BAND = 0.11;
 
-/** Draw the film's overlay over what is already on `g` (w by h): the title card, the bars, the caption, the cover. */
+/** Draw the film's overlay over what is already on `g` (w by h): the title page, the bands and their caption, the cover. */
 export function drawOverlay(g: Ctx2D, w: number, h: number, st: OverlayState): void {
-  const u = h / 720;
+  // Type keeps to the narrower side: a phone held upright films too.
+  const u = Math.min(h / 720, w / 560);
   g.save();
   g.textBaseline = "alphabetic";
   if (st.cover > 0.001) {
-    g.fillStyle = `rgba(0,0,0,${Math.min(1, st.cover)})`;
+    g.globalAlpha = Math.min(1, st.cover);
+    g.fillStyle = PAPER;
     g.fillRect(0, 0, w, h);
+    g.globalAlpha = 1;
   }
-  const bar = h * 0.1 * Math.max(0, Math.min(1, st.bars));
-  if (bar > 0.5) {
-    g.fillStyle = "#000";
-    g.fillRect(0, 0, w, bar);
-    g.fillRect(0, h - bar, w, bar);
+  const band = h * BAND * Math.max(0, Math.min(1, st.bars));
+  if (band > 0.5) {
+    g.fillStyle = PAPER;
+    g.fillRect(0, 0, w, band);
+    g.fillRect(0, h - band, w, band);
+    g.fillStyle = RULE;
+    const hair = Math.max(1, u);
+    g.fillRect(0, band, w, hair);
+    g.fillRect(0, h - band - hair, w, hair);
   }
   if (st.caption && st.bars > 0.05) {
-    const a = Math.min(1, st.bars) * (1 - Math.min(1, st.cover));
-    const x = Math.max(24, w * 0.02), y = h - h * 0.1 - 18 * u;
-    g.globalAlpha = a;
-    g.shadowColor = "rgba(0,0,0,0.9)";
-    g.shadowBlur = 3 * u;
-    g.shadowOffsetY = 1 * u;
-    g.font = `500 ${15 * u}px ${FONT}`;
-    g.fillStyle = INK;
+    // The caption is printed in the lower band, its name in red.
+    const x = Math.max(24 * u, w * 0.05), y = h - (h * BAND) / 2 + 8 * u;
+    g.globalAlpha = Math.min(1, st.bars);
     g.textAlign = "left";
-    const maxW = w * 0.6;
-    let text = st.caption.text;
-    while (text.length > 4 && g.measureText(text).width > maxW) text = text.slice(0, -2);
-    if (text !== st.caption.text) text = text.trimEnd() + "...";
-    g.fillText(text, x, y);
-    g.font = `600 ${12 * u}px ${FONT}`;
-    g.fillStyle = BRASS;
-    const name = st.caption.name.toUpperCase();
-    spaced(g, name, x, y - 22 * u, 2 * u);
-    if (st.speed) {
-      g.font = `600 ${12 * u}px ${MONO}`;
-      g.fillStyle = INK;
-      g.fillText(st.speed, x + textWidth(g, name, 2 * u) + 10 * u, y - 22 * u);
-    }
+    g.font = `400 ${27 * u}px ${FELL_SC}`;
+    g.fillStyle = WAX;
+    g.fillText(st.caption.name, x, y);
+    const at = x + g.measureText(st.caption.name).width + 20 * u;
+    g.font = `italic 400 ${19 * u}px ${FELL}`;
+    g.fillStyle = INK;
+    if (st.caption.text !== st.caption.name) g.fillText(fit(g, st.caption.text, w * 0.95 - at), at, y - 1 * u);
   }
   g.restore();
   if (st.card && st.cardAlpha > 0.001) drawCard(g, w, h, st.card, st.cardAlpha);
 }
 
-function textWidth(g: Ctx2D, s: string, track: number): number {
-  return g.measureText(s).width + track * s.length;
+/** As much of a line as there is room for. */
+function fit(g: Ctx2D, text: string, room: number): string {
+  if (g.measureText(text).width <= room) return text;
+  let t = text;
+  while (t.length > 4 && g.measureText(`${t}...`).width > room) t = t.slice(0, -1);
+  return `${t.trimEnd()}...`;
 }
 
-/** Text with letter spacing (drawn glyph by glyph, which every browser supports). */
-function spaced(g: Ctx2D, s: string, x: number, y: number, track: number) {
-  let cx = x;
-  for (const ch of s) {
-    g.fillText(ch, cx, y);
-    cx += g.measureText(ch).width + track;
-  }
-}
-
+/** The title page: the day, the game's name, where it was fought, by whom, and how it ended. */
 function drawCard(g: Ctx2D, w: number, h: number, c: TitleCard, alpha: number) {
-  const u = h / 720;
+  const u = Math.min(h / 720, w / 760), cx = w / 2;
   g.save();
-  g.fillStyle = `rgba(8,7,6,${alpha})`;
+  g.fillStyle = PAPER;
   g.fillRect(0, 0, w, h);
   g.globalAlpha = alpha;
-  g.textAlign = "center";
   g.textBaseline = "alphabetic";
-  const cx = w / 2, cy = h / 2;
-  g.fillStyle = BRASS;
-  g.font = `600 ${16 * u}px ${FONT}`;
-  const head = c.heading.toUpperCase();
-  g.textAlign = "left";
-  spaced(g, head, cx - textWidth(g, head, 6 * u) / 2, cy - 120 * u, 6 * u);
-  g.textAlign = "center";
-  // The two castles, side by side, each with its colour.
-  g.font = `600 ${34 * u}px ${FONT}`;
-  const mid = " against ";
-  g.font = `400 ${22 * u}px ${FONT}`;
-  const midW = g.measureText(mid).width;
-  g.font = `600 ${34 * u}px ${FONT}`;
+  // A frame of two rules, as every page of it has.
+  g.strokeStyle = RULE;
+  for (const [inset, wide] of [[22, 1.6], [28, 1]] as const) {
+    g.lineWidth = Math.max(1, wide * u);
+    g.strokeRect(inset * u, inset * u, w - 2 * inset * u, h - 2 * inset * u);
+  }
+  g.translate(0, (h - 720 * u) / 2);
+  const line = (text: string, y: number, font: string, colour: string) => {
+    g.textAlign = "center";
+    g.font = font;
+    g.fillStyle = colour;
+    g.fillText(fit(g, text, w - 90 * u), cx, y * u);
+  };
+  line(c.day, 118, `italic 400 ${23 * u}px ${FELL}`, DIM);
+  line(c.heading, 258, `400 ${138 * u}px ${FELL_SC}`, INK);
+  // A rule with a lozenge in it.
+  g.fillStyle = INK;
+  const ry = 306 * u;
+  g.fillRect(cx - 150 * u, ry, 132 * u, Math.max(1, 1.4 * u));
+  g.fillRect(cx + 18 * u, ry, 132 * u, Math.max(1, 1.4 * u));
+  g.fillStyle = WAX;
+  g.beginPath();
+  g.moveTo(cx, ry - 7 * u);
+  g.lineTo(cx + 7 * u, ry + 1 * u);
+  g.lineTo(cx, ry + 9 * u);
+  g.lineTo(cx - 7 * u, ry + 1 * u);
+  g.closePath();
+  g.fill();
+  line(c.place, 378, `400 ${50 * u}px ${FELL_SC}`, INK);
+  // The two sides on one line, each behind its flag.
+  const nameFont = `400 ${27 * u}px ${FELL}`, midFont = `italic 400 ${23 * u}px ${FELL}`;
+  const flag = 34 * u, gap = 11 * u, mid = "against";
+  g.font = nameFont;
   const aW = g.measureText(c.sides[0].name).width, bW = g.measureText(c.sides[1].name).width;
-  const sw = 26 * u, gap = 12 * u;
-  const total = sw + gap + aW + midW + sw + gap + bW;
-  let x = cx - total / 2;
+  g.font = midFont;
+  const mW = g.measureText(mid).width + 44 * u;
+  let x = cx - (flag * 2 + gap * 2 + aW + bW + mW) / 2;
+  const y = 440 * u;
   g.textAlign = "left";
-  const side = (s: TitleSide, wName: number) => {
-    g.fillStyle = TEAM_COLORS[s.team] ?? INK;
-    g.fillRect(x, cy - 56 * u - sw * 0.8, sw, sw);
-    x += sw + gap;
+  const side = (s: TitleSide, wide: number) => {
+    const t = y - 20 * u, d = 20 * u;
+    g.fillStyle = s.cloth;
+    g.beginPath();
+    g.moveTo(x, t);
+    g.lineTo(x + flag, t);
+    g.lineTo(x + flag * 0.74, t + d / 2);
+    g.lineTo(x + flag, t + d);
+    g.lineTo(x, t + d);
+    g.closePath();
+    g.fill();
+    g.lineWidth = Math.max(1, u);
+    g.strokeStyle = "rgba(28,22,16,0.45)";
+    g.stroke();
+    x += flag + gap;
+    g.font = nameFont;
     g.fillStyle = INK;
-    g.font = `600 ${34 * u}px ${FONT}`;
-    g.fillText(s.name, x, cy - 56 * u);
-    x += wName;
+    g.fillText(s.name, x, y);
+    x += wide;
   };
   side(c.sides[0], aW);
-  g.font = `400 ${22 * u}px ${FONT}`;
+  g.font = midFont;
   g.fillStyle = DIM;
-  g.fillText(mid, x, cy - 56 * u);
-  x += midW;
+  g.fillText(mid, x + 22 * u, y);
+  x += mW;
   side(c.sides[1], bW);
-  // The result, then how it ended, then the day.
-  g.textAlign = "center";
-  g.fillStyle = INK;
-  g.font = `600 ${64 * u}px ${FONT}`;
-  g.fillText(c.result, cx, cy + 36 * u);
-  g.fillStyle = DIM;
-  g.font = `400 ${18 * u}px ${FONT}`;
-  g.fillText(c.line, cx, cy + 76 * u);
-  g.fillStyle = BRASS;
-  g.font = `500 ${15 * u}px ${FONT}`;
-  g.fillText(c.day, cx, cy + 112 * u);
+  line(c.result, 556, `400 ${64 * u}px ${FELL_SC}`, WAX);
+  line(c.line, 604, `italic 400 ${23 * u}px ${FELL}`, DIM);
   g.restore();
 }
 
@@ -603,7 +619,58 @@ export const PHOTO = {
   fov: { min: 12, max: 90, step: 1.08 },
   /** Clip ticks a step moves (a tenth of a second). */
   stepTicks: 6,
+  /** Two fingers: metres a pixel, and metres for a spread of e. */
+  finger: 0.05,
+  stride: 34,
+  /** Where it may go: metres over the ground, over the valley floor, and from the middle of the valley (z). */
+  low: 0.6,
+  high: 130,
+  middle: -75,
+  reach: 210,
 } as const;
+
+/** How a picture is drawn: the painting, the plate, or the plate with the painting's colours washed over it (setInk's three numbers). */
+export const PHOTO_LOOKS = {
+  paint: { amount: 0, wash: 0, rule: 1 },
+  ink: { amount: 1, wash: 0, rule: 1 },
+  wash: { amount: 1, wash: 0.92, rule: 0.55 },
+} as const;
+export type PhotoLook = keyof typeof PHOTO_LOOKS;
+
+/** Which of them the picture has now. */
+export function lookOf(k: { amount: number; wash: number }): PhotoLook {
+  return k.amount < 0.5 ? "paint" : k.wash > 0.4 ? "wash" : "ink";
+}
+
+/** The sheet a picture of w by h is printed on: its size, the margin round the picture, and the unit its type is set in. */
+export function plateSize(w: number, h: number): { w: number; h: number; margin: number; foot: number; u: number } {
+  // Type goes by the shorter side, so a phone's upright picture has a name that fits under it.
+  const u = Math.min(h / 720, w / 760), margin = Math.round(44 * u), foot = Math.round(122 * u);
+  return { w: w + margin * 2, h: h + margin + foot, margin, foot, u };
+}
+
+/** A picture as a plate from the game's own book: on its paper, inside its rules, with the place and the day under it. */
+export function drawPlate(g: Ctx2D, picture: CanvasImageSource, w: number, h: number, o: { name: string; line: string }): void {
+  const p = plateSize(w, h), { u, margin: m } = p;
+  g.save();
+  g.fillStyle = PAPER;
+  g.fillRect(0, 0, p.w, p.h);
+  g.drawImage(picture, m, m, w, h);
+  g.strokeStyle = RULE;
+  for (const [out, wide] of [[1, 1], [7, 1.6]] as const) {
+    g.lineWidth = Math.max(1, wide * u);
+    g.strokeRect(m - out * u, m - out * u, w + 2 * out * u, h + 2 * out * u);
+  }
+  g.textBaseline = "alphabetic";
+  g.textAlign = "center";
+  g.font = `400 ${44 * u}px ${FELL_SC}`;
+  g.fillStyle = INK;
+  g.fillText(fit(g, o.name, w), p.w / 2, m + h + 58 * u);
+  g.font = `italic 400 ${23 * u}px ${FELL}`;
+  g.fillStyle = DIM;
+  g.fillText(fit(g, o.line, w), p.w / 2, m + h + 92 * u);
+  g.restore();
+}
 
 export interface PhotoKeys {
   /** -1, 0, 1 each: left/right, back/forward, down/up. */
@@ -634,9 +701,33 @@ export class PhotoCam {
     return c;
   }
 
-  look(dx: number, dy: number) {
-    this.yaw -= dx * PHOTO.sens;
-    this.pitch = Math.max(-1.5, Math.min(1.5, this.pitch - dy * PHOTO.sens));
+  look(dx: number, dy: number, sens: number = PHOTO.sens) {
+    this.yaw -= dx * sens;
+    this.pitch = Math.max(-1.5, Math.min(1.5, this.pitch - dy * sens));
+  }
+
+  /** A drag of so many pixels in a window this high: the world goes with the pointer, as if it had been taken hold of. */
+  drag(dx: number, dy: number, height: number) {
+    this.look(-dx, -dy, (this.fov * Math.PI) / 180 / Math.max(1, height));
+  }
+
+  /** Two fingers: across and up by a drag (px), and forward by how far they spread (1: not at all). */
+  walk(panX: number, panY: number, pinch: number) {
+    const s = PHOTO.finger, c = Math.cos(this.pitch), d = Math.log(Math.max(0.2, Math.min(5, pinch))) * PHOTO.stride;
+    const fx = Math.sin(this.yaw), fz = Math.cos(this.yaw);
+    this.x += fz * panX * s + fx * c * d;
+    this.z += -fx * panX * s + fz * c * d;
+    this.y += panY * s + Math.sin(this.pitch) * d;
+  }
+
+  /** Keep it over the ground and inside the valley. */
+  keepIn(groundAt: (x: number, z: number) => number) {
+    const r = Math.hypot(this.x, this.z - PHOTO.middle);
+    if (r > PHOTO.reach) {
+      this.x *= PHOTO.reach / r;
+      this.z = PHOTO.middle + ((this.z - PHOTO.middle) * PHOTO.reach) / r;
+    }
+    this.y = Math.max(groundAt(this.x, this.z) + PHOTO.low, Math.min(PHOTO.high, this.y));
   }
 
   move(dt: number, k: PhotoKeys) {

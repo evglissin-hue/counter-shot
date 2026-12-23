@@ -11,8 +11,9 @@ const between = (a, b) => {
 };
 const head = between("<!-- artifact-head-start -->", "<!-- artifact-head-end -->");
 const body = between("<!-- artifact-body-start -->", "<!-- artifact-body-end -->");
-// Vite puts its module script and preloads in <head>; keep them, after the content.
+// Vite puts its module script, preloads and stylesheet in <head>; keep them: the stylesheet before the content, the rest after it.
 const tags = [...html.matchAll(/<(script|link)\b[^>]*(?:type="module"|rel="modulepreload")[^>]*>(?:<\/script>)?/g)].map((m) => m[0]);
-const out = `${head}\n${body}\n${tags.join("\n")}\n`;
+const sheets = [...html.matchAll(/<link\b[^>]*rel="stylesheet"[^>]*>/g)].map((m) => m[0]);
+const out = `${head}\n${sheets.join("\n")}\n${body}\n${tags.join("\n")}\n`;
 writeFileSync(new URL("../dist/artifact.html", import.meta.url), out);
 console.log(`dist/artifact.html: ${out.length} bytes, scripts: ${tags.length}`);

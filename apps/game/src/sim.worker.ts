@@ -6,8 +6,9 @@
 // what changed.
 
 import { ASHWRIGHT_EMPLACEMENTS, boxSize, buildLayout, CASTLE_SHAPE, Earn, UNMANNED, GAME_LAYOUT, KEEP_STOREYS, MIX_NAMES, PLOTS, REGISTER, ROUTE_NAMES, shotCost, STORM, UPGRADE_KINDS, WEAPON_KINDS, type CastleLayout, type Emplacement } from "@keepfall/content";
+import { marchSiege } from "@keepfall/content";
 import { AiPlayer } from "@keepfall/ai";
-import { GUIDED_OPTIONS, Match, Register, Team, teamOf, TUTOR_TEAM, type MatchInput, type MatchOptions, type RegisterHost } from "@keepfall/rules";
+import { GUIDED_OPTIONS, Match, Register, siegeOptions, Team, teamOf, TUTOR_TEAM, type MatchInput, type MatchOptions, type RegisterHost } from "@keepfall/rules";
 import { CREW_STRIDE, RULES_VERSION, SandboxSim, type HouseholdRoster, type Rapier } from "@keepfall/sim";
 import { BUTTRESS_FACES, ORGAN_KINDS, StationKind, STRUCTURE } from "@keepfall/content";
 import { Lockstep, netHash } from "./lockstep";
@@ -51,6 +52,8 @@ let gateLeaves: [number[], number[]] = [[], []];
 /** M5: the team this page plays, the AI commanding the other (Versus AI, or a friend's castle once they have gone), and the lockstep with a friend online. */
 let me: Team = Team.Player;
 let ai: AiPlayer | null = null;
+/** The title's battle: an AI in your castle too. */
+let ai2: AiPlayer | null = null;
 let net: Lockstep | null = null;
 let matchSeed = 0;
 /** Online: since when the match has been waiting for the friend (ms), and when this side's state last went to the page. */
@@ -116,7 +119,7 @@ function build(mode: Mode, seed: number, minions: number, setup: MatchSetup = {}
   sectionsAt = -1;
   structureAt = -1;
   structBounds = null;
-  ai = null;
+  ai = ai2 = null;
   net = null;
   stopped = false;
   practiceReg = null;
@@ -147,6 +150,20 @@ function build(mode: Mode, seed: number, minions: number, setup: MatchSetup = {}
     match = new Match(R, layout, opts);
     sim = match.world;
     ai = new AiPlayer(match, TUTOR_TEAM, "tutor", seed);
+  } else if (mode === "siege") {
+    // The march: the siege's own rules (its script, goal and honours live in the match), and whoever commands the other castle.
+    const s = marchSiege(setup.siege ?? "");
+    if (!s) throw new Error(`no siege "${setup.siege}"`);
+    opts = siegeOptions(s.rules, seed, layout);
+    match = new Match(R, layout, opts);
+    sim = match.world;
+    if (s.ai) ai = new AiPlayer(match, Team.Enemy, s.ai.name, seed, { level: s.ai.level, plan: s.ai.plan });
+  } else if (mode === "show") {
+    // Two Knights at it behind the title: nobody's match, so nothing is logged.
+    match = new Match(R, layout, { seed, plan: false, rotate: false });
+    sim = match.world;
+    ai = new AiPlayer(match, Team.Enemy, "knight", seed);
+    ai2 = new AiPlayer(match, Team.Player, "knight", seed + 1);
   } else if (mode === "versus" || mode === "online") {
     // Someone commands the enemy castle now (the AI, or a friend): no fixed build order, no routes in turn.
     opts = { seed, plan: false, rotate: false };
@@ -169,11 +186,12 @@ function build(mode: Mode, seed: number, minions: number, setup: MatchSetup = {}
       seed,
     );
   }
-  if (match && opts && mode !== "watch") {
+  if (match && opts && mode !== "watch" && mode !== "show") {
     // S6: every match keeps a log of what it applied (Match.onInput changes nothing in it).
     const log = (matchLog = new MatchLog());
     match.onInput = (tick, team, input) => log.record(tick, team, input);
     logSetup = makeSetup(mode as LoggedMode, opts, me as 0 | 1, NET_VERSION, layout, mode === "versus" ? (setup.difficulty ?? "knight") : undefined);
+    if (mode === "siege") logSetup.siege = setup.siege;
   }
   navSent = -1;
   bridgesSent = -1;
@@ -244,6 +262,7 @@ function matchInfo(): MatchInfo | null {
     crews: crewReport(match),
     household: householdRoster(match, ended),
     stationKinds: stationKinds(match),
+    siege: match.siege ? match.siege.status() : null,
   };
   if (info.masonry) endSent = true;
   return info;
@@ -489,6 +508,7 @@ function tick(advanceMs = -1) {
     const t0 = performance.now();
     if (match) {
       ai?.step();
+      ai2?.step();
       match.step();
       if (net) {
         net.afterStep(() => netHash(match!));
@@ -620,7 +640,7 @@ async function handle(msg: ToWorker) {
         break;
       case "input": {
         const input = msg.input;
-        if (watching) break; // a replay is driven by its file alone
+        if (watching || ai2) break; // a replay is driven by its file alone, the title's battle by its two AIs
         if (match) {
           if (input.kind === "minions") break;
           // Online, an input goes out to the friend and both play it on the same tick, a few ticks ahead.

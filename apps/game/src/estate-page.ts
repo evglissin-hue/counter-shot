@@ -5,7 +5,7 @@
 // foundries at work, of muskets and burning fuses. It reads what the worker
 // reports and sends the player's inputs; the match decides everything.
 
-import { BUILDING_KINDS, BUILDINGS, Earn, KEG, PLOTS, plotCentre, type Emplacement } from "@keepfall/content";
+import { BUILDING_KINDS, BUILDINGS, Earn, KEG, PLOTS, plotCentre, type Emplacement, type BuildingKind } from "@keepfall/content";
 import type { MatchInput } from "@keepfall/rules";
 import { EVENT_STRIDE, EventKind, PLOT_STRIDE, type FrameData } from "@keepfall/sim";
 import { BuildWheel } from "./buildwheel";
@@ -21,9 +21,9 @@ const EMPTY = 0, RISING = 1, STANDING = 2, RUINED = 3;
  * it floats its number where it hit (and still pings), with no banner.
  */
 const TRICK_NAMES: Partial<Record<Earn, string>> = {
-  [Earn.Ricochet]: "Ricochet kill",
-  [Earn.Collapse]: "Collapse kill",
-  [Earn.MultiKill]: "Multi-kill",
+  [Earn.Ricochet]: "Trick shot: off the bounce",
+  [Earn.Collapse]: "Trick shot: a wall on their heads",
+  [Earn.MultiKill]: "Trick shot: several at a blow",
 };
 const FEED_NAMES: Partial<Record<Earn, string>> = { [Earn.Bounty]: "bounties", [Earn.Masonry]: "masonry", [Earn.KeepHit]: "keep hit", [Earn.Silenced]: "gun silenced" };
 /** Earnings that float with a label and ping, as a keep hit does (after M5: an enemy gun knocked out). */
@@ -45,6 +45,15 @@ interface Float {
   /** Pixels above its point, so numbers rising from one spot stack instead of printing over each other. */
   lift: number;
 }
+
+/** What a building of yours is good for, said as it goes up. */
+const BUILT: Record<BuildingKind, string> = {
+  mill: "more powder every second",
+  barracks: "another company every half minute",
+  foundry: "now we can better a gun",
+  magazine: "somewhere to keep the powder",
+  spotter: "we can see what we are doing",
+};
 
 export class Estate {
   readonly wheel: BuildWheel;
@@ -90,7 +99,7 @@ export class Estate {
 
   /** In a match (against the AI or a friend)? */
   private get inMatch(): boolean {
-    return this.mode === "versus" || this.mode === "online" || this.mode === "guided" || this.mode === "watch";
+    return this.mode === "versus" || this.mode === "online" || this.mode === "guided" || this.mode === "watch" || this.mode === "siege";
   }
 
   /** A new world: nothing built yet, the wheel shut, no numbers in the air. */
@@ -213,8 +222,7 @@ export class Estate {
         if (castle === this.team) {
           if (state === RISING && (was.state === EMPTY || was.state === RUINED)) this.onBuilt?.();
           if (state === STANDING && was.state === RISING) {
-            const what = BUILDING_KINDS[kind] === "mill" ? `+${BUILDINGS.mill.income} gold a second` : BUILDING_KINDS[kind] === "barracks" ? "more waves" : "gun upgrades in the build menu";
-            this.note(`${name} built: ${what}`, 4000);
+            this.note(`${name} built: ${BUILT[BUILDING_KINDS[kind]]}`, 4000);
           } else if (state === RUINED) this.note(`Your ${name} is wrecked: rebuild it for half (B)`, 5000);
         } else {
           if (state === RISING && was.state === EMPTY) this.note(`The enemy is building a ${name}`, 3500);
@@ -256,7 +264,8 @@ export class Estate {
 
   private toast(name: string, amount: number) {
     const el = this.trickEl;
-    el.innerHTML = `${name}<b>+${amount}</b>`; // fixed names and a number
+    // The gold only where there is a purse to put it in. (Fixed names and a number.)
+    el.innerHTML = document.body.classList.contains("has-build") ? `${name}<b>+${amount}</b>` : name;
     // One result at a time under the match bar: the banner takes the place of a tally still showing.
     this.$("tally").hidden = true;
     el.hidden = false;

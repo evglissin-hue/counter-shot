@@ -7,6 +7,7 @@
 import * as THREE from "three/webgpu";
 import { Fn, float, positionWorld, smoothstep, texture, uniform, vec2 } from "three/tsl";
 import type { N } from "./tslUtils";
+import { applyWeather } from "./weather";
 
 /** How fast the clouds' shadows cross the land per m/s of wind at the ground (winds aloft run faster). */
 export const CLOUD_SPEED = 1.6;
@@ -50,7 +51,11 @@ export function cloudLight(p: N = positionWorld): N {
   return float(1).sub(c.mul(CLOUDS.depth));
 }
 
-/** Dim the sun's direct light on this material under the clouds' shadows (shadows from the sun only). */
-export function applyCloudShadow(mat: THREE.NodeMaterial) {
+/**
+ * Dim the sun's direct light on this material under the clouds' shadows (shadows from the sun only), and give it the
+ * weather (snow, wet, firelight at night: weather.ts). Call it once the material's colour is set.
+ */
+export function applyCloudShadow(mat: THREE.NodeMaterial, weather: { snow?: boolean; fire?: number } = {}) {
   (mat as unknown as { receivedShadowNode: unknown }).receivedShadowNode = Fn(([shadow]: [N]) => shadow.mul(cloudLight()));
+  applyWeather(mat as THREE.MeshStandardNodeMaterial, weather);
 }

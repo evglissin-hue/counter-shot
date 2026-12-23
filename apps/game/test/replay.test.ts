@@ -6,7 +6,7 @@ import type { Take } from "../src/director";
 import type { Moment, MomentKind } from "../src/moments";
 import type { Clip, FrameExtras, RecEntry } from "../src/recorder";
 import type { RenderKeyframe } from "../src/render/keyframe";
-import { CLOCK_BASE, LEAD_TICKS, MOMENT_NAMES, ReplayPlayer, quiet, speedLabel, type ReplayHost, type ReplayView } from "../src/replay";
+import { CLOCK_BASE, LEAD_TICKS, MOMENT_NAMES, ReplayPlayer, captionOf, quiet, speedLabel, type ReplayHost, type ReplayView } from "../src/replay";
 
 const layout = buildLayout(1, GAME_LAYOUT);
 const empty = new Float32Array(0);
@@ -113,8 +113,14 @@ test("every kind of moment has a short name, and nothing is empty", () => {
   const kinds: MomentKind[] = ["multiKill", "ricochetKill", "collapseKill", "thrown", "kegChain", "kegBack", "gunSilenced", "buildingWrecked", "magazine", "keepFelled", "towerFelled", "gateDown", "breachOpened", "towerDown", "floorCaved", "bannerDown", "bridgeDown", "stormBegun", "stormBeaten", "lastBlow"];
   assert.equal(Object.keys(MOMENT_NAMES).length, kinds.length);
   for (const k of kinds) assert.ok(MOMENT_NAMES[k] && MOMENT_NAMES[k].length <= 20, k);
-  assert.equal(MOMENT_NAMES.towerDown, "Tower down");
-  assert.equal(MOMENT_NAMES.multiKill, "Multi-kill");
+  assert.equal(MOMENT_NAMES.towerDown, "A tower down");
+  assert.equal(MOMENT_NAMES.multiKill, "Several at a blow");
+  // The line after the name does not say it again.
+  assert.equal(captionOf({ kind: "towerDown", text: "Tower down: 212 stones, 9 men, a gun" }), "212 stones, 9 men, a gun");
+  assert.equal(captionOf({ kind: "magazine", text: "Magazine blown up: 32 charges" }), "32 charges");
+  assert.equal(captionOf({ kind: "bridgeDown", text: "Bridge down with 5 men on it" }), "Down with 5 men on it");
+  assert.equal(captionOf({ kind: "gateDown", text: "Gate broken down" }), "Off its hinges");
+  assert.equal(captionOf({ kind: "thrown", text: "A man thrown 38 m" }), "A man thrown 38 m");
 });
 
 test("the speed mark: 1/4 when slowed, none at real speed", () => {
@@ -141,7 +147,7 @@ test("play: live keyframe first, then the clip's, the unseen roll forward, the l
   let ended = 0;
   player.play(clip, { onEnd: () => ended++ });
   assert.deepEqual(log.calls.slice(0, 5), ["capture", "closeInset", "hideAids", `clock:${CLOCK_BASE + 100 / 60}`, "apply:clip"]);
-  assert.ok(log.calls.includes("caption:Tower down|A tower of 90 stones"));
+  assert.ok(log.calls.includes("caption:A tower down|A tower of 90 stones"));
   assert.equal(shown[0], true);
   assert.ok(player.playing);
   // Everything before take.start - LEAD_TICKS is already in, nothing later, and nothing was drawn yet.

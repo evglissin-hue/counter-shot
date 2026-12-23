@@ -11,7 +11,7 @@
 // pictures must be the same), the live view equal before and after a replay (played out and skipped half way), X in a
 // match (the match waits while it plays), X with nothing to replay, the end of a match by a blow (result, the field, the
 // last blow's replay, the end screen) and a surrender (no replay).
-// Usage: PORT=5184 node tools/replay-check.mjs [match seconds]   (SKIP_PRACTICE=1 leaves out the Practice range, STOP_AFTER_PICS=1 stops once the two plays are compared, DUMP=1 saves the two pictures of a differing pair to tools/.shots/S4-same-*, DUMP=all saves every pair)
+// Usage: PORT=5184 node tools/replay-check.mjs [match seconds]   (SKIP_PRACTICE=1 leaves out the Practice range, SKIP_PLAYER=1 the replay player, STOP_AFTER_PICS=1 stops once the two plays are compared, DUMP=1 saves the two pictures of a differing pair to tools/.shots/S4-same-*, DUMP=all saves every pair)
 import { createServer } from "vite";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
@@ -238,7 +238,7 @@ try {
   const reel = await page.evaluate(() => window.__sandbox.recorder.reel);
   console.log(`   reel after ${spent} more seconds: ${reel.map((c) => `${c.kind} ${c.score} (${c.from}..${c.to})`).join("; ")}`);
   check("a clip is in the reel", reel.length > 0);
-  if (reel.length) {
+  if (reel.length && !process.env.SKIP_PLAYER) {
     await page.evaluate(() => window.__sandbox.replayCheck(true));
     const live = () => page.evaluate(() => ({ tick: window.__sandbox.match.tick, frames: window.__sandbox.frames, held: window.__sandbox.worldHeld }));
     const diffPng = (a, b) =>
@@ -334,7 +334,7 @@ try {
     check("X: the tick does not move while it plays", x2.tick === x1.tick && x2.frames - x1.frames >= 10 && x2.held, `(${x1.tick} then ${x2.tick} over ${x2.frames - x1.frames} page frames; ${x0.tick} before the key)`);
     await page.keyboard.press("Escape");
     await frames(3);
-    check("Esc skips it", !(await page.evaluate(() => window.__sandbox.replay.playing)));
+    check("Esc skips it, and does not pause the match as well", await page.evaluate(() => !window.__sandbox.replay.playing && !document.body.dataset.page));
     await frames(30);
     check("X: the match goes on after", (await live()).tick > x2.tick);
   }

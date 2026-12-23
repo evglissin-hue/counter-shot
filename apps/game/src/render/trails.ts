@@ -24,6 +24,7 @@ import {
   varying,
   vec4,
 } from "three/tsl";
+import { WEATHER } from "./weather";
 import type { N } from "./tslUtils";
 import { MAX_SEGMENTS, TrailSet } from "./trailLogic";
 import { PROJECTILE_STRIDE } from "@keepfall/sim";
@@ -91,7 +92,7 @@ export class Trails {
     const vShell: N = varying(isShell, "vTrailShell");
     // Air-coloured (pale, slightly blue grey: not the cold white of the aim marks, not fire), a little brighter at the head; a shell's thread is grey smoke.
     const air: N = color(0xc6d1d9).mul(mix(float(0.92), float(1.12), vHead));
-    const smoke: N = color(0x85888a);
+    const smoke: N = color(0x85888a).mul(WEATHER.air);
     const tint: N = mix(air, smoke, vShell);
     m.colorNode = vec4(tint.xyz, 1.0);
     const profile: N = float(1).sub(smoothstep(0.3, 1.0, vAcross.abs()));

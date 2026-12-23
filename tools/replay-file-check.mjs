@@ -1,12 +1,12 @@
 // Track S6: the match's log and replay files, in headless Chromium on the test
 // clock (#fixed, #webgl-low). A Versus AI match gets a few shots and an order,
-// about 45 s of game time; the replay is saved from the pause menu (a download)
+// about 45 s of game time; the replay is saved from the pause page (a download)
 // and by saveLog(); the file is opened with "Watch a replay" (the file picker)
 // and run to its end: the worker's hash there must be the saved one, even though
 // the page tries to fire and give orders during the replay (nothing reaches it).
 // The bar's speed buttons change the worker's speed (ticks per game second), and
 // files from other rules versions, other content and garbage are refused with
-// their reasons shown in the menu.
+// their reasons on a slip over the title page.
 // Usage: PORT=5190 node tools/replay-file-check.mjs
 import { createServer } from "vite";
 import { createRequire } from "node:module";
@@ -38,6 +38,9 @@ const advance = async (seconds) => {
   await page.waitForFunction((t) => (window.__sandbox.match?.tick ?? 0) >= t - 20, want, { timeout: 300000, polling: 200 });
 };
 const ready = () => page.waitForSelector("#loading[hidden]", { state: "attached", timeout: 180000 });
+const press = (act) => page.evaluate((act) => document.querySelector(`.front [data-do="${act}"]`).click(), act);
+/** Is it on the page to be seen? */
+const seen = (q) => page.evaluate((q) => { const e = document.querySelector(q); return !!e && e.getClientRects().length > 0 && getComputedStyle(e).visibility !== "hidden"; }, q);
 const pick = (name, text) => page.setInputFiles("#replay-file", { name, mimeType: "application/json", buffer: Buffer.from(text) });
 try {
   for (let i = 0; i < 3; i++) {
@@ -63,13 +66,14 @@ try {
   }
   await page.waitForTimeout(500);
 
-  // Saved from the pause menu: a download named keepfall-replay-<date>.json.
-  await page.evaluate(() => document.getElementById("menu-btn").click());
-  await page.waitForSelector("#menu-save", { state: "visible" });
-  const [download] = await Promise.all([page.waitForEvent("download"), page.evaluate(() => document.getElementById("menu-save").click())]);
+  // Saved from the pause page: a download named keepfall-replay-<date>.json.
+  await page.keyboard.press("KeyP");
+  await page.waitForFunction(() => document.body.dataset.page === "pause");
+  const [download] = await Promise.all([page.waitForEvent("download"), press("save")]);
   const name = download.suggestedFilename();
-  ok(`the pause menu saves a download (${name})`, /^keepfall-replay-\d{4}-\d{2}-\d{2}-\d{4}\.json$/.test(name));
-  await page.evaluate(() => document.getElementById("menu-back").click());
+  ok(`the pause page saves a download (${name})`, /^keepfall-replay-\d{4}-\d{2}-\d{2}-\d{4}\.json$/.test(name));
+  await press("resume");
+  await page.waitForFunction(() => !document.body.dataset.page);
 
   const text = await page.evaluate(() => window.__sandbox.saveLog());
   const file = JSON.parse(text);
@@ -85,7 +89,8 @@ try {
   await page.waitForFunction(() => window.__sandbox.mode === "watch");
   await ready();
   ok("the bar shows", await page.evaluate(() => !document.getElementById("watch-bar").hidden));
-  ok("the match bar (scoreboard) stays and the build panel goes", await page.evaluate(() => !document.getElementById("matchbar").hidden && document.getElementById("command").hidden));
+  await page.waitForFunction(() => document.querySelector(".f-keeps")?.getClientRects().length > 0, null, { timeout: 60000 }).catch(() => {});
+  ok("the two keeps stay at the top, and there is no gun, purse or table to press", (await seen(".f-keeps")) && !(await seen(".gt")) && !(await seen(".f-table")) && (await page.evaluate(() => document.getElementById("command").hidden)));
   // Nothing the page does reaches the replay: a shot, an order and a surrender sent in are dropped.
   await page.evaluate(() => {
     const S = window.__sandbox;
@@ -135,17 +140,18 @@ try {
   await page.waitForTimeout(1500);
   ok("the replay stands still at its end", (await tickOf()) === final);
 
-  // Refusals, shown in the menu.
+  // Refusals, on a slip of paper over the title page.
   await page.click("#watch-back");
-  await page.waitForSelector("#replay-go", { state: "visible" });
+  await page.waitForFunction(() => document.body.dataset.page === "title");
+  ok("the bar's way out is the title page, which offers a replay", (await seen('.front [data-do="replay"]')) && (await page.evaluate(() => window.__sandbox.mode)) === "show");
   const refused = async (label, body, re) => {
     await pick("bad.json", body);
-    await page.waitForFunction(() => !document.getElementById("replay-why").hidden);
-    const why = await page.textContent("#replay-why");
+    await page.waitForFunction(() => !document.getElementById("note").hidden);
+    const why = await page.textContent("#note");
     console.log(`refused (${label}): ${why}`);
     ok(`${label}: refused with its reason`, re.test(why));
-    ok(`${label}: still in the replay (nothing started)`, (await page.evaluate(() => window.__sandbox.mode)) === "watch");
-    await page.evaluate(() => (document.getElementById("replay-why").hidden = true));
+    ok(`${label}: it can be read, and nothing started`, (await seen("#note")) && (await page.evaluate(() => window.__sandbox.mode + " " + document.body.dataset.page)) === "show title");
+    await page.evaluate(() => (document.getElementById("note").hidden = true));
   };
   const other = JSON.parse(text);
   other.setup.rulesVersion += 1;
@@ -157,10 +163,10 @@ try {
   const other3 = JSON.parse(text);
   other3.v = 9;
   await refused("another file version", JSON.stringify(other3), /another version of the game/);
-  // And the good file still plays from the menu.
+  // And the good file still plays from the title.
   await pick("replay.json", text);
   await page.waitForFunction(() => window.__sandbox.mode === "watch" && window.__sandbox.watchEnd === null);
-  ok("a good file starts again from the menu", await page.evaluate(() => document.getElementById("menu").hidden));
+  ok("a good file starts again from the title", await page.evaluate(() => document.getElementById("menu").hidden && !document.body.dataset.page));
 } catch (e) {
   console.log("ERROR", e);
   failed++;

@@ -656,7 +656,7 @@ export class Moments {
       const r = info.result;
       const loser = r.winner === 0 || r.winner === 1 ? 1 - r.winner : -1;
       const at = loser >= 0 ? (r.reason === "keep" ? this.keepAt[loser] : this.yardAt[loser]) : this.yardAt[0];
-      const text = r.winner < 0 ? "Both fell on the same blow" : r.reason === "keep" ? "The last blow: the banner falls" : r.reason === "storm" ? "The last blow: the courtyard is held" : r.reason === "surrender" ? "The last word: a surrender" : "Time called";
+      const text = r.winner < 0 ? "Both fell on the same blow" : r.reason === "keep" ? "The banner falls" : r.reason === "storm" ? "The courtyard is held" : r.reason === "surrender" ? "The last word: a surrender" : "Time called";
       this.emit({ tick: r.tick, x: at[0], y: at[1], z: at[2], kind: "lastBlow", team: r.winner, size: 1, text });
     }
   }

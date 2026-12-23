@@ -22,6 +22,7 @@ import {
   faceDirection,
   mrt,
   normalView,
+  output,
   vec4,
 } from "three/tsl";
 
@@ -34,7 +35,9 @@ export type N = any;
  * not read as a wall turned to the camera (a dark square round the glow).
  */
 export function noAoNormal(m: THREE.Material): void {
-  (m as THREE.Material & { mrtNode: N }).mrtNode = mrt({ normal: vec4(0, 0, 0, 0) });
+  // The colour is named as well: a pass with no normal target (Low and Medium, and the impact cam's) would otherwise be
+  // left with no output at all, which WebGPU refuses, and with it the whole picture.
+  (m as THREE.Material & { mrtNode: N }).mrtNode = mrt({ output, normal: vec4(0, 0, 0, 0) });
 }
 
 /** Rotate vector v by unit quaternion q (xyzw). */

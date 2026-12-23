@@ -146,7 +146,7 @@ const ORDERS = {
 export const AI_LEVELS: Record<AiName, AiLevel> = {
   squire: {
     name: "Squire",
-    blurb: "Slow to aim and slow to learn; spends when it remembers. The level to start on after the guided match",
+    blurb: "Slow to aim, slow to learn, and forgets he has gold to spend. The place to start.",
     think: 4 * 60,
     react: 50,
     settle: 4 * 60,
@@ -181,7 +181,7 @@ export const AI_LEVELS: Record<AiName, AiLevel> = {
   },
   knight: {
     name: "Knight",
-    blurb: "A fair gunner who corrects every shot and runs a tidy castle",
+    blurb: "A fair gunner. He corrects every shot and keeps a tidy castle.",
     think: 2 * 60,
     react: 30,
     settle: 2 * 60,
@@ -216,7 +216,7 @@ export const AI_LEVELS: Record<AiName, AiLevel> = {
   },
   warlord: {
     name: "Warlord",
-    blurb: "Quick, sharp-eyed and ruthless with its gold",
+    blurb: "Quick, sharp of eye, and ruthless with his gold.",
     think: 60,
     react: 18,
     settle: 70,

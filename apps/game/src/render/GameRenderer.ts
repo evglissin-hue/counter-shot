@@ -1,6 +1,7 @@
-// The sandbox renderer: Three.js WebGPU renderer (falls back to WebGL2), the
-// Gritty look only (SPEC section 13), four quality tiers. It draws what the
-// page tells it (see api.ts) and makes no game or physics decisions.
+// The renderer: Three.js WebGPU (falls back to WebGL2), one painted look
+// (styles.ts) in many lights (moods.ts), four quality tiers, and an engraver
+// that can draw any of it as a plate (ink.ts). It draws what the page tells it
+// (see api.ts) and makes no game or physics decisions.
 //
 // Call order: init(), setLayout(), setQuality(), resize(), then applyFrame()
 // and render(dt) every frame. Every call is safe before init() resolves.
@@ -50,7 +51,12 @@ import { SHADOW_LAYER, StoneSet } from "./stones";
 import { StoneWear } from "./wear";
 import { setWearChips } from "./wearShading";
 import { Storm } from "./storm";
-import { GRITTY } from "./styles";
+import { PAINTED } from "./styles";
+import { blendMoods, dayAt, MOODS, moodState, sunVector, type MoodId, type MoodState } from "./moods";
+import { setWeatherNoise, WEATHER } from "./weather";
+import { setTeamColours } from "./teams";
+import { Pennants } from "./pennants";
+import { Fall } from "./fall";
 import { Terrain } from "./terrain";
 import { Views } from "./views";
 import { CLOUDS, setCloudNoise, updateClouds } from "./clouds";
@@ -64,7 +70,7 @@ import { OrganView, type OrganState } from "./organs";
 export type { CameraPose, GameRendererApi, InsetPose, InsetRect, Listener, PathHit, QualityTier, RenderStats } from "./api";
 export type { KeyframePart, RenderKeyframe } from "./keyframe";
 
-const STYLE = GRITTY;
+const STYLE = PAINTED;
 
 export class GameRenderer implements GameRendererApi {
   private canvas: HTMLCanvasElement;
@@ -123,6 +129,7 @@ export class GameRenderer implements GameRendererApi {
   private grass!: GrassTufts;
   private birds!: Birds;
   private braziers!: Braziers;
+  private pennants = new Pennants();
   private raising = new Map<number, number>();
   private raiseBuf = new Float32Array(8);
   private shock: Shock;
@@ -198,8 +205,28 @@ export class GameRenderer implements GameRendererApi {
   private lastTris = 0;
   private initialized = false;
   private postDirty = true;
-  /** Quality pass: the picture settings (null: the style's own numbers, untouched). */
-  private picture: Picture | null = null;
+  /** The player's picture settings. */
+  private picture: Picture = { brightness: 1, muted: false };
+  /** The light: the mood it is coming from, going to and in now (moods.ts), and how long the change takes. */
+  private moodFrom: MoodState = moodState(MOODS.gold);
+  private moodTo: MoodState = moodState(MOODS.gold);
+  private mood: MoodState = moodState(MOODS.gold);
+  private moodId: MoodId = "gold";
+  private moodAge = 1;
+  private moodSpan = 1;
+  private moodDirty = true;
+  private readonly sunDirNow = new THREE.Vector3(0, 1, 0);
+  /** Rain and snow in the air. */
+  private fall!: Fall;
+  /** The engraver: how far the picture is a plate now, where it is going, and how fast (a second, 0: at once). */
+  private inkNow = 0;
+  private inkTo = 0;
+  private inkRate = 0;
+  private washNow = 0;
+  private washTo = 0;
+  private ruleNow = 1;
+  private ruleTo = 1;
+  private readonly bufSize = new THREE.Vector2();
   private ray = new THREE.Raycaster();
   private ndc = new THREE.Vector2();
   private tmpA = new THREE.Vector3();
@@ -219,6 +246,7 @@ export class GameRenderer implements GameRendererApi {
     this.noise = getNoiseTexture();
     this.windField = new WindField(this.time, this.noise);
     setCloudNoise(this.noise);
+    setWeatherNoise(this.noise);
     this.sky = new Sky(this.noise);
     this.scene.add(this.sky.mesh);
     this.scene.add(this.hemi);
@@ -296,7 +324,8 @@ export class GameRenderer implements GameRendererApi {
     this.grass = new GrassTufts(this.windField, (x, z) => this.terrain.heightAt(x, z));
     this.birds = new Birds(this.time, this.clear);
     this.braziers = new Braziers(this.time);
-    this.scene.add(this.grass.root, this.birds.root, this.braziers.root);
+    this.fall = new Fall(this.time);
+    this.scene.add(this.grass.root, this.birds.root, this.braziers.root, this.fall.root, this.pennants.root);
     this.shock = new Shock(this.noise);
     this.scene.add(this.shock.root);
     this.collapse = new Collapse((kind, x, y, z, sc, dx, dy, dz) => this.bursts[kind].spawn(this.now, x, y, z, sc, dx, dy, dz));
@@ -569,6 +598,143 @@ export class GameRenderer implements GameRendererApi {
   setSide(team: 0 | 1) {
     this.side = team;
     this.views.setSide(team);
+    this.moodDirty = true;
+  }
+
+  // --- the light --------------------------------------------------------------
+
+  /** Fight in another light: at once, or turning over some seconds. */
+  setMood(id: MoodId, seconds = 0): void {
+    if (!(id in MOODS)) return;
+    this.moodId = id;
+    this.blendTo(moodState(MOODS[id]), seconds);
+  }
+
+  /** The light a skirmish has reached after so many minutes (moods.ts, DAY). */
+  setDay(minutes: number): void {
+    const d = dayAt(minutes);
+    if (d.t === 0) {
+      if (this.moodId !== d.a) this.setMood(d.a, 6);
+      return;
+    }
+    this.moodId = d.t < 0.5 ? d.a : d.b;
+    blendMoods(moodState(MOODS[d.a]), moodState(MOODS[d.b]), d.t, this.mood);
+    this.moodAge = this.moodSpan = 1;
+    this.moodDirty = true;
+  }
+
+  get moodNow(): MoodId {
+    return this.moodId;
+  }
+
+  private blendTo(to: MoodState, seconds: number) {
+    blendMoods(this.mood, this.mood, 0, this.moodFrom);
+    this.moodTo = to;
+    this.moodSpan = Math.max(0, seconds);
+    this.moodAge = 0;
+    if (this.moodSpan === 0) blendMoods(to, to, 0, this.mood);
+    this.moodDirty = true;
+  }
+
+  /** Each castle's masonry and each team's cloth, for this battle (hex; undefined: as painted). */
+  setColours(o: { stone?: [number | undefined, number | undefined]; cloth?: [number | undefined, number | undefined] } = {}): void {
+    for (const c of [0, 1] as const) WEATHER.stone[c].value.setHex(o.stone?.[c] ?? 0xffffff);
+    setTeamColours(o.cloth?.[0], o.cloth?.[1]);
+  }
+
+  /**
+   * The engraver: turn the picture towards a plate (1) or back to the painting (0) over some seconds (0: at once), with
+   * so much of its colour washed over the paper, the paint flooding in from (or draining to) a point on the screen.
+   */
+  setInk(amount: number, seconds = 0, opts: { wash?: number; rule?: number; from?: [number, number] } = {}): void {
+    this.inkTo = Math.max(0, Math.min(1, amount));
+    if (opts.wash !== undefined) this.washTo = opts.wash;
+    if (opts.rule !== undefined) this.ruleTo = opts.rule;
+    if (opts.from) this.post?.ink.u.from.value.set(opts.from[0], opts.from[1]);
+    if (seconds <= 0) {
+      this.inkNow = this.inkTo;
+      this.washNow = this.washTo;
+      this.ruleNow = this.ruleTo;
+      this.inkRate = 0;
+    } else this.inkRate = 1 / seconds;
+  }
+
+  get ink(): number {
+    return this.inkNow;
+  }
+
+  /** How the picture is drawn, or is turning to be drawn: what setInk was last told, so it can be put back. */
+  get inkSet(): { amount: number; wash: number; rule: number } {
+    return { amount: this.inkTo, wash: this.washTo, rule: this.ruleTo };
+  }
+
+  /** Turn the light and the ink on by a frame. */
+  private stepLook(real: number) {
+    if (this.moodAge < this.moodSpan) {
+      this.moodAge = Math.min(this.moodSpan, this.moodAge + real);
+      const k = this.moodAge / this.moodSpan;
+      blendMoods(this.moodFrom, this.moodTo, k * k * (3 - 2 * k), this.mood);
+      this.moodDirty = true;
+    }
+    if (this.moodDirty) this.applyMood();
+    if (this.inkRate > 0) {
+      const d = this.inkTo - this.inkNow, step = this.inkRate * real;
+      this.inkNow = Math.abs(d) <= step ? this.inkTo : this.inkNow + Math.sign(d) * step;
+      this.washNow += (this.washTo - this.washNow) * (1 - Math.exp(-real * 3));
+      this.ruleNow += (this.ruleTo - this.ruleNow) * (1 - Math.exp(-real * 3));
+      if (this.inkNow === this.inkTo && Math.abs(this.washNow - this.washTo) < 0.004 && Math.abs(this.ruleNow - this.ruleTo) < 0.004) {
+        this.washNow = this.washTo;
+        this.ruleNow = this.ruleTo;
+        this.inkRate = 0;
+      }
+    }
+    const ink = this.post?.ink;
+    if (ink) {
+      ink.u.amount.value = this.inkNow;
+      ink.u.wash.value = this.washNow;
+      ink.u.rule.value = this.ruleNow;
+    }
+  }
+
+  /** The mood into the lights, the sky, the haze, the weather and the grade: uniforms and lights only, nothing is rebuilt. */
+  private applyMood() {
+    const sun = this.sun;
+    if (!this.initialized || !sun) return;
+    this.moodDirty = false;
+    const { c, n } = this.mood;
+    const dir = sunVector(n, this.side === 0, this.sunDirNow);
+    this.renderer.toneMappingExposure = n.exposure * this.picture.brightness;
+    this.hemi.color.copy(c.hemiSky);
+    this.hemi.groundColor.copy(c.hemiGround);
+    this.hemi.intensity = n.hemiI;
+    // Fill from the opposite side of the sun, a little from above.
+    this.fill.color.copy(c.fill);
+    this.fill.intensity = n.fillI;
+    this.fill.position.set(-dir.x * 100, 60, -dir.z * 100);
+    this.fill.target.position.set(0, 0, 0);
+    this.fill.target.updateMatrixWorld();
+    sun.color.copy(c.sun);
+    sun.intensity = n.sunI;
+    fitShadowCamera(sun, dir);
+    (sun.shadow as unknown as { intensity: number }).intensity = n.shadow;
+    this.sky.setMood(this.mood, dir);
+    this.post?.setMood(n, this.picture);
+    this.inset?.setMood(n, this.picture);
+    CLOUDS.cover.value = n.cover;
+    CLOUDS.depth.value = n.depth;
+    WEATHER.snow.value = n.snow;
+    WEATHER.wet.value = n.wet;
+    WEATHER.night.value = n.night;
+    WEATHER.grass.value.copy(c.grass);
+    WEATHER.leaf.value.copy(c.leaf);
+    // Smoke is as bright as the sky and the sun make it: about 1 on a clear afternoon, a blue fifth of that by moonlight.
+    const air = WEATHER.air.value as THREE.Color;
+    air.copy(c.hemiSky).multiplyScalar(n.hemiI * 0.72);
+    air.r += c.sun.r * n.sunI * 0.082;
+    air.g += c.sun.g * n.sunI * 0.082;
+    air.b += c.sun.b * n.sunI * 0.082;
+    air.multiplyScalar(1.2 - 0.5 * n.night);
+    this.fall.set(n.rain, n.flakes, c.hemiSky);
   }
 
   setArms(emplacements: Emplacement[]): void {
@@ -641,8 +807,8 @@ export class GameRenderer implements GameRendererApi {
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFShadowMap;
     renderer.setClearColor(0x000000, 1);
-    this.post = new Post(renderer);
-    this.inset = new Inset(renderer, this.scene, STYLE);
+    this.post = new Post(renderer, this.noise);
+    this.inset = new Inset(renderer, this.scene);
     this.initialized = true;
     this.applyQuality();
     this.applyLook();
@@ -672,6 +838,7 @@ export class GameRenderer implements GameRendererApi {
     this.stones.setStyle(STYLE);
     this.flags.setStyle(STYLE);
     this.braziers.build(layout);
+    this.pennants.build(layout, this.braziers.stones);
     this.flags.setWindField(this.windField);
     this.guns.build(layout, emplacements);
     this.guns.setShown(this.guns.showN);
@@ -709,20 +876,10 @@ export class GameRenderer implements GameRendererApi {
     }
   }
 
-  /** Quality pass: brightness and the colour variant. Uniforms and the renderer's exposure only: nothing is rebuilt. */
+  /** The player's brightness and colour settings, over whatever mood it is. */
   setPicture(p: Picture): void {
     this.picture = { ...p };
-    if (this.initialized) this.applyPicture();
-  }
-
-  private applyPicture() {
-    const p = this.picture;
-    if (!p) return;
-    // The main view, the impact cam's inset and the film's frames (a copy of this canvas) share the renderer's exposure.
-    this.renderer.toneMappingExposure = p.exposure;
-    this.post?.setPicture(p);
-    this.inset?.setPicture(p);
-    this.sky.setFogDensity(p.fogDensity);
+    this.moodDirty = true;
   }
 
   setGore(on: boolean): void {
@@ -883,6 +1040,19 @@ export class GameRenderer implements GameRendererApi {
     this.eye.clear();
     this.blink.clear();
     this.trails.clear();
+  }
+
+  /** The march: masonry that is already down when the battle begins (ids, after resetWorld): not drawn, and whatever stood on it (a brazier, a pennant) gone with it. */
+  setRuins(ids: readonly number[]): void {
+    const layout = this.layout;
+    if (!this.stones || !layout || !ids.length) return;
+    const a = new Float32Array(ids.length * 8);
+    ids.forEach((id, i) => {
+      const s = layout.stones[id];
+      a.set([id, s.x, -1000, s.z, s.q[0], s.q[1], s.q[2], s.q[3]], i * 8);
+    });
+    this.stones.updateBodies(a, ids.length);
+    this.braziers.bodies(a, ids.length);
   }
 
   /** Readability rule 5: slow-moving masonry (settling, about to go) sheds a thin dust trickle. */
@@ -1374,12 +1544,40 @@ export class GameRenderer implements GameRendererApi {
     const h = Math.max(1, this.canvas.clientHeight || this.canvas.height || 1);
     const t = TIERS[this.tier];
     const dpr = typeof window !== "undefined" ? window.devicePixelRatio || 1 : 1;
-    this.pixelRatio = Math.min(dpr, t.pixelRatioCap) * t.pixelRatioScale;
+    // A phone packs its picture into a third of the page pixels of a laptop: give it as many real ones as the laptop gets at this tier.
+    const room = Math.sqrt(1_300_000 / Math.max(1, this.canvas.clientWidth * this.canvas.clientHeight));
+    this.pixelRatio = Math.min(dpr, Math.max(t.pixelRatioCap, Math.min(2, room))) * t.pixelRatioScale;
     this.renderer.setPixelRatio(this.pixelRatio);
     this.renderer.setSize(w, h, false);
-    const cam = this.views.camera;
-    cam.aspect = w / h;
-    cam.updateProjectionMatrix();
+    this.views.setAspect(w / h);
+  }
+
+  /**
+   * This page frame drawn finer than the screen's, for a picture to keep: so many pixels on its longer side, at full
+   * resolution whatever the pacer has done. `read` sees the canvas while it holds it; then the screen's size is back.
+   * It takes the place of the frame's render(): the passes draw once a page frame, so a second one would only be handed
+   * the first one's picture.
+   */
+  still(longSide: number, read: (canvas: HTMLCanvasElement) => void): void {
+    if (!this.initialized) return;
+    const css = Math.max(1, this.canvas.clientWidth, this.canvas.clientHeight), was = this.renderScale;
+    const ratio = Math.max(this.pixelRatio, longSide / css);
+    this.renderScale = 1;
+    this.post?.setScale(1);
+    if (ratio > this.pixelRatio * 1.02) {
+      this.renderer.setPixelRatio(ratio);
+      this.renderer.setSize(Math.max(1, this.canvas.clientWidth), Math.max(1, this.canvas.clientHeight), false);
+    }
+    try {
+      this.render(0);
+      read(this.canvas);
+    } finally {
+      this.renderScale = was;
+      this.post?.setScale(was);
+      this.resize();
+      // (A canvas is blank once it has been sized: lay the fine picture on it again, small.)
+      this.render(0);
+    }
   }
 
   /**
@@ -1429,7 +1627,7 @@ export class GameRenderer implements GameRendererApi {
     cam.updateMatrixWorld();
   }
 
-  render(dtSeconds: number): void {
+  render(dtSeconds: number, lookSeconds = dtSeconds): void {
     if (!this.initialized) return;
     const real = Math.max(0, Math.min(0.25, dtSeconds || 0));
     const dt = real * this.timeScale;
@@ -1441,6 +1639,9 @@ export class GameRenderer implements GameRendererApi {
     updateClouds(this.windField.now.value.x, this.windField.now.value.y, dt);
     this.sky.driftClouds(this.windField.now.value.x, this.windField.now.value.y, dt);
     this.shock.update(this.now);
+    // (Photo mode holds the world still while its ink floods or drains.)
+    this.stepLook(Math.max(0, Math.min(0.25, lookSeconds || 0)));
+    this.fall.update(this.windField.now.value.x, this.windField.now.value.y, dt);
     this.views.update(real);
     // The glass eases at the rate the field of view does.
     this.glass += (this.glassTarget - this.glass) * (1 - Math.exp(-real * 8));
@@ -1465,7 +1666,7 @@ export class GameRenderer implements GameRendererApi {
     // M3: plots' trades at work, and building pieces easing into place.
     this.grass.update(cam.position.x, cam.position.z, this.now);
     this.birds.update(this.now, (x, z, out) => this.windField.sampleAt(x, z, out));
-    this.braziers.update(dt, (x, y, z) => this.bursts.brazier.spawn(this.now, x, y, z, 0.4, 0, 0.6, 0));
+    this.braziers.update(dt, this.now, (x, y, z) => this.bursts.brazier.spawn(this.now, x, y, z, 0.4, 0, 0.6, 0));
     this.powderView.update(dt);
     this.collapse.update(this.now, dt, this.structures, this.groundHeight);
     this.estate.update(dt, this.now, (kind, x, y, z, s) => this.bursts[kind === "smoke" ? "chimney" : kind === "spark" ? "spark" : "dust"].spawn(this.now, x, y, z, s, 0, 0.6, 0));
@@ -1491,6 +1692,7 @@ export class GameRenderer implements GameRendererApi {
       this.stones.flush();
       this.organs?.update(dt, this.now);
       this.flags?.update(this.stones, dt);
+      this.pennants.update(this.stones, this.windField, dt);
     }
     this.storm.update(real, this.now);
     this.terrain.flush();
@@ -1513,7 +1715,7 @@ export class GameRenderer implements GameRendererApi {
     const post = this.post!;
     if (this.postDirty) {
       post.build(this.scene, cam, TIERS[this.tier], STYLE);
-      if (this.picture) post.setPicture(this.picture);
+      post.setMood(this.mood.n, this.picture);
       post.setScale(this.renderScale);
       this.postDirty = false;
     }
@@ -1529,11 +1731,13 @@ export class GameRenderer implements GameRendererApi {
       this.ladders.prime(true);
       this.works?.prime(true);
       this.storm.prime(true);
+      this.fall.prime(true);
     }
     // With the impact cam swapped in, the main pass is not the gun's sight: no glass.
     const glass = swapped ? 0 : this.glass;
     post.setGlass(glass);
     this.sky.glass.value = glass;
+    if (this.inkNow > 0) post.ink.setCamera(cam, this.renderer.getDrawingBufferSize(this.bufSize).y);
     post.render(this.now);
     // The impact cam: a second pass (while priming, a tiny one, so its shaders compile at load).
     if (this.inset && (this.insetPose || priming)) this.drawInset(swapped, priming);
@@ -1557,6 +1761,7 @@ export class GameRenderer implements GameRendererApi {
       this.ladders.prime(false);
       this.works?.prime(false);
       this.storm.prime(false);
+      this.fall.prime(false);
     }
     this.lastDraw = this.renderer.info.render.drawCalls;
     this.lastTris = this.renderer.info.render.triangles;
@@ -1670,6 +1875,8 @@ export class GameRenderer implements GameRendererApi {
     this.grass.dispose();
     this.birds.dispose();
     this.braziers.dispose();
+    this.pennants.dispose();
+    this.fall.dispose();
     this.decals.dispose();
     for (const b of Object.values(this.bursts)) b.dispose();
     this.shock.dispose();
@@ -1727,38 +1934,19 @@ export class GameRenderer implements GameRendererApi {
     this.postDirty = true;
   }
 
-  /** Lights, tone mapping and materials of the Gritty look. */
+  /** The materials of the painted look, tone mapping and the shadow's softness; the light itself is the mood's (applyMood). */
   private applyLook() {
     const style = STYLE;
     const t = TIERS[this.tier];
-    const r = this.renderer;
-    r.toneMapping = style.toneMapping;
-    r.toneMappingExposure = style.exposure;
-    this.hemi.color.setHex(style.hemiSky);
-    this.hemi.groundColor.setHex(style.hemiGround);
-    this.hemi.intensity = style.hemiIntensity;
-    // Fill from the opposite side of the sun, a little from above.
-    this.fill.color.setHex(style.fillColor);
-    this.fill.intensity = style.fillIntensity;
-    this.fill.position.set(-style.sunDir[0] * 100, 60, -style.sunDir[2] * 100);
-    this.fill.target.position.set(0, 0, 0);
-    this.fill.target.updateMatrixWorld();
-    const sun = this.sun!;
-    sun.color.setHex(style.sunColor);
-    sun.intensity = style.sunIntensity;
-    const dir = new THREE.Vector3(...style.sunDir).normalize();
-    fitShadowCamera(sun, dir);
-    const scale = t.shadowMap / 2048;
-    sun.shadow.radius = t.softShadows ? Math.max(1, style.shadowRadius * scale) : 1.0;
-    (sun.shadow as unknown as { intensity: number }).intensity = style.shadowIntensity;
-    this.sky.setStyle(style);
+    this.renderer.toneMapping = style.toneMapping;
+    this.sun!.shadow.radius = t.softShadows ? Math.max(1, style.shadowRadius * (t.shadowMap / 2048)) : 1.0;
     this.terrain.setStyle(style);
     this.scatter.setStyle(style);
     this.grass.setStyle(style);
     this.effects.setStyle(style);
     this.stones?.setStyle(style);
     this.flags?.setStyle(style);
-    this.applyPicture();
+    this.moodDirty = true;
     this.postDirty = true;
   }
 }

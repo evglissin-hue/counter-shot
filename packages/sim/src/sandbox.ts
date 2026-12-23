@@ -108,6 +108,8 @@ export interface SandboxOptions {
   buildings?: Array<{ castle: number; plot: number; kind: BuildingKind }>;
   /** 3.3: powder (a match's default): every shot burns charges from its gun's box, and powder boys keep the boxes filled. False: no Carriers, every fire is paid for. */
   powder?: boolean;
+  /** Masonry already down when the world begins (ids): it leaves the world as unbuilt plots do, with nothing falling and nothing to show for it. */
+  ruin?: number[];
 }
 
 const MAX_STONES = 12000;
@@ -215,6 +217,8 @@ export class SandboxSim {
     // 3.4: buttresses leave the world until bought, before the nav grid sees the castles.
     this.buttresses = layout.buttresses.length ? new Buttresses(this.castle, this.minions, this.terrain.handles, (k, a, b, c, d) => this.event(k, a, b, c, d)) : null;
     this.buttresses?.clearAll();
+    // The march: what is in ruins already.
+    for (const id of opts.ruin ?? []) this.castle.withdraw(id);
     this.nav = new NavGrid(this.castle, this.terrain);
     this.minions.nav = this.nav;
     const emit = (k: EventKind, a: number, b: number, c: number, d: number) => this.event(k, a, b, c, d);

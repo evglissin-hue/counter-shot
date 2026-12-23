@@ -5,10 +5,8 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <!-- artifact-head-start -->
 <title>Keepfall</title>
+<meta name="claude:search" content="Keepfall, a 3D physics castle siege game for the browser. You aim siege guns in first person and knock real masonry down: a campaign of eight short sieges told by a dry sergeant, a new siege every day for the fewest shots, full skirmishes against a computer castle with gold, building and companies of men, and matches against a friend. Pages look like copperplate engravings that flood with colour when the battle starts. Also known as a cannon, catapult or castle duel game; plays on laptops and phones.">
 <meta name="claude:viewport-fit-sides" content="cover">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IM+Fell+English+SC&family=Barlow+Semi+Condensed:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
 <style>
 /* Smoked-glass siege instruments over the scene, one look in light and dark (the game is always dark). */
 :root {
@@ -24,7 +22,7 @@
   --bad: #e2715a;
   --display: "IM Fell English SC", "Iowan Old Style", Georgia, serif;
   --ui: "Barlow Semi Condensed", "Avenir Next Condensed", "Arial Narrow", system-ui, sans-serif;
-  --mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
+  --mono: ui-monospace, "SF Mono", Menlo, monospace;
   color-scheme: dark;
 }
 [hidden] { display: none !important; }
@@ -500,7 +498,7 @@ body.title-screen .side > * { display: none !important; }
 @media (prefers-reduced-motion: reduce) { .tc.pulse { animation: none; } }
 .ovmarks { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
 .ovmarks[hidden] { display: none; }
-.gm { position: absolute; left: 0; top: 0; width: 0; height: 0; will-change: transform; --c: #c8d43a; }
+.gm { position: absolute; left: 0; top: 0; width: 0; height: 0; will-change: transform; --c: var(--foe, #c8d43a); }
 .gm.team1 { --c: #d8424a; }
 .gm-flag { position: absolute; left: -2px; bottom: 6px; display: block; padding: 1.5px; background: #0b0c0d; clip-path: polygon(0 0, 100% 0, 86% 50%, 100% 100%, 0 100%); }
 .gm-in { display: flex; align-items: center; gap: 3px; padding: 1px 9px 1px 4px; background: var(--c); color: #0b0c0d; clip-path: polygon(0 0, 100% 0, 86% 50%, 100% 100%, 0 100%); }
@@ -1023,7 +1021,7 @@ body.title-screen #menu-title { font-size: 76px; line-height: 0.95; }
 </style>
 <!-- artifact-head-end -->
 </head>
-<body>
+<body class="unlit">
 <!-- artifact-body-start -->
 <div id="app">
   <canvas id="scene" aria-label="The battlefield"></canvas>
@@ -1077,7 +1075,7 @@ body.title-screen #menu-title { font-size: 76px; line-height: 0.95; }
     <span class="mono" id="watch-clock">0:00 / 0:00</span>
     <button id="watch-pause" aria-pressed="false">Pause</button>
     <button data-watch-speed="1" aria-pressed="true">1x</button><button data-watch-speed="2" aria-pressed="false">2x</button><button data-watch-speed="4" aria-pressed="false">4x</button>
-    <button id="watch-back">Back to the menu</button>
+    <button id="watch-back">Leave</button>
     <span id="watch-end" role="status" hidden></span>
   </div>
   <div id="bridges" class="bridges glass" hidden role="status"></div>
@@ -1132,118 +1130,117 @@ body.title-screen #menu-title { font-size: 76px; line-height: 0.95; }
   <div id="intro" class="intro" hidden aria-hidden="true"></div>
   <div id="help" class="panel glass drawer" hidden role="dialog" aria-labelledby="help-title">
     <div class="dhead">
-      <h2 id="help-title">Controls and settings</h2>
+      <h2 id="help-title">Settings and keys</h2>
       <button id="help-close" class="dclose" aria-label="Close" title="Close (H)"><svg class="ico" viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 5l10 10M15 5L5 15"/></svg></button>
       <div class="dtabs" role="tablist" aria-label="Controls and settings">
-        <button id="help-tab-controls" role="tab" aria-selected="true" aria-controls="help-controls">Controls</button>
+        <button id="help-tab-controls" role="tab" aria-selected="true" aria-controls="help-controls">Keys</button>
         <button id="help-tab-settings" role="tab" aria-selected="false" aria-controls="help-settings" tabindex="-1">Settings</button>
       </div>
     </div>
     <div class="dbody">
       <div id="help-controls" class="dpane" role="tabpanel" aria-labelledby="help-tab-controls">
-        <div class="winbox">
-          <h3 class="cap-label">How to win</h3>
-          <p>Bring down the three floors of the enemy keep, or hold its courtyard for 20 s with more men inside than its defenders. Gold comes from your keep and mills, enemies you knock down, enemy masonry, hits on the enemy keep and enemy guns knocked out. Aim help shows the first part of each flight and where your last shot landed: correct from there, and mind the wind.</p>
-        </div>
-        <section class="keygroup">
-          <h3 class="cap-label">Aim and fire</h3>
+        <section class="keygroup by-touch">
+          <h3 class="cap-label">At the guns</h3>
           <dl class="keys">
-            <dt>Click</dt><dd>Take the gun, then fire. Esc frees the mouse</dd>
-            <dt>Mouse, W A S D</dt><dd>Aim. Heavy guns turn slowly; with the keys a gun gathers speed and coasts, so tap to correct. The mortar: up and down look farther or nearer</dd>
-            <dt>Shift</dt><dd>Fine aim</dd>
-            <dt>Right mouse, Z</dt><dd>Zoom (scroll sets it)</dd>
-            <dt>Space</dt><dd>Fire. The gun jumps when it fires: lay it again before the next shot (a seasoned crew holds it truer). The mortar: hold to charge, let go to fire. The ring on the ground is where it lands in still air</dd>
-            <dt>R</dt><dd>Long gun spin: top, back, left, right</dd>
-            <dt>[ ], Alt+scroll</dt><dd>Mortar fuse: on impact, or a delay (shorter than the flight bursts in the air)</dd>
-            <dt>V</dt><dd>Shot camera: follow your shot (the mortar rides its shell)</dd>
+            <dt>Drag</dt><dd>Aim, anywhere on the field</dd>
+            <dt>Fire</dt><dd>Fire. The mortar: hold to charge, let go to fire</dd>
+            <dt>Glass, or pinch</dt><dd>Look closer, and the aim turns finer with it</dd>
+            <dt>Round tokens</dt><dd>Your guns. The ring fills as one loads</dd>
+            <dt>Volley</dt><dd>Every gun that can reach it fires where your last shot fell</dd>
+            <dt>Eye (hold)</dt><dd>The mason's eye: what is holding that tower up</dd>
+          </dl>
+        </section>
+        <section class="keygroup by-touch">
+          <h3 class="cap-label">At the war table</h3>
+          <dl class="keys">
+            <dt>War table</dt><dd>The whole valley, your companies' orders and your masons' work. The same button goes back to the guns</dd>
+            <dt>The purse</dt><dd>Build, and buy guns</dd>
           </dl>
         </section>
         <section class="keygroup">
-          <h3 class="cap-label">Guns</h3>
+          <h3 class="cap-label">At the guns</h3>
           <dl class="keys">
-            <dt>1 to 8, Q, E</dt><dd>Switch gun (Q and E skip empty slots)</dd>
-            <dt>Guns</dt><dd>Knock one out: bring down the masonry under it, hit it square, or shell it. It is out 30 s, or until masons rebuild under it and its crew put it back (20 gold to whoever does it). Sweep its crew with chain shot and it fires on its own no more until the reserve sends men</dd>
-            <dt>T, F</dt><dd>T: mark where your shot landed. Guns nobody rides shoot true on marked ground, while their crew stands. F then its number: every gun that bears fires there.</dd>
-            <dt>K</dt><dd>Impact cam: a small view of where your shot lands, a second before it does. Click it to swap views</dd>
-            <dt>X</dt><dd>Replay the last big moment while the match waits (not against a friend). Esc skips</dd>
+            <dt>Mouse</dt><dd>Aim. W A S D do it too, and Shift does it finely</dd>
+            <dt>Click</dt><dd>Fire. The mortar: hold to charge, let go to fire</dd>
+            <dt>Right mouse</dt><dd>Look closer. The wheel sets how close</dd>
+            <dt>1 to 8, Q, E</dt><dd>Change guns</dd>
+            <dt>F</dt><dd>Volley: every gun that can reach it fires where your last shot fell</dd>
+            <dt>C (hold)</dt><dd>The mason's eye: what is holding that tower up</dd>
           </dl>
         </section>
         <section class="keygroup">
-          <h3 class="cap-label">See the field</h3>
+          <h3 class="cap-label">At the war table</h3>
           <dl class="keys">
-            <dt>Tab</dt><dd>Overview (drag to orbit, scroll to zoom; click a mark: fire for effect)</dd>
-            <dt>G</dt><dd>Hold to see the minimap twice its size (or point at it)</dd>
-            <dt>C (hold)</dt><dd>The mason's eye: tints the keep or tower under your sight by how near it is to falling, with a plumb line and the way it would fall. In the overview, your own castle and the enemy's under the mouse</dd>
-            <dt>N</dt><dd>Where minions can walk: green open, amber cut off, red blocked</dd>
+            <dt>Tab</dt><dd>The war table, and back to the guns</dd>
+            <dt>B</dt><dd>Build, and buy guns</dd>
+            <dt>J</dt><dd>The household: who mans what</dd>
+            <dt>L</dt><dd>The road your companies take</dd>
+            <dt>Ctrl 1, 2, 3</dt><dd>Advance, hold, charge</dd>
+            <dt>Alt 1 to 5</dt><dd>What the masons mend: gate, walls, towers, keep, works</dd>
+            <dt>Enter</dt><dd>Tell the sergeant in plain words: “mill, then waves left”</dd>
+            <dt id="steward-voice-dt" hidden>Y (hold)</dt><dd id="steward-voice-dd" hidden>Say it to him aloud</dd>
           </dl>
         </section>
-        <section class="keygroup">
-          <h3 class="cap-label">Build and command</h3>
-          <dl class="keys">
-            <dt>B</dt><dd>Build menu: mills, barracks, a foundry, guns for empty slots, upgrades</dd>
-            <dt>Enter</dt><dd>Order line: type orders in plain words ("mill, then waves left"), Enter sends, Esc closes. Aiming goes on behind it</dd>
-            <dt id="steward-voice-dt" hidden>Y (hold)</dt><dd id="steward-voice-dd" hidden>Speak an order; let go to send it</dd>
-            <dt>L</dt><dd>Road your waves take: left, centre, right</dd>
-            <dt>Ctrl+1, 2, 3</dt><dd>Waves: advance on the gate, hold at midfield, push the breach</dd>
-          </dl>
-          <h3 id="steward-refused-head" class="small" hidden>Orders the steward did not understand</h3>
+          <h3 id="steward-refused-head" class="small" hidden>What the sergeant did not follow</h3>
           <ol id="steward-refused" hidden></ol>
-        </section>
         <section class="keygroup">
-          <h3 class="cap-label">Household and masons</h3>
+          <h3 class="cap-label">Now and then</h3>
           <dl class="keys">
-            <dt>J</dt><dd>Household: who mans your guns, masons and powder boys, the reserve, and who is replaced first. Esc or J closes it</dd>
-            <dt>Alt+1 to 5</dt><dd>Masons' repairs on or off: gate, walls, towers, keep, works</dd>
-          </dl>
-        </section>
-        <section class="keygroup">
-          <h3 class="cap-label">The match</h3>
-          <dl class="keys">
-            <dt>M, P</dt><dd>Sound on or off; pause (not against a friend)</dd>
-            <dt>H</dt><dd>Controls and settings</dd>
-            <dt>Esc</dt><dd>Close what is open; free the mouse</dd>
+            <dt>R</dt><dd>Spin on the long gun's ball: top, back, left, right</dd>
+            <dt>[ and ]</dt><dd>The mortar's fuse, to burst in the air</dd>
+            <dt>T</dt><dd>Mark where your shot fell: guns nobody rides watch it</dd>
+            <dt>V</dt><dd>Follow your shot</dd>
+            <dt>K</dt><dd>A small view of where it comes down</dd>
+            <dt>X</dt><dd>See the last big moment again</dd>
+            <dt>G (hold)</dt><dd>The plan of the valley</dd>
+            <dt>O</dt><dd>Take a picture, while paused or in a replay</dd>
+            <dt>P, M, H</dt><dd>Pause, sound, this page</dd>
           </dl>
         </section>
         <section class="keygroup">
           <h3 class="cap-label">Gamepad</h3>
           <dl class="keys">
-            <dt>Gamepad</dt><dd>Left stick aim, right stick fine aim, RT fire, LT zoom, bumpers switch gun, D-pad fuse (up, down), orders (left), route (right), X spin, Y shot camera, B back, View overview</dd>
+            <dt>Sticks</dt><dd>Left aims, right aims finely</dd>
+            <dt>Triggers</dt><dd>Right fires, left looks closer</dd>
+            <dt>Bumpers</dt><dd>Change guns</dd>
+            <dt>View</dt><dd>The war table</dd>
+            <dt>D-pad</dt><dd>Up and down the fuse, left the orders, right the road</dd>
+            <dt>X, Y, B</dt><dd>Spin, follow the shot, back</dd>
           </dl>
         </section>
       </div>
       <div id="help-settings" class="dpane" role="tabpanel" aria-labelledby="help-tab-settings" hidden>
         <section class="sgroup">
-          <h3 class="cap-label">Picture</h3>
-          <div class="srow"><label for="quality">Quality</label><select id="quality"><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option><option value="ultra">Ultra</option></select></div>
-          <p class="shint">Lower it if the match stutters</p>
-          <div class="srow"><label for="brightness">Brightness</label><span class="sctl"><input type="range" id="brightness" min="80" max="130" step="5" value="100"><output class="readout" for="brightness" data-readout="percent">100%</output></span></div>
-          <div class="srow"><label for="colour">Colour</label><select id="colour"><option value="gritty">Gritty</option><option value="vivid">Vivid</option></select></div>
-          <label class="check srow"><span>Gore</span><input type="checkbox" id="gore" checked></label>
-          <label class="check srow"><span>Slow motion at impacts</span><input type="checkbox" id="slowmo"></label>
+          <h3 class="cap-label">Aim</h3>
+          <div class="srow"><label for="aimhelp">Aim help</label><select id="aimhelp"><option value="partial">Where the shot begins</option><option value="full">The whole flight (easy)</option><option value="none">None (hard)</option></select></div>
+          <div class="srow"><label for="mousespeed">Mouse speed</label><span class="sctl"><input type="range" id="mousespeed" min="0.4" max="2.5" step="0.1" value="1"><output class="readout" for="mousespeed" data-readout="speed">1.0x</output></span></div>
+          <label class="check srow"><span>Show which key to press</span><input type="checkbox" id="keyhints-box" checked></label>
         </section>
         <section class="sgroup">
-          <h3 class="cap-label">Aim</h3>
-          <div class="srow"><label for="aimhelp">Aim help</label><select id="aimhelp"><option value="partial">First part of the arc</option><option value="full">Full arc (easy)</option><option value="none">None (hard)</option></select></div>
-          <p class="shint">Easy draws the whole flight and the gun holds its aim. Hard draws nothing</p>
-          <div class="srow"><label for="mousespeed">Mouse speed</label><span class="sctl"><input type="range" id="mousespeed" min="0.4" max="2.5" step="0.1" value="1"><output class="readout" for="mousespeed" data-readout="speed">1.0x</output></span></div>
+          <h3 class="cap-label">Picture</h3>
+          <div class="srow"><label for="quality">Quality</label><select id="quality"><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option><option value="ultra">Ultra</option></select></div>
+          <p class="shint">Lower it if the picture stutters</p>
+          <div class="srow"><label for="brightness">Brightness</label><span class="sctl"><input type="range" id="brightness" min="80" max="130" step="5" value="100"><output class="readout" for="brightness" data-readout="percent">100%</output></span></div>
+          <div class="srow"><label for="colour">Colour</label><select id="colour"><option value="full">Full</option><option value="muted">Muted</option></select></div>
+          <label class="check srow"><span>Gore</span><input type="checkbox" id="gore" checked></label>
+          <label class="check srow"><span>Slow motion at impacts</span><input type="checkbox" id="slowmo"></label>
         </section>
         <section class="sgroup">
           <h3 class="cap-label">Sound</h3>
           <div class="srow"><label for="volume">Volume</label><span class="sctl"><input type="range" id="volume" min="0" max="100" step="5" value="80"><output class="readout" for="volume" data-readout="percent">80%</output></span></div>
           <div class="srow"><label for="music-volume">Music</label><span class="sctl"><input type="range" id="music-volume" min="0" max="100" step="5" value="60"><output class="readout" for="music-volume" data-readout="percent">60%</output></span></div>
-          <label class="check srow" id="steward-speak-row" hidden><span>Steward answers aloud</span><input type="checkbox" id="steward-speak"></label>
+          <label class="check srow" id="steward-speak-row" hidden><span>The sergeant speaks aloud</span><input type="checkbox" id="steward-speak"></label>
         </section>
         <section class="sgroup">
-          <h3 class="cap-label">Helpers</h3>
-          <label class="check srow"><span>Key hints</span><input type="checkbox" id="keyhints-box" checked></label>
-          <label class="check srow" title="Where minions can walk (N)"><span>Where minions can walk</span><input type="checkbox" id="navbox"></label>
-          <div class="srow"><span>The guide for this match</span><button id="guide-show" class="sbtn">Show the guide</button></div>
+          <h3 class="cap-label">The march</h3>
+          <div class="srow"><span>Forget every siege and seal</span><button id="march-over" class="sbtn">Start over</button></div>
         </section>
         <section class="sgroup smatch">
-          <h3 class="cap-label">This match</h3>
-          <div class="sbtns"><button id="reset" class="sbtn">Rebuild the castles</button><button id="more" class="sbtn">More minions</button></div>
+          <h3 class="cap-label">The range</h3>
+          <div class="sbtns"><button id="reset" class="sbtn">Rebuild the castles</button><button id="more" class="sbtn">More men</button></div>
         </section>
         <div class="mono dfoot"><span id="backend"></span>, <span id="perf"></span></div>
+        <div hidden><input type="checkbox" id="navbox"><button id="guide-show">Show the guide</button></div>
       </div>
     </div>
   </div>
@@ -1282,7 +1279,7 @@ body.title-screen #menu-title { font-size: 76px; line-height: 0.95; }
     <div id="steward-answer" class="steward-answer" hidden role="status" aria-live="polite"></div>
     <div id="steward-row" class="steward-row glass" hidden>
       <span id="steward-listen" hidden>Listening</span>
-      <input id="steward-input" type="text" autocomplete="off" spellcheck="false" maxlength="200" placeholder='Orders: "mill, then waves left"' aria-label="Orders for the steward">
+      <input id="steward-input" type="text" autocomplete="off" spellcheck="false" maxlength="200" placeholder="Tell the sergeant: “mill, then waves left”" aria-label="Orders for the sergeant">
     </div>
   </div>
   <div id="build" class="wheel glass" hidden role="dialog" aria-label="Build"></div>
@@ -1310,10 +1307,10 @@ body.title-screen #menu-title { font-size: 76px; line-height: 0.95; }
       </div>
       <div id="online" class="online" hidden>
         <p id="online-status" class="small">Looking for the room...</p>
-        <div id="online-wait" hidden><p>Waiting for your friend to join match <b id="online-code" class="code"></b>. It shows in their lobby.</p></div>
+        <div id="online-wait" hidden><p>Waiting for them to join match <b id="online-code" class="code"></b></p></div>
         <ul id="online-list" class="matches" aria-label="Matches waiting for a player"></ul>
         <div class="actions"><button class="primary" id="online-host">Host a match</button><button id="online-cancel">Cancel</button><button id="online-back">Back</button></div>
-        <p class="small">The host plays the oxblood castle, the friend who joins the green one. Both of you open this game's claude.ai link, signed in: share it with your friend from the artifact's Share menu.</p>
+        <p class="small">Send the link from claude.ai's Share menu; you both have to be signed in. The host has the red castle, the other the green one.</p>
       </div>
       <div class="actions"><button class="primary" id="menu-back" hidden title="Back to the game (Esc)">Back to the game</button><button id="book-open">Book of feats</button><button id="menu-save" hidden>Save the replay</button><button id="menu-surrender" hidden>Surrender</button></div>
       <p class="menu-tip" id="menu-tip"><span class="cap-label">Tip</span><span id="menu-tip-text"></span></p>
@@ -1338,7 +1335,7 @@ body.title-screen #menu-title { font-size: 76px; line-height: 0.95; }
       <details id="end-details" class="end-more">
         <summary>All the numbers</summary>
         <table class="versus" aria-label="The match, side by side">
-          <thead><tr><th></th><th>You</th><th id="end-them">Enemy</th></tr></thead>
+          <thead><tr><th></th><th>Ours</th><th id="end-them">Theirs</th></tr></thead>
           <tbody id="end-table"></tbody>
         </table>
       </details>
@@ -1348,7 +1345,8 @@ body.title-screen #menu-title { font-size: 76px; line-height: 0.95; }
       </details>
       <p class="small" id="film-status" role="status" hidden></p>
       <div class="actions end-main">
-        <button class="primary" id="end-again">Play again</button>
+        <button class="primary" id="end-back">Back</button>
+        <button id="end-again">Play again</button>
       </div>
       <div class="actions end-files">
         <button id="end-save" title="Save the match as a file to watch again from the menu"><svg class="ico" data-icon="save" aria-hidden="true"></svg>Save the replay</button>
@@ -1357,8 +1355,8 @@ body.title-screen #menu-title { font-size: 76px; line-height: 0.95; }
       </div>
       <div class="actions end-links">
         <button id="end-guided" hidden>Play the guided match again</button>
-        <button id="end-practice">Practice range</button>
-        <button id="end-look">Look around</button>
+        <button id="end-practice">The range</button>
+        <button id="end-look">Look round the field</button>
       </div>
     </div>
   </div>
@@ -1377,14 +1375,17 @@ body.title-screen #menu-title { font-size: 76px; line-height: 0.95; }
     <div id="replay-top" class="rbar"></div>
     <div id="replay-bot" class="rbar"></div>
     <div id="replay-cap"><span><b id="replay-name"></b><span id="replay-speed" hidden></span></span><span id="replay-text"></span></div>
-    <button id="replay-skip" type="button">Skip (Esc)</button>
+    <button id="replay-skip" type="button">Go on</button>
   </div>
 </div>
 <div id="photo" hidden>
-    <span id="photo-hint">Photo: <kbd>WASD</kbd> move, <kbd>Q</kbd> <kbd>E</kbd> down and up, <kbd>Shift</kbd> faster, mouse looks, wheel for the view<span id="photo-step-hint">, <kbd>,</kbd> <kbd>.</kbd> step the clip</span>, <kbd>C</kbd> or <kbd>Space</kbd> saves a picture, <kbd>O</kbd> or <kbd>Esc</kbd> leaves</span>
-    <span id="photo-fov"></span>
-    <button id="photo-back" type="button">Step back</button><button id="photo-fwd" type="button">Step on</button>
-    <button id="photo-save" type="button">Save picture</button><button id="photo-leave" type="button">Leave</button>
+    <div class="ph-row">
+      <span class="ph-looks" role="group" aria-label="How it is drawn"><button type="button" data-look="paint" aria-pressed="true">Painted</button><button type="button" data-look="ink" aria-pressed="false">Engraved</button><button type="button" data-look="wash" aria-pressed="false">Hand coloured</button></span>
+      <span class="ph-steps"><button id="photo-back" type="button">Step back</button><button id="photo-fwd" type="button">Step on</button></span>
+      <button id="photo-save" type="button">Save the picture</button>
+      <button id="photo-leave" type="button">Done</button>
+    </div>
+    <p id="photo-hint"><span class="has-keys">Drag to look round. W A S D walk, Q and E go down and up, the wheel looks closer<span id="photo-step-hint">, comma and full stop step through the clip</span>.</span><span class="touch-only">Drag to look round. Two fingers walk, and spread to go closer.</span></p>
   </div>
 <!-- artifact-body-end -->
 <script type="module" src="./src/main.ts"></script>

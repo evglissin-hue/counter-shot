@@ -22,6 +22,7 @@ import {
 } from "three/tsl";
 import type { CastleLayout } from "@keepfall/content";
 import { BrazierFires, pickBraziers } from "./brazierLogic";
+import { WEATHER, setLamps } from "./weather";
 import { mergeGeometries } from "./geometry";
 import { noAoNormal, type N } from "./tslUtils";
 
@@ -131,16 +132,18 @@ export class Braziers {
     const up: N = (cameraWorldMatrix as N).element(1).xyz;
     const qp: N = positionGeometry.xy;
     // A flame a little taller than wide, leaning its tip with the flicker.
-    const w: N = float(0.36).mul(P.w);
-    const h: N = float(0.62).mul(P.w).mul(flick.mul(0.35).add(0.75));
-    const base: N = vec3(P.x, P.y.sub(0.12), P.z);
+    // At night the fire is built up: a bigger flame, and a halo round it (the same quad, drawn wider).
+    const dark: N = WEATHER.night;
+    const w: N = float(0.36).add(dark.mul(1.5)).mul(P.w);
+    const h: N = float(0.62).add(dark.mul(1.5)).mul(P.w).mul(flick.mul(0.35).add(0.75));
+    const base: N = vec3(P.x, P.y.sub(dark.mul(0.75).add(0.12)), P.z);
     gm.positionNode = base.add(right.mul(qp.x.mul(w))).add(up.mul(qp.y.add(0.5).mul(h)));
     gm.colorNode = Fn(() => {
       const uv: N = vec2(qp.x.mul(2.0), qp.y.mul(2.0));
       const r2: N = dot(uv, uv);
-      const core: N = float(1).sub(smoothstep(0.0, 0.55, r2));
+      const core: N = float(1).sub(smoothstep(0.0, mix(float(0.55), float(0.12), dark), r2));
       const c: N = mix(vec3(1.0, 0.3, 0.05), vec3(1.0, 0.68, 0.28), core.mul(core));
-      return vec4(c.mul(flick.mul(1.35)), 1.0);
+      return vec4(c.mul(flick.mul(1.35)).mul(mix(float(1), core.mul(1.6).add(0.32), dark)), 1.0);
     })();
     gm.opacityNode = Fn(() => {
       const uv: N = vec2(qp.x.mul(2.0), qp.y.mul(2.0));
@@ -213,10 +216,30 @@ export class Braziers {
     }
   }
 
-  /** Once a frame: each lit brazier lets out a puff of thin smoke now and then. */
-  update(dt: number, puff: (x: number, y: number, z: number) => void) {
+  /** The merlons that carry a fire (nothing else goes on them). */
+  get stones(): Set<number> {
+    return new Set(this.fires?.spots.map((s) => s.stone) ?? []);
+  }
+
+  /** Light the walls by the fires that still burn, each flickering on its own beat (night only: by day it is lost in the sun). */
+  private light(now: number) {
     const f = this.fires;
     if (!f) return;
+    if (WEATHER.night.value < 0.01) return;
+    setLamps(
+      f.spots.map((s, i) => {
+        const ph = s.x * 1.7 + s.z * 2.3;
+        const k = 0.86 + 0.1 * Math.sin(now * 9 + ph) * Math.sin(now * 5.3 + ph * 2.1) + 0.04 * Math.sin(now * 23 + ph);
+        return [s.x, s.y + 0.7, s.z, f.lit[i] ? k * 2.6 : 0] as const;
+      }),
+    );
+  }
+
+  /** Once a frame: each lit brazier lets out a puff of thin smoke now and then, and lights what is near it at night. */
+  update(dt: number, now: number, puff: (x: number, y: number, z: number) => void) {
+    const f = this.fires;
+    if (!f) return;
+    this.light(now);
     for (let i = 0; i < f.spots.length; i++) {
       if (!f.lit[i]) continue;
       this.timers[i] += dt;

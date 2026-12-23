@@ -32,8 +32,10 @@ import {
   sin,
   smoothstep,
   texture,
+  transformNormalToView,
   varying,
   vec2,
+  vec3,
 } from "three/tsl";
 import { BRIDGES, MID_Z, STREAM, streamOffset, streamSlope, streamWidth, valleyHeight } from "@keepfall/content";
 import { Rng } from "@keepfall/core";
@@ -41,6 +43,7 @@ import { mergeByPosition, mergeGeometries, rockGeometry } from "./geometry";
 import type { StyleName, StylePreset } from "./styles";
 import type { N } from "./tslUtils";
 import { applyCloudShadow } from "./clouds";
+import { WEATHER } from "./weather";
 import { plantLean } from "./plantWind";
 import { cardGeometry, cardMaterial, cardTexture, modelVisible, type CardSpot } from "./treeCards";
 import { rasterCard } from "./treeRaster";
@@ -410,6 +413,8 @@ function plantMaterial(name: string, id: string, P: Palette, time: N, wind: Wind
   mat.colorNode = Fn(() => {
     const leaf = mix(color(P.leafDark), color(P.leaf), smoothstep(0.25, 0.75, vShade)).toVar();
     leaf.assign(mix(leaf, color(P.leafLight), smoothstep(0.75, 1.1, vShade)));
+    // The season's tint is on the leaves only.
+    leaf.mulAssign(WEATHER.leaf);
     const trunk = color(P.trunk).mul(vShade.mul(0.5).add(0.6));
     return mix(trunk, leaf, vPart);
   })();
@@ -543,6 +548,8 @@ export class Scatter {
     const deadSolid = plantMaterial(`${style.name}-dead-near`, "Dead", T, this.time, this.wind, { height: 6.4, amp: 0.3 });
     const bushMat = plantMaterial(`${style.name}-bushes`, "Bush", style.bushes, this.time, this.wind, { height: 1.4, amp: 0.25 });
     const reedMat = plantMaterial(`${style.name}-reeds`, "Reed", style.reeds, this.time, this.wind, { height: 1.8, amp: 0.7 }, true);
+    // Thin blades take the light of the open sky on both faces (a face turned away would be black).
+    reedMat.normalNode = transformNormalToView(vec3(0, 1, 0));
     const rmat = rockMaterial(style, this.noise);
     const lmat = logMaterial(style, this.noise);
     out.materials.push(conMat, leafMat, deadMat, conSolid, leafSolid, deadSolid, bushMat, reedMat, rmat, lmat);

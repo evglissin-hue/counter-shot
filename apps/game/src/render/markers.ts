@@ -5,7 +5,7 @@
 
 import * as THREE from "three/webgpu";
 import { holdMarker, ROUTE_HALF, ROUTE_NAMES, valleyHeight } from "@keepfall/content";
-import { TEAM_COLORS } from "./minions";
+import { WEATHER } from "./weather";
 import { applyCloudShadow } from "./clouds";
 
 export class Markers {
@@ -31,8 +31,8 @@ export class Markers {
     this.mats.push(wood);
     for (const team of [0, 1] as const) {
       const cloth = new THREE.MeshStandardNodeMaterial();
-      applyCloudShadow(cloth);
-      cloth.color = new THREE.Color(TEAM_COLORS[team]);
+      cloth.colorNode = WEATHER.cloth[team];
+      applyCloudShadow(cloth, { snow: false });
       cloth.roughness = 0.9;
       cloth.side = THREE.DoubleSide;
       this.mats.push(cloth);

@@ -11,6 +11,9 @@ import type { CameraPose } from "./api";
 const OVERVIEW_TARGET = new THREE.Vector3(0, 2, -75);
 /** From over the player's left flank: both castles, the stream and its three bridges, the valley sides. */
 const OVERVIEW_START = new THREE.Vector3(128, 96, -142);
+/** On a picture taller than it is wide (a phone held upright): from behind the player's castle, the valley running up the screen. */
+const OVERVIEW_TALL = new THREE.Vector3(34, 146, -268);
+const TALL_TARGET = new THREE.Vector3(0, 2, -82);
 /** Where the overview may look: the valley and a margin round it. */
 const TARGET_BOX = { x0: -120, x1: 120, y0: -2, y1: 40, z0: -260, z1: 110 };
 const OVERVIEW_FOV = 45;
@@ -31,6 +34,8 @@ export class Views {
   private follow = { at: new THREE.Vector3(), off: new THREE.Vector3(), look: new THREE.Vector3(), wantOff: new THREE.Vector3(), wantLook: new THREE.Vector3(), primed: false };
   private tmp = new THREE.Vector3();
   private tmp2 = new THREE.Vector3();
+  private side: 0 | 1 = 1;
+  private tall = false;
 
   constructor(canvas: HTMLCanvasElement, height: HeightFn) {
     this.height = height;
@@ -56,16 +61,27 @@ export class Views {
    * middle of the field (the valley is point symmetric). Resets the orbit.
    */
   setSide(team: 0 | 1) {
-    const s = OVERVIEW_START;
+    this.side = team;
+    const s = this.tall ? OVERVIEW_TALL : OVERVIEW_START, t = this.tall ? TALL_TARGET : OVERVIEW_TARGET;
     if (team === 1) this.orbitPos.copy(s);
     else this.orbitPos.set(-s.x, s.y, -150 - s.z);
-    this.orbitTarget.copy(OVERVIEW_TARGET);
+    this.orbitTarget.set(team === 1 ? t.x : -t.x, t.y, team === 1 ? t.z : -150 - t.z);
     if (this.mode === "overview") {
       this.camera.position.copy(this.orbitPos);
       this.controls.target.copy(this.orbitTarget);
       this.camera.lookAt(this.orbitTarget);
       this.controls.update();
     }
+  }
+
+  /** The picture's shape: turned on its side or upright, the overview starts again from where it sees most. */
+  setAspect(aspect: number) {
+    this.camera.aspect = aspect;
+    this.camera.updateProjectionMatrix();
+    const tall = aspect < 0.8;
+    if (tall === this.tall) return;
+    this.tall = tall;
+    this.setSide(this.side);
   }
 
   setPose(pose: CameraPose) {

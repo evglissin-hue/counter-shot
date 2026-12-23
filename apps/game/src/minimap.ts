@@ -136,6 +136,20 @@ const CHALK_CSS = "#f3eedb";
 const TEAM_INK = ["#14160a", "#1a0d0e"];
 const TEAM_RGB = ["205, 216, 66", "226, 82, 90"];
 
+/** The other side's colour for this battle (hex; none: the painted yellow-green): every lord of the march has his own. The arrays are read when drawn. */
+export function setFoeColour(hex?: number): string {
+  const h = hex ?? 0xcdd842;
+  // Dark cloth is lifted, so it still reads on the dark plan.
+  let r = (h >> 16) & 255, g = (h >> 8) & 255, b = h & 255;
+  const lum = 0.3 * r + 0.59 * g + 0.11 * b, k = lum < 140 ? (140 - lum) / 255 : 0;
+  r = Math.round(r + (255 - r) * k);
+  g = Math.round(g + (255 - g) * k);
+  b = Math.round(b + (255 - b) * k);
+  TEAM_CSS[0] = `#${((r << 16) | (g << 8) | b).toString(16).padStart(6, "0")}`;
+  TEAM_RGB[0] = `${r}, ${g}, ${b}`;
+  return TEAM_CSS[0];
+}
+
 const STONE = "#d9d1bd", EDGE = "#100f0c", BRASS = "#d7a049", RED = "#ef6a52", PAPER = "#efe8d6", RUBBLE = "#8d8470";
 const TILE = "#2b2720", TILE_EDGE = "#8a7850";
 

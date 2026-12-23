@@ -45,6 +45,7 @@ import { DIST, MID_Z, STREAM, valleyGrid, valleyHeight } from "@keepfall/content
 import { Rng } from "@keepfall/core";
 import { TERRAIN_GRID, type TerrainPatch } from "@keepfall/sim";
 import { applyCloudShadow } from "./clouds";
+import { WEATHER } from "./weather";
 import type { Sky } from "./sky";
 import { buildStreamGeometry, makeStreamMaterial } from "./stream";
 import type { StylePreset } from "./styles";
@@ -89,6 +90,9 @@ function hash2(ix: number, iz: number): number {
 const TG = TERRAIN_GRID;
 const GX1 = TG.x0 + (TG.nx - 1) * TG.cell;
 const GZ1 = TG.z0 + (TG.nz - 1) * TG.cell;
+
+/** Depth of the skirts hung under the field's border and round the hole it fills. */
+const SKIRT = 5;
 
 export interface TerrainGeometry {
   geometry: THREE.BufferGeometry;
@@ -200,19 +204,38 @@ function buildOuter(xs: number[], zs: number[]): THREE.BufferGeometry {
       }
     }
   }
+  // A skirt round the hole as well: where the coarse edge passes over the field's border, the gap under it would show the bright sky.
+  const i0 = xs.findIndex((x) => x >= TG.x0), i1 = xs.length - 1 - [...xs].reverse().findIndex((x) => x <= GX1);
+  const j0 = zs.findIndex((z) => z >= TG.z0), j1 = zs.length - 1 - [...zs].reverse().findIndex((z) => z <= GZ1);
+  const loop: number[] = [];
+  for (let i = i0; i < i1; i++) loop.push(j0 * nx + i);
+  for (let j = j0; j < j1; j++) loop.push(j * nx + i1);
+  for (let i = i1; i > i0; i--) loop.push(j1 * nx + i);
+  for (let j = j1; j > j0; j--) loop.push(j * nx + i0);
+  const all = nx * nz + loop.length;
+  const pos2 = new Float32Array(all * 3), nor2 = new Float32Array(all * 3), idx2 = new Uint32Array(k + loop.length * 12);
+  pos2.set(pos);
+  nor2.set(nor);
+  idx2.set(idx.subarray(0, k));
+  loop.forEach((v, s) => {
+    const o = (nx * nz + s) * 3;
+    for (let c = 0; c < 3; c++) {
+      pos2[o + c] = pos[v * 3 + c] - (c === 1 ? SKIRT : 0);
+      nor2[o + c] = nor[v * 3 + c];
+    }
+    const w = loop[(s + 1) % loop.length], v2 = nx * nz + s, w2 = nx * nz + ((s + 1) % loop.length);
+    idx2.set([v, v2, w, w, v2, w2, v, w, v2, w, w2, v2], k + s * 12);
+  });
   const g = new THREE.BufferGeometry();
-  g.setAttribute("position", new THREE.BufferAttribute(pos, 3));
-  g.setAttribute("normal", new THREE.BufferAttribute(nor, 3));
-  g.setAttribute("aCrater", new THREE.BufferAttribute(new Float32Array(nx * nz), 1));
+  g.setAttribute("position", new THREE.BufferAttribute(pos2, 3));
+  g.setAttribute("normal", new THREE.BufferAttribute(nor2, 3));
+  g.setAttribute("aCrater", new THREE.BufferAttribute(new Float32Array(all), 1));
   // L2/L3 ground marks: none on the coarse surround (the field mesh carries them).
-  g.setAttribute("aMarks", new THREE.BufferAttribute(new Float32Array(nx * nz * 4), 4));
-  g.setIndex(new THREE.BufferAttribute(idx.slice(0, k), 1));
+  g.setAttribute("aMarks", new THREE.BufferAttribute(new Float32Array(all * 4), 4));
+  g.setIndex(new THREE.BufferAttribute(idx2, 1));
   g.computeBoundingSphere();
   return g;
 }
-
-/** Depth of the skirt hung under the field's border. */
-const SKIRT = 5;
 
 /** The field's border vertices in order round the grid (ids into the grid). */
 function borderLoop(nx: number, nz: number): number[] {
@@ -428,6 +451,8 @@ export function makeTerrainMaterial({ style, noise, sky, wind }: TerrainCtx): TH
       const fc: N = mix(mix(color(G.flowerA), color(G.flowerB), step(0.5, h2)), color(G.flowerC), step(0.85, h2));
       c.assign(mix(c, fc, on.mul(0.85)));
     }
+    // The season's tint, on what grows.
+    c.mulAssign(WEATHER.grass);
     // Steep ground below the rock line: patches of bare soil and grey scree among the grass.
     {
       const bare: N = smoothstep(0.12, 0.3, steep).mul(smoothstep(0.35, 0.6, mid.g.mul(0.6).add(fine.r.mul(0.4))));
@@ -581,9 +606,9 @@ export function makeMountainMaterial(style: StylePreset, sky: Sky): THREE.MeshSt
   const dist: N = toFrag.length();
   const dir: N = normalize(vec3(toFrag.x, max(toFrag.y, 0.0).mul(0.2).add(dist.mul(0.012)), toFrag.z));
   const haze: N = mix(sky.hazeColor(dir), sky.skyColor(dir, false), smoothstep(2600.0, 3700.0, dist).mul(0.6).add(0.2));
-  const k: N = clamp(float(style.sky.mountainHaze).add(smoothstep(2500.0, 3700.0, dist).mul(0.25)).sub(smoothstep(150.0, 650.0, y).mul(0.1)), 0.0, 0.95);
+  const k: N = clamp(float(style.mountainHaze).add(smoothstep(2500.0, 3700.0, dist).mul(0.25)).sub(smoothstep(150.0, 650.0, y).mul(0.1)), 0.0, 0.95);
   mat.emissiveNode = haze.mul(k);
-  mat.colorNode = mix(color(style.sky.mountain), color(top), snow).mul(float(1).sub(k));
+  mat.colorNode = mix(color(style.mountain), color(top), snow).mul(float(1).sub(k));
   return mat;
 }
 

@@ -40,7 +40,8 @@ import { organWatch } from "./organWatch";
 import { Estate } from "./estate-page";
 import { Guide } from "./guide";
 import { Coach } from "./coach";
-import { GUN_STRIDE, Gun, Minimap, roadsAcross, type MinimapState } from "./minimap";
+import { TEAM_COLORS as CLOTH } from "./render/teams";
+import { GUN_STRIDE, Gun, Minimap, roadsAcross, setFoeColour, type MinimapState } from "./minimap";
 import {
   aimDir,
   castleHeightAt,
@@ -72,7 +73,7 @@ import { describeLog, readLog, replayFileName, type ReplayFile } from "./matchLo
 import { downloadBlob, downloadText, readReplayFile, Watch } from "./watch";
 import { Recorder, type Clip, type FrameExtras } from "./recorder";
 import { ReplayPlayer, domView } from "./replay";
-import { FILM, Film, FilmRecorder, PhotoCam, drawOverlay, filmFileName, filmNote, filmView, photoFileName, stepTick, titleCard, type OverlayState } from "./film";
+import { FILM, Film, FilmRecorder, PAPER, PHOTO_LOOKS, PhotoCam, dayText, drawOverlay, drawPlate, filmFileName, filmNote, filmView, lookOf, photoFileName, plateSize, stepTick, titleCard, type OverlayState, type PhotoLook } from "./film";
 import { keyframeDiff, type RenderKeyframe } from "./render/keyframe";
 import {
   bindImpactFrame,
@@ -112,7 +113,7 @@ import { tabState, type TabClass } from "./ui/gunTabs";
 import { OverviewMarks } from "./overviewMarks";
 import { buildView, createSteward } from "./steward";
 import { FIRST_LABELS, HOUSEHOLD_KEY, HouseholdBook, HouseholdNotes, OUT_HANDS, OUT_HANDS_TEXT, crewOf, crewPosts, crewShortLine, crewTitle, keeperNote, panelModel, skillName, uncrewed, type CrewReport } from "./household";
-import { boxOf, canPay, drawPips, DryNotes, dryNote, dryState, boyServing, KEG_BOY_NOTE, magazineBlewNote, millBlewNote, markTabs, PowderBar } from "./powder";
+import { boxOf, canPay, pips as boxPips, drawPips, DryNotes, dryNote, dryState, boyServing, KEG_BOY_NOTE, magazineBlewNote, millBlewNote, markTabs, PowderBar } from "./powder";
 import type { MatchInput } from "@keepfall/rules";
 import { Earn, StationKind, structureList, type FirstKind } from "@keepfall/content";
 import { EyeHud } from "./eyeHud";
@@ -124,11 +125,22 @@ import { loadRecords, saveRecords, recordResult, recordLine, outcomeOf, OnceGuar
 import { tipsFor, shuffled, TipLine } from "./ui/tips";
 import { tiles, adviceFor, fillIcons, renderTiles, renderTable, renderNews, type TableRow } from "./ui/endScreen";
 import { ARC_SHARE, KNOCK_NOTE, KNOCK_SECONDS, KNOCK_TOLD_KEY, knockEase, knockFor, knockScale, marksHold, parseAimHelp, type AimHelp } from "./ui/aimKnock";
-import { GRITTY } from "./render/styles";
 import { brightnessToSlider, loadPicture, pictureFor, savePicture, sliderToBrightness, parseColour } from "./ui/picture";
 import { Intro, introLines } from "./ui/intro";
 import { WorldLabels } from "./ui/worldLabels";
 import { EYE_KEY, fallShake, holdsClass, landing as fallLanding, structureWords } from "./eye";
+import "./march/march.css";
+import { dailyDay, dailyId, dailySiege, dayNumber, honourHeld, marchSiege, SIEGES, type MarchSiege, type SiegeShows } from "@keepfall/content";
+import { siegeOptions } from "@keepfall/rules";
+import { Field, type GunToken } from "./march/field";
+import { Front, type FrontAct, type TodayPage } from "./march/front";
+import { bestLine, dateWords, dayLine, loadDays, recordDay, saveDays, shareLine, week } from "./march/today";
+import { reword, talkOf, Voice, type Line } from "./march/voice";
+import { Beats, muted, pressWords, type Fall } from "./march/beats";
+import { Hints } from "./march/hints";
+import { ChargeArc } from "./march/charge";
+import { browserStore, loadMarch, nextSiege, record as recordSiege, saveMarch, sealsWon, type News as MarchNews } from "./march/progress";
+import type { MoodId } from "./render/moods";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const canvas = $<HTMLCanvasElement>("scene");
@@ -159,10 +171,10 @@ const opening = (() => {
   bright.value = String(brightnessToSlider(pic.brightness));
   colour.value = pic.colour;
   const apply = () => {
-    renderer.setPicture(pictureFor(GRITTY, pic));
+    renderer.setPicture(pictureFor(pic));
     savePicture(store, pic);
   };
-  renderer.setPicture(pictureFor(GRITTY, pic));
+  renderer.setPicture(pictureFor(pic));
   bright.addEventListener("input", () => {
     pic.brightness = sliderToBrightness(bright.value);
     apply();
@@ -215,11 +227,16 @@ const estate = new Estate(renderer, sound, send, (text, ms) => showNote(text, ms
 const steward = createSteward({
   $,
   canvas,
-  available: () => ready && isMatch() && !player.playing && !film.active && !photo && !!matchInfo && !matchInfo.result && !ride && !!$("menu").hidden && !!$("end").hidden && !!$("gone").hidden,
+  available: () => ready && isMatch() && (showsNow().army || showsNow().build || showsNow().works) && !player.playing && !film.active && !photo && !!matchInfo && !matchInfo.result && !ride && !!$("menu").hidden && !!$("end").hidden && !!$("gone").hidden,
   view: () => (matchInfo && isMatch() ? buildView({ team: ME, gold: matchInfo.gold[ME], plots: estate.ownPlots(), guns: EMP, mountDown: EMP.map((_, i) => (gunOut[gid(i) * 2] ?? 0) === 2), foundry: matchInfo.foundry[ME], barracks: matchInfo.barracks, repairs: matchInfo.repairs, order: matchInfo.order, route: matchInfo.route, riding: view === "sight" ? current : -1, standing: steward.standing(), powder: matchInfo.powder?.[ME] ?? null, buttresses: matchInfo.buttresses?.[ME] }) : null),
   standingCtx: () => (matchInfo && isMatch() && !matchInfo.result ? { gateOpen: matchInfo.gateOpen[ME], gold: matchInfo.gold[ME], repairs: matchInfo.repairs, plots: estate.ownPlots(), powder: matchInfo.powder?.[ME] ?? null } : null),
   act: stewardAct,
   note: (text, ms) => showNote(text, ms),
+  answer: (text, bad) => {
+    if (mode === null || mode === "watch" || front.page) return false;
+    voice.say(/[.!?]$/.test(text) ? text : `${text}.`, { prio: 2, tone: bad ? "bad" : "info", key: text, again: 0 });
+    return true;
+  },
   closeBuild: () => estate.wheel.close(),
 });
 function stewardAct(i: MatchInput) {
@@ -278,7 +295,7 @@ const moments = new Moments({
 });
 const feats = new Feats({ me: 1, onFirsts: (list) => showFeatToast(list) });
 moments.onMoment((m) => {
-  if (mode !== "watch") feats.observe(m); // a replay earns no feats
+  if (mode !== "watch" && mode !== "show") feats.observe(m); // a replay earns no feats, nor does the title's battle
 });
 /**
  * Track S3: the last 40 s of frames with a keyframe of the renderer's world every 10 s, and the best moments copied out as clips
@@ -356,13 +373,13 @@ const FIXED = location.hash.includes("fixed");
 /** The mode being played (null while the start menu is up). #practice or #versus in the address skips the menu (tests use #fixed: the Practice range). */
 let mode: Mode | null = null;
 /** In a match (against the AI or a friend), not the Practice range. */
-const isMatch = () => mode === "versus" || mode === "online" || mode === "guided" || mode === "watch";
+const isMatch = () => mode === "versus" || mode === "online" || mode === "guided" || mode === "watch" || mode === "siege";
 /** In a match you play: a replay (S6) is looked at, never played. */
 const playing = () => isMatch() && mode !== "watch";
 /** A gun slot's match id, and its reload in ticks. */
 const gid = (i: number) => EMP[i]?.id ?? i;
 const rl = (i: number) => reload[gid(i)] ?? 0;
-const hashMode: Mode | null = location.hash.includes("guided") ? "guided" : location.hash.includes("versus") ? "versus" : location.hash.includes("practice") || FIXED ? "practice" : null;
+const hashMode: Mode | null = location.hash.includes("siege=") ? "siege" : location.hash.includes("guided") ? "guided" : location.hash.includes("versus") ? "versus" : location.hash.includes("practice") || FIXED ? "practice" : null;
 // #versus=squire (or knight, warlord) picks the difficulty too.
 for (const d of ["squire", "knight", "warlord"] as const) if (location.hash.includes(`versus=${d}`)) difficulty = d;
 /** The match as the worker last reported it (Versus AI only). */
@@ -413,7 +430,9 @@ let current = 0;
 const aims: AimState[] = ASHWRIGHT_SLOTS.map((e) => restAim(e, WEAPONS[e.weapon]));
 /** Where the player wants the weapon to point; the weapon turns towards it at its own rate. */
 const wanted: AimState[] = aims.map((a) => ({ ...a }));
-const fov: number[] = ASHWRIGHT_SLOTS.map((e) => WEAPONS[e.weapon].fov[1] * 0.8);
+/** How wide a gun's view opens: closer on a phone held sideways, whose picture is a wide strip a few centimetres high. */
+const openFov = (w: { fov: readonly [number, number] | readonly number[] }) => w.fov[1] * (innerHeight < 520 && innerWidth > innerHeight ? 0.6 : 0.8);
+const fov: number[] = ASHWRIGHT_SLOTS.map((e) => openFov(WEAPONS[e.weapon]));
 let fuseTicks = 0; // mortar: 0 means burst on impact
 /**
  * Aim help: the first part of the flight, your last shot's trail and where it
@@ -626,7 +645,11 @@ worker.onmessage = (e: MessageEvent<FromWorker>) => {
     timeline.push(m.frame);
     const reported = m.match ? m.match.structures : m.structures;
     if (reported) eyeHud.structures(reported);
-    if (m.match) onMatch(matchPatch ? { ...m.match, ...matchPatch } : m.match);
+    if (m.match) {
+      if (mode === "show") onShow(m.match);
+      else onMatch(matchPatch ? { ...m.match, ...matchPatch } : m.match);
+    }
+    worldShown();
     practiceReg = m.reg;
     syncRegister();
     if (m.bridges) onBridges(m.bridges);
@@ -710,6 +733,7 @@ function onFrame(f: FrameData) {
       if (a >= 0) shotLanded(a, b, c, d);
       if (a >= 0 && a - BASE >= 0 && a - BASE < EMP.length) {
         landing[a - BASE] = { x: b, y: c, z: d, tick: f.tick }; // (an unmanned shot's is -(id + 1))
+        noteFall(a - BASE, b, c, d);
         marksAt[a - BASE] = now;
         // Your ball, chain or grapeshot came down: its tally closes a moment later, counting the stones around here.
         if (tally && !tally.landed && tally.emp === a) Object.assign(tally, { x: b, y: c, z: d, landed: true, until: clock() + 2600 });
@@ -895,19 +919,24 @@ function showTally() {
   if (!tally) return;
   const down = Math.max(0, foesDown() - tally.down0);
   const parts: string[] = [];
-  if (tally.guns) parts.push(tally.guns === 1 ? "gun silenced" : `${tally.guns} guns silenced`);
-  if (tally.stones) parts.push(`${tally.stones} ${tally.stones === 1 ? "stone" : "stones"} down`);
-  if (down) parts.push(`${down} ${down === 1 ? "man" : "men"} down`);
-  if (tally.crew) parts.push(`${tally.crew} of their crew`);
-  if (tally.masons) parts.push(tally.masons === 1 ? "a mason" : `${tally.masons} masons`);
-  if (tally.boys) parts.push(tally.boys === 1 ? "a powder boy" : `${tally.boys} powder boys`);
+  // Men (whoever they were), then masonry worth the name. A gun silenced is the sergeant's to say.
+  const men = down + tally.crew + tally.masons + tally.boys;
+  if (men) parts.push(`${men} ${men === 1 ? "man" : "men"} down`);
+  if (tally.stones >= 20) parts.push(`${tally.stones} stones down`);
   tally = null;
   if (!parts.length) return;
   parts[0] = parts[0][0].toUpperCase() + parts[0].slice(1);
+  // One result a shot: a trick shot's banner still up takes the count under it.
+  const trick = $("trick");
+  if (!trick.hidden) {
+    trick.querySelector("small")?.remove();
+    const s = document.createElement("small");
+    s.textContent = parts.join(", ");
+    trick.append(s);
+    return;
+  }
   const el = $("tally");
   el.textContent = parts.join(", ");
-  // One result at a time under the match bar: the tally takes the place of a trick shot's banner.
-  $("trick").hidden = true;
   el.hidden = false;
   el.classList.remove("show");
   void el.offsetWidth; // restart the fade
@@ -1057,6 +1086,8 @@ function ridePose(now: number, dt: number): CameraPose | null {
 let aimAcc = 0;
 /** Key aiming has weight: each axis's speed, as a share of the gun's top turning speed (signed). */
 const keyVel = { yaw: 0, pitch: 0 };
+/** When the keys last turned a gun: someone who aims with them is not asked for a mouse. */
+let keyAimAt = -1e9;
 
 /** Ease a key-driven speed towards its target: `up` a tick while gathering speed, `down` a tick while slowing or turning back. */
 function easeSpeed(v: number, target: number, up: number, down: number): number {
@@ -1085,6 +1116,7 @@ function aimTick() {
   const K = w.keys;
   const top = K.rate * (fine ? w.fine : 1);
   const up = K.rate / (K.spinUp * 60), down = K.rate / (K.coast * 60);
+  if (keyYaw || keyPitch) keyAimAt = performance.now();
   keyVel.yaw = easeSpeed(keyVel.yaw, keyYaw * top, up, down);
   keyVel.pitch = easeSpeed(keyVel.pitch, keyPitch * top, up, down);
   // A stick turns it directly: how far it is pushed sets the speed.
@@ -1176,6 +1208,8 @@ function fire(charge = 1, pitch?: number) {
   send({ t: "input", input: { kind: "fire", emplacement: gid(current), yaw: a.yaw, pitch: pitch ?? a.pitch, charge, fuse: fuseTicks, spin: e.weapon === "longGun" ? spin : Spin.None } });
   reload[gid(current)] = weaponOf(e).reload; // until the worker confirms
   if (isMatch()) firePending.set(gid(current), performance.now() + 1500);
+  // A phone that can gives the hand a kick.
+  if (touch) navigator.vibrate?.(e.weapon === "mortar" ? 34 : 18);
 }
 
 /**
@@ -1339,27 +1373,14 @@ function mortarLay(e: Emplacement, m: number, yaw: number): { pitch: number; cha
   return { pitch: t.pitch[i] + (t.pitch[i + 1] - t.pitch[i]) * f, charge: t.charge[i] + (t.charge[i + 1] - t.charge[i]) * f, range: R };
 }
 
-const chargeBox = $("charge"), chargeFill = $("charge-fill"), chargeLast = $("charge-last"), chargeText = $("charge-text");
-let chargeShown = "";
-/** The charge gauge under the view while the mortar is yours to fire: the needle, where you let go last time, and the range. */
+const charge = new ChargeArc($("app"));
+/** The charge drawn round the sight while the mortar is yours to fire: the needle, where you let go last time, and the range. */
 function updateCharge(now: number) {
   const e = EMP[current];
   const show = mode !== null && view === "sight" && !ride && !follow && !e.empty && e.weapon === "mortar";
-  if (chargeBox.hidden === show) chargeBox.hidden = !show;
-  if (!show) return;
+  if (!show && charge.root.hidden) return;
   const fired = now < firedAt.until;
-  const n = needle >= 0 ? needle : fired ? firedAt.needle : 0;
-  chargeFill.style.transform = `scaleX(${n.toFixed(4)})`;
-  const last = lastNeedle[current];
-  chargeLast.hidden = last < 0;
-  if (last >= 0) chargeLast.style.left = `${(last * 100).toFixed(2)}%`;
-  const t = rangeTable(e), N = t.range.length - 1;
-  const text = isOut(current) ? "Knocked out" : needle >= 0 ? `${Math.round(chargeRange)} m` : fired ? `Fired at ${Math.round(firedAt.range)} m` : rl(current) > 0 ? "Reloading" : `Hold Space to charge: ${Math.round(nearestClear(e, aims[current].yaw))} to ${Math.round(t.range[N])} m`;
-  if (text !== chargeShown) {
-    chargeShown = text;
-    chargeText.textContent = text;
-  }
-  chargeBox.classList.toggle("on", needle >= 0);
+  charge.update({ show, n: needle >= 0 ? needle : fired ? firedAt.needle : -1, last: lastNeedle[current], text: needle >= 0 ? `${Math.round(chargeRange)} m` : fired ? `${Math.round(firedAt.range)} m` : "", ready: !isOut(current) && rl(current) === 0, near: show ? nearestClear(e, aims[current].yaw) : 0, far: show ? rangeTable(e).range[rangeTable(e).range.length - 1] : 1 });
 }
 
 /** Every gun for the minimap: world x, z and its mark (armed, the one you ride, knocked out, an empty slot). */
@@ -1580,7 +1601,8 @@ let testHold = false;
 
 function cameraPose(now: number, dt: number): CameraPose {
   if (testCamera) return { mode: "free", ...testCamera };
-  if (mode === null) return titlePose(now);
+  if (mode === null || mode === "show") return titlePose(now);
+  if (front.page === "brief" || front.page === "end") return platePose();
   if (ride) {
     const p = ridePose(now, dt);
     if (p) return p;
@@ -1674,7 +1696,7 @@ let windRingAt: { x: number; y: number; z: number } | null = null;
 function updateAimHelp() {
   windRingAt = null;
   const e = EMP[current], w = weaponOf(e), a = aims[current];
-  const showing = view === "sight" && !follow && !ride && !e.empty;
+  const showing = view === "sight" && !follow && !ride && !e.empty && mode !== "show" && !front.page;
   aimHit = null;
   let marker: { x: number; y: number; z: number; nx?: number; ny?: number; nz?: number } | null = null;
   if (!showing) {
@@ -1845,19 +1867,44 @@ function describeHit(h: PathHit | null): string {
   return `${what}, ${Math.round(dist)} m`;
 }
 
+/** A camera before a castle, set to the right of the page's words on a wide screen: from `a` radians off its front, r metres out. */
+function plate(castle: 0 | 1, a: number, r: number, h: number): CameraPose {
+  const cz = castle === 0 ? 0 : -DIST, dir = castle === 0 ? -1 : 1;
+  const x = Math.sin(a) * r, z = cz + dir * Math.cos(a) * r;
+  // Look to the left of it, so the castle stands clear of the words.
+  const wide = canvas.clientWidth / Math.max(1, canvas.clientHeight) > 1.15 && canvas.clientWidth > 640;
+  const dx = -x / r, dz = (cz - z) / r, off = wide ? r * 0.24 : 0;
+  // Upright, the words are below: look lower, and the castle stands above them.
+  return { mode: "free", x, y: h, z, tx: dz * off, ty: wide ? 7.5 : canvas.clientHeight > canvas.clientWidth ? -9 : 7.5, tz: cz - dx * off, fov: canvas.clientHeight < 520 && wide ? 35 : 45 };
+}
+
 /**
- * The title screen's camera (before a mode is chosen): a slow circuit of the
- * valley at the height of the hills, always looking over the field between
- * the castles, so the menu sits over a living view.
+ * The title's pictures: a few slow plates of a living battle, turned like the pages of a book (turnPlates),
+ * each a castle or the bridge between them, never closer than the walls.
  */
+const PLATES: Array<(t: number) => CameraPose> = [
+  (t) => plate(0, 0.62 - t * 0.004, 73, 15),
+  (t) => plate(1, -0.58 + t * 0.004, 76, 21),
+  // The middle bridge from the bank, where the two sides meet.
+  (t) => ({ mode: "free", x: 33 - t * 0.12, y: 7.5, z: -47, tx: canvas.clientWidth > canvas.clientHeight ? 14 : 0, ty: canvas.clientWidth > canvas.clientHeight ? 2 : -5, tz: -76, fov: 45 }),
+  (t) => plate(0, -0.95 + t * 0.004, 82, 26),
+];
 function titlePose(now: number): CameraPose {
-  const t = now / 1000;
-  const a = 0.35 + t * 0.02;
-  // Above the trees on a loop round the valley floor; looking ahead along the valley, so the hills and the sky fill the top of the frame.
-  const x = Math.sin(a) * 58, z = -75 - Math.cos(a) * 100;
-  const y = 24 + 4 * Math.sin(t * 0.05);
-  const b = a + 1.1;
-  return { mode: "free", x, y, z, tx: Math.sin(b) * 29, ty: 5, tz: -75 - Math.cos(b) * 50, fov: 50 };
+  if (!plateSince) plateSince = now;
+  return PLATES[plateNo % PLATES.length]((now - plateSince) / 1000);
+}
+/** Every so often the picture fades into the paper and the next comes up. */
+function turnPlates(now: number) {
+  if (mode !== "show" || document.body.classList.contains("unlit") || FIXED) return;
+  if (!plateTurning && now - plateSince > PLATE_MS) {
+    plateTurning = now;
+    document.body.classList.add("turning");
+  } else if (plateTurning && now - plateTurning > 1200) {
+    plateTurning = 0;
+    plateNo++;
+    plateSince = now;
+    document.body.classList.remove("turning");
+  }
 }
 
 /** The weapon panel's reload bar lights up for a moment when the gun is loaded. */
@@ -2165,6 +2212,7 @@ function renderHousehold() {
 function openHousehold() {
   if (!playing() || !matchInfo?.household) return;
   hhPanel.hidden = false;
+  document.exitPointerLock?.(); // its buttons are for the mouse
   hhShown = "";
   renderHousehold();
 }
@@ -2536,8 +2584,10 @@ hud.sound.addEventListener("click", () => {
   updateHud(true);
 });
 /** Start (or restart) a mode: the worker builds a fresh world for it. Online, `net` says which castle is yours and the host's seed. */
-function startMode(m: Mode, net?: OnlineStart, replay?: ReplayFile) {
+function startMode(m: Mode, net?: OnlineStart, replay?: ReplayFile, siegeId?: string) {
   const first = mode === null;
+  siege = m === "siege" ? marchSiege(siegeId ?? siege?.id ?? SIEGES[0].id) : null;
+  unlit(true);
   if (mode === "online" && m !== "online") void online.leave();
   endFlow = null;
   filmAbandon();
@@ -2555,10 +2605,11 @@ function startMode(m: Mode, net?: OnlineStart, replay?: ReplayFile) {
   $("online").hidden = true;
   $("gone").hidden = true;
   document.body.classList.remove("title-screen");
+  document.body.classList.toggle("watching", m === "watch");
   $("end").hidden = true;
   $("mode-name").textContent = m === "versus" ? `Versus AI: ${AI_LEVELS[difficulty].name}` : m === "guided" ? "Guided match" : m === "online" ? `Against ${friendName}` : m === "watch" && replay ? `Replay: ${describeLog(replay)}` : "Practice range";
   $("keep-theirs-name").textContent = m === "online" ? "Their keep" : "Enemy keep";
-  const match = m === "versus" || m === "online" || m === "guided" || m === "watch";
+  const match = m === "versus" || m === "online" || m === "guided" || m === "watch" || m === "siege";
   $("matchbar").hidden = !match;
   $("command").hidden = !match || m === "watch";
   // The Practice range's command card holds only the marks row (it shows once there is a mark).
@@ -2574,7 +2625,7 @@ function startMode(m: Mode, net?: OnlineStart, replay?: ReplayFile) {
   $("netline").hidden = m !== "online";
   $("more").hidden = m !== "practice";
   // Online, a restart would leave the friend's page behind: a new match goes through the lobby.
-  $("reset").hidden = m === "online" || m === "watch";
+  $("reset").hidden = m !== "practice";
   $("reset").textContent = match ? "Restart the match" : "Rebuild the castles";
   $("menu-back").hidden = false;
   matchInfo = null;
@@ -2590,12 +2641,13 @@ function startMode(m: Mode, net?: OnlineStart, replay?: ReplayFile) {
   moments.reset();
   recorder.reset();
   feats.me = ME;
+  newFeats = [];
   updateBridges();
   view = m === "watch" ? "overview" : "sight";
   ready = false;
   if (rendererReady) $("loading").hidden = false;
-  const setup: MatchSetup = m === "versus" ? { difficulty } : m === "online" && net ? { team: net.team, delay: net.delay } : {};
-  const seed = m === "online" && net ? net.seed : m === "watch" && replay ? replay.setup.opts.seed : SEED;
+  const setup: MatchSetup = m === "siege" && siege ? { siege: siege.id } : m === "versus" ? { difficulty } : m === "online" && net ? { team: net.team, delay: net.delay } : {};
+  const seed = m === "online" && net ? net.seed : m === "watch" && replay ? replay.setup.opts.seed : m === "siege" && siege ? dailyDay(siege.id) ?? SEED + siege.n * 10 + ((march[siege.id]?.tries ?? 0) % 5) : m === "show" ? SEED + 100 + (shows++ % 9) : SEED;
   knockSeed = seed;
   knockShots.fill(0);
   knocks.fill(null);
@@ -2607,8 +2659,11 @@ function startMode(m: Mode, net?: OnlineStart, replay?: ReplayFile) {
     send({ t: "reset", gen, mode: m, seed, minions: MINIONS, setup, replay });
   }
   // M3: a match starts with its emplacements as built (empty slots empty); your guns are your castle's eight.
-  MATCH_EMPLACEMENTS.forEach((e, i) => Object.assign(ALL_EMP[i], e, { upgrade: undefined }));
+  const built = siege ? siegeOptions(siege.rules, seed, layout) : m === "watch" && replay ? replay.setup.opts : null;
+  MATCH_EMPLACEMENTS.forEach((e, i) => Object.assign(ALL_EMP[i], e, { upgrade: undefined, empty: undefined }, built?.emplacements?.[i] ?? {}));
+  renderer.setRuins(built?.ruin ?? []);
   EMP = match ? ALL_EMP.slice(BASE, BASE + SLOTS) : ASHWRIGHT_EMPLACEMENTS;
+  if (siege) current = siege.ride;
   if (current >= EMP.length || EMP[current].empty) current = 0;
   aims.forEach((_, i) => {
     if (i >= EMP.length) return;
@@ -2636,7 +2691,7 @@ function startMode(m: Mode, net?: OnlineStart, replay?: ReplayFile) {
   sound.setStorm(0, 0);
   // The first-match guide (the test clock's screenshots leave it out).
   // In the guided match the coach takes the checklist's place.
-  guide.start(FIXED || m === "guided" || m === "watch" ? null : match ? "match" : "practice");
+  guide.start(null);
   coach.start(m === "guided" && !FIXED, ME);
   keepsShown = [3, 3];
   floorShown = [1, 1];
@@ -2644,12 +2699,13 @@ function startMode(m: Mode, net?: OnlineStart, replay?: ReplayFile) {
   showKeeps([3, 3], [1, 1], false);
   advice = { lastBuild: 0, at: -1e9, count: 0, built: 0 };
   if (!match) rangeMan();
-  if (m === "watch") showNote("Watching a replay: look around (Tab for the overview); nothing you do reaches the match", 5000);
+  if (m === "watch") slip("Watching a replay. Tab for the whole valley.", 5000);
   else if (match) {
     // Who you face, which castle is yours and how to win: the opening card says it (ui/intro.ts).
     send({ t: "input", input: { kind: "man", emplacement: gid(current) } });
   }
   opening.start(m);
+  dress(m, replay);
   if (m === "online") {
     online.onGone = () => offerTakeover();
     online.onBack = () => friendBack();
@@ -2681,11 +2737,7 @@ $("gone-menu").addEventListener("click", () => {
   $("gone").hidden = true;
   void online.leave();
   // That match is over for this page: there is no going back to it.
-  $("menu").hidden = false;
-  $("choices").hidden = false;
-  $("online").hidden = true;
-  $("menu-back").hidden = true;
-  surrenderBtn.hidden = true;
+  leaveField();
 });
 
 /**
@@ -2713,7 +2765,7 @@ function syncArms(arms: Int8Array) {
       const wd = weaponOf(e);
       aims[slot] = restAim(e, wd);
       wanted[slot] = { ...aims[slot] };
-      fov[slot] = wd.fov[1] * 0.8;
+      fov[slot] = openFov(wd);
       shotCam[slot] = kind === "mortar";
       reload[i] = 0;
     }
@@ -2757,7 +2809,7 @@ function resetLocal() {
 }
 
 $("reset").addEventListener("click", () => {
-  if (mode) startMode(mode);
+  if (mode) again();
 });
 
 // ---- the start menu, the match and the end screen ----------------------------------
@@ -2844,6 +2896,7 @@ const online = new Online(
   (st) => {
     sound.ui("click");
     startMode("online", st);
+    takeField(true);
   },
   (text, ms) => showNote(text, ms),
 );
@@ -2858,6 +2911,7 @@ $("online-back").addEventListener("click", () => {
   void online.leave();
   $("online").hidden = true;
   $("choices").hidden = false;
+  openTitle();
 });
 $("menu-btn").addEventListener("click", () => {
   // The end screen has its own ways on: the menu never opens behind it.
@@ -2871,10 +2925,13 @@ $("menu-btn").addEventListener("click", () => {
   $("menu-save").hidden = !playing();
   $<HTMLButtonElement>("menu-btn").blur();
   document.exitPointerLock?.();
+  pausePage();
 });
 $("menu-back").addEventListener("click", () => {
   $("menu").hidden = true;
+  if (front.page === "pause") front.hide();
   setPause(false);
+  if (wantMouse && view === "sight" && !estate.wheelOpen && mode !== "watch" && mode !== "show") takeMouse();
 });
 // The quality pass: each time the menu opens, its records and its "Paused" line; a tip that changes every 9 s while it shows, and every 6 s on the loading screen.
 fillIcons($("menu"));
@@ -2898,6 +2955,11 @@ const onShown = (el: HTMLElement, fn: () => void) => {
 onShown($("menu"), onMenuShown);
 onShown($("loading"), () => loadTip.show());
 $("end-again").addEventListener("click", () => {
+  if (mode === "siege" || mode === "versus") {
+    $("end").hidden = true;
+    again();
+    return;
+  }
   if (mode === "guided") {
     // A win moves on to Versus AI at the Squire; a loss or a draw tries the guided match again.
     if (matchInfo?.result?.winner === ME) {
@@ -2934,7 +2996,7 @@ function saveLog(): Promise<string> {
 async function saveReplay() {
   if (!playing()) return;
   const text = await saveLog();
-  showNote((await downloadText(text, replayFileName())) ? "Replay saved" : "Replay not saved", 2500);
+  slip((await downloadText(text, replayFileName())) ? "Replay saved" : "Replay not saved", 2500);
 }
 $("end-save").addEventListener("click", () => void saveReplay());
 $("menu-save").addEventListener("click", () => void saveReplay());
@@ -2948,6 +3010,7 @@ function watchText(text: string): boolean {
     return false;
   }
   startMode("watch", undefined, r.log);
+  takeField(true);
   return true;
 }
 $("replay-go").addEventListener("click", () => {
@@ -2962,16 +3025,22 @@ $<HTMLInputElement>("replay-file").addEventListener("change", async (ev) => {
   const r = await readReplayFile(file);
   const why = $("replay-why");
   why.hidden = r.ok;
-  if (!r.ok) why.textContent = r.why;
-  else startMode("watch", undefined, r.log);
+  if (!r.ok) {
+    why.textContent = r.why;
+    slip(r.why, 6000, "bad");
+  } else {
+    startMode("watch", undefined, r.log);
+    takeField(true);
+  }
 });
 const watch = new Watch({
   send,
   pause: (on) => setPause(on),
-  back: () => $("menu-btn").click(),
+  back: () => openTitle(),
   gate: !FIXED,
 });
-$("end-practice").addEventListener("click", () => startMode("practice"));
+$("end-practice").textContent = "Leave the field";
+$("end-practice").addEventListener("click", () => leaveField());
 $("end-look").addEventListener("click", () => {
   $("end").hidden = true;
   view = "overview";
@@ -3142,8 +3211,8 @@ function updateStorm() {
   box.hidden = false;
   box.classList.toggle("ours", mine);
   box.classList.toggle("theirs", !mine);
-  $("storm-title").textContent = mine ? (holding ? "Storming the enemy courtyard" : "Your storm is held up") : holding ? "Your courtyard is being stormed" : "The enemy storm is held up";
-  $("storm-count").textContent = `${a} against ${d}, ${held} of ${of} s`;
+  $("storm-title").textContent = mine ? (holding ? "We hold their yard" : "Held up in their yard") : holding ? "They are in our yard" : "Held off in our yard";
+  $("storm-count").textContent = `${a} men to ${d}, ${held} of ${of} seconds`;
   $("storm-fill").style.transform = `scaleX(${Math.min(1, info.storm[c] / info.stormHold)})`;
 }
 
@@ -3209,10 +3278,11 @@ function onMatch(info: MatchInfo) {
     clearTimeout(endTimer);
     if (r.reason === "keep" || r.reason === "storm") sound.matchEnd(r.winner === ME);
     // Against the AI a blow's last moment is shown before the end screen (S4); a surrender, the clock or a draw has no blow to show.
-    if ((mode === "versus" || mode === "guided") && r.winner !== -1 && (r.reason === "keep" || r.reason === "storm")) {
+    if (r.winner === ME && siege) voice.say(siege.rules.goal.kind === "hold" ? "That is the bell. They are going home." : r.reason === "storm" ? "The yard is ours!" : r.reason === "keep" ? "Down it comes!" : "That is that. Well shot, captain.", { prio: 3, tone: "good", key: "won", ms: 5200 });
+    if ((mode === "versus" || mode === "guided" || mode === "siege") && r.winner !== -1 && (r.reason === "keep" || r.reason === "storm")) {
       endFlow = { tick: r.tick, at: clock(), clip: null };
       showNote("The last blow", 6000);
-    } else endTimer = setTimeout(showEnd, FIXED ? 0 : r.reason === "surrender" ? 300 : 2600);
+    } else endTimer = setTimeout(showEnd, FIXED ? 0 : r.reason === "surrender" ? 300 : r.reason === "goal" ? 4600 : 2600);
   }
 }
 
@@ -3322,7 +3392,7 @@ function organNotes(prev: MatchInfo, info: MatchInfo) {
   });
   info.organs[FOE].forEach((o, k) => {
     if (prev.organs[FOE][k].up && !o.up) {
-      showMachineToast(ORGAN_THEIRS[k]);
+      if (talks("works")) voice.say(`${ORGAN_THEIRS[k]}.`, { prio: 1, tone: "good", key: ORGAN_THEIRS[k] });
       logMoment(ORGAN_THEIRS[k]);
     }
   });
@@ -3447,7 +3517,7 @@ function nudgeBuild(info: MatchInfo) {
 /** Paused by the player (P, or the menu): Versus AI and the Practice range only (a friend's match never waits for a menu). */
 let userPause = false;
 function setPause(on: boolean) {
-  if (on && mode !== "versus" && mode !== "practice" && mode !== "guided" && mode !== "watch") return;
+  if (on && mode !== "versus" && mode !== "practice" && mode !== "guided" && mode !== "watch" && mode !== "siege") return;
   if (userPause === on) return;
   userPause = on;
   watch.setPaused(on);
@@ -3472,6 +3542,7 @@ function endLine(r: NonNullable<MatchInfo["result"]>): { short: string; long: st
   }
   const won = r.winner === ME;
   if (r.reason === "time") return won ? { short: "Time: you held out better", long: "Time was called at 25:00: your keep stood taller (or less battered) than theirs." } : { short: "Time: they held out better", long: "Time was called at 25:00: their keep stood taller (or less battered) than yours." };
+  if (r.reason === "goal") return { short: "The order is carried out", long: siege?.won ?? "The order is carried out." };
   if (r.reason === "surrender") return won ? { short: "The enemy surrendered", long: mode === "online" ? `${friendName} surrendered.` : "The enemy surrendered." } : { short: "You surrendered", long: "You gave up the match." };
   if (r.reason === "storm") return won ? { short: "The enemy courtyard is yours", long: "Your men held the enemy courtyard." } : { short: "Your courtyard has fallen", long: "The enemy held your courtyard." };
   return won ? { short: "The enemy keep has fallen", long: "The enemy keep's banner is on the ground." } : { short: "Your keep has fallen", long: "Your keep's banner is on the ground." };
@@ -3488,7 +3559,7 @@ function showEnd() {
   if (!info || !info.result || !playing()) return;
   const r = info.result;
   $("end-title").textContent = r.winner === ME ? "Victory" : r.winner === FOE ? "Defeat" : "Draw";
-  $("end-them").textContent = mode === "online" ? friendName : "Enemy";
+  $("end-them").textContent = mode === "online" ? friendName : "Theirs";
   $("end-again").textContent = mode === "online" ? "Back to the lobby" : "Play again";
   $("end-line").textContent = `${endLine(r).long} ${clockText(r.tick)} on the clock.`;
   // M6: the guided match's own end screen (a win moves on to Versus AI at the Squire).
@@ -3540,7 +3611,9 @@ function showEnd() {
     ["Storms begun", st ? st[a].stormsBegun : "", st ? st[b].stormsBegun : ""],
     ["Shots fired", info.shots[a], info.shots[b]],
   ];
-  renderTable($("end-table"), rows);
+  // Only what happened: a row nobody has anything in says nothing, nor does gold where there is none to spend.
+  const gold = showsNow().build;
+  renderTable($("end-table"), rows.filter(([label, a, b]) => (gold || !/^Gold/.test(label)) && ![a, b].every((v) => v === 0 || v === "" || v === "none")));
   const log = $("end-log");
   log.textContent = "";
   log.hidden = matchLog.length === 0;
@@ -3561,6 +3634,7 @@ function showEnd() {
   setFilmStatus(filmOk ? filmNote(clips) : "");
   $("end").hidden = false;
   document.exitPointerLock?.();
+  endPage();
 }
 
 /** A bridge's road as the player sees it ("Left", "Centre", "Right"; k indexes the layout's bridges). */
@@ -3613,12 +3687,18 @@ function toggleNav(on = !navOn) {
 const navBox = $<HTMLInputElement>("navbox");
 navBox.addEventListener("change", () => toggleNav(navBox.checked));
 
-/** A feat earned for the first time: one short line in the corner, never over the middle of the screen. */
+/** Feats earned for the first time in this match: they wait for its last page, so a battle is not interrupted for them. */
+let newFeats: string[] = [];
+/** On the range, which has no last page: one short line in the corner, never over the middle of the screen. */
 let featTimer: ReturnType<typeof setTimeout> | undefined;
 let featToastMs = 5200;
 // The quality pass: the toast lives in the weapon card, just above it whatever the card's height (never on the guide panel).
 document.querySelector(".weapon")?.appendChild($("feat-toast"));
 function showFeatToast(list: Array<{ def: FeatDef; value: number }>) {
+  if (mode !== "practice") {
+    for (const x of list) if (!newFeats.includes(x.def.name)) newFeats.push(x.def.name);
+    return;
+  }
   const el = $("feat-toast");
   $("feat-toast-tag").textContent = "Feat";
   const { def, value } = list[0];
@@ -3628,20 +3708,6 @@ function showFeatToast(list: Array<{ def: FeatDef; value: number }>) {
   el.hidden = false;
   el.classList.remove("show");
   void el.offsetWidth; // restart the slide
-  el.classList.add("show");
-  clearTimeout(featTimer);
-  featTimer = setTimeout(() => (el.hidden = true), featToastMs);
-}
-
-/** 3.5: one short line in the feat toast's place for something you did to their castle ("Their bell is down"). */
-function showMachineToast(text: string) {
-  const el = $("feat-toast");
-  $("feat-toast-tag").textContent = "Machines";
-  $("feat-toast-name").textContent = text;
-  $("feat-toast-hint").textContent = "";
-  el.hidden = false;
-  el.classList.remove("show");
-  void el.offsetWidth;
   el.classList.add("show");
   clearTimeout(featTimer);
   featTimer = setTimeout(() => (el.hidden = true), featToastMs);
@@ -3666,7 +3732,10 @@ function showBook() {
     const hint = document.createElement("span");
     hint.textContent = def.hint;
     const meta = document.createElement("i");
-    meta.textContent = record ? [bestText(def, record) && `best ${bestText(def, record)}`, record.first].filter(Boolean).join(", ") : "";
+    // "Your best 8 men, first on 22 December"
+    const day = record ? /^(\d+)-(\d+)-(\d+)$/.exec(record.first) : null;
+    const best = record ? bestText(def, record) : "";
+    meta.textContent = record ? `${best ? `Your best ${best}, first` : "First"}${day ? ` on ${dateWords(dayNumber(+day[1], +day[2], +day[3]))}` : " some time ago"}` : "";
     li.append(name, hint, meta);
     list.append(li);
   }
@@ -3704,16 +3773,23 @@ function underFirePulse(strong: boolean) {
   if (underFire.take(strong)) pulseUnderFire($("underfire"), strong);
 }
 function showNote(text: string, ms: number, tone: NoteTone = noteTone(text)) {
+  // The battle talks through the sergeant, and only while you are in it: not behind a page, in the title's war, a clip or a replay.
+  if (mode === null || mode === "show" || mode === "watch" || front.page || photo || player.playing) return;
+  const r = reword(text, tone);
+  if (r && !muted(siege?.id ?? null, r.text) && (!r.about || talks(r.about))) voice.say(r.text, { prio: r.prio, tone, key: r.text });
+  if (isUnderFireNote(text, tone) && !matchInfo?.result) underFirePulse(false);
   lastNoteAt = performance.now();
+  void ms;
+}
+/** A slip of paper in the corner: what the page itself has to say (a saved file, a setting), never the battle. */
+function slip(text: string, ms: number, tone: NoteTone = "info") {
   const note = $("note");
-  if (noteTrail.show(text, ms, tone)) drawNoteTrail();
   note.textContent = text;
   note.classList.remove("tone-bad", "tone-good", "tone-info");
-  note.classList.add(`tone-${tone}`);
+  note.classList.add("slip", `tone-${tone}`);
   note.hidden = false;
   clearTimeout(noteTimer);
   noteTimer = setTimeout(() => (note.hidden = true), ms);
-  if (isUnderFireNote(text, tone) && !matchInfo?.result) underFirePulse(false);
 }
 $("more").addEventListener("click", () => send({ t: "input", input: { kind: "minions", count: 6 } }));
 const help = $("help");
@@ -3787,11 +3863,18 @@ function syncRegister() {
   for (const m of marks) {
     now.set(m.n, m.made);
     if (marksSeen.get(m.n) !== m.made && mode !== null) {
-      showNote(`Marked: ${m.place} (your guns watch it)`, 2200);
+      if (volleyWait > performance.now()) volleyOn = m.n;
+      else showNote(`Marked: ${m.place} (your guns watch it)`, 2200);
       guide.mark("mark");
     }
   }
   marksSeen = now;
+  if (volleyOn > 0) {
+    const n = volleyOn;
+    volleyOn = 0;
+    volleyWait = 0;
+    orderSalvo(n);
+  }
 }
 
 /** T: mark where the last shot of the gun you ride landed, while it may be marked (5 s). */
@@ -3882,6 +3965,7 @@ const keyHintsBox = $<HTMLInputElement>("keyhints-box");
 keyHintsBox.checked = keyHints.on;
 keyHintsBox.addEventListener("change", () => {
   keyHints.setEnabled(keyHintsBox.checked);
+  hints.on = keyHintsBox.checked;
   keyHints.update(keyHintState(false));
 });
 function keyHintState(blocked: boolean) {
@@ -3914,8 +3998,17 @@ function countKeyUses(p: ReturnType<typeof input.read>, blocked: boolean, salvo:
   if (blocked || mode === null) return;
   const sight = view === "sight" && !ride;
   if (sight && p.fire && !estate.wheelOpen) keyHints.use("fire");
+  if (p.fire || p.weapon >= 0 || p.next || p.prev || p.overview || input.mouseX || input.mouseY) actedAt = clock();
+  if (sight && p.fire && !estate.wheelOpen && rl(current) === 0) {
+    hints.use(EMP[current]?.weapon === "mortar" ? "charge" : "fire");
+    if (input.clickRefused) hints.use("nomouse");
+  }
+  if (p.weapon >= 0 || p.next || p.prev) hints.use("guns");
+  if (p.overview) hints.use("table");
+  if (input.zoomHeld) hints.use("zoom");
   if (sight && input.zoomHeld && !prevZoomHeld) keyHints.use("zoom");
   prevZoomHeld = input.zoomHeld;
+  if (estate.wheelOpen && !prevWheelOpen) hints.use("build");
   if (estate.wheelOpen && !prevWheelOpen) keyHints.use(view === "overview" ? "ov-build" : "build");
   prevWheelOpen = estate.wheelOpen;
   if (salvo) keyHints.use("salvo");
@@ -3938,7 +4031,7 @@ mortarBox.addEventListener("change", () => syncRegister());
 /** K: the impact cam on or off (an inset on where your shot lands). */
 function toggleImpactCam(on = !impactEnabled()) {
   setImpactEnabled(on);
-  showNote(on ? "Impact cam on: a small view of where your shot lands" : "Impact cam off", 2400);
+  slip(on ? "Impact cam on: a small view of where your shot lands" : "Impact cam off", 2400);
 }
 bindImpactFrame($("impact"), (on) => document.body.classList.toggle("impact-swapped", on));
 
@@ -3971,10 +4064,7 @@ function calibrate(dt: number) {
     try {
       localStorage.setItem("keepfall.quality", tier);
     } catch {}
-    const note = $("note");
-    note.textContent = `Quality set to ${tier} for this machine. Change it under Controls.`;
-    note.hidden = false;
-    setTimeout(() => (note.hidden = true), 5000);
+    if (front.page) slip(`Picture quality set to ${tier} for this machine.`, 4500);
     return;
   }
   calib.tier--;
@@ -3998,10 +4088,7 @@ function pace(dt: number, now: number) {
       quality.value = TIER_ORDER[i - 1];
       renderer.setQuality(quality.value as QualityTier);
       renderer.resize();
-      const note = $("note");
-      note.textContent = `Frames stayed slow, so quality dropped to ${quality.value}. Change it under Controls.`;
-      note.hidden = false;
-      setTimeout(() => (note.hidden = true), 6000);
+      slip(`Frames stayed slow, so the picture is now ${quality.value}. Settings can put it back.`, 6000);
     }
   }
   if (r.scaleChanged) renderer.setRenderScale(SCALES[pacer.scaleIdx]);
@@ -4029,7 +4116,9 @@ function showError(msg: string) {
 
 /** Shake and a quick widening of the view after a burst, stronger when it is close. */
 function applyShake(pose: CameraPose, now: number) {
-  const age = (now - shake.at) / 1000;
+  if (mode === "show" || front.page) return; // a plate stands still
+  // Never before its burst: a burst that came late in a long frame is dated after the frame's own start, and the kick grows without end backwards.
+  const age = Math.max(0, (now - shake.at) / 1000);
   if (age > (shake.long ? 3.2 : 1.1) || (pose.mode !== "sight" && pose.mode !== "free")) return;
   const fall = Math.exp(-age / (shake.long ? 0.8 : 0.22));
   const amp = 0.03 * shake.s * fall;
@@ -4137,7 +4226,7 @@ function paintFilm(st: OverlayState, world: boolean) {
     }
     filmG.clearRect(0, 0, w, h);
     if (!world) {
-      filmG.fillStyle = "#000";
+      filmG.fillStyle = PAPER;
       filmG.fillRect(0, 0, w, h);
     }
     drawOverlay(filmG, w, h, st);
@@ -4147,7 +4236,7 @@ function paintFilm(st: OverlayState, world: boolean) {
     const { canvas: cv, g } = c;
     if (world) g.drawImage(renderer.surface, 0, 0, cv.width, cv.height);
     else {
-      g.fillStyle = "#000";
+      g.fillStyle = PAPER;
       g.fillRect(0, 0, cv.width, cv.height);
     }
     drawOverlay(g, cv.width, cv.height, st);
@@ -4186,6 +4275,9 @@ function filmEnded(completed: boolean) {
   if (!quiet && $("menu").hidden && matchInfo?.result) {
     $("end").hidden = false;
     setFilmStatus(completed ? "The film is over." : "Film stopped.");
+    // Back to where it was asked for: the last page, or its numbers.
+    if (filmPage) endPage();
+    else renderer.setInk(1, 0.6, { wash: 0, rule: 1 });
   }
   if (!rec) {
     resolve?.({ ok: false, ...base, why: saving ? "no recorder" : "not saving" });
@@ -4226,9 +4318,12 @@ function startFilm(saving: boolean, scale = 1): boolean {
   const reel = recorder.reel;
   if (!reel.length) return false;
   const r = matchInfo?.result ?? null;
+  const hex = (c: number) => `#${c.toString(16).padStart(6, "0")}`;
   const card = titleCard({
-    me: { name: "You", team: ME },
-    foe: { name: mode === "online" ? friendName : "Enemy", team: FOE },
+    place: siege ? siege.name : mode === "online" ? "Against a friend" : mode === "versus" ? "A skirmish" : "The range",
+    siege: !!siege,
+    me: { name: siege ? "Our guns" : "You", team: ME, cloth: hex(CLOTH[ME]) },
+    foe: { name: mode === "online" ? friendName : siege ? siege.lord.name : mode === "versus" ? `The ${AI_LEVELS[matchLevel].name}` : "The other castle", team: FOE, cloth: hex(CLOTH[FOE]) },
     winner: r ? r.winner : null,
     short: r ? endLine(r).short : "The match goes on",
     clock: clockText(r ? r.tick : (matchInfo?.tick ?? 0)),
@@ -4263,6 +4358,7 @@ function startFilm(saving: boolean, scale = 1): boolean {
   filmStarted = performance.now();
   $("end").hidden = true;
   document.exitPointerLock?.();
+  renderer.setInk(0, 0, { wash: 0 });
   if (!film.start(reel, card, { scale, saving })) {
     replayHold = false;
     send({ t: "pause", paused: paused || userPause });
@@ -4303,8 +4399,11 @@ function filmLoop(dt: number, p: { skip: boolean; mute: boolean }) {
   else requestAnimationFrame(frame);
 }
 
-/** Photo mode: a free camera over a paused replay or a waiting match. */
-let photo: { cam: PhotoCam; kind: "replay" | "match"; tick: number } | null = null;
+/**
+ * Photo mode: a free camera over a paused replay, a waiting match or the field after one. The page it was asked for from
+ * comes back after it, and so does the way the picture was drawn.
+ */
+let photo: { cam: PhotoCam; kind: "replay" | "match"; tick: number; page: "pause" | "end" | null; ink: { amount: number; wash: number; rule: number } } | null = null;
 let photoSaved = 0;
 
 function photoKind(): "replay" | "match" | null {
@@ -4315,12 +4414,26 @@ function photoKind(): "replay" | "match" | null {
   return userPause || replayHold ? "match" : null;
 }
 
-function enterPhoto(): boolean {
-  const kind = photoKind();
+/** "Take a picture", from the pause page or a battle's last page: the page steps aside, and the world waits. */
+function takePicture(): boolean {
+  const page = front.page;
+  if (photo || (page !== "pause" && page !== "end") || (mode === "online" && page === "pause")) return false;
+  front.hide();
+  $("menu").hidden = true;
+  if (page === "end" && mode !== "online") send({ t: "pause", paused: true });
+  return enterPhoto(page);
+}
+
+function enterPhoto(page: "pause" | "end" | null = null): boolean {
+  const kind = page ? "match" : photoKind();
   if (!kind || photo) return false;
   endRide();
   cancelCharge();
-  photo = { cam: PhotoCam.from(renderer.listener(), renderer.fov()), kind, tick: kind === "replay" ? player.at : -1 };
+  photo = { cam: PhotoCam.from(renderer.listener(), renderer.fov()), kind, tick: kind === "replay" ? player.at : -1, page, ink: renderer.inkSet };
+  // The mouse is free for the panel, and a drag on the field looks round.
+  input.dragLook = true;
+  document.exitPointerLock?.();
+  showPhotoLook(lookOf(photo.ink));
   if (kind === "match") {
     closeImpactCam();
     renderer.setInset(null, { x: 0, y: 0, w: 0, h: 0 }, false);
@@ -4331,6 +4444,7 @@ function enterPhoto(): boolean {
     renderer.setMortarAim(null, null, 0, true);
   }
   document.body.classList.add("photoing");
+  $("photo").classList.remove("moved");
   $("photo").hidden = false;
   // There is no clip to step in a waiting match.
   for (const id of ["photo-back", "photo-fwd", "photo-step-hint"]) $(id).hidden = kind !== "replay";
@@ -4342,9 +4456,39 @@ function leavePhoto(restore = true) {
   const ph = photo;
   if (!ph) return;
   photo = null;
+  photoWaits.splice(0).forEach((f) => f(null));
+  input.dragLook = false;
   document.body.classList.remove("photoing");
   $("photo").hidden = true;
-  if (restore && ph.kind === "replay" && player.playing) player.scrub(ph.tick);
+  if (!restore) return;
+  renderer.setInk(ph.ink.amount, ph.page ? 0.4 : 0, { wash: ph.ink.wash, rule: ph.ink.rule });
+  if (ph.kind === "replay" && player.playing) player.scrub(ph.tick);
+  if (ph.page === "pause") {
+    $("menu").hidden = false;
+    pausePage();
+  } else if (ph.page === "end") {
+    if (mode !== "online") send({ t: "pause", paused: paused || userPause });
+    endPage();
+  }
+}
+
+/** Painted, engraved, or coloured by hand. */
+function setPhotoLook(look: PhotoLook) {
+  if (!photo) return;
+  const k = PHOTO_LOOKS[look];
+  renderer.setInk(k.amount, 0.7, { wash: k.wash, rule: k.rule, from: [0.5, 0.5] });
+  showPhotoLook(look);
+}
+function showPhotoLook(look: PhotoLook) {
+  document.querySelectorAll<HTMLElement>("#photo [data-look]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.look === look)));
+}
+
+/** What is printed under a picture: where it was, and the day. */
+function plateWords(): { name: string; line: string } {
+  const s = siege ?? dressed, day = dayText(new Date());
+  const foe = s ? (dailyDay(s.id) === null ? s.lord.name.replace(/^The /, "the ") : "") : mode === "versus" ? `the ${AI_LEVELS[matchLevel].name}` : "";
+  const name = s ? s.name : mode === "practice" ? "The range" : mode === "online" ? "Against a friend" : "A skirmish";
+  return { name, line: foe ? `Against ${foe}, ${day}` : day };
 }
 
 function photoStep(n: number) {
@@ -4353,21 +4497,37 @@ function photoStep(n: number) {
   player.scrub(stepTick(player.at, n, take.start, take.end));
 }
 
-/** The picture: the canvas right after a render, as a PNG (no bars, no HUD). */
-function savePhoto(): Promise<{ size: number; type: string; name: string } | null> {
-  const ph = photo;
-  if (!ph) return Promise.resolve(null);
-  renderer.setCamera(ph.cam.pose());
-  renderer.render(0);
-  return new Promise((resolve) => {
-    renderer.surface.toBlob((blob) => {
-      if (!blob) return resolve(null);
-      const name = photoFileName();
-      photoSaved++;
-      void downloadBlob(blob, name).then((ok) => showNote(ok ? `Picture saved (${name})` : "Picture not saved", 2500));
-      resolve({ size: blob.size, type: blob.type, name });
-    }, "image/png");
+/** Pictures asked for: the next frame is drawn for them. */
+type Picture = { size: number; type: string; name: string };
+let photoWaits: Array<(r: Picture | null) => void> = [];
+/** Save the picture: the view as it stands, drawn finer than the screen and printed as a plate (a PNG: no bars, no HUD). */
+function savePhoto(): Promise<Picture | null> {
+  if (!photo) return Promise.resolve(null);
+  return new Promise((resolve) => photoWaits.push(resolve));
+}
+function printPhoto() {
+  const waits = photoWaits;
+  photoWaits = [];
+  const done = (r: Picture | null) => waits.forEach((f) => f(r));
+  const sheet = document.createElement("canvas"), g = sheet.getContext("2d");
+  if (!g) return done(null);
+  // (As it was asked for, if its ink is still running.)
+  const k = renderer.inkSet;
+  renderer.setInk(k.amount, 0, { wash: k.wash, rule: k.rule });
+  renderer.still(2400, (from) => {
+    const size = plateSize(from.width, from.height);
+    sheet.width = size.w;
+    sheet.height = size.h;
+    drawPlate(g, from, from.width, from.height, plateWords());
   });
+  sound.ui("stamp");
+  sheet.toBlob((blob) => {
+    if (!blob) return done(null);
+    const name = photoFileName();
+    photoSaved++;
+    void downloadBlob(blob, name).then((ok) => slip(ok ? `Picture saved (${name})` : "Picture not saved", 4000));
+    done({ size: blob.size, type: blob.type, name });
+  }, "image/png");
 }
 
 function photoLoop(dt: number, p: { photo: boolean; skip: boolean; photoShot: boolean; stepBack: boolean; stepFwd: boolean; mute: boolean }) {
@@ -4380,26 +4540,56 @@ function photoLoop(dt: number, p: { photo: boolean; skip: boolean; photoShot: bo
     sound.setMuted(!sound.muted);
     updateHud(true);
   }
-  if (input.locked) ph.cam.look(input.mouseX, input.mouseY);
+  if (input.locked && !input.touch) ph.cam.look(input.mouseX, input.mouseY);
+  else ph.cam.drag(input.mouseX, input.mouseY, window.innerHeight);
   input.mouseX = input.mouseY = 0;
+  if (input.panX || input.panY || input.pinch !== 1) $("photo").classList.add("moved");
+  ph.cam.walk(input.panX, input.panY, input.pinch);
+  input.panX = input.panY = 0;
+  input.pinch = 1;
   ph.cam.zoom(input.wheel);
   input.wheel = input.wheelAlt = 0;
   ph.cam.move(dt, { x: input.axis("KeyA", "KeyD"), z: input.axis("KeyS", "KeyW"), y: input.axis("KeyQ", "KeyE"), fast: input.down("ShiftLeft") || input.down("ShiftRight") });
   if (p.stepBack) photoStep(-1);
   if (p.stepFwd) photoStep(1);
+  ph.cam.keepIn((x, z) => renderer.groundAt(x, z));
   if (p.photoShot) void savePhoto();
-  $("photo-fov").textContent = `${ph.cam.fov.toFixed(0)}°`;
   renderer.setCamera(ph.cam.pose());
-  if (!paused) renderer.render(0);
+  // The world stands still; the ink may still be running.
+  if (!paused && photoWaits.length) printPhoto();
+  else if (!paused) renderer.render(0, dt);
   sound.update(renderer.listener(), dt, { wind: Math.hypot(wind.x, wind.z), awake: stats.awake, slow: 1 });
   soundscape.update(dt, renderer.listener());
 }
-$("photo-back").addEventListener("click", () => photoStep(-1));
-$("photo-fwd").addEventListener("click", () => photoStep(1));
-$("photo-save").addEventListener("click", () => void savePhoto());
-$("photo-leave").addEventListener("click", () => leavePhoto());
-$("end-film").addEventListener("click", () => void startFilm(false));
-$("end-film-save").addEventListener("click", () => void startFilm(true));
+// (A button gives its focus back: Space and Enter are the picture's own.)
+for (const [id, act] of [["photo-back", () => photoStep(-1)], ["photo-fwd", () => photoStep(1)], ["photo-save", () => void savePhoto()], ["photo-leave", () => leavePhoto()]] as const)
+  $(id).addEventListener("click", () => {
+    $(id).blur();
+    act();
+  });
+document.querySelectorAll<HTMLElement>("#photo [data-look]").forEach((b) =>
+  b.addEventListener("click", () => {
+    b.blur();
+    setPhotoLook(b.dataset.look as PhotoLook);
+  }),
+);
+/** The film was asked for on the last page (else on the page of numbers). */
+let filmPage = false;
+/** Watch the film from the last page: it steps aside, and comes back after. */
+function filmFromPage(scale = 1): boolean {
+  front.hide();
+  $("menu").hidden = true;
+  filmPage = true;
+  const on = startFilm(false, scale);
+  if (!on) endPage();
+  return on;
+}
+for (const [id, saving] of [["end-film", false], ["end-film-save", true]] as const)
+  $(id).addEventListener("click", () => {
+    filmPage = false;
+    startFilm(saving);
+  });
+$("end-back").addEventListener("click", () => endPage());
 
 const player = new ReplayPlayer(
   {
@@ -4466,11 +4656,11 @@ function playReplay(clip: Clip, opts: { hold: boolean; budget?: number; onEnd?: 
 
 /** X: replay the last clip in the Practice range, Versus AI and the guided match, never against a friend. */
 function replayKey(blocked: boolean) {
-  if (mode !== "practice" && mode !== "versus" && mode !== "guided") return;
+  if (mode !== "practice" && mode !== "versus" && mode !== "siege") return;
   if (blocked || player.playing || ride) return;
   const clip = recorder.lastClip();
   if (!clip) {
-    showNote("Nothing to replay yet", 2500);
+    slip("Nothing to replay yet", 2500);
     return;
   }
   playReplay(clip, { hold: true });
@@ -4531,9 +4721,12 @@ function frame(wall: number) {
   const now = clock();
   const p = input.read();
   // Behind the menu, the end screen or the friend-gone dialog the field takes no keys (only M, H and Esc, which closes what is open).
-  const blocked = !$("menu").hidden || !$("end").hidden || !$("gone").hidden || endFlow !== null;
+  // (A picture being taken has them all: the page it was asked for from has stepped aside.)
+  const blocked = !photo && (!$("menu").hidden || !$("end").hidden || !$("gone").hidden || endFlow !== null);
   if (blocked) {
-    const keep = { mute: p.mute, help: p.help, esc: p.esc };
+    // (And P and O on the pause page, O on the last one: with nothing else open over them.)
+    const bare = help.hidden && $("book").hidden, page = bare ? front.page : null;
+    const keep = { mute: p.mute, help: p.help, esc: p.esc, pause: p.pause && page === "pause", photo: p.photo && (page === "pause" || page === "end") };
     for (const k of Object.keys(p) as Array<keyof typeof p>) (p as unknown as Record<string, unknown>)[k] = typeof p[k] === "number" ? -1 : false;
     Object.assign(p, keep);
     keyVel.yaw = keyVel.pitch = 0;
@@ -4542,7 +4735,7 @@ function frame(wall: number) {
   endFlowUpdate(now);
   if (p.replay) replayKey(blocked);
   // S5: photo mode (O) over a replay or a waiting match; the film.
-  if (p.photo && !photo && enterPhoto()) p.photo = false;
+  if (p.photo && !photo && (front.page ? takePicture() : enterPhoto())) p.photo = false;
   if (photo) {
     photoLoop(dt, p);
     requestAnimationFrame(frame);
@@ -4553,8 +4746,11 @@ function frame(wall: number) {
     return;
   }
   if (player.playing) {
-    if (p.skip) player.skip();
-    else {
+    if (p.skip) {
+      player.skip();
+      // The key was the replay's: it does not pause the battle as well.
+      p.esc = p.back = false;
+    } else {
       replayLoop(dt, p.mute);
       requestAnimationFrame(frame);
       return;
@@ -4563,14 +4759,18 @@ function frame(wall: number) {
   // M3: while the build wheel is open, numbers, Backspace and Esc are its own; B opens and closes it.
   // 3.2: F then a mark's number orders fire for effect (F twice: the newest mark); T marks where your shot landed. The number is the salvo's, not a gun's.
   const reg = regInfo();
-  const sk = salvoKeys.step(now, p.salvo && !estate.wheelOpen && !!reg && reg.marks.length > 0 && !blocked, estate.wheelOpen || blocked ? -1 : p.weapon, p.other);
+  // F is the volley: a mark where your last shot fell and every gun on it, in one press (orderVolley).
+  if (p.salvo && !estate.wheelOpen && !blocked) orderVolley();
+  const sk = salvoKeys.step(now, false, estate.wheelOpen || blocked ? -1 : p.weapon, p.other);
   if (sk.eat) p.weapon = -1;
   if (sk.order >= 0) orderSalvo(sk.order);
   if (p.mark && !estate.wheelOpen && !blocked && mode !== null) {
     if (!markHint.hidden) keyHints.use("mark");
     markHere();
   }
+  void reg;
   countKeyUses(p, blocked, sk.order >= 0);
+  if (!showsNow().build && !estate.wheelOpen) p.build = false;
   const wheelKeys = estate.keys(p, isMatch());
   steward.tick(now);
   if (!wheelKeys && p.weapon >= 0) select(p.weapon);
@@ -4580,10 +4780,13 @@ function frame(wall: number) {
   if (p.help) helpPanel.toggle();
   if (p.household && !estate.wheelOpen) toggleHousehold();
   // Esc on the menu of a running match goes back to the game, as its first button does (the Controls drawer, the book and the lobby take the key first).
-  if (p.esc && help.hidden && !$("menu").hidden && !$("menu-back").hidden && $("book").hidden && $("online").hidden && $("end").hidden && $("gone").hidden) $("menu-back").click();
+  if (p.esc && performance.now() - unlockedAt > 350 && help.hidden && !$("menu").hidden && !$("menu-back").hidden && $("book").hidden && $("online").hidden && $("end").hidden && $("gone").hidden) $("menu-back").click();
+  if (p.esc && !$("end").hidden && !front.page && !endFlow && help.hidden) endPage();
   if (p.esc && !help.hidden && hhPanel.hidden && !estate.wheelOpen) helpPanel.close();
   if (p.esc && !hhPanel.hidden && !estate.wheelOpen) closeHousehold();
-  if (p.pause && $("menu").hidden && $("end").hidden) setPause(!userPause);
+  if (p.pause && front.page === "pause") $("menu-back").click();
+  else if (p.pause && $("menu").hidden && $("end").hidden) $("menu-btn").click();
+  else if (p.esc && !blocked && mode !== null && help.hidden && hhPanel.hidden && !estate.wheelOpen && !wheelKeys && !input.locked && performance.now() - unlockedAt > 350) $("menu-btn").click();
   if (p.shotCam) toggleShotCam();
   if (p.impact) toggleImpactCam();
   if (p.mute) {
@@ -4615,6 +4818,10 @@ function frame(wall: number) {
   if (input.wheel) {
     if (!ride) fov[current] = Math.max(w.fov[0], Math.min(w.fov[1], fov[current] * (input.wheel > 0 ? 1.12 : 1 / 1.12)));
     input.wheel = 0;
+  }
+  if (input.pinch !== 1) {
+    if (!ride && view === "sight") fov[current] = Math.max(w.fov[0], Math.min(w.fov[1], fov[current] / input.pinch));
+    input.pinch = 1;
   }
   const shownFov = zoomIn ? w.fov[0] : fov[current];
   if (ride) {
@@ -4673,12 +4880,14 @@ function frame(wall: number) {
     }
   }
   const pose = cameraPose(now, dt);
-  if (!testCamera && (pose.mode === "sight" || (pose.mode === "free" && !ride))) pose.fov = shownFov;
+  if (!testCamera && mode !== "show" && !front.page && (pose.mode === "sight" || (pose.mode === "free" && !ride))) pose.fov = shownFov;
   applyShake(pose, now);
   renderer.setCamera(pose);
   // L1.6: the sight, and the mortar's spotter, are a telescope when zoomed well in (not in a test camera; replays and photo mode never reach here).
   renderer.setGlass(!testCamera && (pose.mode === "sight" || (pose.mode === "free" && !ride && EMP[current].weapon === "mortar")) ? glassFromFov(shownFov, w.fov[0], w.fov[1]) : 0);
   {
+    // Nobody's shot is yours on a page: no inset over the plate.
+    if (mode === "show" || front.page) closeImpactCam();
     const ic = updateImpactCam(now, dt);
     renderer.setInset(ic.pose, placeImpactFrame(ic, canvas), ic.swapped);
   }
@@ -4686,7 +4895,7 @@ function frame(wall: number) {
   updateHud();
   updateCharge(now);
   placeMarkHint();
-  updateKeyHints(blocked);
+  stageFrame(now, dt, blocked);
   if (salvoKeys.armed !== salvoLineArmed) syncRegister();
   coach.render(now, { marksOn: !ride && !follow && blocked === false, weapon: current, charging: !!charging });
   setMapBig(mapHover || input.down("KeyG"));
@@ -4696,7 +4905,7 @@ function frame(wall: number) {
     const cam = renderer.listener();
     groupMarks.place(mode !== null && view === "overview", (x, y, z) => renderer.project(x, y, z), cam, innerWidth, innerHeight, dt);
   }
-  eyeHud.update(now, { held: mode !== null && !blocked && !estate.wheelOpen && !film.active && !player.playing && input.down(EYE_KEY), overview: view === "overview", me: ME, mouse: pointerAt, centre: { x: canvas.clientWidth / 2, y: canvas.clientHeight / 2 }, spotter: spotterWorks() });
+  eyeHud.update(now, { held: mode !== null && !blocked && !estate.wheelOpen && !film.active && !player.playing && input.down(EYE_KEY), overview: view === "overview", me: ME, mouse: pointerAt, centre: { x: canvas.clientWidth / 2, y: canvas.clientHeight / 2 }, spotter: spotterWorks() || !!siege?.shows.eye });
   opening.frame(now, blocked);
   // 3.5: the bells swing while they ring (the soundscape rings them; organWatch keeps the time).
   renderer.setBellRinging(0, organWatch.bellRinging(0));
@@ -4737,8 +4946,713 @@ musicVolume.addEventListener("input", () => music.setVolume(Number(musicVolume.v
 helpPanel.syncReadouts();
 setInterval(() => {
   const r = mode === "practice" ? null : (matchInfo?.result ?? null);
-  music.update(musicFor({ mode, result: r ? (r.winner === ME ? "won" : r.winner === FOE ? "lost" : "draw") : null, film: film.active, loading: !ready }));
+  music.update(musicFor({ mode: mode === "show" || front.page === "brief" ? null : mode, result: r ? (r.winner === ME ? "won" : r.winner === FOE ? "lost" : "draw") : null, film: film.active, loading: !ready }));
 }, 250);
+
+// ---- the march (src/march): the pages, the sieges, the field HUD and the sergeant --------------------
+const marchStore = browserStore();
+let march = loadMarch(marchStore);
+/** The siege being fought (or looked at before it), null in any other match. */
+let siege: MarchSiege | null = null;
+/** Worlds shown behind the title so far (each has its own seed). */
+let shows = 0;
+/** The light a skirmish is fought in: a mood, or "day" (it turns as the match runs). */
+let light = "day";
+const ALL_SHOWS: SiegeShows = { rack: true, army: true, build: true, powder: true, volley: true, eye: true, works: true };
+const RANGE_SHOWS: SiegeShows = { rack: true, army: false, build: false, powder: false, volley: true, eye: true, works: false };
+const showsNow = (): SiegeShows => (siege ? siege.shows : mode === "practice" ? RANGE_SHOWS : ALL_SHOWS);
+/** A phone or a tablet: aim by dragging, fire with the button. */
+const touch = location.hash.includes("touch") || (matchMedia("(pointer: coarse)").matches && !matchMedia("(any-pointer: fine)").matches);
+document.body.classList.toggle("touch", touch);
+if (touch) {
+  input.useTouch();
+  $("help-tab-controls").textContent = "By touch";
+  $("help-title").textContent = "Settings";
+}
+const voice = new Voice(clock);
+const beats = new Beats();
+const hints = new Hints(marchStore);
+hints.on = keyHintsBox.checked;
+const front = new Front($("app"), (a) => {
+  if (a.do !== "field" && a.do !== "fight" && a.do !== "practice") sound.ui(["title", "road", "siege", "next", "skirmish", "today"].includes(a.do) ? "page" : "click");
+  onFront(a);
+});
+$("charge").remove();
+const field = new Field($("app"), {
+  pick: (i) => {
+    select(i);
+    if (EMP[i]?.empty && isMatch() && showsNow().build) estate.openFor(i);
+  },
+  menu: () => $("menu-btn").click(),
+  table: () => toggleOverview(),
+  build: () => buildBtn.click(),
+  volley: () => orderVolley(),
+  trigger: (on) => input.trigger(on),
+  glass: () => {
+    input.zoomHeld = !input.zoomHeld;
+  },
+  eye: (on) => input.hold(EYE_KEY, on),
+});
+// The old panels the new places need: the plan and the wind by your right hand, the storm and the line's state at the top, the toast by itself.
+{
+  const wind = document.querySelector<HTMLElement>(".wind");
+  field.right.append($("mapbox"), ...(wind ? [wind] : []));
+  const top = field.root.querySelector(".f-top")!;
+  top.append($("storm"), $("netline"));
+  $("app").append($("feat-toast"), $("note"));
+  // The orders of the war table, in three groups.
+  const cmd = $("command");
+  const seg = (sel: string) => cmd.querySelector<HTMLElement>(sel)!.closest<HTMLElement>(".seg")!;
+  const group = (cls: string, title: string, ...nodes: Element[]) => {
+    const g = document.createElement("div");
+    g.className = `tb-group ${cls}`;
+    if (title) {
+      const h = document.createElement("div");
+      h.className = "tb-head";
+      h.textContent = title;
+      g.append(h);
+    }
+    g.append(...nodes);
+    return g;
+  };
+  const heads = [...cmd.querySelectorAll<HTMLElement>(":scope > .cmd-head")];
+  const next = $("next-wave"), masons = $("masons");
+  const roads = group("tb-army", "", seg("[data-route]"), $("gangs"));
+  const roadHead = document.createElement("div");
+  roadHead.className = "tb-head";
+  roadHead.append("Your companies go by", next);
+  roads.prepend(roadHead);
+  const push = cmd.querySelector<HTMLElement>('[data-order="2"]');
+  if (push) push.textContent = "Charge";
+  const orders = group("tb-army", "Their orders", seg("[data-order]"));
+  const works = group("tb-works", "", seg("[data-repair]"));
+  const worksHead = document.createElement("div");
+  worksHead.className = "tb-head";
+  worksHead.append("Your masons mend", masons);
+  works.prepend(worksHead);
+  const people = group("tb-works", "Who mans what", $("household-btn"));
+  $("marks-row").hidden = true; // F asks for nothing
+  for (const h of heads) h.remove();
+  cmd.prepend(orders, roads, works, people);
+}
+
+/** The title's plates (PLATES): which one is up, since when, and whether it is being turned. */
+const PLATE_MS = 21000;
+let plateNo = 0;
+let plateSince = 0;
+let plateTurning = 0;
+/** Hide the picture under the paper until the next world has been drawn. */
+let litWait = 0;
+function unlit(on: boolean) {
+  document.body.classList.toggle("unlit", on);
+  // A page of the title half turned stays with the title.
+  document.body.classList.remove("turning");
+  plateTurning = plateSince = 0;
+  litWait = on ? 3 : 0;
+}
+/** A frame of the world has come in: after a few, the picture may be seen (and a siege's order may be taken). */
+function worldShown() {
+  if (litWait === 0 || !rendererReady || !ready) return;
+  if (--litWait > 0) return;
+  document.body.classList.remove("unlit");
+  if (front.page === "brief") {
+    setPause(true);
+    front.ready(true);
+  }
+}
+
+/** The siege the world is dressed as: the one being fought, or the one a replay shows. */
+let dressed: MarchSiege | null = null;
+/** What the sergeant has to talk about here. */
+let talks = talkOf(null);
+/** What a mode looks like: its light, its colours, and which parts of the page it needs. */
+function dress(m: Mode, replay?: ReplayFile) {
+  const s = (dressed = siege ?? (replay?.setup.siege ? marchSiege(replay.setup.siege) : null));
+  talks = talkOf(s);
+  renderer.setColours(s ? { stone: [s.lord.stone, undefined], cloth: [s.lord.cloth, undefined] } : {});
+  document.documentElement.style.setProperty("--foe", setFoeColour(s?.lord.cloth));
+  renderer.setMood((s ? s.mood : m === "versus" && light !== "day" ? light : "gold") as MoodId, 0);
+  moodTurned = false;
+  dayAtTick = -1e9;
+  const sh = showsNow();
+  const set = (c: string, on: boolean) => document.body.classList.toggle(c, on);
+  set("has-army", sh.army && isMatch());
+  set("has-works", sh.works && isMatch());
+  set("has-build", sh.build && isMatch());
+  set("at-table", false);
+  tableShown = false;
+  volleyWait = volleyOn = 0;
+  falls = 0;
+  fall = null;
+  voice.clear();
+}
+
+/** A page is over the field: to the code that reads the menu, the menu is open. */
+function cover(back = false) {
+  $("menu").hidden = false;
+  $("choices").hidden = false;
+  $("online").hidden = true;
+  $("menu-back").hidden = !back;
+  document.exitPointerLock?.();
+}
+
+/** The day on the player's own calendar, and how it stands with its siege. */
+let days = loadDays(marchStore);
+const today = () => {
+  const d = new Date();
+  return dayNumber(d.getFullYear(), d.getMonth() + 1, d.getDate());
+};
+function todayPage(day: number): TodayPage {
+  return { date: dateWords(day), best: bestLine(days[day]), seals: days[day]?.seals ?? [], week: week(days, day) };
+}
+function titlePage() {
+  const day = today(), s = dailySiege(day);
+  front.title(march, { sound: !sound.muted, today: { line: dayLine(s), best: bestLine(days[day]), done: days[day]?.won === true } });
+}
+
+function openTitle() {
+  if (mode !== "show") startMode("show");
+  cover();
+  renderer.setInk(1, 0.7, { wash: 0, rule: 1 });
+  titlePage();
+}
+
+function openRoad() {
+  if (mode !== "show") startMode("show");
+  cover();
+  renderer.setInk(1, 0.7, { wash: 0, rule: 1 });
+  front.road(march);
+}
+
+/** A siege's order: its castle, in its own light, drawn as a plate; the world stands still until you take the field. */
+function openBrief(id: string) {
+  const s = marchSiege(id);
+  if (!s) return;
+  startMode("siege", undefined, undefined, id);
+  cover();
+  renderer.setInk(1, 0, { wash: 0, rule: 1 });
+  plateAt = performance.now();
+  const day = dailyDay(id);
+  front.brief(s, march, day === null ? null : todayPage(day));
+}
+
+/** Into the battle: the paint floods into the plate, and the sergeant says good morning. */
+let tookAt = 0;
+let actedAt = 0;
+function takeField(at = false) {
+  front.hide();
+  $("menu").hidden = true;
+  $("choices").hidden = false;
+  setPause(false);
+  view = mode === "watch" ? "overview" : "sight";
+  tookAt = actedAt = clock();
+  voice.clear();
+  beats.start(siege?.id ?? (mode === "versus" ? difficulty : mode === "online" ? "friend" : null));
+  if (mode === "practice") voice.say("Every gun we own, and nobody shooting back. Take your time.", { prio: 1 });
+  sound.ui("field");
+  renderer.setInk(0, at ? 0 : 1.6, { wash: 0, from: [0.62, 0.42] });
+  // While the click that took the field still counts as one: a browser gives the mouse to nothing less.
+  if (mode !== "watch") takeMouse();
+}
+
+/** The same again, from the start and without its order read out. */
+function again() {
+  if (mode === null || mode === "show") return;
+  if (mode === "online") {
+    void online.leave();
+    $("end").hidden = true;
+    lobby();
+    return;
+  }
+  startMode(mode, undefined, undefined, siege?.id);
+  takeField(true);
+}
+
+function lobby() {
+  front.hide();
+  if (mode !== "show") startMode("show");
+  renderer.setInk(1, 0.5, { wash: 0, rule: 1 });
+  cover();
+  $("choices").hidden = true;
+  void online.open();
+}
+
+function leaveField() {
+  const road = siege !== null && dailyDay(siege.id) === null;
+  if (mode === "online") void online.leave();
+  $("end").hidden = true;
+  if (road) openRoad();
+  else openTitle();
+}
+
+function pausePage() {
+  front.pause({ siege, online: mode === "online", range: mode === "practice", watching: mode === "watch", canYield: !surrenderBtn.hidden && !siege });
+}
+
+let yieldArmed = 0;
+function onFront(a: FrontAct) {
+  switch (a.do) {
+    case "title":
+      return openTitle();
+    case "road":
+      $("end").hidden = true;
+      return openRoad();
+    case "siege":
+      return openBrief(a.id);
+    case "today":
+      return openBrief(dailyId(today()));
+    case "copy":
+      return copyShare();
+    case "field":
+      return takeField();
+    case "next":
+      $("end").hidden = true;
+      return openBrief(siege ? (SIEGES[siege.n] ?? SIEGES[SIEGES.length - 1]).id : nextSiege(march));
+    case "again":
+      $("end").hidden = true;
+      return again();
+    case "leave":
+      return leaveField();
+    case "resume":
+      return $("menu-back").click();
+    case "skirmish": {
+      const rec = loadRecords();
+      const lines: Record<string, string> = {};
+      for (const d of DIFFICULTIES) lines[d] = recordLine(rec.levels[d]);
+      return front.skirmish(rec.levels.squire.wins > 0 ? difficulty : "squire", lines);
+    }
+    case "fight":
+      difficulty = a.level;
+      light = a.light;
+      try {
+        localStorage.setItem("keepfall.difficulty", difficulty);
+      } catch {}
+      startMode("versus");
+      return takeField(true);
+    case "practice":
+      startMode("practice");
+      return takeField(true);
+    case "online":
+      return lobby();
+    case "replay":
+      return $<HTMLInputElement>("replay-file").click();
+    case "feats":
+      return showBook();
+    case "settings":
+      return helpPanel.toggle();
+    case "save":
+      return void saveReplay();
+    case "surrender": {
+      const now = performance.now();
+      const b = front.root.querySelector<HTMLElement>('[data-do="surrender"]');
+      if (now - yieldArmed > 3500) {
+        yieldArmed = now;
+        if (b) b.textContent = "Press again to give up";
+        return;
+      }
+      yieldArmed = 0;
+      send({ t: "input", input: { kind: "surrender" } });
+      front.hide();
+      $("menu").hidden = true;
+      return setPause(false);
+    }
+    case "sound":
+      sound.setMuted(!sound.muted);
+      updateHud(true);
+      return titlePage();
+    case "photo":
+      return void takePicture();
+    case "numbers":
+      $("menu").hidden = true;
+      $<HTMLDetailsElement>("end-details").open = true;
+      front.hide();
+      return $("end-back").focus({ preventScroll: true });
+    case "film":
+      return void filmFromPage();
+    case "last": {
+      const clip = recorder.lastClip();
+      if (!clip) return;
+      front.hide();
+      $("menu").hidden = true;
+      $("end").hidden = true;
+      renderer.setInk(0, 0.4, { wash: 0 });
+      return playReplay(clip, { hold: true, onEnd: showEnd });
+    }
+  }
+}
+
+/** How a siege or a match ended, as a page over the field it was fought on. */
+const marchOnce = new OnceGuard(), stampOnce = new OnceGuard();
+let marchNews: MarchNews | null = null;
+const LOST_TIPS: Record<string, string> = {
+  ford: "They have to cross a bridge to reach you. Shoot when they are on it.",
+  gate: "Keep your companies at the bridge until the gate is down, then send them all at once.",
+  brothers: "One good ball at the foot of a tower takes the gun on top of it as well.",
+  winter: "A second barracks in the first minute is worth more than anything you can buy later.",
+  quoin: "Open the gate, then put every shot through it, into the same side of the keep's foot.",
+  keepfall: "He has to win with that mortar. Yours can reach it.",
+};
+function endPage() {
+  const info = matchInfo;
+  if (!info?.result) return;
+  const r = info.result;
+  const won = r.winner === ME, draw = r.winner === -1;
+  const day = siege ? dailyDay(siege.id) : null;
+  if (siege && day !== null) {
+    if (marchOnce.take(`${gen}:${r.tick}`)) {
+      const o = recordDay(days, day, { won, honours: info.siege?.honours ?? [], ticks: r.tick, shots: info.shots[ME] });
+      days = o.days;
+      marchNews = { fresh: o.news.fresh, first: false, faster: o.news.best };
+      saveDays(marchStore, days);
+    }
+    endCard(info, r, won, draw, day);
+    return;
+  }
+  if (siege && marchOnce.take(`${gen}:${r.tick}`)) {
+    const o = recordSiege(march, siege.id, { won, honours: info.siege?.honours ?? [], ticks: r.tick, shots: info.shots[ME] });
+    march = o.march;
+    marchNews = o.news;
+    saveMarch(marchStore, march);
+  }
+  endCard(info, r, won, draw, null);
+}
+
+/** The line on today's page, to paste to a friend. */
+let shareText = "";
+function copyShare() {
+  if (!shareText) return;
+  const done = () => slip("Copied. Send it to somebody.", 2600);
+  const byHand = () => {
+    // No clipboard for this page: pick the line out, so a key or a long press copies it.
+    const e = front.root.querySelector(".fp-share span");
+    if (!e) return;
+    const r = document.createRange();
+    r.selectNodeContents(e);
+    const s = getSelection();
+    s?.removeAllRanges();
+    s?.addRange(r);
+    let ok = false;
+    try {
+      ok = document.execCommand("copy");
+    } catch {
+      // not here either
+    }
+    if (ok) done();
+  };
+  const c = navigator.clipboard?.writeText(shareText);
+  if (c) c.then(done, byHand);
+  else byHand();
+}
+
+function endCard(info: MatchInfo, r: NonNullable<MatchInfo["result"]>, won: boolean, draw: boolean, day: number | null) {
+  const rec = siege && day === null ? march[siege.id] : undefined;
+  const best = rec?.best ?? 0, last = SIEGES[SIEGES.length - 1].id;
+  const now = day !== null && siege ? todayPage(day) : null;
+  shareText = now && won && siege && day !== null ? shareLine(siege, day, { won, shots: info.shots[ME], ticks: r.tick, tries: 1, seals: [false, false, false] }) : "";
+  cover();
+  front.end({
+    siege,
+    won,
+    draw,
+    title: siege ? (won ? (siege.id === last ? "The end of the road" : "Taken") : draw ? "Both down" : "Driven off") : won ? "Victory" : draw ? "A draw" : "Defeat",
+    line: siege && won ? (now ? (marchNews?.faster ? `${siege.won} That is your best of the day.` : `${siege.won} ${now.best}.`) : siege.won) : endLine(r).long,
+    honours: info.siege?.honours ?? [],
+    news: siege ? marchNews : null,
+    time: clockText(r.tick),
+    best: siege && won && marchNews?.first ? "on the clock" : siege && won && marchNews?.faster && !now ? "on the clock, your best" : siege && best > 0 && won ? `on the clock (best ${clockText(best)})` : "on the clock",
+    shots: info.shots[ME],
+    fallen: [info.fallen[ME], info.fallen[FOE]],
+    feats: newFeats,
+    // (Without the keys in brackets where there is no keyboard.)
+    tip: siege ? (won ? "" : LOST_TIPS[siege.id] ?? "") : ($("end-tip").textContent ?? "").replace(touch ? / \([A-Z][^)]*\)/g : /$^/, ""),
+    onward: !!siege && !now && won && siege.id !== last,
+    last: !!siege && won && siege.id === last ? `${sealsWon(march)} of ${SIEGES.length * 3} seals, and eight castles down. ${sealsWon(march) === SIEGES.length * 3 ? "There is nobody left to fight, captain. I will put the kettle on." : "The ones you missed are still back along the road."}` : "",
+    today: now ? { ...now, share: shareText } : null,
+    replay: recorder.lastClip() !== null && mode !== "online",
+    film: recorder.reel.length > 1 && mode !== "online",
+  });
+  plateAt = performance.now();
+  renderer.setInk(1, FIXED ? 0 : 1.5, { wash: 0, rule: 1, from: [0.62, 0.45] });
+  // Each seal earned is pressed home as it lands on the page (march.css, "stamp"): once, not each time the page comes back.
+  const first = stampOnce.take(`${gen}:${r.tick}`);
+  front.root.classList.toggle("back", !first);
+  if (first && siege && won) info.siege?.honours.forEach((h, k) => h === 1 && setTimeout(() => front.page === "end" && sound.ui("stamp"), 620 + k * 340));
+}
+
+/** The title's battle: nothing of it reaches the page but the guns bought and its end, when another begins. */
+let showDone = false;
+function onShow(info: MatchInfo) {
+  renderer.setPowder(info.powder, info.boxes);
+  if (!info.result) {
+    showDone = false;
+    return;
+  }
+  if (showDone) return;
+  showDone = true;
+  setTimeout(() => {
+    if (mode !== "show" || !showDone) return;
+    const back = !$("menu-back").hidden;
+    startMode("show");
+    renderer.setInk(1, 0, { wash: 0, rule: 1 });
+    cover(back);
+  }, 9000);
+}
+
+/** The camera for a siege's plate: a slow drift before the castle it is about (yours, once you have lost). */
+let plateAt = 0;
+function platePose(): CameraPose {
+  const t = (performance.now() - plateAt) / 1000;
+  const mine = front.page === "end" && matchInfo?.result && matchInfo.result.winner !== ME;
+  const k = siege?.n ?? 1;
+  const a = [0.62, 0.42, -0.5, 0.3, 0.78, -0.36, 0.55, -0.62, 0.48][k % 9] + 0.1 * Math.sin(t * 0.09);
+  return plate(mine ? (ME as 0 | 1) : (FOE as 0 | 1), a, 74 + 3 * Math.sin(t * 0.07), 13 + (k % 3) * 5);
+}
+
+/** Where your last shot fell against what the siege is after, for the sergeant to call. */
+let fall: Fall | null = null;
+let falls = 0;
+function noteFall(slot: number, x: number, y: number, z: number) {
+  const e = EMP[slot];
+  if (!siege || !e || e.empty) return;
+  falls++;
+  let tx = 0, tz = 0;
+  const goal = siege.rules.goal.kind;
+  if (goal === "towers") {
+    // The nearest of the towers he still has.
+    const ruined = siege.rules.ruins.flatMap((r) => ("tower" in r ? [r.tower as number] : []));
+    const up = [1, 2, 3, 4].filter((i) => !ruined.includes(i)).map((i) => STRUCTS[i]).filter((t) => (matchInfo?.structures?.[t.index]?.state ?? 0) !== 3);
+    if (!up.length) return;
+    up.sort((p, q) => Math.abs(p.cx - x) - Math.abs(q.cx - x));
+    tx = up[0].cx;
+    tz = up[0].cz;
+  } else if (goal === "magazine") {
+    const p = plotCentre(0, siege.rules.buildings[0].find((b) => b.kind === "magazine")?.plot ?? 5);
+    tx = p.x;
+    tz = p.z;
+  } else return;
+  const dx = tx - e.x, dz = tz - e.z, d = Math.hypot(dx, dz) || 1;
+  const ox = x - tx, oz = z - tz;
+  fall = { weapon: e.weapon, over: (ox * dx + oz * dz) / d, right: (ox * -dz + oz * dx) / d, y, n: falls };
+}
+
+/** F: every gun that can reach it fires where your last shot fell (a mark there, then fire for effect on it). */
+let volleyWait = 0;
+let volleyOn = 0;
+function orderVolley() {
+  const reg = regInfo();
+  if (!showsNow().volley || !reg || !ready || userPause || matchInfo?.result) return;
+  if (reg.salvoReady > 0) {
+    voice.say(`Still loading. ${Math.ceil(reg.salvoReady / 60)} seconds.`, { prio: 1, key: "loading", again: 2500 });
+    return;
+  }
+  let id = reg.canMark.includes(gid(current)) ? gid(current) : -1, at = -1;
+  if (id < 0) {
+    for (const k of reg.canMark) {
+      const t = landing[k - BASE]?.tick ?? -1;
+      if (t > at) (id = k), (at = t);
+    }
+  }
+  mortarBox.checked = true;
+  if (id >= 0) {
+    volleyWait = performance.now() + 900;
+    send({ t: "input", input: { kind: "mark", emplacement: id } });
+    reg.canMark = reg.canMark.filter((k) => k !== id);
+    hints.use("volley");
+  } else if (reg.marks.length) {
+    orderSalvo(0);
+    hints.use("volley");
+  } else voice.say("Fire a shot first. The others will follow it.", { prio: 1, key: "volley-none", again: 3000 });
+}
+
+/** Settings: the whole road again, from the first castle (asked twice). */
+let overArmed = 0;
+$("march-over").addEventListener("click", () => {
+  const b = $<HTMLButtonElement>("march-over"), now = performance.now();
+  b.blur();
+  if (now - overArmed > 3500) {
+    overArmed = now;
+    b.textContent = "Press again: all of it";
+    setTimeout(() => (b.textContent = "Start over"), 3500);
+    return;
+  }
+  overArmed = 0;
+  b.textContent = "Start over";
+  march = loadMarch(null);
+  saveMarch(marchStore, march);
+  hints.forget();
+  slip("The road is ahead of you again.", 3000);
+  if (front.page === "title") titlePage();
+  else if (front.page === "road") front.road(march);
+});
+
+// The mouse and the gun. The gun has the mouse while you are at it; the page frees it for a menu, a page or the war table,
+// and takes it back when that closes, so nobody has to click to get the gun back. Esc (or another window) is the player
+// letting go: a battle against the game pauses then, in one press.
+let unlockedAt = -1e9;
+/** The page has let the mouse go itself, and the browser has not said so yet (every part of the page frees it through the document). */
+let freedByUs = false;
+/** The gun was in hand when something took it, and gets the mouse back when that is done. */
+let wantMouse = false;
+/** The browser has been asked for the mouse and has not answered yet. */
+let asking = false;
+{
+  const free = document.exitPointerLock?.bind(document);
+  if (free)
+    document.exitPointerLock = () => {
+      // (Let go before it was given: a page opened while the browser made up its mind. The gun wants it back all the same.)
+      if (document.pointerLockElement || asking) freedByUs = wantMouse = true;
+      free();
+    };
+}
+/** When the page last asked the browser for the mouse. */
+let askedAt = -1e9;
+function takeMouse() {
+  wantMouse = false;
+  askedAt = performance.now();
+  if (touch || FIXED || document.pointerLockElement) return;
+  const refused = () => {
+    // Nothing was taken, so nothing is let go. (At the gun, the first click on the field takes it.)
+    asking = freedByUs = false;
+  };
+  try {
+    asking = true;
+    const p: unknown = canvas.requestPointerLock?.();
+    if (p instanceof Promise) p.then(() => (asking = false), refused);
+    else asking = false;
+  } catch {
+    refused();
+  }
+}
+/** You are at a gun with nothing over it: the mouse is its. */
+const atTheGun = (): boolean => mode !== null && mode !== "show" && mode !== "watch" && !front.page && !userPause && view === "sight" && !estate.wheelOpen && hhPanel.hidden && help.hidden && !steward.isOpen && !photo && !player.playing && [$("menu"), $("end"), $("gone")].every((e) => !!e.hidden);
+input.mayTake = atTheGun;
+document.addEventListener("pointerlockchange", () => {
+  asking = false;
+  if (document.pointerLockElement) {
+    wantMouse = false;
+    // It came late: a menu or the war table has opened since it was asked for.
+    if (!atTheGun()) document.exitPointerLock();
+    return;
+  }
+  unlockedAt = performance.now();
+  const byUs = freedByUs;
+  freedByUs = false;
+  // Esc over a replay goes to the browser, which lets the mouse go: that is the replay's Esc all the same.
+  if (!byUs && (player.playing || film.active)) {
+    wantMouse = true;
+    input.press("Escape");
+    return;
+  }
+  if (byUs || !atTheGun() || mode === "online" || endFlow || matchInfo?.result) return;
+  wantMouse = true;
+  $("menu-btn").click();
+});
+
+/** What the fire button of a phone says: the gun's trigger, a charge going in, or how long until it can. */
+function triggerWord(): { word: string; ready: boolean } {
+  const e = EMP[current];
+  if (!e || e.empty) return { word: "Buy", ready: true };
+  if (isOut(current)) return { word: "Out", ready: false };
+  const left = rl(current);
+  if (left > 0) return { word: String(Math.ceil(left / 60)), ready: false };
+  return { word: e.weapon === "mortar" ? (charging ? "Let go" : "Hold") : "Fire", ready: true };
+}
+
+const TOKEN_STATE: Record<TabClass, GunToken["state"]> = { emptyslot: "empty", out: "out", nocrew: "nocrew", dry: "dry", loading: "loading", loaded: "ready" };
+let stageTick = 0;
+let lastLine: Line | null = null;
+let tableShown = false;
+let moodTurned = false;
+let dayAtTick = -1e9;
+let eyeUsed = false;
+/** Once a page frame: the light turning, the war table's ink, and a few times a second the sergeant and the field HUD. */
+function stageFrame(now: number, _dt: number, blocked: boolean) {
+  turnPlates(now);
+  const atGun = !blocked && atTheGun();
+  if (atGun && wantMouse) takeMouse();
+  const on = mode !== null && mode !== "show" && mode !== "watch" && !front.page && !blocked && !estate.wheelOpen;
+  const info = isMatch() ? matchInfo : null;
+  const tick = info?.tick ?? 0;
+  if (dressed?.moodTo && !moodTurned && tick >= dressed.moodTo.from * 60 && !front.page) {
+    moodTurned = true;
+    renderer.setMood(dressed.moodTo.mood as MoodId, dressed.moodTo.over);
+  } else if (!dressed && isMatch() && light === "day" && tick - dayAtTick >= 30) {
+    dayAtTick = tick;
+    renderer.setDay(tick / 3600);
+  }
+  // The war table is a hand-coloured map; the field is the painting.
+  document.body.classList.toggle("end-up", !$("end").hidden);
+  const table = view === "overview" && mode !== null && mode !== "show" && mode !== "watch" && !front.page;
+  if (table !== tableShown && !front.page) {
+    tableShown = table;
+    document.body.classList.toggle("at-table", table);
+    renderer.setInk(table ? 1 : 0, table ? 0.55 : 0.4, { wash: table ? 0.95 : 0, rule: table ? 0.3 : 1, from: [0.5, 0.5] });
+  }
+  // The plan of the valley shows while G is held (the war table is the better one).
+  document.body.classList.toggle("plan", on && input.down("KeyG"));
+  if ((stageTick++ & 3) !== 0 && !FIXED) return;
+  const sh = showsNow();
+  const e = EMP[current];
+  if (on && ready) {
+    if (input.down(EYE_KEY)) eyeUsed = true;
+    else if (eyeUsed) {
+      eyeUsed = false;
+      hints.use("eye");
+    }
+    const t = (clock() - tookAt) / 1000;
+    if (info && !info.result) {
+      const due = beats.due({ t, idle: (clock() - actedAt) / 1000, shots: info.shots[ME], info, me: ME, foe: FOE, gun: e && !e.empty ? e.weapon : null, view, fall, keepHolds: info.structures?.[FOE * 5]?.holds ?? 1 });
+      for (const b of due) voice.say(pressWords(b.text, touch), b.o);
+    }
+    fall = null;
+  }
+  const line = voice.tick();
+  if (line && line !== lastLine) steward.aloud(line.text);
+  lastLine = line;
+  const r = regInfo();
+  // A replay shows the line at the top and nothing to press.
+  const looking = mode === "watch";
+  // Through the Gate: it is open, and your companies still wait for the word. The way to give it glows.
+  const wordDue = siege?.id === "gate" && !!info && info.gateOpen[FOE] && info.order === 1 && !info.result;
+  document.body.classList.toggle("word-due", wordDue);
+  const goal = dressed?.rules.goal ?? null;
+  const st = info?.siege ?? null;
+  const keepsOn = !!info && (!dressed || goal?.kind === "match" || goal?.kind === "keep");
+  const tokens: GunToken[] = EMP.map((g, i) => {
+    const w = g.empty ? null : WEAPONS[g.weapon];
+    const left = g.empty ? 0 : rl(i), out = isOut(i), box = boxOf(info, gid(i));
+    const crew = isMatch() && !g.empty ? crewOf(info?.crews, gid(i))?.men ?? null : null;
+    const s = tabState({ empty: !!g.empty, out, reloadLeft: left, reloadTotal: w ? w.reload : 0, dry: !g.empty && !out && left === 0 && !!dryState(box), crew });
+    const p = boxPips(box);
+    return { weapon: g.empty ? null : g.weapon, name: w ? w.name : "", load: g.empty ? 0 : s.fill, state: TOKEN_STATE[s.cls], pips: sh.powder && p.total > 0 ? [p.lit, p.total] : null };
+  });
+  const canVolley = !!r && r.salvoReady === 0 && r.canMark.length > 0;
+  const t = (clock() - tookAt) / 1000;
+  field.update({
+    on: on || (looking && !front.page && !blocked) || (mode !== null && mode !== "show" && mode !== "watch" && !front.page && (estate.wheelOpen || endFlow !== null || !!info?.result) && !!$("end").hidden && !!$("menu").hidden),
+    view: looking ? "sight" : view,
+    order: dressed ? dressed.order : mode === "practice" ? "The range" : "",
+    goal: !st || !goal ? null : goal.kind === "towers" || goal.kind === "guns" ? { kind: "pips", done: st.done, need: st.need } : goal.kind === "hold" ? { kind: "clock", left: Math.max(0, st.need - tick / 60), share: Math.min(1, tick / 60 / st.need) } : null,
+    keeps: keepsOn ? [{ floors: keepsShown[ME], sound: floorShown[ME], name: "Ours" }, { floors: keepsShown[FOE], sound: floorShown[FOE], name: "Theirs" }] : null,
+    clock: clockText(info?.result ? info.result.tick : tick),
+    guns: looking ? [] : tokens,
+    current,
+    rack: sh.rack,
+    table: !looking && (view === "overview" || (isMatch() ? sh.army || sh.works : mode === "practice")),
+    gold: info && sh.build && !looking ? info.gold[ME] : null,
+    income: info ? info.income[ME] : 0,
+    volley: !sh.volley || !r || looking ? "none" : r.salvoReady > 0 ? r.salvoReady / 60 : canVolley || r.marks.length > 0 ? "ready" : "none",
+    line,
+    hint: on && ready && (atGun || view === "overview") && line?.text.includes("Tab") !== true ? hints.next({ t, view, locked: input.locked || performance.now() - Math.max(unlockedAt, askedAt) < 900 || t < 0.9, keys: performance.now() - keyAimAt < 30000, noMouse: input.clickRefused, touch, pad: input.usedPad, gun: e && !e.empty && !isOut(current) ? e.weapon : null, loaded: rl(current) === 0, shots: info?.shots[ME] ?? falls, guns: EMP.filter((g) => !g.empty).length, shows: sh, canVolley, gold: info?.gold[ME] ?? 0, building: estate.wheelOpen, tableDue: siege?.id !== "gate" || wordDue }) : null,
+    seals: st ? st.honours : null,
+    sealText: dressed?.honours ?? null,
+    sealHeld: dressed?.rules.honours.map(honourHeld) ?? null,
+    trigger: touch && !looking ? triggerWord() : null,
+    glass: input.zoomHeld,
+    eye: sh.eye,
+  });
+  void now;
+}
 
 // ---- start ------------------------------------------------------------------------------
 async function start() {
@@ -4748,7 +5662,8 @@ async function start() {
     renderer.onSplash = (x, y, z, size) => sound.splash(x, y, z, size);
     renderer.onDeviceLost = (message) => showError(`The graphics device was lost (${message}). Reload the page, or add #webgl to the address.`);
   } catch (err) {
-    showError(`Could not start the renderer: ${err instanceof Error ? err.message : String(err)}`);
+    showError("This browser would not give the game its 3D graphics. Turn on hardware acceleration in the browser's settings, or open the game in another one.");
+    console.error(err);
     return;
   }
   // A saved choice wins; otherwise the quick test starts at Ultra (High if storage is unavailable).
@@ -4764,7 +5679,9 @@ async function start() {
   if (saved && TIER_ORDER.includes(saved)) tier = saved;
   else if (storage && !location.hash.includes("low")) {
     tier = "ultra";
-    calib = { tier: 3, frames: [], warm: 60 };
+    // A phone starts lower down: its first seconds are the ones that count.
+    if (touch) tier = "medium";
+    calib = { tier: touch ? 1 : 3, frames: [], warm: 60 };
   }
   if (location.hash.includes("low")) tier = "low";
   quality.value = tier;
@@ -4782,10 +5699,14 @@ async function start() {
   requestAnimationFrame(frame);
 }
 void start();
-if (hashMode) startMode(hashMode);
-else {
+if (hashMode) {
+  startMode(hashMode, undefined, undefined, /siege=(\w+)/.exec(location.hash)?.[1]);
+  takeField(true);
+} else {
   view = "overview";
   document.body.classList.add("title-screen");
+  startMode("show");
+  openTitle();
 }
 
 // Test hook for the headless screenshot script: read-only views of the page state.
@@ -4936,10 +5857,17 @@ else {
   get film() {
     return { active: film.active, phase: film.phase, index: film.index, saving: film.saving, elapsed: film.elapsed, frames: film.frames, planned: film.planned.total, count: film.planned.clips, played: film.played.slice(), replay: player.playing, held: replayHold, endShown: !$("end").hidden, status: $("film-status").textContent, buttons: [!$("end-film").hidden, !$("end-film-save").hidden], overlay: { ...film.overlay, card: !!film.overlay.card } };
   },
+  /** (From the last page as its button does, or in the middle of a match.) */
   playFilm(budgetScale = 1) {
-    return startFilm(false, budgetScale);
+    return front.page === "end" ? filmFromPage(budgetScale) : startFilm(false, budgetScale);
   },
   saveFilm(budgetScale = 1): Promise<FilmResult> {
+    // (Its button is on the page of numbers.)
+    if (front.page === "end") {
+      front.hide();
+      $("menu").hidden = true;
+      filmPage = false;
+    }
     return new Promise((resolve) => {
       filmResolve = resolve;
       if (!startFilm(true, budgetScale)) {

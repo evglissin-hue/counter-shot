@@ -50,6 +50,7 @@ import {
   type MixName,
   type RepairKind,
   type RouteName,
+  type SiegeRules,
   type UnmannedDef,
   type UpgradeKind,
   type WeaponKind,
@@ -59,6 +60,7 @@ import { clearOfCastle, isWorker, MinionState, Order, Role, SandboxSim, SapperTa
 import { Economy } from "./economy";
 import { Estate, firstSlot } from "./estate";
 import { Register } from "./register";
+import { Siege } from "./siege";
 
 export const enum Team {
   Enemy = 0,
@@ -119,9 +121,9 @@ export interface MatchResult {
    * How it ended: a keep's banner came down, a courtyard was stormed, a team
    * surrendered, or time was called (MATCH.timeLimitTick: the keep with more
    * floors under its banner wins, then the one that brought down more of the
-   * other castle).
+   * other castle), or a siege's own goal was reached (the march: Siege).
    */
-  reason: "keep" | "storm" | "surrender" | "time";
+  reason: "keep" | "storm" | "surrender" | "time" | "goal";
   /** Tick the match ended. */
   tick: number;
 }
@@ -164,6 +166,10 @@ export interface MatchOptions {
   routes?: [RouteName, RouteName];
   /** 3.3: shots burn powder and powder boys carry it (default); the keep match is about the keep alone and turns it off (every gun fires at its full rate). */
   powder?: boolean;
+  /** The march: masonry already down when the match begins (ids, from ruinPieces). */
+  ruin?: number[];
+  /** The march: this match is a siege with a script, a goal and honours of its own (Siege). */
+  siege?: SiegeRules;
 }
 
 /** What a team did in a match, for the end screen. */
@@ -340,6 +346,8 @@ export class Match {
   private enemyWaves = 0;
   /** 3.2: each team's marks and fire for effect (marks are the team's alone: show a page only its own). */
   readonly register: Register;
+  /** The march: the siege this match is, or null. */
+  readonly siege: Siege | null = null;
   /** Waves each barracks plot has sent (every other one from the second carries a ladder). */
   private plotWaves: [number[], number[]] = [PLOTS.map(() => 0), PLOTS.map(() => 0)];
 
@@ -347,7 +355,7 @@ export class Match {
     // The match's own copies: empty slots fill in as guns are bought, upgrades are worked in.
     this.emplacements = (opts.emplacements ?? MATCH_EMPLACEMENTS).map((e) => ({ ...e }));
     const buildings = [0, 1].flatMap((castle) => (opts.startBuildings?.[castle] ?? START_BUILDINGS).map((b) => ({ castle, ...b })));
-    this.world = new SandboxSim(R, layout, { seed: opts.seed, minions: 0, emplacements: this.emplacements, army: true, buildings, powder: opts.powder });
+    this.world = new SandboxSim(R, layout, { seed: opts.seed, minions: 0, emplacements: this.emplacements, army: true, buildings, powder: opts.powder, ruin: opts.ruin });
     this.owner = this.emplacements.map(teamOf);
     this.economy = new Economy(this.world, this.gold, (emp) => this.owner[emp] ?? -1);
     this.estate = new Estate(this.world, this.economy, this.emplacements, (emp) => this.owner[emp] ?? -1);
@@ -364,7 +372,7 @@ export class Match {
     this.autoFire = Array.isArray(opts.gunnery) ? [opts.gunnery[0], opts.gunnery[1]] : [opts.gunnery !== false, opts.gunnery !== false];
     this.suddenAt = opts.suddenDeathTick ?? MATCH.suddenDeathTick;
     this.timeAt = opts.timeLimitTick ?? MATCH.timeLimitTick;
-    if (this.garrison) for (const team of [Team.Enemy, Team.Player]) this.army.spawnGarrison(team, GARRISON.size, true);
+    if (this.garrison) for (const team of [Team.Enemy, Team.Player]) this.army.spawnGarrison(team, opts.siege?.garrison[team] ?? GARRISON.size, true);
     if (opts.orders) for (const team of [Team.Enemy, Team.Player]) this.army.setOrder(team, opts.orders[team]);
     if (opts.routes) {
       for (const team of [Team.Enemy, Team.Player]) {
@@ -378,7 +386,7 @@ export class Match {
       // Repairs are paid like anything else (M3's economy keeps the books).
       pay: (team, cost) => !this.result && this.economy.pay(team, cost),
     };
-    if (opts.masons !== false) for (const team of [Team.Enemy, Team.Player]) works.spawnCrew(team);
+    if (opts.masons !== false) for (const team of [Team.Enemy, Team.Player]) if (opts.siege?.masons[team] !== false) works.spawnCrew(team);
     // 3.3: the powder boys serve the gun the team rides first.
     if (this.world.carriers) this.world.carriers.policy = { riding: (team) => this.manned[team] };
     // After M5: a knocked-out gun's crew puts it back for gold, through the same books as everything else.
@@ -401,6 +409,11 @@ export class Match {
     if (household) {
       household.policy = { riding: (team) => this.manned[team] };
       household.start();
+    }
+    if (opts.siege) {
+      this.siege = new Siege(this, opts.siege);
+      this.gold[0] = opts.siege.gold[0];
+      this.gold[1] = opts.siege.gold[1];
     }
   }
 
@@ -428,8 +441,7 @@ export class Match {
    * goes through here.
    */
   income(team: Team): number {
-    void team;
-    return this.economy.incomeRate() * (this.suddenDeath ? MATCH.suddenIncome : 1);
+    return this.economy.incomeRate() * (this.siege?.rules.income[team] ?? 1) * (this.suddenDeath ? MATCH.suddenIncome : 1);
   }
 
   /** 3.4: the state of a team's buttress on a face: 0 empty, 1 rising, 2 standing. */
@@ -511,9 +523,10 @@ export class Match {
       // M3: the enemy castle follows its build order (until the AI).
       if (this.plan && tick % 30 === 0) this.estate.followPlan(Team.Enemy, tick);
       if (this.barracks && tick >= WAVES.first && (tick - WAVES.first) % WAVES.every === 0) {
-        this.sendWaves(Team.Player);
-        this.sendWaves(Team.Enemy);
+        if (this.siege?.rules.barracks[Team.Player] !== false) this.sendWaves(Team.Player);
+        if (this.siege?.rules.barracks[Team.Enemy] !== false) this.sendWaves(Team.Enemy);
       }
+      this.siege?.before(tick);
       if (this.autoFire[0] || this.autoFire[1]) this.gunnery(tick);
       this.register.beforeStep(tick);
     }
@@ -549,6 +562,13 @@ export class Match {
     // A keep is toppled when its banner comes down, a courtyard is stormed when it has been held long enough: the other team wins.
     const [down0, down1] = this.world.castle.toppled;
     const lost0 = down0 || this.storm[0] >= STORM.hold, lost1 = down1 || this.storm[1] >= STORM.hold;
+    if (this.siege) {
+      const end = this.siege.after(tick, { keep: [down0, down1], court: [this.storm[0] >= STORM.hold, this.storm[1] >= STORM.hold] });
+      if (end) {
+        this.result = end;
+        return;
+      }
+    }
     if (lost0 || lost1) {
       const winner: Team | -1 = lost0 && lost1 ? -1 : lost0 ? Team.Player : Team.Enemy;
       this.result = { winner, reason: down0 || down1 ? "keep" : "storm", tick };
@@ -584,6 +604,7 @@ export class Match {
         // 3.3: a box that cannot pay for the shot refuses the fire.
         if (this.world.carriers && !this.world.carriers.canPay(e.id)) return;
         this.shots[team]++;
+        if (team === Team.Player) this.siege?.shot(e.weapon);
         this.world.queue(tick, { ...input, auto: false, reload: this.reloadScale() });
         this.setGun(e.id, input.yaw, input.pitch);
         return;
@@ -647,7 +668,7 @@ export class Match {
         this.register.makeMark(team, input.emplacement, tick);
         return;
       case "salvo":
-        this.register.salvo(team, input.mark, input.mortar === true, tick);
+        if (this.register.salvo(team, input.mark, input.mortar === true, tick) && team === Team.Player && this.siege) this.siege.volleys++;
         return;
       case "powder":
         if (this.estate.buyPowder(team)) this.applied.push([tick, team, "powder"]);
@@ -700,7 +721,7 @@ export class Match {
       const offset = k === 0 ? 0 : (k & 1 ? -1 : 1) * 5.5 * ((k + 1) >> 1);
       k++;
       if (this.garrison && k === 1) {
-        const short = GARRISON.size - this.army.garrisonCount(team);
+        const short = (this.siege?.rules.garrison[team] ?? GARRISON.size) - this.army.garrisonCount(team);
         if (short > 0) count -= this.army.spawnGarrison(team, count <= 0 ? short : short < count ? short : count, false);
       }
       if (count <= 0) continue;
@@ -884,7 +905,7 @@ export class Match {
     nums.push(ROUTE_NAMES.indexOf(this.route[0]), ROUTE_NAMES.indexOf(this.route[1]), this.waves[0], this.waves[1], this.manned[0], this.manned[1]);
     nums.push(this.storm[0], this.storm[1], this.stormsBegun[0], this.stormsBegun[1], this.stormsHeld[0], this.stormsHeld[1]);
     for (const r of this.repairs) for (const k of REPAIR_KINDS) nums.push(r[k] ? 1 : 0);
-    if (r) nums.push(r.reason === "keep" ? 0 : r.reason === "storm" ? 1 : 2);
+    if (r) nums.push(r.reason === "keep" ? 0 : r.reason === "storm" ? 1 : r.reason === "goal" ? 3 : 2);
     for (const g of this.guns) nums.push(g.yaw, g.pitch, g.target, g.aimYaw, g.aimPitch, g.charge, g.errX, g.errZ, g.marked ? 1 : 0);
     // M3: gold earned and spent, open trick-shot tallies, what is built and bought, the enemy's build order, each barracks' waves.
     this.economy.hashInto(nums);
@@ -893,6 +914,7 @@ export class Match {
     nums.push(this.mastUp[0] ? 1 : 0, this.mastUp[1] ? 1 : 0);
     for (const p of this.plotWaves) nums.push(...p);
     this.register.hashInto(nums);
+    this.siege?.hashInto(nums);
     const f = new Float64Array(nums);
     return { state: hex8(hashBytes(new Uint8Array(f.buffer))), world: w.world };
   }
