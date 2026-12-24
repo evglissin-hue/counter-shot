@@ -141,6 +141,7 @@ if (only.includes("skirmish")) {
   ok("Tab opens the war table", await matchIs(page, () => document.body.classList.contains("at-table") && window.__sandbox.view === "overview" && document.getElementById("command").getClientRects().length > 0));
   await sleep(1500);
   ok("and nothing else", (await at(page)) === "");
+  ok("it is a map, with both castles named on it", await matchIs(page, () => window.__sandbox.renderer.inkSet.map === 1 && [...document.querySelectorAll(".map-name")].filter((n) => n.style.opacity === "1").length === 2), await S(page, () => [...document.querySelectorAll(".map-name")].map((n) => n.textContent).join(", ")));
   for (const [name, n] of [["Charge", 2], ["Hold", 1], ["Advance", 0]]) {
     await S(page, (n) => document.querySelector(`#command [data-order="${n}"]`).click(), n);
     ok(`${name} is an order`, await matchIs(page, (n) => window.__sandbox.match.order === n, n));
@@ -154,6 +155,7 @@ if (only.includes("skirmish")) {
   for (const r of ["left", "right", "centre"]) {
     await S(page, (r) => document.querySelector(`#command [data-route="${r}"]`).click(), r);
     ok(`the ${r} road`, await matchIs(page, (r) => document.querySelector(`#command [data-route="${r}"]`).getAttribute("aria-pressed") === "true", r));
+    ok("and it is marked on the map", await matchIs(page, (r) => window.__sandbox.renderer.post.ink.chart.u.roads.value.toArray().slice(0, 3).join() === { left: "1,0,0", centre: "0,1,0", right: "0,0,1" }[r], r));
   }
   await S(page, () => document.querySelector('#command [data-repair="walls"]').click());
   ok("the masons leave the walls", await matchIs(page, () => document.querySelector('#command [data-repair="walls"]').getAttribute("aria-pressed") === "false"));

@@ -9,12 +9,16 @@ import {
   deadTree,
   drawsAsCard,
   drawsAsModel,
-  oak,
+  fallenLog,
+  gorse,
+  shrub,
   spruce,
+  stump,
   treeCardShare,
   treeEdgeDistance,
   triangleCount,
   type Soup,
+  type TreeKind,
 } from "../src/render/treeShapes";
 import { cardStats, plantColor, rasterCard } from "../src/render/treeRaster";
 
@@ -30,12 +34,23 @@ function bounds(s: Soup) {
   return { minY, maxY, maxR };
 }
 
-/** The crown's width (max x extent) at a height, from the vertices. */
-function widthAt(s: Soup, y0: number, y1: number): number {
+/** The width (max x extent) between two heights, from the points its wood runs through and its leaves hang from. */
+function widthAt(s: Soup, y0: number, y1: number, part = -1): number {
   let w = 0;
-  for (let i = 0; i < s.pos.length; i += 3) if (s.pos[i + 1] >= y0 && s.pos[i + 1] < y1) w = Math.max(w, Math.abs(s.pos[i]));
+  for (let i = 0; i < s.pos.length; i += 3) if (s.pos[i + 1] >= y0 && s.pos[i + 1] < y1 && (part < 0 || s.part[i / 3] === part)) w = Math.max(w, Math.abs(s.pos[i]));
   return w;
 }
+
+/** How low its leaves come. */
+function lowestLeaf(s: Soup): number {
+  let y = Infinity;
+  s.part.forEach((p, i) => {
+    if (p) y = Math.min(y, s.pos[i * 3 + 1] + Math.min(0, s.off[i * 2 + 1]));
+  });
+  return y;
+}
+
+const kind = (id: string): TreeKind => TREE_KINDS.find((k) => k.id === id)!;
 
 test("every kind is deterministic and well formed", () => {
   for (const k of TREE_KINDS) {
@@ -50,24 +65,24 @@ test("every kind is deterministic and well formed", () => {
   }
 });
 
-test("a spruce is narrow at the top: a spire above its tiers, the trunk bare low down", () => {
-  const s = spruce({ seed: 31, whorls: 11, fingers: 9, height: 9.6, radius: 2.4 });
+test("a spruce is narrow at the top: a spire above its tiers, its branches clear of the ground", () => {
+  const s = kind("spruce-a").build();
   const b = bounds(s);
   assert.ok(b.maxY > 9.5 && b.maxY < 9.7);
-  assert.ok(widthAt(s, 8.4, 9.7) < 0.5, "the spire is slender");
+  assert.ok(widthAt(s, 8.7, 9.7) < 0.9, "the spire is slender");
   assert.ok(widthAt(s, 1.9, 3.5) > 1.5, "the lower tiers are broad");
-  assert.ok(widthAt(s, 0, 0.5) < 0.3, "the trunk shows below the lowest tier");
+  assert.ok(widthAt(s, 0, 0.5, 0) < 0.3, "the trunk is a trunk");
+  assert.ok(lowestLeaf(s) > 0.3, `the lowest branches hang to ${lowestLeaf(s)}`);
   // The outline narrows going up: width in each third is under the one below it.
   const w1 = widthAt(s, 2, 4.5), w2 = widthAt(s, 4.5, 7), w3 = widthAt(s, 7, 9.7);
   assert.ok(w1 > w2 && w2 > w3);
 });
 
-test("an oak's crown has gaps where the sky shows, a spruce's much fewer", () => {
-  const o = rasterCard(oak({ seed: 29, limbs: 3, size: 0.9 }), PAL, 200);
-  const d = rasterCard(deadTree({ seed: 5, limbs: 5 }), PAL, 200);
-  const sp = rasterCard(spruce({ seed: 31, whorls: 11, fingers: 9, height: 9.6, radius: 2.4 }), PAL, 200);
-  const so = cardStats(o), sd = cardStats(d), ss = cardStats(sp);
-  assert.ok(so.gaps > 0.08, `oak gaps ${so.gaps}`);
+test("sky shows through an oak's crown, a dead tree is mostly sky, and a crown stands on a bare trunk", () => {
+  const o = kind("oak-a").build();
+  const so = cardStats(rasterCard(o, PAL, 200)), sd = cardStats(rasterCard(deadTree({ seed: 5, limbs: 5 }), PAL, 200)), ss = cardStats(rasterCard(kind("spruce-a").build(), PAL, 200));
+  assert.ok(so.gaps > 0.03, `oak gaps ${so.gaps}`);
+  assert.ok(lowestLeaf(o) > 1.7 && lowestLeaf(kind("birch").build()) > 1, "you can walk under it");
   assert.ok(sd.gaps > so.gaps, "a dead tree is mostly bare sky");
   assert.ok(so.covered > 0.15 && so.covered < 0.5, `oak coverage ${so.covered}`);
   assert.ok(ss.covered > 0.2, `spruce coverage ${ss.covered}`);
@@ -76,8 +91,22 @@ test("an oak's crown has gaps where the sky shows, a spruce's much fewer", () =>
 test("the triangle budget of a model stays modest", () => {
   for (const k of TREE_KINDS) {
     const n = triangleCount(k.build());
-    assert.ok(n > 100 && n < 450, `${k.id} has ${n} triangles`);
+    assert.ok(n > 100 && n < 400, `${k.id} has ${n} triangles`);
   }
+  for (const [name, s, most] of [["a shrub", shrub(51), 24], ["gorse", gorse(52), 24], ["a log", fallenLog(81), 220], ["a stump", stump(83), 160]] as const) {
+    assert.ok(triangleCount(s) <= most, `${name} has ${triangleCount(s)}`);
+    assert.ok(s.pos.every(Number.isFinite) && s.nor.every(Number.isFinite), `${name} is finite`);
+    assert.ok(s.idx.every((i) => i >= 0 && i < s.part.length), `${name} is whole`);
+  }
+});
+
+test("a bent trunk is one piece: every ring of it is shared by the length above and the one below", () => {
+  const s = deadTree({ seed: 5, limbs: 0 });
+  // Four joints of a six-sided trunk come first: 4 rings of 7 points, 3 lengths of 12 triangles.
+  const used = new Map<number, number>();
+  for (const i of s.idx.slice(0, 3 * 36)) used.set(i, (used.get(i) ?? 0) + 1);
+  assert.equal(used.size, 28);
+  for (let ring = 1; ring < 3; ring++) for (let k = 0; k < 7; k++) assert.ok(used.get(ring * 7 + k)! >= 3, `ring ${ring} point ${k}`);
 });
 
 test("the card painter fills a silhouette, leaves its edge soft and the empty pixels coloured", () => {

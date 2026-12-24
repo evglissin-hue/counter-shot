@@ -8,14 +8,20 @@
 import * as THREE from "three/webgpu";
 import {
   Fn,
+  abs,
   attribute,
   cameraWorldMatrix,
+  clamp,
   dot,
+  exp,
   float,
-  mix,
+  max,
   positionGeometry,
   sin,
   smoothstep,
+  sqrt,
+  texture,
+  varying,
   vec2,
   vec3,
   vec4,
@@ -23,7 +29,9 @@ import {
 import type { CastleLayout } from "@keepfall/content";
 import { BrazierFires, pickBraziers } from "./brazierLogic";
 import { WEATHER, setLamps } from "./weather";
+import { fireColour } from "./billow";
 import { mergeGeometries } from "./geometry";
+import { getNoiseTexture } from "./noiseTexture";
 import { noAoNormal, type N } from "./tslUtils";
 
 /** Seconds between puffs of a lit brazier's smoke. */
@@ -131,25 +139,30 @@ export class Braziers {
     const right: N = (cameraWorldMatrix as N).element(0).xyz;
     const up: N = (cameraWorldMatrix as N).element(1).xyz;
     const qp: N = positionGeometry.xy;
-    // A flame a little taller than wide, leaning its tip with the flicker.
-    // At night the fire is built up: a bigger flame, and a halo round it (the same quad, drawn wider).
+    // A flame of a few licking tongues; at night the fire is built up, and a halo stands round it (the same quad, drawn wider).
     const dark: N = WEATHER.night;
-    const w: N = float(0.36).add(dark.mul(1.5)).mul(P.w);
-    const h: N = float(0.62).add(dark.mul(1.5)).mul(P.w).mul(flick.mul(0.35).add(0.75));
-    const base: N = vec3(P.x, P.y.sub(dark.mul(0.75).add(0.12)), P.z);
-    gm.positionNode = base.add(right.mul(qp.x.mul(w))).add(up.mul(qp.y.add(0.5).mul(h)));
+    const w: N = float(1.0).add(dark.mul(2.2)), h: N = float(1.05).add(dark.mul(2.0));
+    const low: N = dark.mul(0.95).add(0.16);
+    gm.positionNode = vec3(P.x, P.y.sub(low), P.z).add(right.mul(qp.x.mul(w).mul(P.w))).add(up.mul(qp.y.add(0.5).mul(h).mul(P.w)));
+    // Where this pixel is, in metres from the middle of the coals.
+    const at: N = varying(vec2(qp.x.mul(w), qp.y.add(0.5).mul(h).sub(low.sub(0.12))), "vFlameAt");
+    const vPh: N = varying(ph, "vFlamePh"), edge: N = varying(qp.xy.mul(2), "vFlameEdge");
     gm.colorNode = Fn(() => {
-      const uv: N = vec2(qp.x.mul(2.0), qp.y.mul(2.0));
-      const r2: N = dot(uv, uv);
-      const core: N = float(1).sub(smoothstep(0.0, mix(float(0.55), float(0.12), dark), r2));
-      const c: N = mix(vec3(1.0, 0.3, 0.05), vec3(1.0, 0.68, 0.28), core.mul(core));
-      return vec4(c.mul(flick.mul(1.35)).mul(mix(float(1), core.mul(1.6).add(0.32), dark)), 1.0);
-    })();
-    gm.opacityNode = Fn(() => {
-      const uv: N = vec2(qp.x.mul(2.0), qp.y.mul(2.0));
-      const r2: N = dot(uv, uv);
-      const d: N = float(1).sub(smoothstep(0.0, 1.0, r2));
-      return d.mul(d).mul(flick.mul(0.5).add(0.5));
+      const noise = getNoiseTexture();
+      const tall: N = float(0.58).add(dark.mul(0.34)).mul(flick.mul(0.3).add(0.78)), wide: N = float(0.17).add(dark.mul(0.07));
+      const y: N = at.y.div(tall);
+      const rise: N = max(y, 0);
+      // It leans about as it climbs, and is torn into tongues.
+      const lean: N = texture(noise, vec2(vPh.mul(0.137), at.y.mul(0.22).sub(t.mul(0.42)))).r.sub(0.5).mul(rise).mul(0.42);
+      const torn: N = texture(noise, vec2(at.x.mul(0.55).add(vPh), at.y.mul(0.34).sub(t.mul(0.62)))).g.sub(0.5).mul(rise.add(0.15)).mul(2.1);
+      const half: N = sqrt(max(float(1).sub(rise), 0.0)).mul(smoothstep(-0.12, 0.1, y)).mul(wide).add(0.0001);
+      const body: N = float(1).sub(smoothstep(0.45, 1.0, abs(at.x.add(lean)).div(half).add(torn))).mul(smoothstep(-0.12, 0.02, y));
+      const heat: N = clamp(body.mul(float(1.12).sub(rise.mul(0.7))), 0.0, 1.0);
+      const flame: N = fireColour(heat).mul(body).mul(heat.mul(2.4).add(0.7));
+      // The halo is gone by the edge of its square.
+      const rim: N = max(abs(edge.x), abs(edge.y));
+      const halo: N = exp(dot(at, at).mul(-3.2)).mul(dark.mul(0.42).add(0.05)).mul(float(1).sub(smoothstep(0.55, 1.0, rim)));
+      return vec4(flame.add(vec3(1.0, 0.42, 0.12).mul(halo).mul(flick)), 1.0);
     })();
     this.glow = new THREE.Mesh(geo, gm);
     this.glow.name = "brazier-glow";

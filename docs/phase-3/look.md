@@ -139,7 +139,7 @@ L3, a living valley:
 - Cloud shadows (`clouds.ts`): drift with the wind at 1.6 times its speed; they dim only the sun's light (receivedShadowNode) on terrain, stone, guns, men and the rest.
 - Grass tufts near the camera at High and Ultra (`grass.ts`, `grassLogic.ts`): 8 m tiles in a ring, about 8,000 to 9,000 blades, none on roads, water, castle pads or craters, gone by 35 m.
 - Life: crows (`birds.ts`, `flocks.ts`) rise from three perches when a gun fires or a shell bursts within 120 m and settle elsewhere after 20 to 40 s; braziers (`braziers.ts`, `brazierLogic.ts`), three a castle on merlons, with a thread of smoke, go out when their stone falls; chimney smoke was already there (M3); worn paths as above.
-- Trees with shapes (`treeShapes.ts`, `treeRaster.ts`, `treeCards.ts`): two spruces, two oaks and a dead tree as real models on the battlefield, fading over 12 m into flat cards painted from the same shape beyond it. Tree triangles 243,626 before, 311,306 after.
+- Trees with shapes (`treeShapes.ts`, `treeRaster.ts`, `treeCards.ts`; made anew of painted leaves in version 32, see `docs/phase-4.md`): two spruces, two oaks and a dead tree as real models on the battlefield, fading over 12 m into flat cards painted from the same shape beyond it. Tree triangles 243,626 before, 311,306 after.
 
 Cost (tools/burst-cost.mjs, calm frame, software WebGL2 in headless Chromium on a shared machine, so only ratios mean anything; each pair run back to back against the branch before L2):
 

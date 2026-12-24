@@ -64,11 +64,13 @@ body.unlit #scene, body.turning #scene { opacity: 0; }
 .fp-foot { margin-top: clamp(24px, 5vh, 54px) !important; display: flex; flex-wrap: wrap; gap: 6px 22px; font-size: 16px; color: var(--press-dim); }
 .front .fp-foot button:hover, .front .quiet:hover { color: var(--wax); }
 
-.fp-num { font: 400 clamp(38px, 4vw, 56px)/1 var(--display); color: var(--wax); }
+.fp-num { font: 400 clamp(38px, 4vw, 56px)/1 var(--display); color: var(--wax); display: flex; align-items: center; gap: 0.32em; }
+/* The lord's arms, coloured in by hand on the printed page. */
+.fp-num .arms { height: 1.12em; width: auto; mix-blend-mode: multiply; transform: rotate(-2.5deg); }
+.fp-num.fp-date .arms { height: 1.9em; }
 .fp-sheet h2, .fp-card h2 { font: 400 clamp(40px, 4.4vw, 64px)/0.98 var(--display); letter-spacing: -0.008em; text-wrap: balance; }
 .fp-sheet h3 { font: 400 20px/1.2 var(--display); margin: 24px 0 8px !important; color: var(--press-dim); }
 .fp-lord { font-style: italic; color: var(--press-dim); margin: 8px 0 0 !important; display: flex; align-items: center; gap: 9px; font-size: 20px; }
-.fp-lord .flag { width: 22px; height: 13px; background: var(--cloth); clip-path: polygon(0 0, 100% 0, 76% 50%, 100% 100%, 0 100%); box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.25); }
 .fp-story { margin: clamp(14px, 2.6vh, 26px) 0 0 !important; font-size: clamp(19px, 1.55vw, 22px); max-width: 31em; text-wrap: pretty; }
 .fp-orders { display: grid; grid-template-columns: max-content 1fr; gap: 5px 18px; margin: clamp(16px, 3vh, 30px) 0 0 !important; padding: 13px 0 14px !important; border-top: 1px solid rgba(28, 22, 16, 0.42); border-bottom: 1px solid rgba(28, 22, 16, 0.42); align-items: baseline; }
 .fp-orders dt { font-style: italic; color: var(--press-dim); font-size: 17px; }
@@ -312,9 +314,10 @@ body.at-table .f-right { display: none; }
 .field.at-table .f-hint { padding: 4px 12px 5px 6px; background: rgba(243, 234, 212, 0.94); text-shadow: none; }
 .field.at-table .f-voice.bad, .field.at-table .f-voice.good { color: var(--wax); }
 .field.at-table .f-seals i { border-color: var(--press); }
-.field.at-table .f-foot { bottom: calc(118px + var(--safe-b)); }
+/* (--orders: from the foot of the screen to the top of the orders, as the page measured it; they take one row or several.) */
+.field.at-table .f-foot { bottom: calc(var(--orders, 104px) + 14px); }
 .field.at-table .f-purse { bottom: calc(16px + var(--safe-b)); padding: 8px 14px 10px 10px; background: rgba(243, 234, 212, 0.96); box-shadow: 0 0 0 1px rgba(28, 22, 16, 0.5); text-shadow: none; }
-@media (max-width: 1400px) { .field.at-table .f-purse { bottom: calc(108px + var(--safe-b)); } }
+@media (max-width: 1400px) { .field.at-table .f-purse { bottom: calc(var(--orders, 96px) + 12px); } }
 
 body.at-table .side { left: 0; right: 0; top: auto; bottom: calc(16px + var(--safe-b)); width: auto; display: flex; flex-direction: row; justify-content: center; align-items: flex-end; z-index: 13; pointer-events: none; }
 body.at-table .side > *:not(#command) { display: none; }
@@ -635,6 +638,16 @@ body.touch .gt-n { display: none; }
   #build.wheel { bottom: calc(14px + var(--safe-b)); max-height: calc(100vh - 28px); max-height: calc(100dvh - 28px); }
 }
 /* A phone upright: the plate above, the words below it. */
+/* A low window on a laptop: the title's list whole, from its name to its foot. */
+@media (min-width: 641px) and (min-height: 521px) and (max-height: 660px) {
+  .fp-mark { font-size: 72px; }
+  .fp-sub { margin: 8px 0 18px !important; }
+  .fp-nav { gap: 9px; }
+  .fp-nav b { font-size: 25px; }
+  .fp-nav span { font-size: 15.5px; }
+  .fp-foot { margin-top: 18px !important; font-size: 15px; }
+}
+
 @media (max-width: 640px) and (min-height: 521px) {
   .front { font-size: 18px; }
   .fp-sheet { width: 100%; top: auto; max-height: 100%; justify-content: flex-start; padding: clamp(56px, 11vh, 96px) calc(24px + var(--safe-r)) calc(20px + var(--safe-b)) calc(24px + var(--safe-l)); background: linear-gradient(0deg, rgba(243, 234, 212, 0.99) 0%, rgba(243, 234, 212, 0.98) 76%, rgba(243, 234, 212, 0.8) 90%, rgba(243, 234, 212, 0) 100%); }
@@ -679,10 +692,18 @@ body.touch .gt-n { display: none; }
   body.touch .field .f-volley { right: auto; left: calc(24px + var(--safe-l)); bottom: calc(86px + var(--safe-b)); }
   body.touch .f-right { top: calc(140px + var(--safe-t)); right: calc(14px + var(--safe-r)); }
   .field .f-purse { bottom: calc(26px + var(--safe-b)); }
-  .field.at-table .f-foot { bottom: calc(210px + var(--safe-b)); }
   .field.at-table .f-purse { bottom: auto; top: calc(118px + var(--safe-t)); }
   #feat-toast { top: calc(150px + var(--safe-t)) !important; max-width: 56vw; }
   #build.wheel { left: 12px; right: 12px; width: auto; bottom: calc(14px + var(--safe-b)); max-height: 74vh; }
+}
+
+/* On a phone held sideways the orders keep to one row, or there is no map left. */
+@media (max-height: 520px) {
+  #command.command { gap: 8px 17px; padding: 7px 13px 9px; }
+  #command .tb-head { font-size: 14px; gap: 7px; }
+  #command .seg { gap: 0 11px; }
+  #command .seg button { font-size: 19px; }
+  #command .seg.toggles button, #command .cmd-btn { font-size: 16.5px; }
 }
 
 /* On a phone the way on is always in reach: it keeps to the bottom of a page longer than the screen. */

@@ -11,25 +11,26 @@
 // Readability first (SPEC 13): nothing tall between the castle fronts, on
 // the routes, in the stream or on the castle pads.
 //
-// Each plant type merges its parts into one geometry (an `aPart` attribute
-// tells wood from foliage) so a type is one instanced draw. Things near the
-// battlefield cast shadows; far ones do not. Low quality draws half of each.
-// Trees (look round L3.5) are the shapes in treeShapes: inside the battlefield
-// box full models, beyond it flat cards painted from the same models
-// (treeCards), the model fading into its card by a dither over TREE_FADE
-// metres. Every plant leans in the match's wind (plantWind, WindField.bend)
-// and takes the clouds' shade.
+// Each plant type is one geometry, its wood and its leaves together, so a type
+// is one instanced draw. Things near the battlefield cast shadows; far ones do
+// not. Low quality draws half of each. Trees and bushes are the shapes in
+// treeShapes, drawn by plantMaterial: trees inside the battlefield box as full
+// models, beyond it as flat cards painted from the same models (treeCards),
+// the model fading into its card by a dither over TREE_FADE metres. Every
+// plant leans in the match's wind (plantWind, WindField.bend) and takes the
+// clouds' shade.
 
 import * as THREE from "three/webgpu";
 import {
   Fn,
-  atan,
   attribute,
   color,
+  float,
   mix,
+  normalWorld,
   positionGeometry,
   positionLocal,
-  sin,
+  positionWorld,
   smoothstep,
   texture,
   transformNormalToView,
@@ -39,15 +40,17 @@ import {
 } from "three/tsl";
 import { BRIDGES, MID_Z, STREAM, streamOffset, streamSlope, streamWidth, valleyHeight } from "@keepfall/content";
 import { Rng } from "@keepfall/core";
-import { mergeByPosition, mergeGeometries, rockGeometry } from "./geometry";
+import { bladeEdge, turfAt } from "./groundPaint";
+import { rockPile, rockShape, type RockShape } from "./rockShapes";
 import type { StyleName, StylePreset } from "./styles";
-import type { N } from "./tslUtils";
+import { boxUV, type N } from "./tslUtils";
 import { applyCloudShadow } from "./clouds";
 import { WEATHER } from "./weather";
 import { plantLean } from "./plantWind";
+import { plantGeometry, plantMaterial, type PlantLook, type PlantSpot } from "./plantMaterial";
 import { cardGeometry, cardMaterial, cardTexture, modelVisible, type CardSpot } from "./treeCards";
 import { rasterCard } from "./treeRaster";
-import { TREE_KINDS, TREE_FADE, drawsAsCard, drawsAsModel, soupNormals, treeEdgeDistance, type Soup, type TreeKind } from "./treeShapes";
+import { TREE_KINDS, drawsAsCard, drawsAsModel, fallenLog, gorse, shrub, stump, treeEdgeDistance, type Soup, type TreeKind } from "./treeShapes";
 import type { WindField } from "./windField";
 import { bridgeDistance, castleDistance, inFiringLane, routeEdge, streamEdge } from "./valleyNodes";
 import { sharedCapacity } from "./instancing";
@@ -240,141 +243,82 @@ function placeLogs(count: number): Spot[] {
     if (up < -14 || up > 30) continue;
     if (inFiringLane(x, z) || Math.abs(x) < 40 || routeEdge(x, z) < 3 || streamEdge(x, z) < 2 || castleDistance(x, z) < 30) continue;
     if (slopeAt(x, z) > 0.5) continue;
-    out.push({ x, y: valleyHeight(x, z) + 0.12, z, yaw: r1 * Math.PI * 2, s: 0.7 + r2 * 0.6, tint: r3, variant: rng.next(), near: true });
+    // On a slope it has rolled until it lay across it.
+    const gx = valleyHeight(x + 1.5, z) - valleyHeight(x - 1.5, z), gz = valleyHeight(x, z + 1.5) - valleyHeight(x, z - 1.5);
+    const yaw = Math.hypot(gx, gz) > 0.12 ? Math.atan2(-gx, -gz) + (r1 - 0.5) * 0.3 : r1 * Math.PI * 2;
+    out.push({ x, y: valleyHeight(x, z), z, yaw, s: 0.7 + r2 * 0.6, tint: r3, variant: rng.next(), near: true });
+  }
+  return out;
+}
+
+/** Stumps: one by most logs, where each was felled, and a few more at the wood's edge. */
+function placeStumps(logs: Spot[]): Spot[] {
+  const rng = new Rng(9107).fork("stumps");
+  const out: Spot[] = [];
+  for (const l of logs) for (let k = 0; k < 2; k++) {
+    const a = rng.next() * Math.PI * 2, d = 3.4 + rng.next() * 5 + k * 5, r = rng.next(), t = rng.next();
+    const x = l.x + Math.cos(a) * d, z = l.z + Math.sin(a) * d;
+    if (inFiringLane(x, z) || Math.abs(x) < 36 || routeEdge(x, z) < 2 || streamEdge(x, z) < 1.5 || castleDistance(x, z) < 24 || slopeAt(x, z) > 0.6) continue;
+    out.push({ x, y: valleyHeight(x, z), z, yaw: a, s: 0.75 + r * 0.55, tint: t, variant: r, near: true });
   }
   return out;
 }
 
 // --- geometries -----------------------------------------------------------------
 
-function withPart(g: THREE.BufferGeometry, part: number, shadeFn?: (x: number, y: number, z: number) => number): THREE.BufferGeometry {
-  const ng = g;
-  if (ng.attributes.uv) ng.deleteAttribute("uv");
-  const n = ng.attributes.position.count;
-  const partA = new Float32Array(n).fill(part);
-  const shade = new Float32Array(n);
-  const p = ng.attributes.position as THREE.BufferAttribute;
-  for (let i = 0; i < n; i++) shade[i] = shadeFn ? shadeFn(p.getX(i), p.getY(i), p.getZ(i)) : 1;
-  ng.setAttribute("aPart", new THREE.BufferAttribute(partA, 1));
-  ng.setAttribute("aShade", new THREE.BufferAttribute(shade, 1));
-  return ng;
-}
-
-/** A lumpy blob: an icosphere with seeded radial jitter (closed and smooth). */
-function blob(seed: number, detail: number, rx: number, ry: number, rz: number, rough = 0.28): THREE.BufferGeometry {
-  // A low sphere (detail 0: 6 by 4 segments, about 40 triangles; 1: 9 by 6, about 100), closed at its seam,
-  // its underside flattened, each vertex pushed in or out a little.
-  const s = detail < 0 ? new THREE.SphereGeometry(1, 5, 3) : detail === 0 ? new THREE.SphereGeometry(1, 6, 4) : new THREE.SphereGeometry(1, 9, 6);
-  s.deleteAttribute("uv");
-  s.deleteAttribute("normal");
-  const g = mergeByPosition(s);
-  const pos = g.attributes.position as THREE.BufferAttribute;
-  const rng = new Rng(seed + 1);
-  for (let i = 0; i < pos.count; i++) {
-    const k = 1 + (rng.next() - 0.5) * rough;
-    const y = pos.getY(i);
-    pos.setXYZ(i, pos.getX(i) * rx * k, (y < 0 ? y * 0.5 : y) * ry * k, pos.getZ(i) * rz * k);
-  }
-  g.computeVertexNormals();
-  return g;
-}
-
-/** A tree soup (treeShapes) as an indexed geometry with the plant attributes. */
-function soupGeometry(soup: Soup): THREE.BufferGeometry {
-  const g = new THREE.BufferGeometry();
-  g.setAttribute("position", new THREE.Float32BufferAttribute(soup.pos, 3));
-  g.setAttribute("normal", new THREE.BufferAttribute(soupNormals(soup), 3));
-  g.setAttribute("aPart", new THREE.Float32BufferAttribute(soup.part, 1));
-  g.setAttribute("aShade", new THREE.Float32BufferAttribute(soup.shade, 1));
-  g.setIndex(soup.idx);
-  g.computeBoundingSphere();
-  return g;
-}
-
-/** A round shrub: a few squat lumps. */
-function shrub(seed: number, detail = 1): THREE.BufferGeometry {
+/**
+ * A clump of reeds: thin blades that rise, bend over and end in a point, and among them bulrushes, each a straight stalk
+ * with its brown head. aShade runs up a blade (0 to 1); aPart is 1 for green, 0 for a head.
+ */
+function reeds(seed: number, blades = 18, rushes = 4, segs = 4): THREE.BufferGeometry {
   const rng = new Rng(seed);
-  const parts: THREE.BufferGeometry[] = [];
-  for (let i = 0; i < 2; i++) {
-    const r = 0.6 + rng.next() * 0.35;
-    const b = blob(seed * 5 + i, detail, r * 1.15, r * 0.72, r, 0.35);
-    b.translate((rng.next() - 0.5) * 0.9, r * 0.45, (rng.next() - 0.5) * 0.9);
-    parts.push(withPart(b, 1, (_x, yy) => 0.3 + Math.min(1, Math.max(0, yy / 1.1)) * 0.7));
-  }
-  return mergeGeometries(parts);
-}
-
-/** Gorse: a spiky clump of thin shoots round a dark core. */
-function gorse(seed: number, detail = 1): THREE.BufferGeometry {
-  const rng = new Rng(seed);
-  const parts: THREE.BufferGeometry[] = [];
-  const core = blob(seed * 3, detail, 0.55, 0.42, 0.55, 0.4);
-  core.translate(0, 0.3, 0);
-  parts.push(withPart(core, 1, () => 0.35));
-  for (let i = 0; i < 6; i++) {
-    const h = 0.8 + rng.next() * 0.7;
-    const shoot = new THREE.ConeGeometry(0.13, h, 4, 1, true);
-    shoot.translate(0, h / 2, 0);
-    shoot.rotateZ((rng.next() - 0.5) * 0.9);
-    shoot.rotateX((rng.next() - 0.5) * 0.9);
-    shoot.translate((rng.next() - 0.5) * 0.6, 0.05, (rng.next() - 0.5) * 0.6);
-    parts.push(withPart(shoot, 1, (_x, yy) => 0.35 + Math.min(1, Math.max(0, yy / h)) * 0.75));
-  }
-  return mergeGeometries(parts);
-}
-
-/** A reed clump: thin curved blades and a few seed heads, leaning out. */
-function reeds(seed: number, blades = 12): THREE.BufferGeometry {
-  const rng = new Rng(seed);
-  const pos: number[] = [];
-  const nrm: number[] = [];
-  const shade: number[] = [];
-  const idx: number[] = [];
-  for (let b = 0; b < blades; b++) {
-    const h = 0.9 + rng.next() * 0.9;
-    const a = rng.next() * Math.PI * 2;
-    const lean = 0.08 + rng.next() * 0.28;
-    const w = 0.035 + rng.next() * 0.02;
-    const bx = (rng.next() - 0.5) * 0.5, bz = (rng.next() - 0.5) * 0.5;
-    const dx = Math.cos(a), dz = Math.sin(a);
-    const sx = -dz, sz = dx; // blade width across the lean
+  const pos: number[] = [], nrm: number[] = [], shade: number[] = [], part: number[] = [], idx: number[] = [];
+  const blade = (x: number, z: number, h: number, a: number, lean: number, w: number, n: number) => {
+    const dx = Math.cos(a), dz = Math.sin(a), sx = -dz, sz = dx;
     const base = pos.length / 3;
-    const segs = 3;
-    for (let s = 0; s <= segs; s++) {
-      const t = s / segs;
-      const off = lean * h * t * t;
-      const ww = w * (1 - t * 0.85);
-      const cx = bx + dx * off, cy = h * t, cz = bz + dz * off;
+    for (let s = 0; s <= n; s++) {
+      const t = s / n;
+      // It stands up from the water and only then bends.
+      const off = lean * h * t * t * t, ww = w * Math.pow(1 - t, 0.6) * (0.55 + 0.45 * Math.min(1, t * 4));
+      const cx = x + dx * off, cy = h * (t - lean * lean * 0.5 * t * t * t), cz = z + dz * off;
       pos.push(cx - sx * ww, cy, cz - sz * ww, cx + sx * ww, cy, cz + sz * ww);
-      // Normals face across the blade, tilted up a little.
       nrm.push(dx * 0.8, 0.6, dz * 0.8, dx * 0.8, 0.6, dz * 0.8);
       shade.push(t, t);
+      part.push(1, 1);
     }
-    for (let s = 0; s < segs; s++) {
+    for (let s = 0; s < n; s++) {
       const i0 = base + s * 2;
       idx.push(i0, i0 + 1, i0 + 2, i0 + 1, i0 + 3, i0 + 2);
+    }
+  };
+  for (let b = 0; b < blades; b++) {
+    const r = Math.sqrt(rng.next()) * 0.42, at = rng.next() * Math.PI * 2;
+    blade(Math.cos(at) * r, Math.sin(at) * r, 0.8 + rng.next() * 0.95, at + (rng.next() - 0.5) * 2.2, 0.1 + rng.next() * 0.55, 0.016 + rng.next() * 0.014, segs);
+  }
+  for (let b = 0; b < rushes; b++) {
+    const r = Math.sqrt(rng.next()) * 0.3, at = rng.next() * Math.PI * 2, x = Math.cos(at) * r, z = Math.sin(at) * r;
+    const h = 1.35 + rng.next() * 0.6, a = rng.next() * Math.PI * 2, tip = 0.05 + rng.next() * 0.08;
+    blade(x, z, h, a, tip, 0.012, 2);
+    // Its head, near the top of the stalk: five sides, blunt at both ends.
+    const y0 = h * 0.76, y1 = h * 0.93, cx = x + Math.cos(a) * tip * h * 0.6, cz = z + Math.sin(a) * tip * h * 0.6, base = pos.length / 3;
+    for (const [y, k] of [[y0, 0.4], [y0 + 0.03, 1], [y1 - 0.03, 1], [y1, 0.4]] as const) for (let q = 0; q < 5; q++) {
+      const c = Math.cos((q / 5) * Math.PI * 2), n = Math.sin((q / 5) * Math.PI * 2);
+      pos.push(cx + c * 0.034 * k, y, cz + n * 0.034 * k);
+      nrm.push(c, 0.2, n);
+      shade.push(0.4 + 0.6 * (y - y0) / (y1 - y0));
+      part.push(0);
+    }
+    for (let k = 0; k < 3; k++) for (let q = 0; q < 5; q++) {
+      const i0 = base + k * 5 + q, i1 = base + k * 5 + ((q + 1) % 5);
+      idx.push(i0, i0 + 5, i1, i1, i0 + 5, i1 + 5);
     }
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute("normal", new THREE.Float32BufferAttribute(nrm, 3));
   g.setAttribute("aShade", new THREE.Float32BufferAttribute(shade, 1));
-  g.setAttribute("aPart", new THREE.Float32BufferAttribute(new Array(shade.length).fill(1), 1));
+  g.setAttribute("aPart", new THREE.Float32BufferAttribute(part, 1));
   g.setIndex(idx);
-  return g;
-}
-
-/** A fallen log along X: bark round the sides (part 0), sawn or broken ends (part 1). */
-function logGeometry(): THREE.BufferGeometry {
-  const g = new THREE.CylinderGeometry(0.28, 0.32, 5, 9, 1, false);
-  g.rotateZ(Math.PI / 2);
-  const n = g.attributes.position.count;
-  const part = new Float32Array(n);
-  const nor = g.attributes.normal as THREE.BufferAttribute;
-  for (let i = 0; i < n; i++) part[i] = Math.abs(nor.getX(i)) > 0.9 ? 1 : 0;
-  g.deleteAttribute("uv");
-  g.setAttribute("aPart", new THREE.BufferAttribute(part, 1));
-  g.setAttribute("aShade", new THREE.BufferAttribute(new Float32Array(n).fill(1), 1));
   return g;
 }
 
@@ -387,79 +331,58 @@ interface Palette {
   trunk: number;
 }
 
-interface PlantWind {
-  /** The plant's height (model units) that counts as 1 up the stem. */
-  height: number;
-  /** Lean of the top per unit of the wind's bend (m). */
-  amp: number;
-  /** Trees fade into their cards beyond the battlefield (a dither on the model). */
-  fade?: boolean;
-}
-
-function plantMaterial(name: string, id: string, P: Palette, time: N, wind: WindField, W: PlantWind, doubleSided = false): THREE.MeshStandardNodeMaterial {
+/** Reeds: thin blades in one geometry (aShade runs up a blade), leaning in the match's wind. */
+function reedMaterial(name: string, P: Palette, time: N, wind: WindField): THREE.MeshStandardNodeMaterial {
   const mat = new THREE.MeshStandardNodeMaterial();
   mat.name = name;
   mat.metalness = 0;
   mat.roughness = 0.95;
-  if (doubleSided) mat.side = THREE.DoubleSide;
-  const part: N = attribute("aPart", "float");
-  const shade: N = attribute("aShade", "float");
-  const vPart: N = varying(part, `v${id}Part`);
-  const vShade: N = varying(shade, `v${id}Shade`);
-  // Lean in the match's wind, the same as the flags'; the stem leans more the higher the point.
+  mat.side = THREE.DoubleSide;
+  const vShade: N = varying(attribute("aShade", "float"), "vReedShade");
   const lp: N = positionLocal;
-  const h: N = positionGeometry.y.div(W.height);
-  mat.positionNode = lp.add(plantLean(wind, time, vec2(lp.x, lp.z), h, W.amp, part));
+  mat.positionNode = lp.add(plantLean(wind, time, vec2(lp.x, lp.z), positionGeometry.y.div(1.8), 0.7, float(1)));
+  const vPart: N = varying(attribute("aPart", "float"), "vReedPart");
   mat.colorNode = Fn(() => {
-    const leaf = mix(color(P.leafDark), color(P.leaf), smoothstep(0.25, 0.75, vShade)).toVar();
-    leaf.assign(mix(leaf, color(P.leafLight), smoothstep(0.75, 1.1, vShade)));
-    // The season's tint is on the leaves only.
-    leaf.mulAssign(WEATHER.leaf);
-    const trunk = color(P.trunk).mul(vShade.mul(0.5).add(0.6));
-    return mix(trunk, leaf, vPart);
+    const leaf = mix(color(P.leafDark), color(P.leaf), smoothstep(0.1, 0.55, vShade)).toVar();
+    leaf.assign(mix(leaf, color(P.leafLight), smoothstep(0.6, 1.1, vShade)));
+    return mix(color(0x5a3a22).mul(vShade.mul(0.5).add(0.7)), leaf.mul(WEATHER.leaf), vPart);
   })();
-  if (W.fade) {
-    mat.alphaTest = 0.5;
-    mat.opacityNode = Fn(() => modelVisible())();
-  }
+  // Thin blades take the light of the open sky on both faces (a face turned away would be black).
+  mat.normalNode = transformNormalToView(vec3(0, 1, 0));
   applyCloudShadow(mat);
   return mat;
 }
 
+function rockGeometry(r: RockShape): THREE.BufferGeometry {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(r.pos, 3));
+  g.setAttribute("normal", new THREE.Float32BufferAttribute(r.nor, 3));
+  g.setIndex(r.idx);
+  return g;
+}
+
+/** Weathered stone, read along its faces in the world, so no two rocks wear the same marks: darker where it meets the ground, moss and grass creeping over its top. */
 function rockMaterial(style: StylePreset, noise: THREE.Texture): THREE.MeshStandardNodeMaterial {
   const mat = new THREE.MeshStandardNodeMaterial();
   mat.name = `${style.name}-rocks`;
-  mat.flatShading = true;
   mat.metalness = 0;
   mat.roughness = 0.92;
-  const p: N = positionGeometry;
-  const n: N = texture(noise, vec2(p.x.add(p.z), p.y).mul(0.6));
-  const n2: N = texture(noise, vec2(p.x.sub(p.z), p.y.add(p.x)).mul(1.7));
-  const moss = smoothstep(0.35, 0.9, p.y).mul(0.55);
-  const lichen = smoothstep(0.66, 0.8, n2.g).mul(smoothstep(0.2, 0.8, p.y)).mul(0.6);
-  // Weathered grey stone, lighter on the faces the rain washes, so boulders in shadow stay grey, not black.
-  const stone: N = mix(color(style.rock), color(style.ground.rockLight), n.g.mul(0.45).add(0.25)).mul(n.r.mul(0.25).add(0.85));
-  const base = mix(stone, color(style.stone.mossColor), moss.mul(smoothstep(0.45, 0.7, n.r)));
-  mat.colorNode = mix(base, color(style.ground.lichen), lichen);
+  const p: N = positionWorld, n: N = normalWorld;
+  const uv: N = boxUV(p, n);
+  const broad: N = texture(noise, uv.div(3.1)), fine: N = texture(noise, uv.div(0.9).add(0.37));
+  const crack: N = float(1).sub(smoothstep(0.0, 0.07, texture(noise, uv.div(3.4).add(0.6)).b));
+  const base: N = positionGeometry.y;
+  const stone: N = mix(color(style.rock), color(style.ground.rockLight), broad.r.mul(0.7).add(0.1))
+    .mul(fine.g.mul(0.42).add(broad.g.mul(0.22)).add(0.66))
+    .mul(float(1).sub(crack.mul(0.45)))
+    .mul(smoothstep(-0.3, 0.35, base).mul(0.38).add(0.62));
+  const lichen: N = smoothstep(0.6, 0.72, fine.r.mul(0.5).add(broad.b.mul(0.5))).mul(smoothstep(-0.1, 0.5, n.y)).mul(0.5);
+  const turf = turfAt(vec2(p.x, p.z), float(8));
+  const top: N = bladeEdge(smoothstep(0.42, 1.05, n.y.add(broad.g.sub(0.5).mul(0.9)).add(fine.g.sub(0.5).mul(0.3))), turf.blade, 0.12);
+  const moss: N = mix(color(style.ground.moss), color(style.ground.grass2), turf.dry).mul(turf.light.mul(1.2).add(0.34)).mul(WEATHER.grass);
+  mat.colorNode = mix(mix(stone, color(style.ground.lichen).mul(0.9), lichen), moss, top.mul(0.9));
   // Light bounced from the ground: a backlit boulder reads as dark stone, not a hole.
-  mat.emissiveNode = base.mul(0.07);
-  applyCloudShadow(mat);
-  return mat;
-}
-
-function logMaterial(style: StylePreset, noise: THREE.Texture): THREE.MeshStandardNodeMaterial {
-  const mat = new THREE.MeshStandardNodeMaterial();
-  mat.name = `${style.name}-logs`;
-  mat.metalness = 0;
-  mat.roughness = 0.95;
-  const p: N = positionGeometry;
-  const part: N = varying(attribute("aPart", "float"), "vLogPart");
-  // Bark: grooves along the log; ends: pale wood with rings.
-  const groove: N = texture(noise, vec2(p.x.mul(0.15), atan(p.y, p.z).mul(1.2))).g;
-  const bark: N = mix(color(style.trees.trunk).mul(0.7), color(style.woodDark), groove);
-  const ring: N = sin(p.y.mul(p.y).add(p.z.mul(p.z)).sqrt().mul(60.0)).mul(0.5).add(0.5);
-  const end: N = mix(color(0x8a7a62), color(0x6b5c47), ring.mul(0.6));
-  mat.colorNode = mix(bark, end, part);
+  mat.emissiveNode = stone.mul(0.05);
   applyCloudShadow(mat);
   return mat;
 }
@@ -468,14 +391,12 @@ interface StyleScatter {
   meshes: THREE.InstancedMesh[];
   fullCounts: number[];
   materials: THREE.Material[];
-  /** The far trees' cards: one mesh per kind, drawn from an instanced geometry. */
+  /** Trees, bushes and the far trees' cards: one mesh per kind, drawn from an instanced geometry. */
   cards: THREE.Mesh[];
   cardCounts: number[];
   textures: THREE.Texture[];
 }
 
-/** Trees whose foot is less than this far outside the box draw without the fade (the card's share there is under 0.5%). */
-const NEAR_FADE = TREE_FADE / 24;
 const _m = new THREE.Matrix4();
 const _q = new THREE.Quaternion();
 const _p = new THREE.Vector3();
@@ -485,6 +406,20 @@ const _e = new THREE.Euler();
 
 type Placer = (s: Spot, m: THREE.Matrix4, c: THREE.Color) => void;
 
+/** The tint of one tree's leaves: no two quite alike, and here and there an oak already turning. */
+function leafTint(species: TreeKind["species"], s: Spot): { r: number; g: number; b: number } {
+  const a = hash2(Math.round(s.x * 10), Math.round(s.z * 10)), b = hash2(Math.round(s.z * 10) + 71, Math.round(s.x * 10) - 13);
+  const k = 0.84 + s.tint * 0.3;
+  if (species === "conifer") return { r: k * (0.86 + a * 0.36), g: k * (0.94 + a * 0.1), b: k * (0.82 + b * 0.34) };
+  if (species === "birch") return { r: k * (0.94 + a * 0.24), g: k * (0.96 + b * 0.06), b: k * (0.72 + b * 0.36) };
+  if (species === "broadleaf") {
+    if (a > 0.86) return { r: k * 1.62, g: k * (0.98 + b * 0.16), b: k * 0.62 };
+    if (a > 0.79) return { r: k * 1.72, g: k * (0.72 + b * 0.1), b: k * 0.56 };
+    return { r: k * (0.86 + a * 0.32), g: k * (0.92 + b * 0.14), b: k * (0.76 + b * 0.36) };
+  }
+  return { r: k, g: k, b: k };
+}
+
 export class Scatter {
   readonly root = new THREE.Group();
   private trees: Spot[];
@@ -492,6 +427,7 @@ export class Scatter {
   private reeds: Spot[];
   private rocks: Spot[];
   private logs: Spot[];
+  private stumps: Spot[];
   private styles = new Map<StyleName, StyleScatter>();
   private current: StyleScatter | null = null;
   private half = false;
@@ -509,7 +445,8 @@ export class Scatter {
     this.bushes = placeBushes(1600);
     this.reeds = placeReeds();
     this.rocks = placeRocks(1700);
-    this.logs = placeLogs(28);
+    this.logs = placeLogs(34);
+    this.stumps = placeStumps(this.logs);
     this.root.name = "scatter";
   }
 
@@ -536,62 +473,61 @@ export class Scatter {
     }
   }
 
+  /** One mesh of a plant over its spots. */
+  private plant(name: string, soup: Soup, mat: THREE.Material, spots: PlantSpot[], shadow: boolean, out: StyleScatter) {
+    if (!spots.length) return;
+    const mesh = new THREE.Mesh(plantGeometry(soup, spots), mat);
+    mesh.name = name;
+    mesh.castShadow = shadow;
+    mesh.receiveShadow = true;
+    out.cards.push(mesh);
+    out.cardCounts.push(spots.length);
+  }
+
   private build(style: StylePreset): StyleScatter {
     const out: StyleScatter = { meshes: [], fullCounts: [], materials: [], cards: [], cardCounts: [], textures: [] };
-    const T = style.trees;
-    const conMat = plantMaterial(`${style.name}-conifers`, "Conifer", T, this.time, this.wind, { height: 9.6, amp: 0.6, fade: true }, true);
-    const leafMat = plantMaterial(`${style.name}-broadleaf`, "Broadleaf", style.broadleaf, this.time, this.wind, { height: 8.5, amp: 0.7, fade: true });
-    const deadMat = plantMaterial(`${style.name}-dead`, "Dead", T, this.time, this.wind, { height: 6.4, amp: 0.3, fade: true });
-    // The same trees inside the battlefield, where none fades: no alpha test, so the depth test can skip hidden leaves early.
-    const conSolid = plantMaterial(`${style.name}-conifers-near`, "Conifer", T, this.time, this.wind, { height: 9.6, amp: 0.6 }, true);
-    const leafSolid = plantMaterial(`${style.name}-broadleaf-near`, "Broadleaf", style.broadleaf, this.time, this.wind, { height: 8.5, amp: 0.7 });
-    const deadSolid = plantMaterial(`${style.name}-dead-near`, "Dead", T, this.time, this.wind, { height: 6.4, amp: 0.3 });
-    const bushMat = plantMaterial(`${style.name}-bushes`, "Bush", style.bushes, this.time, this.wind, { height: 1.4, amp: 0.25 });
-    const reedMat = plantMaterial(`${style.name}-reeds`, "Reed", style.reeds, this.time, this.wind, { height: 1.8, amp: 0.7 }, true);
-    // Thin blades take the light of the open sky on both faces (a face turned away would be black).
-    reedMat.normalNode = transformNormalToView(vec3(0, 1, 0));
-    const rmat = rockMaterial(style, this.noise);
-    const lmat = logMaterial(style, this.noise);
-    out.materials.push(conMat, leafMat, deadMat, conSolid, leafSolid, deadSolid, bushMat, reedMat, rmat, lmat);
-
-    const tree: Placer = (s, m, c) => {
-      _p.set(s.x, s.y, s.z);
-      _q.setFromEuler(_e.set(0, s.yaw, 0));
-      const ss = s.s * 1.1;
-      _s.set(ss, ss * (0.9 + s.tint * 0.25), ss);
-      m.compose(_p, _q, _s);
-      c.offsetHSL((s.tint - 0.5) * 0.06, (s.variant - 0.5) * 0.1, 0);
-      c.multiplyScalar(0.82 + s.tint * 0.3);
+    const looks: Record<TreeKind["species"], PlantLook> = {
+      conifer: { name: `${style.name}-conifers`, colors: style.trees, height: 9.6, lean: 0.6, sprays: true, glow: 0.2 },
+      broadleaf: { name: `${style.name}-broadleaf`, colors: style.broadleaf, height: 8.5, lean: 0.55, glow: 0.4 },
+      birch: { name: `${style.name}-birch`, colors: style.birch, height: 8.4, lean: 0.85, glow: 0.45, tremble: 0.16 },
+      dead: { name: `${style.name}-dead`, colors: style.trees, height: 6.4, lean: 0.3 },
     };
-    // Trees: conifers (variant < 0.6), broadleaf (0.6 to 0.95), dead (0.95 and up); two variants of the first two kinds by turns.
+    const mats = {} as Record<TreeKind["species"], THREE.Material>;
+    for (const k of Object.keys(looks) as TreeKind["species"][]) {
+      mats[k] = plantMaterial({ ...looks[k], visible: modelVisible }, this.wind, this.time, this.sunDir);
+      out.materials.push(mats[k]);
+    }
+
+    // Trees: conifers (variant < 0.6), broadleaf (0.6 to 0.95), dead (0.95 and up). Birches stand together among the oaks.
     const con = this.trees.filter((s) => s.variant < 0.6);
     const leaf = this.trees.filter((s) => s.variant >= 0.6 && s.variant < 0.95);
-    const dead = this.trees.filter((s) => s.variant >= 0.95);
+    const isBirch = (s: Spot) => vnoise(s.x / 31 + 11.3, s.z / 31 - 5.1) > 0.56;
+    const oaks = leaf.filter((s) => !isBirch(s));
     const lists: Record<string, Spot[]> = {
       "spruce-a": con.filter((_, i) => i % 2 === 0),
       "spruce-b": con.filter((_, i) => i % 2 === 1),
-      "oak-a": leaf.filter((_, i) => i % 2 === 0),
-      "oak-b": leaf.filter((_, i) => i % 2 === 1),
-      dead,
+      "oak-a": oaks.filter((_, i) => i % 2 === 0),
+      "oak-b": oaks.filter((_, i) => i % 2 === 1),
+      birch: leaf.filter(isBirch),
+      dead: this.trees.filter((s) => s.variant >= 0.95),
     };
-    const mats: Record<TreeKind["species"], THREE.Material> = { conifer: conMat, broadleaf: leafMat, dead: deadMat };
-    const solids: Record<TreeKind["species"], THREE.Material> = { conifer: conSolid, broadleaf: leafSolid, dead: deadSolid };
-    const pals: Record<TreeKind["species"], Palette> = { conifer: T, broadleaf: style.broadleaf, dead: T };
-    const amps: Record<TreeKind["species"], number> = { conifer: 0.6, broadleaf: 0.7, dead: 0.3 };
-    for (const kind of TREE_KINDS) this.treeKind(style, kind, lists[kind.id], mats[kind.species], solids[kind.species], pals[kind.species], amps[kind.species], tree, out);
+    for (const kind of TREE_KINDS) this.treeKind(style, kind, lists[kind.id], looks[kind.species], mats[kind.species], out);
 
-    const bush: Placer = (s, m, c) => {
-      _p.set(s.x, s.y, s.z);
-      _q.setFromEuler(_e.set(0, s.yaw, 0));
-      _s.set(s.s * (0.85 + s.tint * 0.3), s.s * (0.8 + s.variant * 0.4), s.s);
-      m.compose(_p, _q, _s);
-      c.offsetHSL((s.tint - 0.5) * 0.05, (s.variant - 0.5) * 0.12, 0);
-      c.multiplyScalar(0.78 + s.tint * 0.35);
+    const bushMat = plantMaterial({ name: `${style.name}-bushes`, colors: style.bushes, height: 1.4, lean: 0.2, glow: 0.3, tremble: 0.12 }, this.wind, this.time, this.sunDir);
+    out.materials.push(bushMat);
+    const bush = (s: Spot): PlantSpot => {
+      const k = 0.8 + hash2(s.x * 8, s.z * 8) * 0.4, warm = (s.tint - 0.4) * 0.5;
+      return { x: s.x, y: s.y, z: s.z, yaw: s.yaw, w: s.s * (1.05 + s.tint * 0.35), h: s.s * (0.95 + s.variant * 0.4), r: k * (1 + Math.max(0, warm)), g: k, b: k * (1 - Math.max(0, warm) * 0.6) };
     };
-    const shrubs = this.bushes.filter((s) => s.variant < 0.62), gorses = this.bushes.filter((s) => s.variant >= 0.62);
-    this.instance(`bushes-${style.name}-shrub`, shrub(51, 0), bushMat, shrubs, bush, out, shrub(51, -1));
-    this.instance(`bushes-${style.name}-gorse`, gorse(52, -1), bushMat, gorses, bush, out);
+    for (const near of [true, false]) {
+      const tag = near ? "near" : "far", list = this.bushes.filter((s) => s.near === near);
+      this.plant(`bushes-${style.name}-shrub-${tag}`, shrub(51), bushMat, list.filter((s) => s.variant < 0.62).map(bush), near, out);
+      this.plant(`bushes-${style.name}-gorse-${tag}`, gorse(52), bushMat, list.filter((s) => s.variant >= 0.62).map(bush), near, out);
+    }
 
+    const reedMat = reedMaterial(`${style.name}-reeds`, style.reeds, this.time, this.wind);
+    const rmat = rockMaterial(style, this.noise);
+    out.materials.push(reedMat, rmat);
     const reed: Placer = (s, m, c) => {
       _p.set(s.x, s.y, s.z);
       _q.setFromEuler(_e.set(0, s.yaw, 0));
@@ -600,7 +536,7 @@ export class Scatter {
       c.offsetHSL((s.tint - 0.5) * 0.05, 0, 0);
       c.multiplyScalar(0.8 + s.tint * 0.3);
     };
-    this.instance(`reeds-${style.name}`, reeds(61), reedMat, this.reeds, reed, out, reeds(61, 6));
+    this.instance(`reeds-${style.name}`, reeds(61), reedMat, this.reeds, reed, out, reeds(61, 7, 1, 2));
 
     const rock: Placer = (s, m, c) => {
       _p.set(s.x, s.y, s.z);
@@ -609,21 +545,26 @@ export class Scatter {
       m.compose(_p, _q, _s);
       c.multiplyScalar(0.8 + s.tint * 0.35);
     };
-    // Boulders get a finely faceted rock of their own; stones in the grass are rounder or blockier.
+    // Boulders are two rocks grown together, with worn edges; stones in the grass are one, rounder or blockier; far ones keep their sharp edges.
     const boulders = this.rocks.filter((s) => s.s > 1.2);
     const rocksA = this.rocks.filter((s) => s.s <= 1.2 && s.variant < 0.5), rocksB = this.rocks.filter((s) => s.s <= 1.2 && s.variant >= 0.5);
-    this.instance(`rocks-${style.name}-boulders`, rockGeometry(2, 13, true), rmat, boulders, rock, out, rockGeometry(1, 13, true));
-    this.instance(`rocks-${style.name}-a`, rockGeometry(1, 5, true), rmat, rocksA, rock, out, rockGeometry(0, 5, true));
-    this.instance(`rocks-${style.name}-b`, rockGeometry(0, 9, true), rmat, rocksB, rock, out);
+    const boulder = (wear: number) =>
+      rockGeometry(
+        rockPile([
+          { shape: rockShape({ seed: 71, cuts: 17, wear, tall: 0.86 }), at: [0, 0, 0], size: 1, yaw: 0 },
+          { shape: rockShape({ seed: 72, cuts: 13, wear: wear * 1.4, tall: 0.8 }), at: [0.62, -0.06, 0.34], size: 0.58, yaw: 0.9 },
+        ]),
+      );
+    this.instance(`rocks-${style.name}-boulders`, boulder(0.055), rmat, boulders, rock, out, boulder(0));
+    this.instance(`rocks-${style.name}-a`, rockGeometry(rockShape({ seed: 73, cuts: 14, wear: 0.09, tall: 0.72 })), rmat, rocksA, rock, out, rockGeometry(rockShape({ seed: 73, cuts: 9, wear: 0 })));
+    this.instance(`rocks-${style.name}-b`, rockGeometry(rockShape({ seed: 74, cuts: 10, wear: 0.06, tall: 0.66 })), rmat, rocksB, rock, out, rockGeometry(rockShape({ seed: 74, cuts: 8, wear: 0 })));
 
-    const log: Placer = (s, m, c) => {
-      _p.set(s.x, s.y + 0.1 * s.s, s.z);
-      _q.setFromEuler(_e.set(0, s.yaw, (s.variant - 0.5) * 0.12));
-      _s.set(s.s * (0.8 + s.tint * 0.5), s.s * 0.9, s.s * 0.9);
-      m.compose(_p, _q, _s);
-      c.multiplyScalar(0.85 + s.tint * 0.25);
-    };
-    this.instance(`logs-${style.name}`, logGeometry(), lmat, this.logs, log, out);
+    // Fallen trunks and the stumps they left: old wood, moss and fern.
+    const old = plantMaterial({ name: `${style.name}-deadwood`, colors: { ...style.bushes, trunk: style.deadwood, flower: undefined }, height: 4, lean: 0.02, glow: 0.15, tremble: 0.05 }, this.wind, this.time, this.sunDir);
+    out.materials.push(old);
+    const lying = (s: Spot): PlantSpot => ({ x: s.x, y: s.y, z: s.z, yaw: s.yaw, w: s.s * (0.85 + s.tint * 0.4), h: s.s, r: 0.9 + s.tint * 0.2, g: 0.95, b: 0.8 });
+    for (const [k, seed] of [81, 82].entries()) this.plant(`logs-${style.name}-${k}`, fallenLog(seed), old, this.logs.filter((_, i) => i % 2 === k).map(lying), true, out);
+    this.plant(`stumps-${style.name}`, stump(83), old, this.stumps.map(lying), true, out);
     return out;
   }
 
@@ -632,40 +573,24 @@ export class Scatter {
    * and the shadow map reaches only the battlefield), and a card mesh for the
    * trees beyond the battlefield's edge, painted from the same shape.
    */
-  private treeKind(style: StylePreset, kind: TreeKind, spots: Spot[], mat: THREE.Material, solid: THREE.Material, pal: Palette, amp: number, place: Placer, out: StyleScatter) {
+  private treeKind(style: StylePreset, kind: TreeKind, spots: Spot[], look: PlantLook, mat: THREE.Material, out: StyleScatter) {
     const soup = kind.build();
-    const modelGeo = soupGeometry(soup);
-    // Trees well inside the box never fade (a crown reaching NEAR_FADE out is still all model), so they draw without the dither's alpha test.
-    const inside = spots.filter((s) => treeEdgeDistance(s.x, s.z) < NEAR_FADE);
-    const fading = spots.filter((s) => treeEdgeDistance(s.x, s.z) >= NEAR_FADE && drawsAsModel(treeEdgeDistance(s.x, s.z)));
-    for (const [models, m, tag] of [[inside, solid, ""], [fading, mat, "-fade"]] as const) {
-      if (!models.length) continue;
-      const mesh = new THREE.InstancedMesh(modelGeo, m, models.length);
-      mesh.name = `trees-${style.name}-${kind.id}${tag}`;
-      models.forEach((s, i) => {
-        _c.setRGB(1, 1, 1);
-        place(s, _m, _c);
-        mesh.setMatrixAt(i, _m);
-        mesh.setColorAt(i, _c);
-      });
-      mesh.castShadow = true;
-      mesh.receiveShadow = true;
-      mesh.computeBoundingSphere();
-      out.meshes.push(mesh);
-      out.fullCounts.push(models.length);
-    }
+    const tree = (s: Spot): PlantSpot => {
+      const w = s.s * 1.1;
+      return { x: s.x, y: s.y, z: s.z, yaw: s.yaw, w, h: w * (0.9 + s.tint * 0.25), ...leafTint(kind.species, s) };
+    };
+    const models = spots.filter((s) => drawsAsModel(treeEdgeDistance(s.x, s.z))).map(tree);
+    this.plant(`trees-${style.name}-${kind.id}`, soup, mat, models, true, out);
     const far = spots.filter((s) => drawsAsCard(treeEdgeDistance(s.x, s.z)));
     if (!far.length) return;
-    const img = rasterCard(soup, pal, 160);
+    const img = rasterCard(soup, look.colors, 256);
     const tex = cardTexture(img);
     const cards: CardSpot[] = far.map((s) => {
-      _c.setRGB(1, 1, 1);
-      place(s, _m, _c);
-      const ss = s.s * 1.1;
-      return { x: s.x, y: s.y, z: s.z, sx: s.yaw > Math.PI ? -ss : ss, sy: ss * (0.9 + s.tint * 0.25), r: _c.r, g: _c.g, b: _c.b };
+      const t = tree(s);
+      return { x: t.x, y: t.y, z: t.z, sx: s.yaw > Math.PI ? -t.w : t.w, sy: t.h, r: t.r, g: t.g, b: t.b };
     });
     const geo = cardGeometry(img, cards);
-    const cmat = cardMaterial(`${style.name}-card-${kind.id}`, tex, this.wind, this.time, amp);
+    const cmat = cardMaterial(`${style.name}-card-${kind.id}`, tex, this.wind, this.time, look.lean);
     const mesh = new THREE.Mesh(geo, cmat);
     mesh.name = `cards-${style.name}-${kind.id}`;
     mesh.frustumCulled = false;
@@ -700,10 +625,11 @@ export class Scatter {
     s.meshes.forEach((m, i) => {
       m.count = this.half ? Math.ceil(s.fullCounts[i] / 2) : s.fullCounts[i];
       // On Low only the trees cast shadows; bushes, reeds, stones and logs do not.
-      if (m.name.endsWith("-near") && !m.name.startsWith("trees-")) m.castShadow = !this.half;
+      if (m.name.endsWith("-near")) m.castShadow = !this.half;
     });
     s.cards.forEach((c, i) => {
       (c.geometry as THREE.InstancedBufferGeometry).instanceCount = this.half ? Math.ceil(s.cardCounts[i] / 2) : s.cardCounts[i];
+      if (/^(bushes-.*-near|logs-.*|stumps-.*)$/.test(c.name)) c.castShadow = !this.half;
     });
   }
 

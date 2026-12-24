@@ -22,10 +22,15 @@ export const WEATHER = {
   leaf: uniform(new THREE.Color(1, 1, 1)) as N,
   /** Tint of each castle's masonry (castle 0, the granite one; castle 1, the brick one). */
   stone: [uniform(new THREE.Color(1, 1, 1)), uniform(new THREE.Color(1, 1, 1))] as [N, N],
+  /** What a white surface square to the sun (or moon) sends back: its colour and strength, for light that comes through leaves and cloth. */
+  sun: uniform(new THREE.Color(2, 1.5, 1)) as N,
   /** What the light of the hour does to smoke and dust, which no lamp lights (white: a clear afternoon). */
   air: uniform(new THREE.Color(1, 1, 1)) as N,
   /** Each team's cloth: banners and pennants. */
   cloth: [uniform(new THREE.Color(0xb9bf2c)), uniform(new THREE.Color(0xa31c22))] as [N, N],
+  /** What each team's arms are painted in on its cloth, and which square of the arms sheet they are (armsSheet.ts). */
+  charge: [uniform(new THREE.Color(0xf0dfae)), uniform(new THREE.Color(0xf0dfae))] as [N, N],
+  arms: [uniform(9), uniform(8)] as [N, N],
 };
 
 const lampNodes: N = uniformArray(lamps, "vec4");

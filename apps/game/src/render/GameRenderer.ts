@@ -8,8 +8,8 @@
 
 import * as THREE from "three/webgpu";
 import { float, uniform } from "three/tsl";
-import type { CastleLayout, Emplacement, WeaponKind } from "@keepfall/content";
-import { EVENT_STRIDE, EventKind, type FrameData, type TerrainPatch } from "@keepfall/sim";
+import type { CastleLayout, Emplacement, RouteName, WeaponKind } from "@keepfall/content";
+import { EVENT_STRIDE, EventKind, TERRAIN_GRID, type FrameData, type TerrainPatch } from "@keepfall/sim";
 import { STREAM } from "@keepfall/content";
 import type { CameraPose, GameRendererApi, InsetPose, InsetRect, Listener, PathHit, Picture, QualityTier, RenderStats } from "./api";
 import { Burst, type FlashLight } from "./bursts";
@@ -41,6 +41,7 @@ import { Post, TIERS } from "./post";
 import { Projectiles } from "./projectiles";
 import { Trails } from "./trails";
 import { Blink } from "./blink";
+import { cloudHeaps } from "./cloudHeaps";
 import { Scatter } from "./scatter";
 import { Shock } from "./shock";
 import { Marks } from "./marks";
@@ -54,14 +55,17 @@ import { Storm } from "./storm";
 import { PAINTED } from "./styles";
 import { blendMoods, dayAt, MOODS, moodState, sunVector, type MoodId, type MoodState } from "./moods";
 import { setWeatherNoise, WEATHER } from "./weather";
-import { setTeamColours } from "./teams";
+import { setTeamArms, setTeamColours } from "./teams";
 import { Pennants } from "./pennants";
+import { Ivy } from "./ivy";
+import { Hangings } from "./hangings";
 import { Fall } from "./fall";
 import { Terrain } from "./terrain";
 import { Views } from "./views";
 import { CLOUDS, setCloudNoise, updateClouds } from "./clouds";
 import { WindField } from "./windField";
 import { GrassTufts } from "./grass";
+import { Meadow } from "./meadow";
 import { Birds } from "./birds";
 import { Braziers } from "./braziers";
 import { Works, type WorksState } from "./works";
@@ -127,9 +131,13 @@ export class GameRenderer implements GameRendererApi {
   private powderView = new PowderView();
   /** L3: grass tufts near the camera (High and up), crows, and braziers on the castles. */
   private grass!: GrassTufts;
+  /** Grass, flowers and fern over the whole field. */
+  private meadow!: Meadow;
   private birds!: Birds;
   private braziers!: Braziers;
   private pennants = new Pennants();
+  private ivy: Ivy | null = null;
+  private hangings: Hangings | null = null;
   private raising = new Map<number, number>();
   private raiseBuf = new Float32Array(8);
   private shock: Shock;
@@ -226,6 +234,9 @@ export class GameRenderer implements GameRendererApi {
   private washTo = 0;
   private ruleNow = 1;
   private ruleTo = 1;
+  /** A plate (0) or a map to read (1: the war table). */
+  private mapNow = 0;
+  private mapTo = 0;
   private readonly bufSize = new THREE.Vector2();
   private ray = new THREE.Raycaster();
   private ndc = new THREE.Vector2();
@@ -248,7 +259,7 @@ export class GameRenderer implements GameRendererApi {
     setCloudNoise(this.noise);
     setWeatherNoise(this.noise);
     this.sky = new Sky(this.noise);
-    this.scene.add(this.sky.mesh);
+    this.scene.add(this.sky.mesh, cloudHeaps(this.sky));
     this.scene.add(this.hemi);
     this.fill.castShadow = false;
     this.scene.add(this.fill, this.fill.target);
@@ -267,7 +278,9 @@ export class GameRenderer implements GameRendererApi {
         return this.flashGlow.div(float(1).add(d.mul(d).div(144)));
       },
     };
-    this.effects = new Effects(this.time, this.sky.sunDir, this.noise);
+    this.effects = new Effects(this.time, this.sky.sunDir);
+    const groundAt = (x: number, z: number) => this.terrain.heightAt(x, z);
+    this.effects.ground = groundAt;
     this.effects.clear = this.clear;
     this.effects.flash = glow;
     this.scene.add(this.effects.root);
@@ -287,26 +300,27 @@ export class GameRenderer implements GameRendererApi {
     this.scene.add(this.decals.mesh);
     const mk = (cfg: ConstructorParameters<typeof Burst>[0]) => {
       const b = new Burst(cfg, this.time, this.wind, this.sky.sunDir, this.noise, this.clear, glow);
+      b.ground = groundAt;
       this.scene.add(b.mesh);
       return b;
     };
     this.bursts = {
       flash: mk({ name: "flash", slots: 12, per: 8, life: [0.08, 0.18], color: 0xffd9a0, colorEnd: 0xff7a2a, additive: true, glow: 4, speed: [1, 5], size: [0.5, 1.3], grow: 12, gravity: 0, rise: 0, drag: 8, windScale: 0, spread: 0.6, opacity: 1, floor: false }),
-      fire: mk({ name: "fire", slots: 8, per: 18, life: [0.35, 0.8], color: 0xffb060, colorEnd: 0x8a2a0a, additive: true, glow: 2.6, speed: [2, 7], size: [0.4, 1.2], grow: 4, gravity: 0, rise: 1.5, drag: 4, windScale: 0.2, spread: 1.2, opacity: 0.85, floor: true }),
+      fire: mk({ name: "fire", slots: 8, per: 18, life: [0.45, 1.0], color: 0xffb060, colorEnd: 0x2a2420, additive: false, fire: true, glow: 3.4, speed: [2, 7], size: [0.4, 1.2], grow: 4, gravity: 0, rise: 1.5, drag: 4, windScale: 0.2, spread: 1.2, opacity: 0.85, floor: true }),
       // A powder burst's fireball: big, short, rolling upwards.
-      fireball: mk({ name: "fireball", slots: 4, per: 18, life: [0.45, 1.0], color: 0xffd08a, colorEnd: 0x9a3010, additive: true, glow: 3.2, speed: [2, 8], size: [1.2, 3.4], grow: 5, gravity: 0, rise: 2.5, drag: 3.5, windScale: 0.1, spread: 1.0, opacity: 0.9, floor: true }),
-      smoke: mk({ name: "smoke", slots: 10, per: 26, life: [4.5, 7.5], color: 0x232120, colorEnd: 0x383633, additive: false, glow: 1, speed: [1.5, 5], size: [0.6, 2.0], grow: 0.8, gravity: 0, rise: 1.0, drag: 1.6, windScale: 0.6, spread: 1.0, opacity: 0.85, floor: true, lighting: 0.3, clearAim: true }),
+      fireball: mk({ name: "fireball", slots: 4, per: 18, life: [0.6, 1.35], color: 0xffd08a, colorEnd: 0x2a2420, additive: false, fire: true, glow: 4.2, speed: [2, 8], size: [1.2, 3.4], grow: 5, gravity: 0, rise: 2.5, drag: 3.5, windScale: 0.1, spread: 1.0, opacity: 0.9, floor: true }),
+      smoke: mk({ name: "smoke", slots: 10, per: 26, life: [4.5, 7.5], color: 0x37312b, colorEnd: 0x575048, additive: false, glow: 1, speed: [1.5, 5], size: [0.6, 2.0], grow: 0.8, gravity: 0, rise: 1.0, drag: 1.6, windScale: 0.6, spread: 1.0, opacity: 0.85, floor: true, lighting: 0.3, clearAim: true }),
       // A tall column of dark smoke that leans with the wind and lingers.
-      column: mk({ name: "column", slots: 4, per: 22, life: [6, 11], color: 0x1c1a18, colorEnd: 0x423e39, additive: false, glow: 1, speed: [1.5, 6], size: [1.0, 4.2], grow: 0.55, gravity: 0, rise: 3.2, drag: 1.0, windScale: 0.85, spread: 0.55, opacity: 0.82, floor: true, lighting: 0.35, clearAim: true }),
+      column: mk({ name: "column", slots: 4, per: 22, life: [6, 11], color: 0x352f2a, colorEnd: 0x5f584f, additive: false, glow: 1, speed: [1.5, 6], size: [1.0, 4.2], grow: 0.55, gravity: 0, rise: 3.2, drag: 1.0, windScale: 0.85, spread: 0.55, opacity: 0.82, floor: true, lighting: 0.35, clearAim: true }),
       // Dust thrown out along the ground by the blast.
-      skirt: mk({ name: "skirt", slots: 4, per: 24, life: [2.2, 4.2], color: 0x857762, colorEnd: 0x9a8f80, additive: false, glow: 1, speed: [10, 22], size: [0.8, 3.2], grow: 1.4, gravity: 0, rise: 0.35, drag: 2.6, windScale: 0.5, spread: 1.0, opacity: 0.62, floor: true, lighting: 0.6, clearAim: true }),
+      skirt: mk({ name: "skirt", slots: 4, per: 24, life: [2.2, 4.2], color: 0xa08c6e, colorEnd: 0xb3a48c, additive: false, glow: 1, speed: [10, 22], size: [0.8, 3.2], grow: 1.4, gravity: 0, rise: 0.35, drag: 2.6, windScale: 0.5, spread: 1.0, opacity: 0.8, floor: true, lighting: 0.9, clearAim: true }),
       muzzleSmoke: mk({ name: "muzzle", slots: 10, per: 18, life: [2.5, 4.5], color: 0x8f8c87, additive: false, glow: 1, speed: [3, 14], size: [0.4, 2.4], grow: 1.1, gravity: 0, rise: 0.5, drag: 2.2, windScale: 0.7, spread: 0.35, opacity: 0.42, floor: true, clearAim: true }),
       // L1, the blast: a bank of grey-white powder smoke that stands before the sight and drifts off with the wind (eye only; it thins near the aim line), and a low ring of pale dust thrown up from the wall walk round a gun (settling in a second or two; it never sinks below where it was thrown from). Sized for a salvo of 8 guns.
       bank: mk({ name: "bank", slots: 16, per: 20, life: [3, 5], color: 0xb4b2ac, colorEnd: 0x94928d, additive: false, glow: 1, speed: [1.2, 5], size: [0.9, 3.6], grow: 0.8, gravity: 0, rise: 0.35, drag: 1.7, windScale: 0.9, spread: 0.8, opacity: 0.34, floor: true, lighting: 0.55, clearAim: true }),
       ring: mk({ name: "ring", slots: 64, per: 6, life: [1.0, 1.9], color: 0xaa9e8a, colorEnd: 0x948a78, additive: false, glow: 1, speed: [1.4, 3.4], size: [0.25, 0.95], grow: 2.2, gravity: 1.6, rise: 0.15, drag: 2.6, windScale: 0.5, spread: 0.5, opacity: 0.5, floor: true, floorAtSpawn: true, lighting: 0.8, clearAim: true }),
       dust: mk({ name: "dust", slots: 16, per: 8, life: [1.2, 2.2], color: 0x7a6e5f, additive: false, glow: 1, speed: [0.5, 2], size: [0.2, 0.8], grow: 2, gravity: 0, rise: 0.3, drag: 3, windScale: 0.4, spread: 1, opacity: 0.55, floor: true, clearAim: true }),
       trickle: mk({ name: "trickle", slots: 32, per: 6, life: [1.2, 2.2], color: 0x8a8174, additive: false, glow: 1, speed: [0.1, 0.4], size: [0.06, 0.3], grow: 1.5, gravity: 0, rise: -1.6, drag: 2, windScale: 0.3, spread: 0.6, opacity: 0.5, floor: true, clearAim: true }),
-      spray: mk({ name: "spray", slots: 24, per: 14, life: [0.5, 0.9], color: 0x2c0d0a, additive: false, glow: 0.6, speed: [1.5, 4.5], size: [0.06, 0.12], grow: 3, gravity: 9.8, rise: 0, drag: 1, windScale: 0, spread: 0.9, opacity: 0.95, floor: true }),
+      spray: mk({ name: "spray", slots: 24, per: 14, life: [0.5, 0.9], color: 0x2c0d0a, additive: false, drops: true, glow: 0.6, speed: [1.5, 4.5], size: [0.06, 0.12], grow: 3, gravity: 9.8, rise: 0, drag: 1, windScale: 0, spread: 0.9, opacity: 0.95, floor: true }),
       // M3: a Foundry's chimney smoke, and the sparks off a burning fuse.
       chimney: mk({ name: "chimney", slots: 40, per: 3, life: [3.5, 6], color: 0x2a2826, colorEnd: 0x56524c, additive: false, glow: 1, speed: [0.2, 0.6], size: [0.35, 1.8], grow: 0.7, gravity: 0, rise: 1.4, drag: 1.2, windScale: 0.9, spread: 0.5, opacity: 0.55, floor: true, lighting: 0.4, clearAim: true }),
       spark: mk({ name: "spark", slots: 32, per: 4, life: [0.12, 0.32], color: 0xffd28a, colorEnd: 0xff6a20, additive: true, glow: 3, speed: [0.8, 2.2], size: [0.03, 0.07], grow: 1, gravity: 4, rise: 0, drag: 2, windScale: 0, spread: 1.2, opacity: 1, floor: true }),
@@ -321,11 +335,12 @@ export class GameRenderer implements GameRendererApi {
     };
     this.scene.add(this.haze.mesh);
     this.scene.add(this.estate.root, this.powderView.root);
-    this.grass = new GrassTufts(this.windField, (x, z) => this.terrain.heightAt(x, z));
+    this.grass = new GrassTufts(this.windField, this.noise, { drawn: (x, z) => this.terrain.heightAt(x, z), left: (x, z) => this.terrain.grassLeft(x, z) });
+    this.meadow = new Meadow(this.windField, this.noise, this.terrain);
     this.birds = new Birds(this.time, this.clear);
     this.braziers = new Braziers(this.time);
     this.fall = new Fall(this.time);
-    this.scene.add(this.grass.root, this.birds.root, this.braziers.root, this.fall.root, this.pennants.root);
+    this.scene.add(this.grass.root, this.meadow.root, this.birds.root, this.braziers.root, this.fall.root, this.pennants.root);
     this.shock = new Shock(this.noise);
     this.scene.add(this.shock.root);
     this.collapse = new Collapse((kind, x, y, z, sc, dx, dy, dz) => this.bursts[kind].spawn(this.now, x, y, z, sc, dx, dy, dz));
@@ -422,7 +437,7 @@ export class GameRenderer implements GameRendererApi {
         capture: () => this.terrain.captureHeights(),
         apply: (st) => {
           this.terrain.restoreHeights(st.idx, st.h);
-          this.grass.invalidate();
+          this.regrow();
         },
         bytes: (st) => st.idx.byteLength + st.h.byteLength + 32,
       }),
@@ -637,24 +652,30 @@ export class GameRenderer implements GameRendererApi {
   }
 
   /** Each castle's masonry and each team's cloth, for this battle (hex; undefined: as painted). */
-  setColours(o: { stone?: [number | undefined, number | undefined]; cloth?: [number | undefined, number | undefined] } = {}): void {
+  setColours(o: { stone?: [number | undefined, number | undefined]; cloth?: [number | undefined, number | undefined]; arms?: [number | undefined, number | undefined] } = {}): void {
     for (const c of [0, 1] as const) WEATHER.stone[c].value.setHex(o.stone?.[c] ?? 0xffffff);
     setTeamColours(o.cloth?.[0], o.cloth?.[1]);
+    setTeamArms(o.arms?.[0], o.arms?.[1]);
   }
 
   /**
    * The engraver: turn the picture towards a plate (1) or back to the painting (0) over some seconds (0: at once), with
    * so much of its colour washed over the paper, the paint flooding in from (or draining to) a point on the screen.
    */
-  setInk(amount: number, seconds = 0, opts: { wash?: number; rule?: number; from?: [number, number] } = {}): void {
+  setInk(amount: number, seconds = 0, opts: { wash?: number; rule?: number; map?: number; from?: [number, number] } = {}): void {
     this.inkTo = Math.max(0, Math.min(1, amount));
     if (opts.wash !== undefined) this.washTo = opts.wash;
     if (opts.rule !== undefined) this.ruleTo = opts.rule;
+    if (opts.map !== undefined) this.mapTo = opts.map;
+    // (Out of the painting it is a map, or a plate, from the first stroke.)
+    if (this.inkNow < 0.02) this.mapNow = this.mapTo;
+    if (this.mapTo > 0) this.post?.ink.chart.fill();
     if (opts.from) this.post?.ink.u.from.value.set(opts.from[0], opts.from[1]);
     if (seconds <= 0) {
       this.inkNow = this.inkTo;
       this.washNow = this.washTo;
       this.ruleNow = this.ruleTo;
+      this.mapNow = this.mapTo;
       this.inkRate = 0;
     } else this.inkRate = 1 / seconds;
   }
@@ -664,8 +685,16 @@ export class GameRenderer implements GameRendererApi {
   }
 
   /** How the picture is drawn, or is turning to be drawn: what setInk was last told, so it can be put back. */
-  get inkSet(): { amount: number; wash: number; rule: number } {
-    return { amount: this.inkTo, wash: this.washTo, rule: this.ruleTo };
+  get inkSet(): { amount: number; wash: number; rule: number; map: number } {
+    return { amount: this.inkTo, wash: this.washTo, rule: this.ruleTo, map: this.mapTo };
+  }
+
+  setCovered(top: number, bottom: number): void {
+    this.views.setCovered(top, bottom);
+  }
+
+  setRoads(roads: Iterable<RouteName>, way: 1 | -1): void {
+    this.post?.ink.chart.setRoads(roads, way);
   }
 
   /** Turn the light and the ink on by a frame. */
@@ -682,9 +711,11 @@ export class GameRenderer implements GameRendererApi {
       this.inkNow = Math.abs(d) <= step ? this.inkTo : this.inkNow + Math.sign(d) * step;
       this.washNow += (this.washTo - this.washNow) * (1 - Math.exp(-real * 3));
       this.ruleNow += (this.ruleTo - this.ruleNow) * (1 - Math.exp(-real * 3));
-      if (this.inkNow === this.inkTo && Math.abs(this.washNow - this.washTo) < 0.004 && Math.abs(this.ruleNow - this.ruleTo) < 0.004) {
+      this.mapNow += (this.mapTo - this.mapNow) * (1 - Math.exp(-real * 6));
+      if (this.inkNow === this.inkTo && Math.abs(this.washNow - this.washTo) < 0.004 && Math.abs(this.ruleNow - this.ruleTo) < 0.004 && Math.abs(this.mapNow - this.mapTo) < 0.004) {
         this.washNow = this.washTo;
         this.ruleNow = this.ruleTo;
+        this.mapNow = this.mapTo;
         this.inkRate = 0;
       }
     }
@@ -693,6 +724,7 @@ export class GameRenderer implements GameRendererApi {
       ink.u.amount.value = this.inkNow;
       ink.u.wash.value = this.washNow;
       ink.u.rule.value = this.ruleNow;
+      ink.chart.u.on.value = this.mapNow;
     }
   }
 
@@ -727,6 +759,7 @@ export class GameRenderer implements GameRendererApi {
     WEATHER.night.value = n.night;
     WEATHER.grass.value.copy(c.grass);
     WEATHER.leaf.value.copy(c.leaf);
+    (WEATHER.sun.value as THREE.Color).copy(c.sun).multiplyScalar(n.sunI / Math.PI);
     // Smoke is as bright as the sky and the sun make it: about 1 on a clear afternoon, a blue fifth of that by moonlight.
     const air = WEATHER.air.value as THREE.Color;
     air.copy(c.hemiSky).multiplyScalar(n.hemiI * 0.72);
@@ -820,6 +853,8 @@ export class GameRenderer implements GameRendererApi {
     if (this.stones) {
       this.scene.remove(this.stones.root);
       this.stones.dispose();
+      this.ivy?.dispose();
+      this.hangings?.dispose();
     }
     if (this.flags) {
       this.scene.remove(this.flags.mesh);
@@ -828,6 +863,13 @@ export class GameRenderer implements GameRendererApi {
     this.layout = layout;
     this.wear?.dispose();
     this.stones = new StoneSet(layout, this.noise);
+    this.ivy = new Ivy(layout, this.windField, this.time);
+    this.stones.ride(this.ivy.riders);
+    this.stones.root.add(this.ivy.mesh);
+    this.hangings = new Hangings(layout, this.windField, this.time, this.noise);
+    for (const r of this.hangings.riders) this.stones.ride(r);
+    this.stones.root.add(this.hangings.root);
+    this.fineShadows();
     this.wear = new StoneWear(layout, this.stones);
     const n = layout.stones.length;
     this.prevPos = new Float32Array(n * 3);
@@ -910,7 +952,7 @@ export class GameRenderer implements GameRendererApi {
     if (frame.kegs) this.estate.setKegs(frame.kegs, frame.kegCount);
     if (frame.terrain && frame.terrain.length > 0) {
       this.terrain.applyPatches(frame.terrain);
-      this.grass.invalidate();
+      this.regrow(frame.terrain);
     }
     this.wear?.setKegs(frame.kegs, frame.kegCount);
     this.wind.value.set(frame.windX || 0, frame.windZ || 0);
@@ -1009,7 +1051,18 @@ export class GameRenderer implements GameRendererApi {
 
   applyTerrain(patches: TerrainPatch[]): void {
     this.terrain.applyPatches(patches);
+    this.regrow(patches);
+  }
+
+  /** The ground changed (in these patches, or everywhere): what grows on it stands on it as it is now, or is gone. */
+  private regrow(patches?: TerrainPatch[]) {
     this.grass.invalidate();
+    if (!patches) {
+      this.meadow.disturb();
+      return;
+    }
+    const T = TERRAIN_GRID;
+    for (const p of patches) this.meadow.disturb(T.x0 + (p.i0 - 1) * T.cell, T.z0 + (p.j0 - 1) * T.cell, T.x0 + (p.i0 + p.ni) * T.cell, T.z0 + (p.j0 + p.nj) * T.cell);
   }
 
   resetWorld(): void {
@@ -1017,7 +1070,6 @@ export class GameRenderer implements GameRendererApi {
     this.powderView.clear();
     this.braziers.reset();
     this.birds.reset();
-    this.grass.invalidate();
     this.raising.clear();
     this.stones?.resetStones();
     this.wear?.clear();
@@ -1025,6 +1077,7 @@ export class GameRenderer implements GameRendererApi {
     this.lastTrickle.fill(-100);
     this.terrain.resetHeights();
     this.groundMarks.clear();
+    this.regrow();
     this.haze.clear();
     this.decals.clear();
     this.minions.clear();
@@ -1262,7 +1315,7 @@ export class GameRenderer implements GameRendererApi {
   }
 
   setAimArc(points: Float32Array | null): void {
-    this.effects.setAimArc(points);
+    this.effects.setAimArc(points, this.views.camera.position, this.views.camera.fov);
     this.clear.setArc(points);
   }
 
@@ -1665,6 +1718,7 @@ export class GameRenderer implements GameRendererApi {
     this.sky.follow(cam);
     // M3: plots' trades at work, and building pieces easing into place.
     this.grass.update(cam.position.x, cam.position.z, this.now);
+    this.meadow.update();
     this.birds.update(this.now, (x, z, out) => this.windField.sampleAt(x, z, out));
     this.braziers.update(dt, this.now, (x, y, z) => this.bursts.brazier.spawn(this.now, x, y, z, 0.4, 0, 0.6, 0));
     this.powderView.update(dt);
@@ -1732,6 +1786,7 @@ export class GameRenderer implements GameRendererApi {
       this.works?.prime(true);
       this.storm.prime(true);
       this.fall.prime(true);
+      this.effects.prime(true);
     }
     // With the impact cam swapped in, the main pass is not the gun's sight: no glass.
     const glass = swapped ? 0 : this.glass;
@@ -1762,6 +1817,7 @@ export class GameRenderer implements GameRendererApi {
       this.works?.prime(false);
       this.storm.prime(false);
       this.fall.prime(false);
+      this.effects.prime(false);
     }
     this.lastDraw = this.renderer.info.render.drawCalls;
     this.lastTris = this.renderer.info.render.triangles;
@@ -1853,6 +1909,8 @@ export class GameRenderer implements GameRendererApi {
     this.inset?.dispose();
     this.wear?.dispose();
     this.stones?.dispose();
+    this.ivy?.dispose();
+    this.hangings?.dispose();
     this.flags?.dispose();
     this.terrain.dispose();
     this.haze.dispose();
@@ -1873,6 +1931,7 @@ export class GameRenderer implements GameRendererApi {
     this.estate.dispose();
     this.powderView.dispose();
     this.grass.dispose();
+    this.meadow.dispose();
     this.birds.dispose();
     this.braziers.dispose();
     this.pennants.dispose();
@@ -1930,8 +1989,18 @@ export class GameRenderer implements GameRendererApi {
     }
     this.scatter.setHalfDensity(t.halfTrees);
     this.grass.setEnabled(t.tufts);
+    this.meadow.setShare(t.meadow);
     setWearChips(t.chips);
+    this.fineShadows();
     this.postDirty = true;
+  }
+
+  /** Whether mouldings, ivy and hangings throw shadows of their own. */
+  private fineShadows() {
+    const on = TIERS[this.tier].fineShadows;
+    this.stones?.fineShadows(on);
+    if (this.ivy) this.ivy.mesh.castShadow = on;
+    for (const m of this.hangings?.root.children ?? []) m.castShadow = on;
   }
 
   /** The materials of the painted look, tone mapping and the shadow's softness; the light itself is the mood's (applyMood). */
@@ -1943,6 +2012,7 @@ export class GameRenderer implements GameRendererApi {
     this.terrain.setStyle(style);
     this.scatter.setStyle(style);
     this.grass.setStyle(style);
+    this.meadow.setStyle(style);
     this.effects.setStyle(style);
     this.stones?.setStyle(style);
     this.flags?.setStyle(style);

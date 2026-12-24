@@ -98,6 +98,7 @@ import { BOY_STRIDE, EARN_STRIDE, type FromWorker, type MasonInfo, type MatchInf
 import { bearWhy, MarkChips, newestMark, SalvoKeys, salvoLine } from "./marks";
 import { Online, type OnlineStart } from "./online";
 import type { CameraPose, PathHit, QualityTier } from "./render/api";
+import { armsOf } from "./render/armsSheet";
 import { GameRenderer } from "./render/GameRenderer";
 import { LAY_SECONDS } from "./render/works";
 import { glassFromFov } from "./render/glassLogic";
@@ -110,6 +111,7 @@ import { ThreatStrip } from "./threat";
 import { icon } from "./ui/icons";
 import { initTooltips } from "./ui/tooltip";
 import { tabState, type TabClass } from "./ui/gunTabs";
+import { MapNames } from "./mapNames";
 import { OverviewMarks } from "./overviewMarks";
 import { buildView, createSteward } from "./steward";
 import { FIRST_LABELS, HOUSEHOLD_KEY, HouseholdBook, HouseholdNotes, OUT_HANDS, OUT_HANDS_TEXT, crewOf, crewPosts, crewShortLine, crewTitle, keeperNote, panelModel, skillName, uncrewed, type CrewReport } from "./household";
@@ -251,6 +253,7 @@ const minimap = new Minimap($<HTMLCanvasElement>("minimap"));
 /** M6: the threat strip over the minimap, and the group marks in the overview. */
 const threat = new ThreatStrip($("threat"), $("mapbox"), roadsAcross);
 const groupMarks = new OverviewMarks($("ovmarks"));
+const mapNames = new MapNames($("ovmarks"));
 /**
  * 3.2: your team's marks (chips on the command card, chalk in the sight and the overview, crosses on the minimap) and fire for effect.
  * A match carries the register in its report; the Practice range's comes with the frame.
@@ -1885,8 +1888,11 @@ function plate(castle: 0 | 1, a: number, r: number, h: number): CameraPose {
 const PLATES: Array<(t: number) => CameraPose> = [
   (t) => plate(0, 0.62 - t * 0.004, 73, 15),
   (t) => plate(1, -0.58 + t * 0.004, 76, 21),
-  // The middle bridge from the bank, where the two sides meet.
-  (t) => ({ mode: "free", x: 33 - t * 0.12, y: 7.5, z: -47, tx: canvas.clientWidth > canvas.clientHeight ? 14 : 0, ty: canvas.clientWidth > canvas.clientHeight ? 2 : -5, tz: -76, fov: 45 }),
+  // The middle bridge from the bank, where the two sides meet, and the brick castle beyond it.
+  (t) => {
+    const wide = canvas.clientWidth > canvas.clientHeight;
+    return { mode: "free", x: -14 - t * 0.08, y: 4.2, z: -48, tx: wide ? -11.9 : -7.5, ty: wide ? 1.5 : -6.5, tz: -88, fov: 45 };
+  },
   (t) => plate(0, -0.95 + t * 0.004, 82, 26),
 ];
 function titlePose(now: number): CameraPose {
@@ -3119,6 +3125,8 @@ function updateWaves() {
   });
   if (roads.size === 0) roads.add(ownSide(info.route));
   routeChips.forEach((b) => b.setAttribute("aria-pressed", String(roads.has(b.dataset.route as RouteName))));
+  // And they are marked on the war table's map (as the match names them).
+  renderer.setRoads(showsNow().army ? [...roads].map(ownSide) : [], ME === 1 ? 1 : -1);
   const roadGroup = routeChips[0]?.parentElement;
   if (roadGroup) {
     const split = roads.size > 1 ? `Your barracks send waves by different roads: ${[...roads].join(" and ")}. ` : "";
@@ -4277,7 +4285,7 @@ function filmEnded(completed: boolean) {
     setFilmStatus(completed ? "The film is over." : "Film stopped.");
     // Back to where it was asked for: the last page, or its numbers.
     if (filmPage) endPage();
-    else renderer.setInk(1, 0.6, { wash: 0, rule: 1 });
+    else renderer.setInk(1, 0.6, { wash: 0, rule: 1, map: 0 });
   }
   if (!rec) {
     resolve?.({ ok: false, ...base, why: saving ? "no recorder" : "not saving" });
@@ -4311,6 +4319,11 @@ function filmAbandon() {
   film.cancel();
 }
 
+/** Whose castle stands over there. */
+function foeName(): string {
+  return mode === "online" ? friendName : siege ? siege.lord.name : mode === "versus" ? `The ${AI_LEVELS[matchLevel].name}` : "The other castle";
+}
+
 /** Watch (or save) the film of the reel. `scale` shrinks its times (tests). */
 function startFilm(saving: boolean, scale = 1): boolean {
   if (film.active || player.playing || photo || mode === null) return false;
@@ -4323,7 +4336,7 @@ function startFilm(saving: boolean, scale = 1): boolean {
     place: siege ? siege.name : mode === "online" ? "Against a friend" : mode === "versus" ? "A skirmish" : "The range",
     siege: !!siege,
     me: { name: siege ? "Our guns" : "You", team: ME, cloth: hex(CLOTH[ME]) },
-    foe: { name: mode === "online" ? friendName : siege ? siege.lord.name : mode === "versus" ? `The ${AI_LEVELS[matchLevel].name}` : "The other castle", team: FOE, cloth: hex(CLOTH[FOE]) },
+    foe: { name: foeName(), team: FOE, cloth: hex(CLOTH[FOE]) },
     winner: r ? r.winner : null,
     short: r ? endLine(r).short : "The match goes on",
     clock: clockText(r ? r.tick : (matchInfo?.tick ?? 0)),
@@ -4403,7 +4416,7 @@ function filmLoop(dt: number, p: { skip: boolean; mute: boolean }) {
  * Photo mode: a free camera over a paused replay, a waiting match or the field after one. The page it was asked for from
  * comes back after it, and so does the way the picture was drawn.
  */
-let photo: { cam: PhotoCam; kind: "replay" | "match"; tick: number; page: "pause" | "end" | null; ink: { amount: number; wash: number; rule: number } } | null = null;
+let photo: { cam: PhotoCam; kind: "replay" | "match"; tick: number; page: "pause" | "end" | null; ink: { amount: number; wash: number; rule: number; map: number } } | null = null;
 let photoSaved = 0;
 
 function photoKind(): "replay" | "match" | null {
@@ -4461,7 +4474,7 @@ function leavePhoto(restore = true) {
   document.body.classList.remove("photoing");
   $("photo").hidden = true;
   if (!restore) return;
-  renderer.setInk(ph.ink.amount, ph.page ? 0.4 : 0, { wash: ph.ink.wash, rule: ph.ink.rule });
+  renderer.setInk(ph.ink.amount, ph.page ? 0.4 : 0, { wash: ph.ink.wash, rule: ph.ink.rule, map: ph.ink.map });
   if (ph.kind === "replay" && player.playing) player.scrub(ph.tick);
   if (ph.page === "pause") {
     $("menu").hidden = false;
@@ -4476,7 +4489,7 @@ function leavePhoto(restore = true) {
 function setPhotoLook(look: PhotoLook) {
   if (!photo) return;
   const k = PHOTO_LOOKS[look];
-  renderer.setInk(k.amount, 0.7, { wash: k.wash, rule: k.rule, from: [0.5, 0.5] });
+  renderer.setInk(k.amount, 0.7, { wash: k.wash, rule: k.rule, map: 0, from: [0.5, 0.5] });
   showPhotoLook(look);
 }
 function showPhotoLook(look: PhotoLook) {
@@ -4513,7 +4526,7 @@ function printPhoto() {
   if (!g) return done(null);
   // (As it was asked for, if its ink is still running.)
   const k = renderer.inkSet;
-  renderer.setInk(k.amount, 0, { wash: k.wash, rule: k.rule });
+  renderer.setInk(k.amount, 0, { wash: k.wash, rule: k.rule, map: k.map });
   renderer.still(2400, (from) => {
     const size = plateSize(from.width, from.height);
     sheet.width = size.w;
@@ -4904,6 +4917,7 @@ function frame(wall: number) {
   {
     const cam = renderer.listener();
     groupMarks.place(mode !== null && view === "overview", (x, y, z) => renderer.project(x, y, z), cam, innerWidth, innerHeight, dt);
+    if (tableShown) mapNames.place((x, y, z) => renderer.project(x, y, z));
   }
   eyeHud.update(now, { held: mode !== null && !blocked && !estate.wheelOpen && !film.active && !player.playing && input.down(EYE_KEY), overview: view === "overview", me: ME, mouse: pointerAt, centre: { x: canvas.clientWidth / 2, y: canvas.clientHeight / 2 }, spotter: spotterWorks() || !!siege?.shows.eye });
   opening.frame(now, blocked);
@@ -5069,7 +5083,7 @@ let talks = talkOf(null);
 function dress(m: Mode, replay?: ReplayFile) {
   const s = (dressed = siege ?? (replay?.setup.siege ? marchSiege(replay.setup.siege) : null));
   talks = talkOf(s);
-  renderer.setColours(s ? { stone: [s.lord.stone, undefined], cloth: [s.lord.cloth, undefined] } : {});
+  renderer.setColours(s ? { stone: [s.lord.stone, undefined], cloth: [s.lord.cloth, undefined], arms: [armsOf(s.lord.name), undefined] } : {});
   document.documentElement.style.setProperty("--foe", setFoeColour(s?.lord.cloth));
   renderer.setMood((s ? s.mood : m === "versus" && light !== "day" ? light : "gold") as MoodId, 0);
   moodTurned = false;
@@ -5081,6 +5095,8 @@ function dress(m: Mode, replay?: ReplayFile) {
   set("has-build", sh.build && isMatch());
   set("at-table", false);
   tableShown = false;
+  mapNames.set([]);
+  renderer.setCovered(0, 0);
   volleyWait = volleyOn = 0;
   falls = 0;
   fall = null;
@@ -5113,14 +5129,14 @@ function titlePage() {
 function openTitle() {
   if (mode !== "show") startMode("show");
   cover();
-  renderer.setInk(1, 0.7, { wash: 0, rule: 1 });
+  renderer.setInk(1, 0.7, { wash: 0, rule: 1, map: 0 });
   titlePage();
 }
 
 function openRoad() {
   if (mode !== "show") startMode("show");
   cover();
-  renderer.setInk(1, 0.7, { wash: 0, rule: 1 });
+  renderer.setInk(1, 0.7, { wash: 0, rule: 1, map: 0 });
   front.road(march);
 }
 
@@ -5130,7 +5146,7 @@ function openBrief(id: string) {
   if (!s) return;
   startMode("siege", undefined, undefined, id);
   cover();
-  renderer.setInk(1, 0, { wash: 0, rule: 1 });
+  renderer.setInk(1, 0, { wash: 0, rule: 1, map: 0 });
   plateAt = performance.now();
   const day = dailyDay(id);
   front.brief(s, march, day === null ? null : todayPage(day));
@@ -5171,7 +5187,7 @@ function again() {
 function lobby() {
   front.hide();
   if (mode !== "show") startMode("show");
-  renderer.setInk(1, 0.5, { wash: 0, rule: 1 });
+  renderer.setInk(1, 0.5, { wash: 0, rule: 1, map: 0 });
   cover();
   $("choices").hidden = true;
   void online.open();
@@ -5372,7 +5388,7 @@ function endCard(info: MatchInfo, r: NonNullable<MatchInfo["result"]>, won: bool
     film: recorder.reel.length > 1 && mode !== "online",
   });
   plateAt = performance.now();
-  renderer.setInk(1, FIXED ? 0 : 1.5, { wash: 0, rule: 1, from: [0.62, 0.45] });
+  renderer.setInk(1, FIXED ? 0 : 1.5, { wash: 0, rule: 1, map: 0, from: [0.62, 0.45] });
   // Each seal earned is pressed home as it lands on the page (march.css, "stamp"): once, not each time the page comes back.
   const first = stampOnce.take(`${gen}:${r.tick}`);
   front.root.classList.toggle("back", !first);
@@ -5393,7 +5409,7 @@ function onShow(info: MatchInfo) {
     if (mode !== "show" || !showDone) return;
     const back = !$("menu-back").hidden;
     startMode("show");
-    renderer.setInk(1, 0, { wash: 0, rule: 1 });
+    renderer.setInk(1, 0, { wash: 0, rule: 1, map: 0 });
     cover(back);
   }, 9000);
 }
@@ -5565,6 +5581,18 @@ let tableShown = false;
 let moodTurned = false;
 let dayAtTick = -1e9;
 let eyeUsed = false;
+/** The valley is centred in what the page's panels leave of the war table: the bar at the top, the orders at the bottom, and on a phone held upright the purse under the bar. */
+function frameTable() {
+  if (!tableShown) return;
+  const h = Math.max(1, innerHeight), box = (q: string) => document.querySelector(q)?.getBoundingClientRect() ?? null;
+  const bar = box(".f-keeps"), purse = box(".f-purse"), orders = box("#command");
+  const top = Math.max(bar?.bottom ?? 0, purse && purse.height > 0 && purse.bottom < h / 2 ? purse.bottom : 0);
+  const foot = orders && orders.height > 0 ? Math.max(0, h - orders.top) : 0;
+  // (His words and the purse stand on the orders, however many rows those take.)
+  document.body.style.setProperty("--orders", `${Math.round(foot || 16)}px`);
+  renderer.setCovered(Math.min(0.4, top / h), Math.min(0.5, foot / h));
+}
+
 /** Once a page frame: the light turning, the war table's ink, and a few times a second the sergeant and the field HUD. */
 function stageFrame(now: number, _dt: number, blocked: boolean) {
   turnPlates(now);
@@ -5586,8 +5614,12 @@ function stageFrame(now: number, _dt: number, blocked: boolean) {
   if (table !== tableShown && !front.page) {
     tableShown = table;
     document.body.classList.toggle("at-table", table);
-    renderer.setInk(table ? 1 : 0, table ? 0.55 : 0.4, { wash: table ? 0.95 : 0, rule: table ? 0.3 : 1, from: [0.5, 0.5] });
+    const at = (team: number) => ({ x: 0, z: team === 0 ? 0 : -DIST, half: CASTLE_SHAPE.half + 4 });
+    mapNames.set(table ? [{ text: "Our castle", ...at(ME) }, { text: foeName(), ...at(FOE) }] : []);
+    frameTable();
+    renderer.setInk(table ? 1 : 0, table ? 0.55 : 0.4, { wash: table ? 0.95 : 0, rule: table ? 0.3 : 1, map: 1, from: [0.5, 0.5] });
   }
+  if (tableShown && (stageTick & 31) === 0) frameTable();
   // The plan of the valley shows while G is held (the war table is the better one).
   document.body.classList.toggle("plan", on && input.down("KeyG"));
   if ((stageTick++ & 3) !== 0 && !FIXED) return;

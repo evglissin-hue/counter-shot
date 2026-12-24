@@ -15,6 +15,9 @@ import { drawnByOrgans } from "./organsLogic";
 export const SHADOW_LAYER = 1;
 import type { StyleName, StylePreset } from "./styles";
 import { dressCastles, type Dressing } from "./dressing";
+import type { Riders } from "./riders";
+import { TrimMesh } from "./trimMesh";
+import { castleTrims } from "./trims";
 
 const KINDS: GroupKind[] = ["stone", "wedge", "wood", "plaster", "roof", "pole", "iron"];
 
@@ -78,6 +81,10 @@ export class StoneSet {
   /** 3.5: stones the organs' view draws itself (the bell's box, the crane's treadwheel box): not drawn as boxes here. */
   private apart: Set<number>;
   private dressing: Dressing;
+  /** What stands proud of the walls (trims.ts), each on its stone. */
+  readonly trims: TrimMesh[];
+  /** Everything that rides on a stone: the trimmings, and what else is fixed to the walls (ride). */
+  private riders: Riders[] = [];
 
   constructor(layout: CastleLayout, noise: THREE.Texture) {
     this.layout = layout;
@@ -203,6 +210,23 @@ export class StoneSet {
         open,
       });
     }
+    const trims = castleTrims(layout);
+    this.trims = [false, true].map((cut) => new TrimMesh(layout, trims, cut, makeProxyMaterial(false)));
+    for (const t of this.trims) {
+      t.proxy.layers.set(SHADOW_LAYER);
+      this.root.add(t.mesh, t.proxy);
+      this.ride(t.riders);
+    }
+  }
+
+  /** Whether the trimmings throw shadows of their own (not on the lightest setting). */
+  fineShadows(on: boolean) {
+    for (const t of this.trims) t.proxy.visible = on && t.riders.count > 0;
+  }
+
+  /** From now on these go where their stones go. */
+  ride(riders: Riders) {
+    this.riders.push(riders);
   }
 
   private geometryFor(g: Group, style: StylePreset): THREE.InstancedBufferGeometry {
@@ -304,6 +328,7 @@ export class StoneSet {
         g.materials.set(style.name, mat);
       }
       g.mesh.material = mat;
+      if (g.kind === "stone") for (const t of this.trims) t.setStyle(style, mat);
     }
     this.wedgeR = style.geometry.bevelRadius;
   }
@@ -333,6 +358,7 @@ export class StoneSet {
       a[k + 7] = data[o + 7];
       if (s < g.dmin) g.dmin = s;
       if (s > g.dmax) g.dmax = s;
+      for (const r of this.riders) r.moved(id, data[o + 1], data[o + 2], data[o + 3], data[o + 4], data[o + 5], data[o + 6], data[o + 7]);
       if (this.onBody) this.onBody(id, data[o + 1], data[o + 2], data[o + 3]);
     }
   }
@@ -351,6 +377,7 @@ export class StoneSet {
     a[k + 3] = dust;
     if (s < g.wmin) g.wmin = s;
     if (s > g.wmax) g.wmax = s;
+    for (const r of this.riders) r.setWear(id, faces, soot, crack, dust);
   }
 
   resetStones() {
@@ -359,6 +386,7 @@ export class StoneSet {
       g.dmin = 0;
       g.dmax = g.count - 1;
     }
+    for (const r of this.riders) r.reset();
   }
 
   /**
@@ -418,6 +446,7 @@ export class StoneSet {
       g.wmin = Infinity;
       g.wmax = -Infinity;
     }
+    for (const r of this.riders) r.flush();
   }
 
   /** Current transform of a stone: writes [x, y, z, qx, qy, qz, qw] into out. */
@@ -551,6 +580,7 @@ export class StoneSet {
       g.proxy.geometry.dispose();
       (g.proxy.material as THREE.Material).dispose();
     }
+    for (const t of this.trims) t.dispose();
   }
 }
 

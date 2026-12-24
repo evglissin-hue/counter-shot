@@ -2,17 +2,22 @@
 // (through the gorges at both ends), flat at the water level and a little
 // wider than the water. Each vertex carries its distance along the stream and
 // across it, for ripples that flow downstream; the shader works out the depth
-// per pixel from the channel's shape, so the water is murky in the middle and
-// brown over the gravel at the edges, with foam in broken lines at the banks
-// and wakes behind the bridge piers, and is clipped to the channel.
+// per pixel from the channel's shape, so the water is clear over the pebbles
+// at the edges, with the sun's light dancing on them, and green and deep in
+// the middle. It carries the sky, and under it the dark line of the woods; it
+// breaks in white along the banks and behind the bridge piers, and is clipped
+// to the channel.
 
 import * as THREE from "three/webgpu";
-import { Fn, abs, attribute, cameraPosition, clamp, color, dot, exp, float, max, mix, normalize, positionWorld, pow, reflect, smoothstep, step, texture, varying, vec2, vec3 } from "three/tsl";
+import { Fn, abs, attribute, cameraPosition, clamp, color, dot, exp, float, max, mix, normalize, positionWorld, pow, reflect, smoothstep, step, texture, transformNormalToView, varying, vec2, vec3 } from "three/tsl";
 import { STREAM, streamOffset, streamSlope, streamWidth, MID_Z } from "@keepfall/content";
+import { applyCloudShadow } from "./clouds";
+import { turfAt } from "./groundPaint";
 import type { Sky } from "./sky";
 import type { StylePreset } from "./styles";
 import type { N } from "./tslUtils";
 import { PIER_POSTS, streamEdgeNode } from "./valleyNodes";
+import { WEATHER } from "./weather";
 
 /** Metres per second the water runs (towards -x). */
 const FLOW = 0.45;
@@ -90,15 +95,15 @@ export function makeStreamMaterial(style: StylePreset, sky: Sky, noise: THREE.Te
   // Only inside the channel: where the coarse far ground dips under the water level, no water shows.
   mat.alphaTest = 0.5;
   mat.opacityNode = float(1).sub(step(0.25, edge));
-  // Two layers of ripples drifting downstream at different speeds, and a slow swirl.
+  // Two layers of ripples drifting downstream at different speeds, drawn out along the current, and a slow swirl; calmer to the eye far off.
   const flow: N = time.mul(FLOW);
-  const uv1: N = vec2(along.add(flow).div(9.0), across.div(5.5));
-  const uv2: N = vec2(along.add(flow.mul(1.6)).div(3.7), across.div(2.9).add(0.37));
-  const uv3: N = vec2(along.add(flow.mul(0.5)).div(23.0), across.div(11.0).add(0.71));
-  const n1: N = texture(noise, uv1);
-  const n2: N = texture(noise, uv2);
-  const n3: N = texture(noise, uv3);
-  const ripple: N = vec2(n1.g.sub(n2.g).mul(0.7).add(n3.r.sub(0.5).mul(0.4)), n2.r.add(n1.r).sub(1.0).mul(0.6)).mul(0.22);
+  const toEye: N = cameraPosition.sub(wp);
+  const dist: N = toEye.length();
+  const near: N = float(1).sub(smoothstep(20.0, 150.0, dist)).mul(0.65).add(0.35);
+  const n1: N = texture(noise, vec2(along.add(flow).div(11.0), across.div(3.4)));
+  const n2: N = texture(noise, vec2(along.add(flow.mul(1.7)).div(3.9), across.div(1.3).add(0.37)));
+  const n3: N = texture(noise, vec2(along.add(flow.mul(0.5)).div(23.0), across.div(11.0).add(0.71)));
+  const ripple: N = vec2(n1.g.sub(0.5).mul(0.5).add(n2.g.sub(0.5).mul(0.7)), n1.r.sub(0.5).mul(0.9).add(n2.r.sub(0.5).mul(1.1)).add(n3.r.sub(0.5).mul(0.5))).mul(near.mul(0.34));
   const nrm: N = normalize(vec3(ripple.x, 1.0, ripple.y));
   // Foam: in broken lines at the water's edge, and around and behind each pier post.
   const lap: N = texture(noise, vec2(along.add(flow.mul(0.8)).div(2.3), across.div(1.1).add(0.5))).r;
@@ -116,22 +121,31 @@ export function makeStreamMaterial(style: StylePreset, sky: Sky, noise: THREE.Te
   const streaks: N = smoothstep(0.42, 0.75, texture(noise, vec2(along.add(flow.mul(1.3)).div(1.7), across.div(0.6))).g);
   const foam: N = clamp(foamEdge.mul(0.5).add(pier.mul(0.85)).mul(streaks.mul(0.7).add(0.4)), 0, 1);
   mat.colorNode = Fn(() => {
-    const viewDir = normalize(wp.sub(cameraPosition));
+    const viewDir: N = toEye.div(dist).negate();
     const r: N = reflect(viewDir, nrm);
-    const fres = pow(float(1).sub(max(dot(viewDir.negate(), nrm), 0.0)), 5.0).mul(0.55).add(0.15);
-    // The overcast sky in the water, a little darker than the sky itself. Low reflections see the valley's
-    // banks, trees and hills rather than the bright haze at the horizon, so seen at a low angle the water stays dark.
-    const skyRefl = sky.skyColor(normalize(vec3(r.x, max(r.y, 0.02), r.z)), false).mul(0.85);
-    const sky0 = mix(color(0x2c322b), skyRefl, smoothstep(0.03, 0.32, r.y));
-    // Murky, peaty water: the gravel shows through brown at the edges, dark green-brown in the middle.
-    const shallow: N = color(W.shallow);
-    const body: N = mix(mix(color(0x4d4838), shallow, smoothstep(0.05, 0.4, depth)), color(W.deep), smoothstep(0.35, 1.0, depth));
-    const c: N = mix(body, sky0, clamp(fres.mul(W.reflect), 0.0, 1.0)).toVar();
-    // Silt drifting in the current.
-    c.mulAssign(n3.g.sub(0.5).mul(0.16).add(1.0));
-    c.assign(mix(c, vec3(0.7, 0.72, 0.7), foam.mul(0.5)));
+    const fres: N = pow(float(1).sub(max(dot(viewDir.negate(), nrm), 0.0)), 4.0).mul(0.86).add(0.07);
+    // What it carries: the sky, and low down the ragged line of the woods and hills across the valley.
+    const bearing: N = r.x.div(max(r.z.abs(), 0.05));
+    const line: N = texture(noise, vec2(bearing.mul(0.6), 0.31)).g.mul(0.12).add(0.05);
+    const skyRefl: N = sky.skyColor(normalize(vec3(r.x, max(r.y, 0.03), r.z)), false);
+    const woods: N = mix(color(0x1f3a2c), color(0x5d6b3a), smoothstep(0.35, 0.65, n1.r)).mul(WEATHER.air).mul(0.8);
+    const above: N = mix(woods, skyRefl, smoothstep(line, line.add(0.06), r.y));
+    // The bed: pebbles, seen clearly where it is shallow, with the light that the ripples gather running over them; then deep green.
+    const turf = turfAt(wp.xz.add(ripple.mul(depth).mul(1.4)), dist);
+    const net: N = texture(noise, vec2(along.add(flow.mul(0.6)), across).div(2.6)).b.min(texture(noise, vec2(across.add(flow.mul(0.4)), along).div(3.3).add(0.4)).b.mul(1.2));
+    const bright: N = float(1).sub(smoothstep(0.0, 0.16, net)).mul(near).mul(0.55);
+    const bed: N = color(style.ground.gravel).mul(turf.earth.mul(1.2).add(0.25)).mul(bright.add(0.85));
+    const murk: N = float(1).sub(exp(depth.mul(-2.3)));
+    const body: N = mix(bed.mul(color(0xcfe8dc)), mix(color(W.shallow), color(W.deep), smoothstep(0.2, 0.95, depth)), murk);
+    const c: N = mix(body, above, clamp(fres.mul(W.reflect), 0.0, 1.0)).toVar();
+    // Strokes of light where a ripple turns up to the sky.
+    const stroke: N = smoothstep(0.57, 0.66, n1.g.mul(0.55).add(n2.g.mul(0.45))).mul(0.3).mul(near);
+    c.assign(mix(c, skyRefl, stroke));
+    c.assign(mix(c, vec3(0.86, 0.9, 0.9), foam.mul(0.72)));
     return c;
   })();
-  mat.roughnessNode = mix(float(0.06), float(0.5), foam);
+  mat.normalNode = transformNormalToView(nrm);
+  mat.roughnessNode = mix(float(0.09), float(0.6), foam);
+  applyCloudShadow(mat, { snow: false });
   return mat;
 }

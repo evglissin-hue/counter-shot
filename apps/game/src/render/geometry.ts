@@ -8,7 +8,7 @@
 
 import * as THREE from "three/webgpu";
 import type { WedgeSpec } from "@keepfall/content";
-import { Rng } from "@keepfall/core";
+import { rockShape } from "./rockShapes";
 
 function sgn(v: number): number {
   return v < 0 ? -1 : 1;
@@ -97,78 +97,13 @@ export function wedgeStoneGeometry(spec: WedgeSpec, segments: number, radius: nu
   return box;
 }
 
-/** A small irregular stone chip (unit size). */
+/** A shard of masonry: a few flat breaks, sharp edged, about a metre across (scaled per chip). */
 export function chipGeometry(): THREE.BufferGeometry {
-  const g = new THREE.IcosahedronGeometry(1, 0);
-  const pos = g.attributes.position as THREE.BufferAttribute;
-  const rng = new Rng(77);
-  // Icosahedron vertices are duplicated per face; jitter by position so shared corners stay shared.
-  const jitter = new Map<string, [number, number, number]>();
-  for (let i = 0; i < pos.count; i++) {
-    const k = `${pos.getX(i).toFixed(3)},${pos.getY(i).toFixed(3)},${pos.getZ(i).toFixed(3)}`;
-    let j = jitter.get(k);
-    if (!j) {
-      j = [0.7 + rng.next() * 0.5, 0.55 + rng.next() * 0.4, 0.7 + rng.next() * 0.5];
-      jitter.set(k, j);
-    }
-    pos.setXYZ(i, pos.getX(i) * j[0], pos.getY(i) * j[1], pos.getZ(i) * j[2]);
-  }
-  g.deleteAttribute("uv");
-  g.computeVertexNormals();
-  return g;
-}
-
-/** An irregular boulder: an icosphere with seeded vertex jitter. */
-export function rockGeometry(detail: number, seed: number, flat: boolean): THREE.BufferGeometry {
-  let g: THREE.BufferGeometry = new THREE.IcosahedronGeometry(1, detail);
-  g.deleteAttribute("uv");
-  g.deleteAttribute("normal");
-  if (!flat) {
-    // Merge duplicated corners so the jitter keeps the surface closed and smooth.
-    g = mergeByPosition(g);
-  }
-  const pos = g.attributes.position as THREE.BufferAttribute;
-  const rng = new Rng(seed);
-  const jitter = new Map<string, number>();
-  for (let i = 0; i < pos.count; i++) {
-    const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
-    const k = `${x.toFixed(3)},${y.toFixed(3)},${z.toFixed(3)}`;
-    let j = jitter.get(k);
-    if (j === undefined) {
-      j = 0.78 + rng.next() * 0.4;
-      jitter.set(k, j);
-    }
-    // Flatter underside so rocks sit on the ground.
-    const yy = y < 0 ? y * 0.45 : y * 0.85;
-    pos.setXYZ(i, x * j, yy * j, z * j);
-  }
-  g.computeVertexNormals();
-  return g;
-}
-
-/** Merge vertices that share a position (keeps the index). */
-export function mergeByPosition(src: THREE.BufferGeometry): THREE.BufferGeometry {
-  const pos = src.attributes.position as THREE.BufferAttribute;
-  const index = src.index;
-  const map = new Map<string, number>();
-  const out: number[] = [];
-  const remap: number[] = [];
-  for (let i = 0; i < pos.count; i++) {
-    const k = `${pos.getX(i).toFixed(4)},${pos.getY(i).toFixed(4)},${pos.getZ(i).toFixed(4)}`;
-    let j = map.get(k);
-    if (j === undefined) {
-      j = out.length / 3;
-      map.set(k, j);
-      out.push(pos.getX(i), pos.getY(i), pos.getZ(i));
-    }
-    remap.push(j);
-  }
-  const idx: number[] = [];
-  if (index) for (let i = 0; i < index.count; i++) idx.push(remap[index.getX(i)]);
-  else for (let i = 0; i < pos.count; i++) idx.push(remap[i]);
+  const r = rockShape({ seed: 87, cuts: 8, wear: 0, tall: 0.62, deep: 0.74 });
   const g = new THREE.BufferGeometry();
-  g.setAttribute("position", new THREE.Float32BufferAttribute(out, 3));
-  g.setIndex(idx);
+  g.setAttribute("position", new THREE.Float32BufferAttribute(r.pos, 3));
+  g.setAttribute("normal", new THREE.Float32BufferAttribute(r.nor, 3));
+  g.setIndex(r.idx);
   return g;
 }
 

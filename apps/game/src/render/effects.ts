@@ -17,7 +17,6 @@ import {
   clamp,
   color,
   cos,
-  dot,
   exp,
   float,
   floor,
@@ -35,7 +34,6 @@ import {
   sin,
   smoothstep,
   sqrt,
-  texture,
   uniform,
   uniformArray,
   varying,
@@ -46,9 +44,11 @@ import {
 import { chipGeometry } from "./geometry";
 import type { StyleName, StylePreset } from "./styles";
 import type { ClearView } from "./clearview";
-import { screenCap, type FlashLight } from "./bursts";
+import { billow, billowLight } from "./billow";
+import { groundUnder, lieOfGround, restsOn, screenCap, type FlashLight } from "./bursts";
 import { N, qrot } from "./tslUtils";
 import { applyCloudShadow } from "./clouds";
+import { layDots, type Eye } from "./flightDots";
 import { WEATHER } from "./weather";
 
 const SLOTS = 16;
@@ -60,6 +60,8 @@ const MAX_ARC = 512;
 const MAX_TRAIL = 768;
 /** The half height of the guns' widest sight (55 degrees), as a tangent: the aim help's dots keep the size on screen they have there. */
 const TAN_WIDE = Math.tan((55 / 2) * (Math.PI / 180));
+/** An aim dot's size on screen, as an angle at the widest sight (radians), and how many of its own widths part two dots. */
+const ARC_DOT = 0.008, ARC_GAP = 2.1;
 
 function rnd(i: N, salt: number): N {
   return hash(i.toUint().mul(9781).add(salt));
@@ -75,16 +77,20 @@ export class Effects {
   readonly root = new THREE.Group();
   private time: N;
   private sunDir: N;
-  private noise: THREE.Texture;
 
   // impacts
   private impA: THREE.Vector4[] = [];
   private impB: THREE.Vector4[] = [];
+  /** The ground under each blow, and where its height comes from (GameRenderer sets it). */
+  private impG: THREE.Vector4[] = [];
+  private uImpG: N;
+  ground: ((x: number, z: number) => number) | null = null;
   private uImpA: N;
   private uImpB: N;
   private nextSlot = 0;
   private now = 0;
   private chips: THREE.Mesh;
+  private primed = false;
   private dust: THREE.Mesh;
 
   // lines
@@ -106,15 +112,16 @@ export class Effects {
   /** Lights the dust near a burst's flash (set before the first setStyle). */
   flash: FlashLight | null = null;
 
-  constructor(time: N, sunDir: N, noise: THREE.Texture) {
+  constructor(time: N, sunDir: N) {
     this.time = time;
     this.sunDir = sunDir;
-    this.noise = noise;
     this.root.name = "effects";
     for (let i = 0; i < SLOTS; i++) {
       this.impA.push(new THREE.Vector4(0, -100, 0, -1000));
       this.impB.push(new THREE.Vector4(0, 0, 0, 0));
+      this.impG.push(new THREE.Vector4(-1000, 0, 0, 0));
     }
+    this.uImpG = uniformArray(this.impG, "vec4");
     this.uImpA = uniformArray(this.impA, "vec4");
     this.uImpB = uniformArray(this.impB, "vec4");
 
@@ -200,7 +207,7 @@ export class Effects {
     const dir: N = vec3(cos(el).mul(cos(az)), sin(el), cos(el).mul(sin(az)));
     const bias: N = vec3(B.z, 0.0, B.w);
     const v0: N = dir.add(bias.mul(0.7)).mul(speed);
-    const size: N = mix(0.05, 0.2, r4.mul(r4)).mul(strength.mul(0.8).add(0.6));
+    const size: N = mix(0.04, 0.17, r4.mul(r4).mul(r4)).mul(strength.mul(0.7).add(0.6));
     const y0: N = A.y;
     const g = 9.81;
     const floorY: N = size.mul(0.5);
@@ -249,36 +256,35 @@ export class Effects {
     const travel: N = float(1).sub(exp(t.mul(-1.7))).div(1.7);
     const size: N = mix(0.7, 1.6, r3).mul(min(strength, 1.3).mul(1.4).add(0.6)).mul(float(1).sub(exp(t.mul(-1.3))).mul(1.7).add(0.35));
     const centre0: N = A.xyz.add(dir.mul(speed).mul(travel)).add(vec3(this.wind.x.mul(0.3), 0.45, this.wind.y.mul(0.3)).mul(t));
-    const centre: N = vec3(centre0.x, max(centre0.y, size.mul(0.42)), centre0.z);
+    const G: N = this.uImpG.element(slot);
+    const centre: N = vec3(centre0.x, max(centre0.y, size.mul(0.36).add(max(groundUnder(centre0, G, A), -0.3))), centre0.z);
     const alive: N = t.greaterThanEqual(0.0).and(t.lessThan(life)).and(float(local).lessThan(puffs));
     const right: N = (cameraWorldMatrix as N).element(0).xyz;
     const up: N = (cameraWorldMatrix as N).element(1).xyz;
     const qp: N = positionGeometry.xy;
     const cap = screenCap(centre, size);
     const s: N = select(alive, cap.size, float(0.0));
-    const wpos: N = centre.add(right.mul(qp.x.mul(s))).add(up.mul(qp.y.mul(s)));
+    // Each stands at a turn of its own and rolls slowly on from it.
+    const ang: N = r4.mul(6.283).add(t.mul(r1.sub(0.5)).mul(0.5));
+    const rq: N = vec2(qp.x.mul(cos(ang)).sub(qp.y.mul(sin(ang))), qp.x.mul(sin(ang)).add(qp.y.mul(cos(ang))));
+    const wpos: N = centre.add(right.mul(rq.x.mul(s))).add(up.mul(rq.y.mul(s)));
     m.positionNode = wpos;
     const clearFade: N = (this.clear ? this.clear.fade(wpos) : float(1)).mul(cap.near);
+    const vAbove: N = varying(vec2(wpos.y.sub(groundUnder(wpos, G, A)), s), "vDustAbove");
     const vuv: N = varying(qp.mul(2.0), "vDustUV");
-    const vAlpha: N = varying(smoothstep(0.0, 0.12, t).mul(float(1).sub(smoothstep(life.mul(0.35), life, t))).mul(mix(0.45, 0.8, r2)).mul(clearFade), "vDustA");
+    const vAge: N = varying(clamp(t.div(life), 0.0, 1.0), "vDustAge");
+    const vAlpha: N = varying(smoothstep(0.0, 0.12, t).mul(float(1).sub(smoothstep(life.mul(0.5), life, t))).mul(mix(0.5, 0.85, r2)).mul(clearFade), "vDustA");
     const vSeed: N = varying(r1, "vDustSeed");
+    const vTurn: N = varying(vec2(cos(ang), sin(ang)), "vDustTurn");
     const vFlash: N = this.flash ? varying(this.flash.at(centre), "vDustFlash") : float(0);
     const sunView: N = normalize(cameraViewMatrix.mul(vec4(this.sunDir, 0.0)).xyz);
     const dustCol = color(style.dust);
+    const puff = billow(vuv, vSeed, vTurn, smoothstep(0.1, 1.0, vAge));
     m.colorNode = Fn(() => {
-      const r2d = dot(vuv, vuv);
-      const nz = sqrt(max(float(1).sub(r2d), 0.0));
-      const n = vec3(vuv.x, vuv.y, nz);
-      const lit = clamp(dot(n, sunView).mul(0.5).add(0.5), 0.0, 1.0);
-      const c = dustCol.mul(WEATHER.air).mul(mix(0.5, 1.05, lit)).mul(mix(0.85, 1.0, nz)).add(color(0xff8f45).mul(vFlash));
-      return vec4(c, 1.0);
+      const warm: N = vec3(1.0, 0.42, 0.14).mul(vFlash).mul(puff.light.mul(0.8).add(0.3)).mul(dustCol);
+      return vec4(dustCol.mul(WEATHER.air).mul(mix(0.52, 1.14, billowLight(puff, sunView))).add(warm), 1.0);
     })();
-    m.opacityNode = Fn(() => {
-      const r2d = dot(vuv, vuv);
-      const wisp = texture(this.noise, vuv.mul(0.22).add(vec2(vSeed, vSeed.mul(1.7)))).r;
-      const disc = float(1).sub(smoothstep(0.05, 1.0, r2d));
-      return clamp(disc.mul(disc).mul(wisp.mul(1.4).add(0.35)).mul(vAlpha), 0.0, 1.0);
-    })();
+    m.opacityNode = clamp(puff.body.mul(vAlpha), 0.0, 1.0).mul(restsOn(vAbove.x, vAbove.y)).mul(this.clear ? this.clear.hole() : 1);
     return m;
   }
 
@@ -293,7 +299,7 @@ export class Effects {
     const dist: N = centre.sub(cameraPosition).length();
     // A dot keeps about the same size on screen however far along the flight it is. The floor is small: the first
     // dots are a few metres off the muzzle, and a larger one (14 cm) swelled them into a string of beads up the sight.
-    const base = trail ? 0.0032 : 0.008;
+    const base = trail ? 0.0032 : ARC_DOT;
     // Zoomed in, a dot shrinks with the view, so it keeps its size on screen: at a fixed angle the full zoom swelled
     // it to some 24 px, wider than a man at the far castle, and an aiming mark must never hide a man or the target.
     const tanHalf: N = float(1).div((cameraProjectionMatrix as N).element(1).y);
@@ -344,6 +350,16 @@ export class Effects {
 
   setTime(now: number) {
     this.now = now;
+    // A thousand chips and their dust are only drawn while a blow is fresh.
+    let live = this.primed;
+    for (const a of this.impA) if (now - a.w < Math.max(CHIP_LIFE, DUST_LIFE)) live = true;
+    this.chips.visible = this.dust.visible = live;
+  }
+
+  /** Draw them all the same, for the frames that warm up the shaders. */
+  prime(on: boolean) {
+    this.primed = on;
+    this.setTime(this.now);
   }
 
   /** One impact: chips and dust. `dust` is the share of dust puffs to show (0..1). */
@@ -356,6 +372,7 @@ export class Effects {
     const bx = this.bias.x, bz = this.bias.z;
     const bl = Math.hypot(bx, bz) || 1;
     this.impB[k].set(s, Math.max(0, Math.min(1, dust)), bx / bl, bz / bl);
+    lieOfGround(this.ground, x, z, this.impG[k]);
   }
 
   /** Keyframe (S3): no impacts in flight, and the ring back at its first slot (the chips draw their motion from the slot). */
@@ -410,8 +427,22 @@ export class Effects {
     attr.needsUpdate = true;
   }
 
-  setAimArc(points: Float32Array | null) {
-    this.fillDots(points, this.arcArr, this.arcAttr, this.arc, MAX_ARC, 0.9, this.arcLen);
+  /** The aim's flight, seen from `eye` through a view of `fov` degrees: its dots keep clear of one another on screen. */
+  setAimArc(points: Float32Array | null, eye: Eye, fov: number) {
+    const g = this.arc.geometry as THREE.InstancedBufferGeometry;
+    if (!points || points.length < 6) {
+      g.instanceCount = 0;
+      this.arc.visible = false;
+      return;
+    }
+    const zoom = Math.min(1, Math.tan((fov / 2) * (Math.PI / 180)) / TAN_WIDE);
+    const { n, length } = layDots(points, eye, 0.9, ARC_DOT * ARC_GAP * zoom, this.arcArr, MAX_ARC);
+    this.arcLen.value = length;
+    g.instanceCount = n;
+    this.arc.visible = n > 0;
+    this.arcAttr.clearUpdateRanges();
+    this.arcAttr.addUpdateRange(0, n * 4);
+    this.arcAttr.needsUpdate = true;
   }
 
   setGhostTrail(points: Float32Array | null) {

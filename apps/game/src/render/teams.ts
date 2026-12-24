@@ -3,6 +3,7 @@
 // the march flies his own cloth), so they are read when drawn, never baked.
 
 import * as THREE from "three/webgpu";
+import { ARMS, chargeOn } from "./armsSheet";
 import { WEATHER } from "./weather";
 
 /** The painted defaults: team 0 (the far castle) sour yellow, team 1 (the near one) madder red. */
@@ -26,6 +27,14 @@ export function setTeamColours(enemy?: number, player?: number) {
     TEAM_RGB[t][1] = _c.g;
     TEAM_RGB[t][2] = _c.b;
     WEATHER.cloth[t].value.copy(_c);
+    WEATHER.charge[t].value.setHex(chargeOn(h));
   });
 }
 setTeamColours();
+
+/** Which arms each side bears (armsSheet.ts); a side left out keeps the plain ones: a saltire, and your ring and ball. */
+export function setTeamArms(enemy?: number, player?: number) {
+  WEATHER.arms[0].value = enemy ?? ARMS.saltire;
+  WEATHER.arms[1].value = player ?? ARMS.ring;
+}
+setTeamArms();

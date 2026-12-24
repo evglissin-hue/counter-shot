@@ -6,8 +6,12 @@ Paste the block below into a new Claude Code session on evglissin-hue/counter-sh
 
 You are continuing work on Keepfall (working title), a physics-heavy 3D castle duel for the browser (laptops only), made for Evgeny (the owner) and Kat. Read this whole brief before acting; the newest part is first.
 
-## Newest first: phase 4, the march (December 22)
-- The owner gave full artistic freedom ("change, remove, add, or redesign things"; his one complaint: the game "could be a little bit overwhelming at times"). What came of it is in `docs/phase-4.md`: read it before anything else on the page. Built on `claude/keepfall-march` from `main` at version 30; published as version 31 at the game link (https://claude.ai/artifact/Kv4hSqmUVa2JHV8d4TNK8F, which had stood at version 29). Not on `main` until the owner says to ship.
+## Newest first: the painted world (December 23)
+- The owner had the march merged (it is on `main` as version 31) and asked for "further quality & visual developments". What came of it is version 32, a new picture for the same game, with the war table redrawn as a map: "The painted world" in `docs/phase-4.md`. Built on `claude/keepfall-finer` from `main`; published at the game link; not on `main` until the owner says to ship. Drawing only: rules 18, match rules 14, NET_VERSION 11, every pinned hash as it was.
+- Looking at it: `npm run game:dev`, then `/render-test.html?quality=high` (a made-up battle with every kind of thing in it, no physics; `#webgl` forces WebGL2) is the quick way to judge a change to the picture.
+
+## Before that: phase 4, the march (December 22)
+- The owner gave full artistic freedom ("change, remove, add, or redesign things"; his one complaint: the game "could be a little bit overwhelming at times"). What came of it is in `docs/phase-4.md`: read it before anything else on the page. Built on `claude/keepfall-march` from `main` at version 30; published as version 31 at the game link (https://claude.ai/artifact/Kv4hSqmUVa2JHV8d4TNK8F, which had stood at version 29) and shipped to `main` on the owner's go (December 23).
 - In short: a campaign of eight short sieges and one siege a day, as data; the page rebuilt as two rooms (the guns, the war table) with one voice (Sergeant Tallow); eight lights with weather; every page an engraving of the live valley; playable on a phone. The guided match, the coach and most of the old HUD are no longer reached (their code still runs in part).
 - No rule of an existing match changed: rules 18, match rules 14, NET_VERSION 11, every pinned hash as it was. A siege's own rules travel in `MatchOptions.siege`.
 - To publish: `npm run game:build`, then `apps/game/dist/index.html` as `index.html` and everything in `dist/assets/` (the fonts are in there), removing the js and css files with old hashes. It declares `room`, `user`, `downloads`, `dictation` and `tts`.

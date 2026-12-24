@@ -70,10 +70,11 @@ export interface StylePreset {
   /** Dry grass in drifts, heath on the valley sides. */
   straw: number;
   heath: number;
-  /** Specks of flowers in the grass (muted: pale, ochre, a little purple). */
+  /** Flowers in the grass: white, yellow, purple, and a few red. */
   flowerA: number;
   flowerB: number;
   flowerC: number;
+  flowerD: number;
   /** Crags: the light strata, lichen on the tops, moss low down. */
   rockLight: number;
   lichen: number;
@@ -93,8 +94,11 @@ export interface StylePreset {
 };
   /** Broadleaf stands late in the year, bushes and gorse, reeds at the water: leaf, light, dark, wood. */
   broadleaf: { leaf: number; leafLight: number; leafDark: number; trunk: number };
-  bushes: { leaf: number; leafLight: number; leafDark: number; trunk: number };
+  birch: { leaf: number; leafLight: number; leafDark: number; trunk: number };
+  bushes: { leaf: number; leafLight: number; leafDark: number; trunk: number; flower: number };
   reeds: { leaf: number; leafLight: number; leafDark: number; trunk: number };
+  /** Fallen trunks and stumps: old grey-brown wood. */
+  deadwood: number;
   rock: number;
   iron: number;
   dust: number;
@@ -131,7 +135,7 @@ export const PAINTED: StylePreset = {
   },
   // Yours: warm red brick with pale stone dressings.
   brick: {
-    colors: [0x8e4631, 0x82402d, 0x9a4f38, 0x7a3a2a, 0x8b4a34],
+    colors: [0x8b4a36, 0x7d4332, 0x97533d, 0x74402f, 0x88503c],
     mortar: 0x6a5a48,
     soot: 0x2a201b,
   },
@@ -155,14 +159,15 @@ export const PAINTED: StylePreset = {
     grass2: 0x7b9140,
     grassDark: 0x37562a,
     hill: 0x76894a,
-    dirt: 0x76603f,
-    road: 0x8a7350,
-    mud: 0x59452f,
+    dirt: 0x786850,
+    road: 0x8c7c63,
+    mud: 0x584a39,
     straw: 0xb29a55,
     heath: 0x86607a,
     flowerA: 0xf0ead0,
     flowerB: 0xe6c04a,
-    flowerC: 0xa06ac0,
+    flowerC: 0x9a68c4,
+    flowerD: 0xd2492e,
     rockLight: 0xa8a294,
     lichen: 0xb0ac70,
     moss: 0x55702f,
@@ -170,11 +175,13 @@ export const PAINTED: StylePreset = {
     wetMud: 0x3a2f24,
     roughness: 0.92,
   },
-  water: { shallow: 0x4d7468, deep: 0x1c3a48, reflect: 0.85 },
-  trees: { kind: "conifer", leaf: 0x2c5238, leafLight: 0x4c7a48, leafDark: 0x16302a, trunk: 0x4a3828 },
-  broadleaf: { leaf: 0x5c7230, leafLight: 0x8f9c40, leafDark: 0x2f4420, trunk: 0x54432f },
-  bushes: { leaf: 0x4c6a30, leafLight: 0x7c8e3e, leafDark: 0x28401e, trunk: 0x46382a },
-  reeds: { leaf: 0x8c8c48, leafLight: 0xc4b06a, leafDark: 0x465026, trunk: 0x50502e },
+  water: { shallow: 0x5a8f7c, deep: 0x1d5058, reflect: 0.95 },
+  trees: { kind: "conifer", leaf: 0x2c5238, leafLight: 0x4c7a48, leafDark: 0x1a3830, trunk: 0x4f4236 },
+  broadleaf: { leaf: 0x5c7230, leafLight: 0x8f9c40, leafDark: 0x35502a, trunk: 0x5a4d3e },
+  birch: { leaf: 0x8e9a3c, leafLight: 0xc9c25c, leafDark: 0x4f6126, trunk: 0xc6bca8 },
+  bushes: { leaf: 0x4c6a30, leafLight: 0x7c8e3e, leafDark: 0x28401e, trunk: 0x46382a, flower: 0xe8c040 },
+  reeds: { leaf: 0x7f8a42, leafLight: 0xbcae62, leafDark: 0x3d4c24, trunk: 0x50502e },
+  deadwood: 0x665c4e,
   rock: 0x7e7a70,
   iron: 0x34322f,
   dust: 0xb9ab92,

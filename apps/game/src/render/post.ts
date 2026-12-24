@@ -54,15 +54,19 @@ export interface TierSettings {
   halfTrees: boolean;
   /** L3: grass in tufts near the camera. */
   tufts: boolean;
+  /** The share of the meadow that stands (meadow.ts). */
+  meadow: number;
   /** L2: chipped edges on every block. */
   chips: boolean;
+  /** The small things on the castles (mouldings, ivy, hangings) throw shadows. */
+  fineShadows: boolean;
 }
 
 export const TIERS: Record<QualityTier, TierSettings> = {
-  low: { pixelRatioCap: 1, pixelRatioScale: 0.75, shadowMap: 1024, shadowTaps: 4, softShadows: false, ao: "off", bloom: false, aa: "fxaa", halfTrees: true, tufts: false, chips: false },
-  medium: { pixelRatioCap: 1, pixelRatioScale: 1, shadowMap: 2048, shadowTaps: 8, softShadows: true, ao: "off", bloom: true, aa: "fxaa", halfTrees: false, tufts: false, chips: false },
-  high: { pixelRatioCap: 1.5, pixelRatioScale: 1, shadowMap: 2048, shadowTaps: 12, softShadows: true, ao: "half", bloom: true, aa: "smaa", halfTrees: false, tufts: true, chips: true },
-  ultra: { pixelRatioCap: 2, pixelRatioScale: 1, shadowMap: 4096, shadowTaps: 16, softShadows: true, ao: "full", bloom: true, aa: "smaa", halfTrees: false, tufts: true, chips: true },
+  low: { pixelRatioCap: 1, pixelRatioScale: 0.75, shadowMap: 1024, shadowTaps: 4, softShadows: false, ao: "off", bloom: false, aa: "fxaa", halfTrees: true, tufts: false, meadow: 0.3, chips: false, fineShadows: false },
+  medium: { pixelRatioCap: 1, pixelRatioScale: 1, shadowMap: 2048, shadowTaps: 8, softShadows: true, ao: "off", bloom: true, aa: "fxaa", halfTrees: false, tufts: false, meadow: 0.65, chips: false, fineShadows: true },
+  high: { pixelRatioCap: 1.5, pixelRatioScale: 1, shadowMap: 2048, shadowTaps: 12, softShadows: true, ao: "half", bloom: true, aa: "smaa", halfTrees: false, tufts: true, meadow: 1, chips: true, fineShadows: true },
+  ultra: { pixelRatioCap: 2, pixelRatioScale: 1, shadowMap: 4096, shadowTaps: 16, softShadows: true, ao: "full", bloom: true, aa: "smaa", halfTrees: false, tufts: true, meadow: 1, chips: true, fineShadows: true },
 };
 
 /** The muted picture setting: less colour, a little more grain (for those who liked it grim). */
@@ -218,6 +222,7 @@ export class Post {
     this.grade.apply(n, p);
     this.bloomStrength = n.bloom;
     if (this.bloomNode) this.bloomNode.strength.value = n.bloom;
+    this.ink.u.light.value = n.plate;
   }
 
   /** L1.6: the gunner's glass for the main view (0..1). */

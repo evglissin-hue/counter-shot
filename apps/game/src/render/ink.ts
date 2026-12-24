@@ -7,6 +7,9 @@
 // colourist did by hand. `amount` runs the change: the paint floods in from a
 // point (or drains back to it) through the grain of the paper.
 //
+// The war table is drawn by the same hand from the same marks, but as a map to
+// read and not as a plate (chart.ts).
+//
 // It costs nothing while it is off (one uniform branch).
 
 import * as THREE from "three/webgpu";
@@ -37,6 +40,7 @@ import {
   vec3,
   vec4,
 } from "three/tsl";
+import { Chart } from "./chart";
 import type { N } from "./tslUtils";
 
 const LUMA = vec3(0.2126, 0.7152, 0.0722);
@@ -60,7 +64,12 @@ export class Ink {
     camWorld: uniform(new THREE.Matrix4()),
     /** Radians a pixel spans at the middle of the view. */
     pixel: uniform(0.001),
+    /** How much the mood's light is raised for the plate, so that lit ground is bare paper by day and by night (moods.ts). */
+    light: uniform(1),
   };
+
+  /** The map on the war table. */
+  readonly chart = new Chart();
 
   constructor(private readonly noise: THREE.Texture) {}
 
@@ -120,8 +129,8 @@ export class Ink {
         const gx: N = abs(tone(scene.sample(uv.add(vec2(o.x, 0))).rgb).sub(tone(scene.sample(uv.sub(vec2(o.x, 0))).rgb)));
         const gy: N = abs(tone(scene.sample(uv.add(vec2(0, o.y))).rgb).sub(tone(scene.sample(uv.sub(vec2(0, o.y))).rgb)));
         const seam: N = smoothstep(0.07, 0.2, max(gx, gy)).mul(float(1).sub(sky.mul(0.9)));
-        // The shade, from the finished picture.
-        const l: N = dot(out, LUMA);
+        // The shade, from the finished picture, its light raised to a page's.
+        const l: N = dot(out, LUMA).mul(u.light);
         const dark: N = clamp(float(1).sub(smoothstep(0.07, 0.64, l)), 0.0, 1.0).mul(u.rule).toVar();
         // Where this pixel is in the world, and which way its surface faces.
         const vp: N = getViewPosition(uv, d0, u.invProj);
@@ -149,8 +158,9 @@ export class Ink {
         const sk: N = clamp(float(1).sub(smoothstep(0.34, 0.86, l)), 0.0, 1.0).mul(0.62).mul(u.rule);
         const skyLine: N = ruled(sy, float(1), sk, 5.0);
         const line: N = clamp(max(max(outline.mul(0.95), seam.mul(0.72)), mix(near, skyLine, sky)), 0.0, 1.0).toVar();
-        // Far things are cut lighter.
-        line.mulAssign(mix(float(1), float(0.5), smoothstep(70.0, 460.0, dist).mul(float(1).sub(sky))));
+        const shade: N = near.toVar();
+        // Far things are cut lighter, so a castle stands clear of the woods behind it.
+        line.mulAssign(mix(float(1), float(0.42), smoothstep(60.0, 300.0, dist).mul(float(1).sub(sky))));
         // The paper: its grain, a darker edge.
         const g1: N = texture(noise, at.div(scale).div(310.0)).r;
         const g2: N = texture(noise, at.div(scale).div(61.0)).a;
@@ -160,7 +170,11 @@ export class Ink {
         const peak: N = max(max(out.r, out.g), max(out.b, 0.05));
         const hue: N = mix(vec3(1, 1, 1), out.div(peak), 0.85).mul(mix(mix(float(0.3), float(0.62), u.rule), float(1.0), smoothstep(0.02, 0.6, l)));
         const sheet: N = mix(paper, paper.mul(hue), u.wash.mul(g1.mul(0.35).add(0.82)));
-        const plate: N = mix(sheet, u.ink, line.mul(g2.mul(0.3).add(0.74)));
+        const plate: N = mix(sheet, u.ink, line.mul(g2.mul(0.3).add(0.74))).toVar();
+        const painted: N = vec3(out).toVar();
+        If(this.chart.u.on.greaterThan(0.001), () => {
+          plate.assign(mix(plate, this.chart.draw({ at: wp, painted, light: l, outline, seam, shade, paper, grain: g1, ink: u.ink, wash: u.wash }), this.chart.u.on));
+        });
         // The flood: how far the change has come at this pixel.
         const r: N = length(uv.sub(u.from).mul(vec2(size.x.div(size.y), 1.0)));
         const thr: N = clamp(r.mul(0.72).add(texture(noise, uv.mul(vec2(1.7, 1.1)).add(0.2)).r.sub(0.5).mul(0.9)).add(0.12), 0.06, 1.3);

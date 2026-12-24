@@ -1,6 +1,6 @@
 // A crew at every gun (look round L1): men at their work, drawn so a reload can be read without the bar. Figures on the
-// page only (milestone 3.6 makes real crews later). They have the proportions and part shapes of the men
-// (MINION_PARTS), dark cloth and skin, a soft cap in their side's colour and a leather apron; the staff (sponge one end,
+// page only (milestone 3.6 makes real crews later). They have the proportions and shapes of the men (figureShapes.ts), in
+// waistcoat and shirt sleeves, a soft cap in their side's colour and a leather apron; the staff (sponge one end,
 // rammer the other) and the linstock are thin poles, the match a small glow. What each man does is `crewLogic`'s (a pure
 // function of the gun's stage, carriage and shot age); this file turns it into bones and draws them, instanced: one mesh
 // per part for every crew. It keeps no state of its own, so a keyframe needs no part for it.
@@ -8,12 +8,15 @@
 import * as THREE from "three/webgpu";
 import { vertexColor } from "three/tsl";
 import { CREW_STRIDE, MINION_PARTS } from "@keepfall/sim";
+import { figureMaterial, shapeGeometry } from "./figureModel";
+import { LIMB_LENGTH, apron, bodyShapes, cap } from "./figureShapes";
 import { applyCloudShadow } from "./clouds";
 import { mergeGeometries } from "./geometry";
 import { glowGeometry, glowMaterial } from "./gunModel";
 import { markInstances, sharedCapacity } from "./instancing";
 import { newCrewInfo, type CrewInfo, type Guns } from "./guns";
 import { CREW_MEN, HIDE_NEAR, LINSTOCK, LINSTOCK_TOOL, NO_CARRY, POLE, SHELL, STAFF, CARTRIDGE, liftOf, newCrewGun, newFigures, poseCrew, type CrewGun, type Figure } from "./crewLogic";
+import { partColour } from "./minions";
 import { TEAM_RGB } from "./teams";
 
 /** Figures drawn at most: 16 guns of two men. */
@@ -23,11 +26,10 @@ export const MAX_MEN = MAX_GUNS * CREW_MEN;
 export const FRAME_FOLLOW = 0.3;
 
 const NP = 11;
-const CLOTH = 0x4a443b;
-const LEGS = 0x2c2925;
-const SKINS = [0x8c6d58, 0x7d604c, 0x957563];
-const APRON = 0x5b3f29;
-const POLE_COLOR = 0x4f4840;
+/** The household's dress (minions.ts). */
+const HOUSEHOLD_DRESS = 3;
+const APRON = 0x6b4a30;
+const POLE_COLOR = 0x8a6e4a;
 const SPONGE_COLOR = 0x8a8068;
 const IRON = 0x2f2f2d;
 const BAG = 0xb7a98a;
@@ -41,7 +43,7 @@ const lin = (hex: number): [number, number, number] => {
   _c.setHex(hex);
   return [_c.r, _c.g, _c.b];
 };
-const C_CLOTH = lin(CLOTH), C_LEGS = lin(LEGS), C_APRON = lin(APRON), C_SKIN = SKINS.map(lin);
+const C_APRON = lin(APRON), C_BREECH = [0x5a4a39, 0x47413b, 0x66553f].map(lin);
 
 type V3 = [number, number, number];
 const v3 = (): V3 => [0, 0, 0];
@@ -63,10 +65,8 @@ const _q2 = new THREE.Quaternion();
 const _p = new THREE.Vector3();
 const _s = new THREE.Vector3();
 const _a = new THREE.Vector3();
-const _b = new THREE.Vector3();
 const _y = new THREE.Vector3(0, 1, 0);
 const _one = new THREE.Vector3(1, 1, 1);
-const _zero = new THREE.Vector3(0, 0, 0);
 const _id = new THREE.Quaternion();
 const _qT = new THREE.Quaternion();
 const _qP = new THREE.Quaternion();
@@ -93,7 +93,6 @@ export class Crews {
   private nLin = 0;
   private nBag = 0;
   private nShot = 0;
-  private nMen = 0;
   private now = 0;
   private camQ = new THREE.Quaternion();
   // Bones (world), per figure, reused.
@@ -116,11 +115,7 @@ export class Crews {
 
   constructor() {
     this.root.name = "crews";
-    const cloth = new THREE.MeshStandardNodeMaterial();
-    applyCloudShadow(cloth);
-    cloth.name = "crew-cloth";
-    cloth.roughness = 0.92;
-    cloth.metalness = 0;
+    const cloth = figureMaterial("crew-cloth");
     const tool = new THREE.MeshStandardNodeMaterial();
     applyCloudShadow(tool);
     tool.name = "crew-tool";
@@ -141,24 +136,15 @@ export class Crews {
       m.frustumCulled = false;
       m.castShadow = true;
       m.receiveShadow = true;
-      if (colors) m.setColorAt(0, _c.setHex(CLOTH));
+      if (colors) m.setColorAt(0, _c.setRGB(1, 1, 1));
       this.root.add(m);
       return m;
     };
-    for (let i = 0; i < NP; i++) {
-      const p = MINION_PARTS[i];
-      const geo = p.half > 0 ? new THREE.CapsuleGeometry(p.radius, p.half * 2, 3, 8) : new THREE.SphereGeometry(p.radius, 10, 8);
-      this.parts.push(mk(`crew-${p.name}`, geo, cloth, MAX_MEN, true));
-    }
+    const shapes = bodyShapes(false).map(shapeGeometry);
+    for (let i = 0; i < NP; i++) this.parts.push(mk(`crew-${MINION_PARTS[i].name}`, shapes[i], cloth, MAX_MEN, true));
     // A soft cap in the team's colour, and a leather apron (a hanging sheet).
-    const capGeo = new THREE.SphereGeometry(0.128, 9, 5, 0, Math.PI * 2, 0, Math.PI / 2);
-    capGeo.deleteAttribute("uv");
-    capGeo.scale(1, 0.62, 1.05);
-    capGeo.translate(0, 0.035, -0.01);
-    this.cap = mk("crew-cap", capGeo, cloth, MAX_MEN, true);
-    const apronGeo = new THREE.BoxGeometry(0.25, 0.42, 0.025);
-    apronGeo.deleteAttribute("uv");
-    this.apron = mk("crew-apron", apronGeo, cloth, MAX_MEN, true);
+    this.cap = mk("crew-cap", shapeGeometry(cap()), cloth, MAX_MEN, true);
+    this.apron = mk("crew-apron", shapeGeometry(apron()), cloth, MAX_MEN, true);
     // The staff: from its head (local y 0) to its butt (y = POLE): a drum of sponge or rammer at the head end.
     const shaft = new THREE.CylinderGeometry(0.026, 0.03, POLE, 6, 1);
     shaft.deleteAttribute("uv");
@@ -247,7 +233,6 @@ export class Crews {
         nm = this.drawMan(this.figs[i], nm, id * CREW_MEN + i, team, info.x, info.floorY, info.z, cy, sy, yawC, now, cam);
       }
     }
-    this.nMen = nm;
     this.men = nm;
     for (const m of [...this.parts, this.cap, this.apron]) {
       m.count = nm;
@@ -315,28 +300,29 @@ export class Crews {
     const kl = this.kl, kr = this.kr;
     this.ik(this.sl, this.hl, UPPER, FORE, -fx * 0.3 + lx * 0.8, -1, -fz * 0.3 + lz * 0.8, this.el);
     this.ik(this.sr, this.hr, UPPER, FORE, -fx * 0.3 - lx * 0.8, -1, -fz * 0.3 - lz * 0.8, this.er);
-    // Colours: his own skin from his id.
-    const skin = C_SKIN[(id * 7 + 3) % C_SKIN.length];
+    // His own skin and cloth from his id.
+    const look = (id * 7 + 3) % 3;
+    const col = (part: number) => partColour(part, team, HOUSEHOLD_DRESS, look);
     const parts = this.parts;
     // pelvis, torso, head
-    put(parts[0], k, this.pel, qPel, 1, 1, 1, C_LEGS);
-    put(parts[1], k, this.tor, qTor, 1, 1, 1, C_CLOTH);
-    put(parts[2], k, this.head, qTor, 1, 1, 1, skin);
+    put(parts[0], k, this.pel, qPel, 1, 1, 1, C_BREECH[look]);
+    put(parts[1], k, this.tor, qTor, 1, 1, 1, col(1));
+    put(parts[2], k, this.head, qTor, 1, 1, 1, col(2));
     // arms: upper (shoulder to elbow), lower (elbow to hand)
-    this.limb(parts[3], k, this.sl, this.el, 3, C_CLOTH);
-    this.limb(parts[4], k, this.el, this.hl, 4, skin);
-    this.limb(parts[5], k, this.sr, this.er, 5, C_CLOTH);
-    this.limb(parts[6], k, this.er, this.hr, 6, skin);
+    this.limb(parts[3], k, this.sl, this.el, 3, phi, col(3));
+    this.limb(parts[4], k, this.el, this.hl, 4, phi, col(4));
+    this.limb(parts[5], k, this.sr, this.er, 5, phi, col(5));
+    this.limb(parts[6], k, this.er, this.hr, 6, phi, col(6));
     // legs
-    this.limb(parts[7], k, this.hipl, kl, 7, C_LEGS);
-    this.limb(parts[8], k, kl, this.fl, 8, C_LEGS);
-    this.limb(parts[9], k, this.hipr, kr, 9, C_LEGS);
-    this.limb(parts[10], k, kr, this.fr, 10, C_LEGS);
+    this.limb(parts[7], k, this.hipl, kl, 7, phi, C_BREECH[look]);
+    this.limb(parts[8], k, kl, this.fl, 8, phi, col(8));
+    this.limb(parts[9], k, this.hipr, kr, 9, phi, C_BREECH[look]);
+    this.limb(parts[10], k, kr, this.fr, 10, phi, col(10));
     // cap and apron
-    _p.set(this.head[0] + ux * 0.03, this.head[1] + uy * 0.03, this.head[2] + uz * 0.03);
+    _p.set(this.head[0] + ux * 0.05, this.head[1] + uy * 0.05, this.head[2] + uz * 0.05);
     this.cap.setMatrixAt(k, _m4.compose(_p, qTor, _one));
-    setColor(this.cap, k, TEAM_RGB[team & 1], 0.75);
-    _p.set(this.pel[0] + ux * 0.1 + fx * 0.15, this.pel[1] + uy * 0.1 + 0.02, this.pel[2] + uz * 0.1 + fz * 0.15);
+    setColor(this.cap, k, TEAM_RGB[team & 1], 0.8);
+    _p.set(this.pel[0] + ux * 0.14 + fx * 0.17, this.pel[1] + uy * 0.14, this.pel[2] + uz * 0.14 + fz * 0.17);
     // Hangs from the chest: its long side along the spine, a little forward of the belly.
     this.apron.setMatrixAt(k, _m4.compose(_p, qTor, _one));
     setColor(this.apron, k, C_APRON, 1);
@@ -401,16 +387,17 @@ export class Crews {
     m[2] = a[2] + uz * aa + qz * h;
   }
 
-  /** A capsule part stretched between two joints. */
-  private limb(mesh: THREE.InstancedMesh, k: number, a: V3, b: V3, part: number, col: [number, number, number]) {
-    _a.set(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
-    const len = _a.length() || 1e-4;
-    _a.multiplyScalar(1 / len);
-    _q.setFromUnitVectors(_y, _a);
-    const shape = MINION_PARTS[part];
-    const total = shape.half * 2 + shape.radius * 2;
+  /** A limb's part laid between two joints, `a` the one nearer the body: its own +y back towards the body and its front the way the man faces (`phi`), as the soldiers' limbs lie. */
+  private limb(mesh: THREE.InstancedMesh, k: number, a: V3, b: V3, part: number, phi: number, col: [number, number, number]) {
+    const dx = a[0] - b[0], dy = a[1] - b[1], dz = a[2] - b[2];
+    const len = Math.hypot(dx, dy, dz) || 1e-4;
+    const c = Math.cos(phi), s = Math.sin(phi);
+    // Turned in the man's own frame first (so a foot points forward whichever way he stands), then with him.
+    _a.set((dx * c - dz * s) / len, dy / len, (dx * s + dz * c) / len);
+    _q2.setFromUnitVectors(_y, _a);
+    _q.setFromAxisAngle(_y, phi).multiply(_q2);
     _p.set((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2);
-    mesh.setMatrixAt(k, _m4.compose(_p, _q, _s.set(1, len / total, 1)));
+    mesh.setMatrixAt(k, _m4.compose(_p, _q, _s.set(1, len / LIMB_LENGTH[part], 1)));
     setColor(mesh, k, col, 1);
   }
 

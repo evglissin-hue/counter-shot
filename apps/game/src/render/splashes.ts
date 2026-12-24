@@ -34,7 +34,7 @@ export class Splashes {
   constructor(time: N, wind: N, sunDir: N, noise: THREE.Texture, clear: ClearView, flash: FlashLight) {
     this.root.name = "splashes";
     this.drops = new Burst(
-      { name: "splash", slots: 12, per: 40, life: [0.6, 1.4], color: 0xd3d9d7, colorEnd: 0xaab4b4, additive: false, glow: 1.05, speed: [2.8, 8.5], size: [0.05, 0.16], grow: 2, gravity: 9.8, rise: 0, drag: 0.45, windScale: 0.12, spread: 0.3, opacity: 0.95, floor: false, lighting: 0.8, clearAim: true, sink: STREAM.level - 0.05 },
+      { name: "splash", slots: 12, per: 40, life: [0.6, 1.4], color: 0xd3d9d7, colorEnd: 0xaab4b4, additive: false, drops: true, glow: 1.05, speed: [2.8, 8.5], size: [0.05, 0.16], grow: 2, gravity: 9.8, rise: 0, drag: 0.45, windScale: 0.12, spread: 0.3, opacity: 0.95, floor: false, lighting: 0.8, clearAim: true, sink: STREAM.level - 0.05 },
       time, wind, sunDir, noise, clear, flash,
     );
     this.spray = new Burst(

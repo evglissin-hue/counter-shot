@@ -7,14 +7,11 @@
 import * as THREE from "three/webgpu";
 import {
   Fn,
-  abs,
   attribute,
   color,
   cos,
   float,
-  length,
   max,
-  min,
   mix,
   normalGeometry,
   normalLocal,
@@ -34,6 +31,7 @@ import {
 import type { CastleLayout } from "@keepfall/content";
 import { applyCloudShadow } from "./clouds";
 import { mergeGeometries } from "./geometry";
+import { blazon } from "./heraldry";
 import type { StoneSet } from "./stones";
 import type { StyleName, StylePreset } from "./styles";
 import { N, qrot } from "./tslUtils";
@@ -151,13 +149,11 @@ export class Flags {
     const fuv: N = uv();
     const base: N = mix(WEATHER.cloth[0], WEATHER.cloth[1], vIdx);
     m.colorNode = Fn(() => {
-      const c: N = base.toVar();
-      // Emblem: a ring with a bar, plus a border along the hoist and edges.
-      const d = length(fuv.sub(vec2(0.42, 0.5)).mul(vec2(w / h, 1.0)));
-      const ring = float(1).sub(smoothstep(0.01, 0.03, abs(d.sub(0.26)))).add(float(1).sub(smoothstep(0.11, 0.13, d)));
+      // The lord's arms, and a border along the top and foot.
+      const badge: N = vec2(fuv.x.sub(0.42).mul(w / h).div(0.8).add(0.5), fuv.y.sub(0.5).div(0.8).add(0.5));
+      const c: N = blazon(vIdx, fuv, badge).toVar();
       const border = max(float(1).sub(smoothstep(0.06, 0.075, fuv.y)), smoothstep(0.925, 0.94, fuv.y));
-      const em = min(ring.add(border), 1.0);
-      c.assign(mix(c, color(style.emblem), em.mul(0.55)));
+      c.assign(mix(c, mix(WEATHER.charge[0], WEATHER.charge[1], vIdx), border.mul(0.75)));
       {
         const weave = texture(this.noise, fuv.mul(vec2(3.0, 2.0))).g;
         c.mulAssign(weave.mul(0.25).add(0.88));

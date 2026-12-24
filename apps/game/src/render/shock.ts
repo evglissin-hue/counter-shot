@@ -1,9 +1,9 @@
-// The shock of a powder burst: a hot sphere that swells and fades in a blink,
-// and a ring of dust that races out along the ground. A small pool, animated
+// The shock of a powder burst: the rim of a sphere of hot air that swells and
+// is gone in a blink, and a ring of dust that races out along the ground. A small pool, animated
 // on the CPU (a handful of uniforms per frame). Cosmetic only.
 
 import * as THREE from "three/webgpu";
-import { Fn, abs, color, dot, float, normalView, positionGeometry, smoothstep, texture, uniform, uv, vec2, vec3, vec4 } from "three/tsl";
+import { Fn, abs, color, dot, float, normalView, positionGeometry, pow, smoothstep, texture, uniform, uv, vec2, vec3, vec4 } from "three/tsl";
 import { noAoNormal, type N } from "./tslUtils";
 
 const POOL = 4;
@@ -39,11 +39,10 @@ export class Shock {
       sm.blending = THREE.AdditiveBlending;
       noAoNormal(sm);
       sm.fog = false;
-      // Brightest at the rim, like a wall of hot air seen edge on.
+      // Only its rim shows, a wall of hot air seen edge on: a thin bright line, nothing across the middle (it would be a soap bubble).
       sm.colorNode = Fn(() => {
         const rim = float(1).sub(abs(dot(normalView, vec3(0, 0, 1))));
-        const k = smoothstep(0.0, 1.0, rim).mul(0.7).add(0.3);
-        return vec4(color(0xffd2a0).mul(k.mul(2.2)), 1.0);
+        return vec4(color(0xffd2a0).mul(pow(rim, 9.0).mul(2.6)), 1.0);
       })();
       sm.opacityNode = sphereO;
       const sphere = new THREE.Mesh(sphereGeo, sm);

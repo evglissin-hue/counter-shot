@@ -60,7 +60,7 @@ function openings(castle: 0 | 1, cz: number, dir: 1 | -1): Opening[] {
 }
 
 /** Turn a world offset into a stone's own axes (its rest quaternion). */
-function toLocal(s: Stone, dx: number, dy: number, dz: number): [number, number, number] {
+export function toLocal(s: Stone, dx: number, dy: number, dz: number): [number, number, number] {
   const [x, y, z, w] = [-s.q[0], -s.q[1], -s.q[2], s.q[3]];
   const tx = 2 * (y * dz - z * dy), ty = 2 * (z * dx - x * dz), tz = 2 * (x * dy - y * dx);
   return [dx + w * tx + (y * tz - z * ty), dy + w * ty + (z * tx - x * tz), dz + w * tz + (x * ty - y * tx)];
@@ -81,6 +81,8 @@ export function dressCastles(layout: CastleLayout): Dressing {
       tone[s.id] = 1.08;
       continue;
     }
+    // The grey castle's field stone: darker than its dressed corners, and no two alike.
+    if (c === 0) tone[s.id] = 0.8 + 0.22 * ((s.shade * 11.7) % 1);
     const plinth = s.course <= 1;
     if (plinth) {
       pale[s.id] = 1;
