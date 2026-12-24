@@ -9,6 +9,7 @@ You are continuing work on Keepfall (working title), a physics-heavy 3D castle d
 ## Newest first: fire and the dry year (December 24)
 - The owner had the painted world merged (version 32) and said "continue with the further game development". That is phase 3's next milestone, 3.7 elements: part A (fire) and the ball that skips are built on `claude/keepfall-elements`, with a second road of four sieges that teach them. What was built, what differs from the spec and what is left (smoke, mud, water, a cistern): the Status in `docs/phase-3/07-elements.md`; the sieges and the page: "The dry year" in `docs/phase-4.md`.
 - Rules 19, match rules 15, NET_VERSION 12; every pinned hash re-pinned but the lab's reference (35a7603f / 054e5eb0), which holds.
+- Game version 33 at the game link; shipped to `main` on the owner's word ("merge everything", December 24). Not run before shipping: the observatory's full quick run and the dead-end hunt. Do those first in the next session (`npm run observe:quick`, `packages/ai/scripts/dead-ends.ts`), and look at how long matches are and how they end now that things burn.
 - Where it is: `packages/content/src/elements.ts` (the numbers), `gallery.ts`, `dry.ts`; `packages/sim/src/fire.ts`; `apps/game/src/render/fire.ts` and `fireLogic.ts`; `apps/game/src/march/fireWatch.ts`.
 - To see it: `#siege=timber` (hot shot on an oak gallery), `#siege=ninepins`, `#siege=chandler`, `#siege=ember`. Stand-ins: `packages/ai/scripts/march.ts` (`siege=timber who=hand`, `siege=ember who=knight`, `log=1` prints what burns).
 
