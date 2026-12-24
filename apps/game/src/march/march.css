@@ -147,7 +147,9 @@ body.unlit #scene, body.turning #scene { opacity: 0; }
 .front .stop { position: absolute; --castle: clamp(54px, 6.4vw, 96px); transform: translate(-50%, calc(var(--castle) * -0.86)); display: grid; justify-items: center; text-align: center; width: clamp(104px, 12.5vw, 178px); }
 .stop .castle { width: var(--castle); height: auto; transition: transform 0.2s ease; }
 .stop:not([disabled]):hover .castle { transform: translateY(-4px); }
-.stop-n { font: 400 25px/1 var(--display); color: var(--wax); margin-top: 3px; }
+/* (The road stops short of a name, as on any map.) */
+.stop-name, .stop-lord { background: color-mix(in srgb, var(--paper) 88%, transparent); box-shadow: 0 0 7px 4px color-mix(in srgb, var(--paper) 88%, transparent); border-radius: 6px; }
+.stop-n { font: 400 25px/1 var(--display); color: var(--wax); margin-top: 3px; position: relative; }
 .stop-name { font: 400 clamp(17px, 1.55vw, 23px)/1.05 var(--display); }
 .stop-lord { font-style: italic; font-size: 15px; color: var(--press-dim); line-height: 1.15; margin-top: 2px; }
 .stop-seals { display: flex; gap: 2px; margin-top: 5px; min-height: 22px; }
@@ -707,6 +709,7 @@ body.touch .gt-n { display: none; }
   .front .stop { position: relative; left: auto !important; top: auto !important; transform: none; width: 100%; display: grid; grid-template-columns: 62px 42px minmax(0, 1fr) auto; grid-template-areas: "c n t s" "c n l s"; column-gap: 8px; align-items: center; justify-items: start; text-align: left; --castle: 56px; padding: 8px 0; border-bottom: 1px solid rgba(28, 22, 16, 0.18); }
   .stop .castle { grid-area: c; }
   .stop-n { grid-area: n; margin: 0; font-size: 22px; }
+  .stop-name, .stop-lord { background: none; box-shadow: none; }
   .stop-name { grid-area: t; font-size: 21px; align-self: end; }
   .stop-lord { grid-area: l; align-self: start; }
   .stop-seals { grid-area: s; margin: 0; }

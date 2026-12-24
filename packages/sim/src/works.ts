@@ -13,7 +13,7 @@
 // Deterministic: crews and masons in a fixed order, Rapier's deterministic
 // queries sorted, + - * / and comparisons.
 
-import { CRANE, FIRE, keepDoor, masonRefuge, masonYard, ORGAN_KINDS, REPAIR, REPAIR_ORDER, repairCost, repairSections, sectionOf, StationKind, STRUCTURE, Unit, workSpot, type RepairKind, type RepairSection } from "@keepfall/content";
+import { CRANE, FIRE, keepDoor, MARCH, masonRefuge, masonYard, ORGAN_KINDS, REPAIR, REPAIR_ORDER, repairCost, repairSections, sectionOf, StationKind, STRUCTURE, Unit, workSpot, type RepairKind, type RepairSection } from "@keepfall/content";
 import { DPI, dcos, dsin, dsqrt } from "@keepfall/core";
 import { Action, type Army, type Emit } from "./army";
 import type { CastleSim } from "./castleSim";
@@ -541,9 +541,14 @@ export class Works {
       tz = y.z + (Math.floor(slot / 2) - 0.5) * 1.2;
     }
     // A mason at work stays at it when he is nudged a little off his place; one on his way stops close to it.
-    const dx = tx - m.x, dz = tz - m.z;
     const near = m.task === MasonTask.Work && working ? 0.9 : 0.4;
-    if (dx * dx + dz * dz > near * near) {
+    const far = (x: number, z: number) => (x - m.x) * (x - m.x) + (z - m.z) * (z - m.z) > near * near;
+    if (working && far(tx, tz) && army.local.cost(team, tx, tz, m.x, m.z) >= LOCAL_INF) {
+      // His place along the face is inside a wall, or shut off by rubble: he joins the others at the spot itself.
+      tx = crew.spotX;
+      tz = crew.spotZ;
+    }
+    if (far(tx, tz)) {
       m.task = MasonTask.Walk;
       if (!this.walkTo(m, tx, tz, m.speed)) army.move(m, 0, 0, 0, NaN, Action.Stand);
       return;
@@ -650,10 +655,11 @@ export class Works {
     return best;
   }
 
-  /** Walk a mason towards a point in its castle; false if there is no way. */
+  /** Walk a mason towards a point in its castle, over the rubble hand over hand if he is boxed in by it; false if there is no way. */
   private walkTo(m: Minion, x: number, z: number, speed: number): boolean {
-    if (!this.army.local.steer(m.home, x, z, m.x, m.z, this.dir)) return false;
-    this.army.move(m, this.dir[0], this.dir[1], speed, NaN, Action.Walk);
+    const army = this.army, local = army.local;
+    if (!local.steer(m.home, x, z, m.x, m.z, this.dir)) return army.clamber(m, (_c, px, pz) => local.cost(m.home, x, z, px, pz) < LOCAL_INF, MARCH.letDown, MARCH.pullUp);
+    army.move(m, this.dir[0], this.dir[1], speed, NaN, Action.Walk);
     return true;
   }
 

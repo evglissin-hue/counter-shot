@@ -3,11 +3,12 @@
 // the march flies his own cloth), so they are read when drawn, never baked.
 
 import * as THREE from "three/webgpu";
+import { OUR_CLOTH } from "@keepfall/content";
 import { ARMS, chargeOn } from "./armsSheet";
 import { WEATHER } from "./weather";
 
 /** The painted defaults: team 0 (the far castle) sour yellow, team 1 (the near one) madder red. */
-export const TEAM_DEFAULTS: readonly [number, number] = [0xc0c43a, 0xb3202a];
+export const TEAM_DEFAULTS: readonly [number, number] = [0xc0c43a, OUR_CLOTH];
 /** sRGB hex of each team's colour now. */
 export const TEAM_COLORS: [number, number] = [...TEAM_DEFAULTS];
 /** The same as linear RGB (what an instance colour holds). The arrays keep their identity. */

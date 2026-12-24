@@ -19,6 +19,9 @@ import type { OrganKind } from "./organs";
 import { structureList } from "./structure";
 import type { WeaponKind } from "./weapons";
 
+/** Our own men's coats and banners (sRGB hex). No lord dresses his in anything you could take for it: a test sees to that. */
+export const OUR_CLOTH = 0xb3202a;
+
 /** What wins a siege. Whatever the goal, bringing down their keep or storming their courtyard wins too, and losing yours loses. */
 export type SiegeGoal =
   /** Bring down so many of their corner towers. */

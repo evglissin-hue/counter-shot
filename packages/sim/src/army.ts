@@ -668,11 +668,15 @@ export class Army {
         mx = this.dir[0];
         mz = this.dir[1];
         speed = m.speed * unit.charge;
-      } else if (this.backToField(m, f)) {
-        mx = this.dir[0];
-        mz = this.dir[1];
-        speed = m.speed;
-      } else action = Action.Stand;
+      } else {
+        const D = this.flow.dist[f], on = (c: number) => D[c] < FLOW_INF;
+        if (this.wayBack(m, on)) {
+          mx = this.dir[0];
+          mz = this.dir[1];
+          speed = m.speed;
+        } else if (this.clamber(m, on, MARCH.letDown, 0)) return; // left on a stone that settled under him
+        else action = Action.Stand;
+      }
     } else if (f >= 0 && this.flow.dir(f, m.x, m.z, this.dir)) {
       const ux = this.dir[0], uz = this.dir[1];
       const own = f < 6 && fieldTeam(f) === m.team;
@@ -737,16 +741,27 @@ export class Army {
   }
 
   /**
-   * A man on a cell his march field cannot reach the goal from: the way (into
-   * this.dir) to the middle of the nearest cell within MARCH.cutOffSearch m
-   * that it can, and that he can walk to in a straight line (cells scanned in
-   * a fixed order, the first of the nearest wins). False when there is none.
+   * A man boxed in by heaps, every way on deeper or higher than a step: he lets himself down, or pulls himself up, no more
+   * than so far at a time, to the nearest cell that leads on (`on`). False when there is none, or his own does.
    */
-  private backToField(m: Minion, f: number): boolean {
+  clamber(m: Minion, on: (cell: number, x: number, z: number) => boolean, down: number, up: number): boolean {
+    const c = navCell(m.x, m.z);
+    if (c < 0 || on(c, m.x, m.z) || !this.wayBack(m, on, down, up)) return false;
+    this.move(m, this.dir[0], this.dir[1], m.speed * 0.5, NaN, Action.Walk, -1, down, up);
+    return true;
+  }
+
+  /**
+   * A man on a cell that does not lead on: the way (into this.dir) to the
+   * middle of the nearest cell within MARCH.cutOffSearch m that does (`on`),
+   * and that he can walk to in a straight line (cells scanned in a fixed
+   * order, the first of the nearest wins). False when there is none. With
+   * `down` and `up`, a line that asks that much of him at a step will do.
+   */
+  private wayBack(m: Minion, on: (cell: number, x: number, z: number) => boolean, down = 0, up = 0): boolean {
     const G = NAV_GRID;
     const c = navCell(m.x, m.z);
     if (c < 0) return false;
-    const D = this.flow.dist[f];
     const ci = c % G.nx, cj = (c - ci) / G.nx;
     const k = Math.floor(MARCH.cutOffSearch / G.cell);
     const r2 = (MARCH.cutOffSearch / G.cell) * (MARCH.cutOffSearch / G.cell);
@@ -757,9 +772,8 @@ export class Army {
         if (d2 > r2 || d2 >= bd) continue;
         const i = ci + di, j = cj + dj;
         if (i < 0 || j < 0 || i >= G.nx || j >= G.nz) continue;
-        const n = j * G.nx + i;
-        if (D[n] >= FLOW_INF) continue;
-        if (!this.walkLine(m.x, m.z, G.x0 + (i + 0.5) * G.cell, G.z0 + (j + 0.5) * G.cell)) continue;
+        const n = j * G.nx + i, x = G.x0 + (i + 0.5) * G.cell, z = G.z0 + (j + 0.5) * G.cell;
+        if (!on(n, x, z) || !this.walkLine(m.x, m.z, x, z, down, up)) continue;
         bd = d2;
         best = n;
       }
@@ -833,9 +847,10 @@ export class Army {
    * goes (or `face`), and keep its feet on the floor. Masons and ladder crews
    * walk with it too. A marching man passes his march field: refused on both
    * axes, he steps instead towards the neighbouring cell he can step to that
-   * is cheapest on it.
+   * is cheapest on it. With `down` and `up` he may let himself down or pull
+   * himself up as far as that.
    */
-  move(m: Minion, mx: number, mz: number, speed: number, face: number, action: Action, field = -1) {
+  move(m: Minion, mx: number, mz: number, speed: number, face: number, action: Action, field = -1, down = 0, up = 0) {
     const c = navCell(m.x, m.z);
     let sx = 0, sz = 0;
     const bi = this.bucketI(m.x), bj = this.bucketJ(m.z);
@@ -874,12 +889,12 @@ export class Army {
     const x0 = m.x, z0 = m.z;
     const nx = x0 + vx / 60, nz = z0 + vz / 60;
     if (c >= 0) {
-      if (this.canStep(c, nx, nz)) {
+      if (this.canStep(c, nx, nz, down, up)) {
         m.x = nx;
         m.z = nz;
       } else {
-        if (this.canStep(c, nx, z0)) m.x = nx;
-        else if (this.canStep(c, x0, nz)) m.z = nz;
+        if (this.canStep(c, nx, z0, down, up)) m.x = nx;
+        else if (this.canStep(c, x0, nz, down, up)) m.z = nz;
         // A slide along an axis he hardly moves on (a way straight at a refused cell, no sideways part) is no way on: he steps instead.
         const sdx = m.x - x0, sdz = m.z - z0, want = speed / 60;
         if (field >= 0 && want > 0 && sdx * sdx + sdz * sdz < want * want * 0.0625) this.sidestep(m, c, field, want);
@@ -897,6 +912,8 @@ export class Army {
     // Feet on the floor: ease over steps up onto a deck or a heap.
     const nc = navCell(m.x, m.z);
     const want = this.surface(m.x, m.z, nc);
+    // (Let down by his hands, he drops the last of it.)
+    if (down > 0 && m.y > want + DROP) m.y = want + DROP;
     const dy = want - m.y;
     m.y = dy > CLIMB ? m.y + CLIMB : dy < -CLIMB ? m.y - CLIMB : want;
     m.action = action;
@@ -1289,8 +1306,8 @@ export class Army {
     return null;
   }
 
-  /** Can you walk in a straight line from a to b on the nav grid (half-metre samples)? */
-  walkLine(ax: number, az: number, bx: number, bz: number): boolean {
+  /** Can you walk in a straight line from a to b on the nav grid (half-metre samples)? With `down` and `up`, letting yourself down or pulling yourself up as far as that at a step. */
+  walkLine(ax: number, az: number, bx: number, bz: number, down = 0, up = 0): boolean {
     const dx = bx - ax, dz = bz - az;
     const len = dsqrt(dx * dx + dz * dz);
     const steps = Math.ceil(len / 0.5);
@@ -1298,7 +1315,7 @@ export class Army {
     for (let s = 1; s <= steps; s++) {
       const c = navCell(ax + (dx * s) / steps, az + (dz * s) / steps);
       if (c === prev) continue;
-      if (c < 0 || !this.nav.passable(prev, c)) return false;
+      if (c < 0 || !this.nav.passable(prev, c, down, up)) return false;
       prev = c;
     }
     return true;
@@ -1340,7 +1357,7 @@ export class Army {
   }
 
   /** May a minion standing in cell c step to (x, z)? Corners are passed only round an open side. */
-  canStep(c: number, x: number, z: number): boolean {
+  canStep(c: number, x: number, z: number, down = 0, up = 0): boolean {
     const d = navCell(x, z);
     if (d === c) return true;
     if (d < 0) return false;
@@ -1350,9 +1367,9 @@ export class Army {
     if (ci !== di && (c - ci) / nx !== (d - di) / nx) {
       // Diagonal: through one of the two cells beside both.
       const a = c - ci + di, b = d - di + ci;
-      return (nav.passable(c, a) && nav.passable(a, d)) || (nav.passable(c, b) && nav.passable(b, d));
+      return (nav.passable(c, a, down, up) && nav.passable(a, d, down, up)) || (nav.passable(c, b, down, up) && nav.passable(b, d, down, up));
     }
-    return nav.passable(c, d);
+    return nav.passable(c, d, down, up);
   }
 
   /** The nearest upright enemy minion (any kind) within r of a point, or null: for masons on the lookout. */

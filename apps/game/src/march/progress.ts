@@ -152,4 +152,5 @@ const NUMERALS = ["", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X
 const WORDS = ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen", "twenty"];
 /** A small number in words. */
 export const inWords = (n: number): string => WORDS[n] ?? String(n);
+export const capital = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
 export const numeral = (n: number): string => NUMERALS[n] ?? String(n);

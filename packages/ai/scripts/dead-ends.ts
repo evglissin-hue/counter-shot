@@ -39,6 +39,9 @@
 // alight for over 60 s (a fire must run out of fuel); a castle with something alight for over 300 s without a break; a mason
 // throwing water for over 90 s with nothing of his castle's alight, or at a piece that will not go out; a gate shut by fire for
 // over 90 s; and all three bridges down at once for over 300 s. The summary says what caught, burnt and was put out.
+// And two for smoke: a castle from whose gate nothing of the road before it can be seen for over 120 s without a break (it hides
+// itself, or somebody hides it for ever), and a gun nobody mans whose crew has had men in reach and seen none of them for over
+// 60 s. The summary says how much of the match each castle's road was hidden, and how many smoke shells burst.
 // Prints one line per flag and a summary; exits 1 if anything was flagged.
 // npx rolldown packages/ai/scripts/dead-ends.ts --format esm --platform node -o node_modules/.scratch/dead-ends.mjs && node node_modules/.scratch/dead-ends.mjs [enemy=knight|idle] [player=knight|idle] [secs=720] [seed=21] [plots=full]
 import RD from "@dimforge/rapier3d-deterministic-compat";
@@ -411,6 +414,12 @@ const dyn = castle.dynamic;
 /** The fire hunts' thresholds (3.7), in seconds. */
 const BLAZE = { piece: 60, castle: 300, pour: 90, gate: 90, roads: 300 };
 const fire = m.world.fire;
+/** The smoke hunts' (3.7), in seconds; and how far down its road a castle is asked to see (m from the gate). */
+const MURK = { castle: 120, crew: 60, road: [18, 28, 38] };
+const smoke = m.world.smoke;
+const murkSince: [number, number] = [-1, -1], murkFlagged = [false, false], murkSecs = [0, 0];
+let pots = 0;
+const blindSince = new Array<number>(m.emplacements.length).fill(-1), blindFlagged = new Array<boolean>(m.emplacements.length).fill(false);
 const timber = layout.stones.filter((s) => tinder(s) !== null).map((s) => s.id);
 const litSince = new Map<number, number>(), pourAt = new Map<number, { id: number; since: number }>();
 const alightSince: [number, number] = [-1, -1], alightFlagged = [false, false], gateSince: [number, number] = [-1, -1];
@@ -503,6 +512,7 @@ for (let tick = 0; tick < secs * 60 && !m.result; tick++) {
         keepFell[c] = m.tick;
         keepFellCourse[c] = events[evSeen + 2];
       }
+      if (events[evSeen] === EventKind.Smoke) pots++;
       if (events[evSeen] === EventKind.Released) {
         releasedAt[events[evSeen + 1]] = m.tick;
         fastFlagged[events[evSeen + 1]] = false;
@@ -837,6 +847,27 @@ for (let tick = 0; tick < secs * 60 && !m.result; tick++) {
       flag(t, `all three bridges have been down for ${BLAZE.roads} s`);
     }
   }
+  if (smoke) {
+    const T = m.world.terrain;
+    for (const c of [0, 1] as const) {
+      const g = MUSTER[c], hidden = MURK.road.every((d) => smoke.hides(g.x, T.heightAt(g.x, g.z) + 9, g.z - g.dir * 6, g.x, T.heightAt(g.x, g.z + g.dir * d) + 1.2, g.z + g.dir * d));
+      if (hidden) murkSecs[c]++;
+      if (!hidden) murkSince[c] = -1;
+      else if (murkSince[c] < 0) murkSince[c] = t;
+      if (murkSince[c] >= 0 && !murkFlagged[c] && t - murkSince[c] > MURK.castle * 60) {
+        murkFlagged[c] = true;
+        flag(t, `nothing of the road before castle ${c}'s gate has been seen from it for ${MURK.castle} s (${smoke.at(g.x, g.z).toFixed(0)} of 255 at the gate; ${fire?.alight[c] ?? 0} pieces alight there)`);
+      }
+    }
+    m.guns.forEach((g, i) => {
+      if (!g.blind) blindSince[i] = -1;
+      else if (blindSince[i] < 0) blindSince[i] = t;
+      if (blindSince[i] >= 0 && !blindFlagged[i] && t - blindSince[i] > MURK.crew * 60) {
+        blindFlagged[i] = true;
+        flag(t, `castle ${castleOf(i)}'s ${m.emplacements[i].weapon} (slot ${i}) has had men in reach and seen none of them for smoke for ${MURK.crew} s`);
+      }
+    });
+  }
   for (const c of [0, 1]) {
     if (!ais[c]) continue;
     if (m.shots[c] !== shotsSeen[c]) {
@@ -862,6 +893,7 @@ for (let tick = 0; tick < secs * 60 && !m.result; tick++) {
 
 const end = m.tick;
 if (fire) console.log("  fire: " + [0, 1].map((c) => `castle ${c}: ${fire.lit[c]} caught, ${fire.ash[c]} burnt, ${fire.doused[c]} put out`).join("; ") + `; bridges: ${fire.lit[2]} caught, ${fire.ash[2]} burnt`);
+if (smoke) console.log(`  smoke: ${pots} shells; ` + [0, 1].map((c) => `castle ${c}'s road hidden ${Math.round((murkSecs[c] * 6000) / Math.max(1, end))}% of the time`).join("; "));
 // Army hunts, judged at the end: the AI's Hold share, and the ladders it sent.
 if (stuckMore) flag(end, `${stuckMore} more soldiers stood ${ARMY.stuckFor} s with nothing to fight (not listed)`);
 for (const c of [0, 1]) {

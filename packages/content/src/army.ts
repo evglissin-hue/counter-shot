@@ -349,6 +349,9 @@ export const MARCH = {
   kegClear: 6,
   /** A man standing where his march field cannot reach the goal looks this far for a cell that can, to walk back to it. */
   cutOffSearch: 4,
+  /** A man left on a heap from which every way on is deeper than a step (a stone settled under him) lets himself down as far as this (m); a mason boxed in by rubble in his own castle pulls himself up as far as that, too. */
+  letDown: 2.2,
+  pullUp: 1.6,
   /**
    * On Hold a man near the hold line (the sim's box along each bank) further
    * than this from his route's marker along the bank (his wave sent down

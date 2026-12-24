@@ -582,13 +582,13 @@ export class NavGrid {
     }
   }
 
-  /** Can you walk from cell a to its neighbour b? */
-  passable(a: number, b: number): boolean {
+  /** Can you walk from cell a to its neighbour b? With `down` and `up`, letting yourself down or pulling yourself up as far as that (m). */
+  passable(a: number, b: number, down = 0, up = 0): boolean {
     const ka = this.kind[a], kb = this.kind[b];
     if (!navWalkable(ka) || !navWalkable(kb)) return false;
     const d = this.floor[a] - this.floor[b];
     const lim = navStep(ka, kb);
-    return d <= lim && d >= -lim;
+    return (d <= lim || d <= down) && (d >= -lim || d >= -up);
   }
 
   /**
