@@ -140,11 +140,13 @@ const ORGAN_MEN = 6;
 /** 3.5: its waves past the stream before it goes after the bell. */
 const BELL_WAVES = 2;
 /**
- * 3.7: smoke for its own wave: a knot of so many of its men between these distances (m) of the enemy's gate, with so many of
- * the enemy's guns there to see them; laid so many seconds of wind ahead of them; and the ticks it lets go by after a shell, or
- * after deciding that this wave can do without.
+ * 3.7: smoke for its own wave: a knot of so many of its men on their way to the enemy's gate, with so many of the enemy's
+ * guns there to see them. It makes up its mind when they are `plan` m off, and keeps its mortar loaded for them (`wait`
+ * ticks at the most); lays it once they are under the guns, between `far` and `near`, so many seconds of wind to windward
+ * (`up`) and of their own pace ahead of them (`on`: it takes a moment to thicken); and lets `rest` ticks go by after a
+ * shell, or `pass` after deciding that this wave can do without.
  */
-const VEIL = { men: 7, near: 9, far: 46, guns: 2, ahead: 2.5, rest: 40 * 60, pass: 20 * 60 };
+const VEIL = { men: 6, plan: 74, far: 50, near: 9, wait: 22 * 60, guns: 2, up: 2.5, on: 3, rest: 40 * 60, pass: 30 * 60 };
 /** A2: this many of its own marching men within REGISTER.aiWallNear of its gate or wall mark: its waves are arriving. */
 const ARRIVE_MEN = 3;
 
@@ -184,8 +186,9 @@ export class Gunner {
   /** 3.5: which of the enemy's organs worked at its last look (a fall starts its rest from organs), and the tick until which it leaves organs alone. */
   private foeUp: boolean[] = ORGAN_KINDS.map(() => true);
   private organUntil = 0;
-  /** 3.7: the tick until which it lays no smoke. */
+  /** 3.7: the tick until which it lays no smoke, and that until which its mortar waits for a wave it means to cover. */
   private veilUntil = 0;
+  private veilFor = 0;
 
   constructor(
     private m: Match,
@@ -399,6 +402,10 @@ export class Gunner {
     const L = this.lay;
     this.flight = { emp: e.id, tick, lobbed: w.minSpeed < w.speed, x: L.x, y: L.y, z: L.z, sYaw: L.sYaw, sPitch: L.sPitch, mark: this.markFor(this.target) };
     if (this.target.key === Aim.Keep) this.faceStep++;
+    if (this.target.key === Aim.Veil) {
+      this.veilUntil = tick + VEIL.rest;
+      this.veilFor = 0;
+    }
     // The next shot is laid afresh: the target may have moved, and the hand is never the same twice.
     this.lay = null;
   }
@@ -591,7 +598,10 @@ export class Gunner {
       const e = this.soonest("mortar", t.x, t.y, t.z);
       if (e && this.readyIn(e) < 5 * 60) pick = { e, t };
     }
-    if (!pick && L.smoke > 0 && tick >= this.veilUntil) pick = this.veilPick(tick);
+    if (L.smoke > 0) {
+      this.veilPlan(tick);
+      if (!pick && tick < this.veilFor) pick = this.veilPick();
+    }
     if (!pick && L.arson > 0 && this.fireRng.next() < L.arson) pick = this.arsonPick();
     if (!pick && L.counter > 0 && tick >= this.counterUntil && this.rng.next() < L.counter) {
       // After M5: the gun that has been hitting it. On a wall or a tower its crew is swept off by the chain shot; a mortar in its pit takes a shell.
@@ -621,7 +631,7 @@ export class Gunner {
       // low); by a bridge only flat fire (the long gun, the chain shot): a shell that falls long would cut the road for both sides.
       pick = this.rangePick(tick);
     }
-    if (!pick) {
+    if (!pick && tick >= this.veilFor) {
       // 2. A loaded mortar: on the keep, or (from a Knight up) now and then on the enemy's buildings or masons.
       const t = this.footTarget() ?? this.shellTarget();
       const e = this.soonest("mortar", t.x, t.y, t.z);
@@ -639,7 +649,7 @@ export class Gunner {
     }
     if (!pick) return;
     // A less focused gunner is slow to change guns: it may stay on the one it rides for now.
-    if (pick.e.id !== this.riding && this.riding >= 0 && this.rng.next() > L.focus) return;
+    if (pick.e.id !== this.riding && this.riding >= 0 && pick.t.key !== Aim.Veil && this.rng.next() > L.focus) return;
     if (pick.e.id !== this.riding) this.take(pick.e, tick);
     // Its target as it stands now (a crowd moves, a banner drops a floor); a gun's first error comes only with a new kind of target.
     this.target = pick.t;
@@ -682,29 +692,44 @@ export class Gunner {
     return !S.hides(b.x, b.floor + 2, b.z, x, y, z);
   }
 
+  /** 3.7: is there a gun of its own that could lay smoke, now or once it is loaded? */
+  private canVeil(): boolean {
+    return this.guns("mortar").some((e) => this.m.world.roundFor(e, 2) === 2);
+  }
+
+  /** 3.7: a wave of its own is on its way to guns that will see it, or its gate wants hanging with the enemy before it: does it cover them this time? Then its mortar waits for them. */
+  private veilPlan(tick: number) {
+    const m = this.m, foe = this.foe, gate = MUSTER[foe];
+    if (tick < this.veilUntil || tick < this.veilFor || !this.canVeil()) return;
+    const wave = V.crowdNear(m, this.team, gate.x, gate.z, VEIL.plan, 7, VEIL.men);
+    if (!(wave && V.flat(wave.x, wave.z, gate.x, gate.z) > VEIL.near && V.watching(m, foe) >= VEIL.guns) && !this.gateWants()) return;
+    if (this.veilRng.next() < this.L.smoke) this.veilFor = tick + VEIL.wait;
+    else this.veilUntil = tick + VEIL.pass;
+  }
+
+  /** 3.7: its masons are hanging its gate again with the enemy before it (only a level that lays a good deal of smoke thinks of that). */
+  private gateWants(): boolean {
+    const m = this.m, home = MUSTER[this.team];
+    return this.L.smoke >= 0.6 && m.world.works!.status(this.team).job === "gate" && V.marchers(m, this.foe, home.x, home.z, 40) > 0;
+  }
+
   /**
    * 3.7: a smoke shell where its own men are being looked at: on the knot of its wave that has come under the enemy's guns,
-   * or (a level that lays a good deal of it) before its own gate while its masons hang it again and the enemy is there. A
-   * little up the wind of them, so that the smoke goes over them as it drifts.
+   * or before its own gate. A little up the wind of them, so that the smoke goes over them as it drifts.
    */
-  private veilPick(tick: number): { e: Emplacement; t: Target } | null {
-    const m = this.m, w = m.world, S = w.smoke, L = this.L, foe = this.foe;
-    if (!S || !this.guns("mortar").some((e) => w.roundFor(e, 2) === 2 && w.reload[e.id] < 90)) return null;
-    const gate = MUSTER[foe], home = MUSTER[this.team];
+  private veilPick(): { e: Emplacement; t: Target } | null {
+    const m = this.m, w = m.world, S = w.smoke, gate = MUSTER[this.foe], home = MUSTER[this.team];
+    if (!S || !this.canVeil()) return null;
     let at: { x: number; z: number; vx: number; vz: number } | null = null;
     const c = V.crowdNear(m, this.team, gate.x, gate.z, VEIL.far, 7, VEIL.men);
-    if (c && V.flat(c.x, c.z, gate.x, gate.z) > VEIL.near && V.watching(m, foe) >= VEIL.guns) at = c;
-    else if (L.smoke >= 0.6 && w.works!.status(this.team).job === "gate" && V.marchers(m, foe, home.x, home.z, 40) > 0) at = { x: home.x, z: V.frontFaceZ(this.team) + home.dir * 5, vx: 0, vz: 0 };
+    if (c && V.flat(c.x, c.z, gate.x, gate.z) > VEIL.near) at = c;
+    else if (this.gateWants()) at = { x: home.x, z: V.frontFaceZ(this.team) + home.dir * 5, vx: 0, vz: 0 };
+    // Not there yet; or there is smoke on them already.
     if (!at || S.at(at.x, at.z) > 80) return null;
-    if (this.veilRng.next() >= L.smoke) {
-      this.veilUntil = tick + VEIL.pass;
-      return null;
-    }
-    const x = at.x - w.wind.x * SMOKE.drift * VEIL.ahead, z = at.z - w.wind.z * SMOKE.drift * VEIL.ahead;
+    const x = at.x + at.vx * VEIL.on - w.wind.x * SMOKE.drift * VEIL.up, z = at.z + at.vz * VEIL.on - w.wind.z * SMOKE.drift * VEIL.up;
     const y = w.terrain.heightAt(x, z) + 0.3;
     const e = this.soonest("mortar", x, y, z);
     if (!e || w.reload[e.id] >= 90) return null;
-    this.veilUntil = tick + VEIL.rest;
     return { e, t: { key: Aim.Veil, x, y, z, vx: at.vx, vz: at.vz } };
   }
 

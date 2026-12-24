@@ -101,8 +101,8 @@ export const SMOKE_GRID = { x0: -96, z0: -208, cell: 4, nx: 48, nz: 67 } as cons
 
 /**
  * Smoke lies over the field in cells: how thick it is in each, 0 to 255. Every gun that fires and every burst leaves a
- * little, whatever burns near the ground feeds it as long as it burns, and a smoke shell makes a wall of it. The wind
- * carries it, it spreads, it thins. The rules and the page read the same numbers: what is hidden from you is hidden from
+ * little, whatever burns near the ground feeds it as long as it burns, a tower that comes down raises a bank of dust, and
+ * a smoke shell makes a wall of it. The wind carries it, it spreads, it thins. The rules and the page read the same numbers: what is hidden from you is hidden from
  * a crew, and a tier of quality changes only how it looks.
  */
 export const SMOKE = {
@@ -123,6 +123,9 @@ export const SMOKE = {
   muzzle: { longGun: 34, mortar: 38, chainShot: 30, swivel: 14 } as Record<WeaponKind, number>,
   burst: 60,
   most: 200,
+  /** Stone that comes down with a tower or a keep and goes to dust: so much a cubic metre, and how dark it is (0 pale, 1 soot). */
+  dust: 24,
+  dusk: 0.22,
   /** What a piece at full blaze gives a step, if it burns lower than `low` m over the ground (none from twice that). */
   fire: 1.7,
   low: 7,

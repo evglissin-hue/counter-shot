@@ -5,7 +5,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import RD from "@dimforge/rapier3d-deterministic-compat";
-import { BUILDING_KINDS, buildLayout, FIRE, GAME_LAYOUT, MATCH_EMPLACEMENTS, SMOKE, SMOKE_GRID, tinder, VALLEY_GRID, type BuildingKind } from "@keepfall/content";
+import { BUILDING_KINDS, buildLayout, FIRE, GAME_LAYOUT, MATCH_EMPLACEMENTS, SMOKE, SMOKE_GRID, structureList, tinder, VALLEY_GRID, type BuildingKind } from "@keepfall/content";
 import { EVENT_STRIDE, EventKind, ProjectileKind, PROJECTILE_STRIDE, SandboxSim, Smoke, smokeAloft, smokeAt, smokeDepth, smokeVeil, solveAim, Spin, type Rapier, type SandboxOptions } from "@keepfall/sim";
 
 await RD.init();
@@ -161,6 +161,27 @@ test("the smoke shell: from a working mill, it breaks nothing and harms nobody, 
   assert.deepEqual(a.hash, b.hash);
   const bare = go(both([[0, "barracks"]]));
   assert.deepEqual([bare.flew, bare.burst, bare.bang], [ProjectileKind.Shell, 0, 1], "without a mill it is a shell like any other");
+});
+
+test("a tower that comes down raises a bank of dust where it falls, and it blows away", () => {
+  const sim = world({ breeze: 2 });
+  const list = structureList(layout), t = list[1];
+  // Take its foot out from under it.
+  for (const id of t.stones) if (layout.stones[id].course < 2) sim.castle.knockLoose(id, 0, 0, 0);
+  let most = 0, at = 0;
+  for (let k = 0; k < 60 * 12; k++) {
+    sim.step();
+    const here = Math.max(...[-6, 0, 6].flatMap((dx) => [-6, 0, 6].map((dz) => sim.smoke!.at(t.cx + dx, t.cz + dz))));
+    if (here > most) (most = here), (at = k);
+  }
+  assert.ok(most > 80, `${most.toFixed(0)} at its thickest, ${(at / 60).toFixed(1)} s on`);
+  const b = sim.smoke!.collect();
+  let k0 = 0;
+  for (let k = 0; k < b.length; k += 2) if (b[k] > b[k0]) k0 = k;
+  assert.ok(b[k0 + 1] > 30 && b[k0 + 1] < 90, "grey, not black");
+  for (let k = 0; k < 60 * 45; k++) sim.step();
+  assert.ok(Math.max(...sim.smoke!.thick) / 256 < 12, "gone in under a minute");
+  sim.free();
 });
 
 test("the lab's castle knows nothing of it", () => {

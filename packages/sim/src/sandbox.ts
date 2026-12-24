@@ -316,6 +316,10 @@ export class SandboxSim {
     if (this.household) this.household.fire = this.fire;
     this.smoke = this.fire ? new Smoke(this.terrain, this.wind, this.fire) : null;
     if (this.specialists) this.specialists.smoke = this.smoke;
+    if (this.statics && this.smoke) {
+      const s = this.smoke;
+      this.statics.dust = (x, _y, z, v) => s.puff(x, z, SMOKE.dust * v, SMOKE.dusk);
+    }
     this.castle.world.step(); // build the broad phase now: a loading cost, not a frame cost
     this.castle.warmUp(); // and compile the support check, so the first hit does not stall
   }

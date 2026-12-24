@@ -111,8 +111,10 @@ export class Smoke {
     if (i < 0 || j < 0 || i >= G.nx || j >= G.nz) return;
     const k = j * G.nx + i, a = Math.floor(amount * ONE);
     if (a <= 0) return;
-    this.thick[k] = Math.min(MOST, this.thick[k] + a);
-    if (soot > 0) this.soot[k] = Math.min(this.thick[k], this.soot[k] + Math.floor(a * soot));
+    // (A cell that is full takes no more, of either.)
+    const got = Math.min(MOST - this.thick[k], a);
+    this.thick[k] += got;
+    if (soot > 0) this.soot[k] += Math.floor(got * soot);
     this.any = true;
   }
 

@@ -64,8 +64,8 @@ const ROUND = 19;
 /** Steps along a line of sight, by tier (the same air in finer steps). */
 export const SMOKE_STEPS = { low: 14, medium: 20, high: 30, ultra: 40 } as const;
 
-/** Powder smoke and wet straw; soot. */
-const PALE = [0.74, 0.735, 0.71], SOOT = [0.06, 0.053, 0.048];
+/** Powder smoke and wet straw; the dust of a fallen tower (SMOKE.dusk of the way to soot); soot. */
+const PALE = [0.78, 0.775, 0.75], DUST = [0.56, 0.47, 0.36], SOOT = [0.06, 0.053, 0.048];
 const EMBER = [1.0, 0.42, 0.13];
 
 export class SmokeField {
@@ -101,7 +101,7 @@ export class SmokeField {
     m.blending = THREE.CustomBlending;
     m.blendSrc = THREE.OneFactor;
     m.blendDst = THREE.OneMinusSrcAlphaFactor;
-    const pale = vec3(PALE[0], PALE[1], PALE[2]), soot = vec3(SOOT[0], SOOT[1], SOOT[2]), ember = vec3(EMBER[0], EMBER[1], EMBER[2]);
+    const pale = vec3(PALE[0], PALE[1], PALE[2]), stone = vec3(DUST[0], DUST[1], DUST[2]), soot = vec3(SOOT[0], SOOT[1], SOOT[2]), ember = vec3(EMBER[0], EMBER[1], EMBER[2]);
     const [low, top] = SMOKE.top;
     const billow = (p: N): N => texture3D(lumps, p.sub(this.drift as N).div(ROUND), float(0)).r;
     const over = (cell: N, y: N): N => y.sub(cell.a.mul(GROUND_SPAN).add(GROUND_LOW));
@@ -154,8 +154,8 @@ export class SmokeField {
             const od: N = dense(cell, h.add(sun.y.mul(2.0)), billow(s1)).mul(SMOKE_K).mul(2.6).add(bank.mul(3.4));
             const shade: N = exp(od.negate()).mul(0.78).add(exp(od.mul(-0.22)).mul(0.22));
             const deep: N = clamp(h.div(top), 0.0, 1.0);
-            const body: N = mix(pale, soot, cell.g);
-            const hour: N = (WEATHER.air as N).mul(mix(float(0.3), float(0.52), deep).mul(mix(float(0.72), float(1.12), n)).add(shade.mul(toward).mul(0.78)));
+            const body: N = mix(mix(pale, stone, smoothstep(0.0, SMOKE.dusk, cell.g)), soot, smoothstep(SMOKE.dusk, 1.0, cell.g));
+            const hour: N = (WEATHER.air as N).mul(mix(float(0.26), float(0.46), deep).mul(mix(float(0.6), float(1.15), n)).add(shade.mul(toward).mul(0.92)));
             const fire: N = ember.mul(cell.b.mul(cell.b).mul(2.6)).add(vec3(1.0, 0.66, 0.36).mul(flash.at(p)).mul(0.9));
             const c: N = body.mul(hour).add(body.mul(0.7).add(0.22).mul(fire));
             const take: N = float(1).sub(exp(d.mul(step).negate()));
