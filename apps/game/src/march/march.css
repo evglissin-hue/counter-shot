@@ -244,6 +244,13 @@ body.unlit #scene, body.turning #scene { opacity: 0; }
 .gt-round .flame path + path { fill: transparent; }
 .gt-round.lit { color: #ff8a2e; background: #3a1206; box-shadow: inset 0 0 0 1.5px #ffb25a, 0 0 12px rgba(255, 120, 30, 0.75); }
 .gt-round.lit .flame path + path { fill: #fff2c4; }
+.gt-round.puff { color: #f4efe2; background: #2c2a27; box-shadow: inset 0 0 0 1.5px #d9d3c4, 0 0 12px rgba(230, 226, 214, 0.55); }
+.gt .gt-round .art.puff { width: 15px; height: auto; filter: none; opacity: 1; }
+/* A crew that would fire, but cannot see for smoke: a drift of it across the gun. */
+.gt-blind { position: absolute; inset: 12% -8% auto; display: grid; place-items: center; color: #e9e4d6; animation: drift 2.6s ease-in-out infinite alternate; pointer-events: none; }
+.gt .gt-blind .art { width: 74%; height: auto; opacity: 0.86; filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.7)); }
+@keyframes drift { from { transform: translateX(-9%); } to { transform: translateX(9%); } }
+@media (prefers-reduced-motion: reduce) { .gt-blind { animation: none; } }
 .f-foot { padding-bottom: 20px; }
 
 .field .f-purse { position: absolute; left: calc(22px + var(--safe-l)); bottom: calc(22px + var(--safe-b)); display: grid; grid-template-columns: 40px auto; column-gap: 11px; align-items: center; text-align: left; }

@@ -6,6 +6,7 @@
 
 import * as THREE from "three/webgpu";
 import { Fn, float, positionWorld, smoothstep, texture, uniform, vec2 } from "three/tsl";
+import { smokeLight } from "./smokeCells";
 import type { N } from "./tslUtils";
 import { applyWeather } from "./weather";
 
@@ -56,6 +57,6 @@ export function cloudLight(p: N = positionWorld): N {
  * weather (snow, wet, firelight at night: weather.ts). Call it once the material's colour is set.
  */
 export function applyCloudShadow(mat: THREE.NodeMaterial, weather: { snow?: boolean; fire?: number } = {}) {
-  (mat as unknown as { receivedShadowNode: unknown }).receivedShadowNode = Fn(([shadow]: [N]) => shadow.mul(cloudLight()));
+  (mat as unknown as { receivedShadowNode: unknown }).receivedShadowNode = Fn(([shadow]: [N]) => shadow.mul(cloudLight()).mul(smokeLight(positionWorld)));
   applyWeather(mat as THREE.MeshStandardNodeMaterial, weather);
 }

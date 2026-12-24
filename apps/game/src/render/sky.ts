@@ -180,6 +180,15 @@ export class Sky {
     return mix(this.u.fogColor, this.u.fogSun, pow(sd, 6.0).mul(0.9));
   }
 
+  /** The air between the eye and something `dist` metres off in direction `dir`: how much of it one sees (0..1), and its colour (for what is no surface of its own: smoke). */
+  airTo(dir: N, dist: N): { amount: N; color: N } {
+    const u = this.u;
+    const k: N = u.fogFalloff.mul(dir.y).mul(dist);
+    const kk: N = select((abs(k) as N).greaterThan(0.001), float(1).sub(exp(k.negate())).div(k), float(1));
+    const od = u.fogDensity.mul(exp(u.fogFalloff.mul(cameraPosition.y).negate())).mul(dist).mul(kk);
+    return { amount: float(1).sub(exp(od.negate())), color: this.hazeColor(dir) };
+  }
+
   /** Node for scene.fogNode: height fog with sun in-scatter, fading to the sky horizon. */
   fogNode(): N {
     const u = this.u;

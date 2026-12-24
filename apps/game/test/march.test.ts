@@ -240,7 +240,7 @@ test("the second road opens where the first one ends, and the last castle stays 
   assert.deepEqual([siegeAfter("toll"), siegeAfter("keepfall"), siegeAfter("ember"), siegeAfter("daily:1")], ["ford", "timber", null, null]);
   assert.deepEqual([roadOf("keepfall"), roadOf("timber")], [0, 1]);
   for (const s of DRY) win(s.id);
-  assert.deepEqual([nextSiege(m), sealsWon(m), walked(m, 1)], ["ember", 36, true]);
+  assert.deepEqual([nextSiege(m), sealsWon(m), walked(m, 1)], ["ember", 39, true]);
   assert.deepEqual([1, 4, 8, 9, 12].map(numeral), ["I", "IV", "VIII", "IX", "XII"]);
   // Somebody who had walked the first road before there was a second keeps every seal, and finds it open.
   const s = store();

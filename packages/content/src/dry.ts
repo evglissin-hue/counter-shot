@@ -1,7 +1,8 @@
 // The Dry Year: the second road, as data. It has not rained since the Baron
 // fell: the ground is hard enough to skip a ball along, and everything on it is
-// kindling. Four sieges that teach fire (3.7): hot shot, the ball that skips,
-// the fire shell, and what it is like to have all that coming the other way.
+// kindling. Five sieges that teach fire and smoke (3.7): hot shot, the ball
+// that skips, the fire shell, the smoke shell, and what it is like to have all
+// that coming the other way.
 // Sieges like the first eight in every way (march.ts); the road to them opens
 // once the first is walked.
 
@@ -116,8 +117,44 @@ export const DRY: MarchSiege[] = [
     loaded: 1,
   },
   {
-    id: "ember",
+    id: "meadow",
     n: 12,
+    name: "The Open Meadow",
+    lord: { name: "Lady Honor Pryce", style: "who misses nothing", cloth: 0x3f7d5c, stone: 0xe9e4d2 },
+    mood: "dawn",
+    brief: "Lady Pryce had every tree cut for two miles, so that nobody should call on her without being seen. Her gate has been off its hinges for years. Nobody has ever got near enough to mention it.",
+    order: "Get your men into her courtyard",
+    toy: "The smoke shell",
+    won: "She says she never saw a thing, and she would like that in writing.",
+    honours: ["Lose no more than thirty men", "Eight shells or fewer", "Done in two and a half minutes"],
+    ai: null,
+    rules: {
+      goal: { kind: "storm" },
+      honours: [{ kind: "losses", max: 30 }, { kind: "shots", max: 8 }, { kind: "time", max: 150 }],
+      guns: [["longGun", NONE, "chainShot", "swivel", "swivel", "swivel", "longGun", NONE], [NONE, "mortar", NONE, NONE, NONE, NONE, NONE, NONE]],
+      buildings: [[{ plot: 0, kind: "barracks" }, { plot: 5, kind: "magazine" }], [{ plot: 0, kind: "barracks" }, { plot: 1, kind: "barracks" }, { plot: 4, kind: "mill" }, { plot: 5, kind: "magazine" }]],
+      gold: [0, 0],
+      income: [0, 0],
+      garrison: [10, 6],
+      masons: [false, false],
+      barracks: [false, false],
+      gunnery: [true, false],
+      hold: [false, false],
+      powder: false,
+      // A company every twenty-four seconds, as long as there is a day to send them in.
+      waves: Array.from({ length: 62 }, (_, k) => ({ at: k * 24, team: 1 as const, route: "centre" as const, units: pikes(12) })),
+      ruins: [{ castle: 0, gate: true }],
+      breeze: 3,
+      sound: true,
+      keen: [2, 1],
+    },
+    shows: { ...nothing, rounds: true },
+    ride: 1,
+    loaded: 2,
+  },
+  {
+    id: "ember",
+    n: 13,
     name: "The Red Dame",
     lord: { name: "Dame Ember Rook", style: "who burns her bridges", cloth: 0xc8322a, stone: 0xc2b0a4 },
     mood: "dusk",

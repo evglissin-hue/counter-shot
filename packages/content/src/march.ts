@@ -105,7 +105,9 @@ export type Ruin =
   /** A stretch of a wall broken down to about this height, from and to (share of its length: from its owner's left, or from the front). */
   | { castle: 0 | 1; wall: "front" | "left" | "right" | "back"; top: number; rough: number; seed: number; from?: number; to?: number }
   /** A wound at a tower's foot, on the side its owner looks out from: so many metres wide and high. */
-  | { castle: 0 | 1; wound: 1 | 2 | 3 | 4; wide: number; high: number };
+  | { castle: 0 | 1; wound: 1 | 2 | 3 | 4; wide: number; high: number }
+  /** 3.7: its gate is off its hinges: the way in stands open. */
+  | { castle: 0 | 1; gate: true };
 
 export interface SiegeRules {
   goal: SiegeGoal;
@@ -135,6 +137,8 @@ export interface SiegeRules {
   breeze?: number;
   /** 3.7: nothing breaks the bridges (the siege wants them on the road). */
   sound?: boolean;
+  /** 3.7: how much truer and faster than usual each side's guns nobody rides are served. */
+  keen?: [number, number];
   /** 3.7: it begins to rain after so many seconds: fires catch and spread half as well from then on. */
   rain?: number;
 }
@@ -184,8 +188,8 @@ export interface MarchSiege {
   shows: SiegeShows;
   /** The gun you ride first (slot). */
   ride: number;
-  /** 3.7: your guns begin with their other round chosen (it is what the siege is about). */
-  loaded?: 1;
+  /** 3.7: your guns begin with this one of their other rounds chosen (it is what the siege is about). */
+  loaded?: 1 | 2;
 }
 
 const NONE = null;
@@ -471,7 +475,7 @@ export const SIEGES: MarchSiege[] = [
   },
 ];
 
-/** The roads, in the order they are walked: the march's eight sieges, then the dry year's four. */
+/** The roads, in the order they are walked: the march's eight sieges, then the dry year's five. */
 export const ROADS: readonly MarchSiege[][] = [SIEGES, DRY];
 /** Every siege on every road. */
 export const EVERY_SIEGE: readonly MarchSiege[] = ROADS.flat();
@@ -524,6 +528,8 @@ export function ruinPieces(layout: CastleLayout, ruins: Ruin[]): number[] {
         const h = r.top + (wave - 0.5) * 2 * r.rough + (1 - lip) * 2.5 + (mixed(s.id, r.seed) - 0.5) * 0.5;
         if (s.y - s.hy >= h) gone.add(s.id);
       }
+    } else if ("gate" in r) {
+      for (const s of own) if (s.part === "gate") gone.add(s.id);
     } else {
       const t = list[r.castle * 5 + r.wound];
       for (const s of own) {

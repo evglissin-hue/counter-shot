@@ -68,7 +68,7 @@ export const enum Team {
 }
 
 /** Bump whenever the same match inputs would play out differently because of the match rules (the sim has its own RULES_VERSION). */
-export const MATCH_RULES_VERSION = 15;
+export const MATCH_RULES_VERSION = 16;
 
 /** A shot from one of a team's emplacements. */
 export type FireInput = Extract<SandboxInput, { kind: "fire" }>;
@@ -143,6 +143,8 @@ export interface MatchOptions {
    * crews are not at its guns, so your waves can reach its gate).
    */
   gunnery?: boolean | [boolean, boolean];
+  /** 3.7: how much truer and faster than usual each team's guns nobody rides are served (1, unless given): a lady who misses nothing. */
+  keen?: [number, number];
   /** When sudden death starts (default MATCH.suddenDeathTick); tests and tools may bring it forward. */
   suddenDeathTick?: number;
   /** When time is called (default MATCH.timeLimitTick); tests and tools may bring it forward. */
@@ -211,6 +213,8 @@ export interface Gun {
   skip: number;
   /** 3.2: its target stands on one of its team's marks (smaller error, shorter reload). */
   marked: boolean;
+  /** 3.7: there is somebody it would lay on, but it cannot see him through the smoke (for the page: not hashed). */
+  blind: boolean;
 }
 
 /** Which team an emplacement belongs to: the castle on its side of the field. */
@@ -254,7 +258,7 @@ function wellFormed(input: MatchInput): boolean {
   const slots = MATCH_EMPLACEMENTS.length - 1, plots = PLOTS.length - 1;
   switch (input.kind) {
     case "fire":
-      return int(input.emplacement, 0, slots) && num(input.yaw) && num(input.pitch) && num(input.charge) && num(input.fuse) && int(input.spin, 0, 4) && (input.round === undefined || int(input.round, 0, 1));
+      return int(input.emplacement, 0, slots) && num(input.yaw) && num(input.pitch) && num(input.charge) && num(input.fuse) && int(input.spin, 0, 4) && (input.round === undefined || int(input.round, 0, 2));
     case "aim":
       return int(input.emplacement, 0, slots) && num(input.yaw) && num(input.pitch);
     case "order":
@@ -339,6 +343,7 @@ export class Match {
   onInput: ((tick: number, team: Team, input: MatchInput) => void) | null = null;
   private garrison: boolean;
   private autoFire: [boolean, boolean];
+  private keen: [number, number];
   private suddenAt: number;
   private owner: Team[];
   /** When time is called (MATCH.timeLimitTick unless a test brings it forward). */
@@ -373,11 +378,12 @@ export class Match {
     this.guns = this.emplacements.map((e) => {
       const w = WEAPONS[e.weapon];
       const pitch = w.restPitch < w.minPitch ? w.minPitch : w.restPitch > w.maxPitch ? w.maxPitch : w.restPitch;
-      return { yaw: e.baseYaw, pitch, target: -1, aimYaw: e.baseYaw, aimPitch: pitch, charge: 1, errX: 0, errZ: 0, skip: -1, marked: false };
+      return { yaw: e.baseYaw, pitch, target: -1, aimYaw: e.baseYaw, aimPitch: pitch, charge: 1, errX: 0, errZ: 0, skip: -1, marked: false, blind: false };
     });
     this.rng = new Rng((hashString("unmanned") ^ opts.seed) >>> 0);
     this.barracks = opts.barracks !== false;
     this.garrison = opts.garrison !== false;
+    this.keen = opts.keen ? [opts.keen[0], opts.keen[1]] : [1, 1];
     this.autoFire = Array.isArray(opts.gunnery) ? [opts.gunnery[0], opts.gunnery[1]] : [opts.gunnery !== false, opts.gunnery !== false];
     this.suddenAt = opts.suddenDeathTick ?? MATCH.suddenDeathTick;
     this.timeAt = opts.timeLimitTick ?? MATCH.timeLimitTick;
@@ -611,7 +617,7 @@ export class Match {
         if (!this.world.mounts.up(e.id)) return;
         if (!Number.isFinite(input.yaw) || !Number.isFinite(input.pitch) || !Number.isFinite(input.charge) || !Number.isFinite(input.fuse)) return;
         // 3.3: a box that cannot pay for the shot refuses the fire.
-        if (this.world.carriers && !this.world.carriers.canPay(e.id)) return;
+        if (!this.world.paysFor(e, input.round)) return;
         this.shots[team]++;
         if (team === Team.Player) this.siege?.shot(e.weapon);
         this.world.queue(tick, { ...input, auto: false, reload: this.reloadScale() });
@@ -778,7 +784,7 @@ export class Match {
       if (!m || m.state !== MinionState.Upright) continue;
       this.autoShots[team]++;
       if (g.marked) this.autoOnMark[team]++;
-      this.world.queue(tick, { kind: "fire", emplacement: e.id, yaw: g.yaw, pitch: g.pitch, charge: g.charge, fuse: 0, spin: Spin.None, auto: true, reload: (g.marked ? REGISTER.reload : U.reload) * this.reloadScale() });
+      this.world.queue(tick, { kind: "fire", emplacement: e.id, yaw: g.yaw, pitch: g.pitch, charge: g.charge, fuse: 0, spin: Spin.None, auto: true, reload: ((g.marked ? REGISTER.reload : U.reload) * this.reloadScale()) / this.keen[team] });
     }
   }
 
@@ -789,6 +795,8 @@ export class Match {
     // 3.5: with the bell down a gun nobody mans sees the enemy late (BELL.late m from its gate) and marks do nothing for it.
     const belled = this.organUp(team, "bell");
     const reach = belled ? BELL.defend : BELL.late;
+    const smoke = this.world.smoke;
+    g.blind = false;
     for (const m of this.world.minions.list) {
       if (m.state !== MinionState.Upright || m.wave < 0 || m.team === team) continue;
       const dx = m.x - e.x, dz = m.z - e.z;
@@ -804,6 +812,11 @@ export class Match {
       const keg = m.unit === Unit.Sapper && (m.task === SapperTask.Carry || m.task === SapperTask.Plant);
       if (bridgeAtRisk(e, m.x, m.z, U, dsqrt(r2), keg, onMark ? REGISTER.errScale : 1)) continue;
       if (this.ownNear(team, m.x, m.z, U.clearOwn)) continue;
+      // 3.7: nobody lays on a man he cannot see.
+      if (smoke?.hides(e.x, e.y, e.z, m.x, m.y + 1.2, m.z)) {
+        g.blind = true;
+        continue;
+      }
       bestD = threat;
       best = m.id;
       bestMarked = onMark;
@@ -821,7 +834,7 @@ export class Match {
     if (g.target !== best) {
       // A new target: the gun's error for it, drawn once.
       const dx = m.x - e.x, dz = m.z - e.z;
-      const r = (U.errBase + U.errPerM * dsqrt(dx * dx + dz * dz)) * (bestMarked ? REGISTER.errScale : 1);
+      const r = ((U.errBase + U.errPerM * dsqrt(dx * dx + dz * dz)) * (bestMarked ? REGISTER.errScale : 1)) / this.keen[team];
       const rr = r * dsqrt(this.rng.next());
       const th = this.rng.range(0, 2 * DPI);
       g.errX = rr * dcos(th);

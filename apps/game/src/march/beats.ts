@@ -159,6 +159,15 @@ export const BEATS: Record<string, Beat[]> = {
     { id: "half", when: (c) => done(c) >= (siege(c)?.need ?? 1e9) / 2, prio: 2, tone: "good", say: "Half the yard. I can smell the lavender ones from here." },
     { id: "last", when: (c) => done(c) >= (siege(c)?.need ?? 1e9) - 10, prio: 2, tone: "good", say: "Nearly all of it. Somebody over there is going to have a dark winter." },
   ],
+  meadow: [
+    { id: "hello", when: (c) => c.t > 0.6, prio: 2, say: "There goes our first company, captain, straight up the middle. She can count their buttons from there." },
+    { id: "lay", when: (c) => c.t > 9 && c.shots === 0, prio: 2, say: "She is loaded with smoke. Lay it on the road before her gate, and let them walk into it." },
+    { id: "wind", when: (c) => c.t > 22, prio: 1, say: "It goes where the wind goes. A little to windward, captain." },
+    { id: "again", when: (c) => c.shots >= 1 && c.t > 56, prio: 1, say: "Half a minute is all you get from one. Have the next in the air before it thins." },
+    { id: "lost", when: (c) => c.info.fallen[c.me] >= 11 && c.info.attackers[c.foe] === 0, prio: 2, tone: "bad", say: "That was a whole company. Sooner, and nearer the wall: she sees over the top of it from up there." },
+    { id: "through", when: (c) => c.info.attackers[c.foe] >= 2, prio: 3, tone: "good", say: "They are in the yard! Keep it thick behind them." },
+    { id: "nearly", when: (c) => c.info.stormHold > 0 && c.info.storm[c.foe] / c.info.stormHold > 0.5, prio: 2, tone: "good", say: "Hold on to it, lads. She is looking for her spectacles." },
+  ],
   ember: [
     { id: "hello", when: (c) => c.t > 0.6, prio: 2, say: "Dame Ember, captain. If it comes over the wall glowing, it is hers." },
     { id: "water", when: (c) => c.t > 15, prio: 2, say: "Keep masons about, and paid. When they are not building they carry water." },

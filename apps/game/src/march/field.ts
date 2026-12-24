@@ -6,7 +6,8 @@
 // minimap) live on the war table; this file moves the ones it needs.
 
 import type { WeaponKind } from "@keepfall/content";
-import { BANNER, COIN, FLAME, GUN_ART } from "./art";
+import type { Round } from "@keepfall/content";
+import { BANNER, COIN, FLAME, GUN_ART, PUFF } from "./art";
 import type { Line } from "./voice";
 
 export interface GunToken {
@@ -17,8 +18,10 @@ export interface GunToken {
   state: "ready" | "loading" | "out" | "dry" | "nocrew" | "empty";
   /** Shots left in its box, of how many (powder only). */
   pips: [number, number] | null;
-  /** 3.7: the round it is loaded with: its own (0) or its other one (1); null where it has no other to hand. */
-  round: 0 | 1 | null;
+  /** 3.7: the round it is loaded with: its own (0), one that burns (1) or one that smokes (2); null where it has no other to hand. */
+  round: Round | null;
+  /** 3.7: its crew would fire, but sees nobody for the smoke. */
+  blind: boolean;
 }
 
 export interface FieldState {
@@ -278,10 +281,11 @@ export class Field {
       if (b.style.getPropertyValue("--load") !== load) b.style.setProperty("--load", load);
       let pips = "";
       if (t.pips && t.pips[1] > 0) for (let k = 0; k < t.pips[1]; k++) pips += `<i class="${k < t.pips[0] ? "on" : ""}"></i>`;
-      // 3.7: a flame by a gun that has another round to hand, burning when that is what it is loaded with.
-      const flame = t.round !== null && t.weapon ? `<span class="gt-round${t.round ? " lit" : ""}">${FLAME}</span>` : "";
-      this.set(b, `<span class="gt-ring"></span>${t.weapon ? GUN_ART[t.weapon] : '<span class="gt-plus">+</span>'}<span class="gt-n">${i + 1}</span>${pips ? `<span class="gt-pips">${pips}</span>` : ""}${flame}<span class="gt-name">${t.name}</span>`);
-      const title = t.weapon ? t.name : "Empty: buy a gun for this place";
+      // 3.7: a flame by a gun that has another round to hand, burning when that is what it is loaded with (a puff of smoke for a smoke shell).
+      const flame = t.round !== null && t.weapon ? `<span class="gt-round${t.round === 2 ? " puff" : t.round ? " lit" : ""}">${t.round === 2 ? PUFF : FLAME}</span>` : "";
+      const blind = t.blind && t.weapon ? `<span class="gt-blind">${PUFF}</span>` : "";
+      this.set(b, `<span class="gt-ring"></span>${t.weapon ? GUN_ART[t.weapon] : '<span class="gt-plus">+</span>'}<span class="gt-n">${i + 1}</span>${pips ? `<span class="gt-pips">${pips}</span>` : ""}${flame}${blind}<span class="gt-name">${t.name}</span>`);
+      const title = t.weapon ? (t.blind ? `${t.name}: its crew cannot see for smoke` : t.name) : "Empty: buy a gun for this place";
       if (b.title !== title) {
         b.title = title;
         b.setAttribute("aria-label", title);

@@ -4,12 +4,12 @@ import { allowedOn, bucketAt, buildLayout, DAILY_KINDS, DAILY_PAR, dailyDay, dai
 
 const layout = buildLayout(1, GAME_LAYOUT);
 
-test("two roads, eight sieges and four, in order, each with an order, a lord and three honours", () => {
-  assert.deepEqual([SIEGES.length, DRY.length], [8, 4]);
+test("two roads, eight sieges and five, in order, each with an order, a lord and three honours", () => {
+  assert.deepEqual([SIEGES.length, DRY.length], [8, 5]);
   assert.deepEqual(ROADS, [SIEGES, DRY]);
-  assert.deepEqual(EVERY_SIEGE.map((s) => s.n), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
-  assert.equal(new Set(EVERY_SIEGE.map((s) => s.id)).size, 12);
-  assert.equal(new Set(EVERY_SIEGE.map((s) => s.lord.name)).size, 12);
+  assert.deepEqual(EVERY_SIEGE.map((s) => s.n), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]);
+  assert.equal(new Set(EVERY_SIEGE.map((s) => s.id)).size, 13);
+  assert.equal(new Set(EVERY_SIEGE.map((s) => s.lord.name)).size, 13);
   for (const s of EVERY_SIEGE) assert.equal(marchSiege(s.id), s);
   for (const s of EVERY_SIEGE) {
     assert.equal(s.honours.length, 3, s.id);
@@ -44,7 +44,7 @@ test("every siege's castle can be built: a gun you ride, guns its slots take, bu
     for (const w of r.waves) assert.ok(w.units.length > 0 && w.units.length <= 14, s.id);
     // A gun that starts with its other round in it has the building that round comes from.
     if (s.loaded) {
-      const def = ROUNDS[r.guns[1][s.ride]!]!;
+      const def = ROUNDS[r.guns[1][s.ride]!]![s.loaded - 1];
       assert.ok(def && r.buildings[1].some((b) => b.kind === def.needs), `${s.id}: nothing to heat it with`);
     }
     if (r.goal.kind === "kills") assert.ok(r.waves.reduce((n, w) => n + w.units.length, 0) >= r.goal.count * 1.5, `${s.id}: enough men, and some to spare`);

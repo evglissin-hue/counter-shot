@@ -16,7 +16,8 @@
 // the glow under each castle) are drawn once into a cache.
 
 import { stockShare } from "./render/powderLogic";
-import { BRIDGES, CASTLE_SHAPE, DIST, MID_Z, PLOTS, plotCentre, ROUTE_NAMES, routeAt, streamOffset, type Stone } from "@keepfall/content";
+import { BRIDGES, CASTLE_SHAPE, DIST, MID_Z, PLOTS, plotCentre, ROUTE_NAMES, routeAt, SMOKE_GRID, streamOffset, type Stone } from "@keepfall/content";
+import type { SmokeCells } from "./render/smokeLogic";
 import { MINION_STRIDE, PLOT_STRIDE } from "@keepfall/sim";
 
 // ---- the worker's sections ----------------------------------------------------
@@ -191,6 +192,8 @@ export interface MinimapState {
   marks?: Array<{ n: number; x: number; z: number }>;
   /** 3.7: what burns, by where it is: a small flame at each heart of it, bigger the more burns there. */
   fires?: ReadonlyArray<{ x: number; z: number; heat: number }>;
+  /** 3.7: the smoke over the field. */
+  smoke?: Pick<SmokeCells, "any" | "box" | "over">;
 }
 
 interface Plate {
@@ -465,6 +468,7 @@ export class Minimap {
     this.fires(st, now);
     this.guns(st);
     const counts = this.men(st, dt);
+    this.smoke(st);
     this.marks(st);
     this.totals(st, counts);
     ctx.restore();
@@ -1024,6 +1028,38 @@ export class Minimap {
       ctx.restore();
     }
   }
+
+  /** 3.7: the smoke, over the men it hides: a soft round of it for each cell, by what it hides. */
+  private smoke(st: MinimapState) {
+    const S = st.smoke;
+    if (!S?.any) return;
+    const ctx = this.ctx!, G = SMOKE_GRID, tmp = [0, 0];
+    const r = 13;
+    if (!this.puff) {
+      const c = document.createElement("canvas");
+      c.width = c.height = 64;
+      const g = c.getContext("2d")!;
+      const f = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+      f.addColorStop(0, "rgba(226, 222, 210, 1)");
+      f.addColorStop(0.45, "rgba(214, 209, 196, 0.72)");
+      f.addColorStop(1, "rgba(204, 198, 184, 0)");
+      g.fillStyle = f;
+      g.fillRect(0, 0, 64, 64);
+      this.puff = c;
+    }
+    ctx.save();
+    const { x0, x1, z0, z1 } = S.box;
+    for (let j = Math.max(0, Math.floor((z0 - G.z0) / G.cell)); j < G.nz && G.z0 + j * G.cell < z1; j++)
+      for (let i = Math.max(0, Math.floor((x0 - G.x0) / G.cell)); i < G.nx && G.x0 + i * G.cell < x1; i++) {
+        const x = G.x0 + (i + 0.5) * G.cell, z = G.z0 + (j + 0.5) * G.cell, k = S.over(x, z);
+        if (k < 0.04) continue;
+        Minimap.px(st.me, x, z, tmp);
+        ctx.globalAlpha = Math.min(0.6, k * 0.85);
+        ctx.drawImage(this.puff, tmp[0] - r, tmp[1] - r, r * 2, r * 2);
+      }
+    ctx.restore();
+  }
+  private puff: HTMLCanvasElement | null = null;
 
   private marks(st: MinimapState) {
     if (!st.marks || st.marks.length === 0) return;

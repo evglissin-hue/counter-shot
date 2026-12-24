@@ -153,7 +153,7 @@ test("the other round: it takes two charges and two seconds more, a box that can
   const m = new Match(R, layout, { seed: 5, barracks: false, plan: false, masons: false, startBuildings: [[], [{ plot: 0, kind: "barracks" }, { plot: 3, kind: "foundry" }, { plot: 5, kind: "magazine" }]] });
   for (let i = 0; i < 30; i++) m.step();
   const fire = (round: unknown) => ({ kind: "fire", emplacement: 0, yaw: 0, pitch: 0.02, charge: 1, fuse: 0, spin: Spin.None, round }) as never;
-  for (const bad of [2, -1, 0.5, "1", null, NaN]) m.queue(m.tick, Team.Player, fire(bad));
+  for (const bad of [3, -1, 0.5, "1", null, NaN]) m.queue(m.tick, Team.Player, fire(bad));
   m.step();
   assert.deepEqual(m.shots, [0, 0], "nonsense is refused whole");
   // (Its box is its own business: a test may look in and take some out.)
@@ -166,8 +166,8 @@ test("the other round: it takes two charges and two seconds more, a box that can
   boxes[0] = full;
   m.queue(m.tick, Team.Player, fire(1));
   m.step();
-  assert.equal(full - boxes[0], cost + ROUNDS.longGun!.powder);
-  assert.equal(m.world.reload[0], reload + ROUNDS.longGun!.reload);
+  assert.equal(full - boxes[0], cost + ROUNDS.longGun![0].powder);
+  assert.equal(m.world.reload[0], reload + ROUNDS.longGun![0].reload);
   while (m.world.reload[0] > 0) m.step();
   boxes[0] = cost + 1;
   m.queue(m.tick, Team.Player, fire(1));

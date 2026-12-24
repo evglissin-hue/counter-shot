@@ -24,7 +24,7 @@ export const ARMS = {
   star: 11,
   crescent: 12,
   pale: 13,
-  fess: 14,
+  eye: 14,
   key: 15,
 } as const;
 
@@ -38,13 +38,14 @@ const LORDS: Record<string, number> = {
   "Marl of the Barns": ARMS.sheaf,
   "Master Quoin": ARMS.chevron,
   "The Baron of Keepfall": ARMS.tower,
-  // The dry year: two beams crossed, a file of men, a light, and a new moon to see by.
+  // The dry year: two beams crossed, a file of men, a light, an eye that misses nothing, and a new moon to see by.
   "Master Adze": ARMS.saltire,
   "Sir Rupert Pace": ARMS.pale,
   "Goodwife Taper": ARMS.star,
+  "Lady Honor Pryce": ARMS.eye,
   "Dame Ember Rook": ARMS.crescent,
 };
-const OTHERS = [ARMS.saltire, ARMS.cross, ARMS.star, ARMS.crescent, ARMS.pale, ARMS.fess, ARMS.key, ARMS.coins, ARMS.chevron, ARMS.waves];
+const OTHERS = [ARMS.saltire, ARMS.cross, ARMS.star, ARMS.crescent, ARMS.pale, ARMS.eye, ARMS.key, ARMS.coins, ARMS.chevron, ARMS.waves];
 
 export function armsOf(name: string): number {
   const own = LORDS[name];
@@ -145,7 +146,13 @@ const CHARGE: Shape[] = [
   },
   (x, y) => Math.max(circle(x, y, 0, -0.06, 0.68), -circle(x, y, 0, 0.24, 0.55)),
   (x, y) => Math.max(Math.abs(Math.abs(x) - 0.36) - 0.17, Math.abs(y) - 0.92),
-  (x, y) => Math.min(Math.max(Math.abs(y) - 0.24, Math.abs(x) - 0.94), circle(Math.abs(x), y, 0.46, 0.62, 0.16), circle(Math.abs(x), y, 0.46, -0.62, 0.16)),
+  // An eye, wide open, with its lashes.
+  (x, y) => {
+    const lid = Math.max(circle(x, y, 0, -0.74, 1.14), circle(x, y, 0, 0.5, 1.02));
+    let d = Math.min(Math.abs(lid) - 0.075, Math.max(circle(x, y, 0, -0.1, 0.27), -circle(x, y, 0.1, 0, 0.075)));
+    for (const [ax, ay, bx, by] of [[0, 0.5, 0, 0.84], [-0.4, 0.42, -0.58, 0.72], [0.4, 0.42, 0.58, 0.72]]) d = Math.min(d, stroke(x, y, ax, ay, bx, by, 0.07, 0.045));
+    return d;
+  },
   // A key.
   (x, y) => {
     let d = Math.min(Math.abs(circle(x, y, 0, 0.5, 0.27)) - 0.085, box(x, y, 0, -0.26, 0.08, 0.52));

@@ -81,9 +81,9 @@ const SHEETS: Sheet[] = [
   },
   {
     name: "The dry year",
-    begin: "It has not rained since the Baron fell. Four castles, all of them kindling, and the ground like a skittle alley.",
+    begin: "It has not rained since the Baron fell. Five castles, most of them kindling, and the ground like a skittle alley.",
     over: "Every castle on this road is ash, or damp. Fight any of them again for the seals you missed.",
-    stops: [[13, 40], [38, 70], [62, 36], [87, 62]],
+    stops: [[10, 42], [29, 70], [48.5, 34], [69, 68], [89, 38]],
     seed: 977,
     river: "M250 -30C268 70 196 120 214 200s96 84 88 170-40 70-30 130",
     woods: 0.2,

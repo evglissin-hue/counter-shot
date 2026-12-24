@@ -242,6 +242,8 @@ export interface MatchInfo extends RegisterInfo {
    * Null without a household (the Practice range: every gun fires as a trained crew of two).
    */
   crews: Int8Array | null;
+  /** 3.7: which guns of this page's team would fire if their crews could see through the smoke: a bit for each emplacement (match order). */
+  blind: number;
   /**
    * 3.6: this page's castle's household (each station with its people, the reserve, who is replaced first), refreshed
    * every HOUSEHOLD_REPORT ticks; null on frames between (the page keeps the last) and without a household. The enemy's

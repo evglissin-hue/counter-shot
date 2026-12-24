@@ -172,7 +172,7 @@ export class Effects {
     this.trail = new THREE.Mesh(td.g);
     this.trail.name = "ghost-trail";
     this.trail.frustumCulled = false;
-    this.trail.renderOrder = 19;
+    this.trail.renderOrder = 8; // before the smoke: the end of it is hidden as the ground is
     this.trail.visible = false;
 
     this.root.add(this.chips, this.trail, this.arc, this.dust);

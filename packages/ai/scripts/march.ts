@@ -22,6 +22,8 @@ const clock = (tick: number) => `${Math.floor(tick / 3600)}:${String(Math.floor(
 function hand(m: Match, s: MarchSiege, rng: Rng, err: number, wait: number) {
   let next = 60 * 4;
   let sent = false;
+  /** When it last sent smoke to each stretch of the road. */
+  const smokeSent = new Map<number, number>();
   const seedSide = m.seed % 2 ? 1 : -1;
   // What each gun's last shot missed by (the wind, mostly), taken off the next: a gunner's eye.
   const bias = new Map<number, { x: number; z: number; tx: number; ty: number; tz: number }>();
@@ -84,6 +86,22 @@ function hand(m: Match, s: MarchSiege, rng: Rng, err: number, wait: number) {
         const t0 = m.emplacements.find((e) => e.id >= 8 && !e.empty && m.world.mounts.up(e.id) && !m.siege!.silenced[e.id - 8] && (slot === 1 || e.y > 5));
         if (!t0) continue;
         if (fire(slot, t0.x, t0.y - 0.2, t0.z)) {
+          shot = true;
+          break;
+        }
+      }
+    } else if (g.kind === "storm" && s.loaded === 2) {
+      // Smoke over the stretch of road their guns look down on, a little up the wind of it, renewed while a company is on it or
+      // about to be: first where they come under fire, then the rest of the way to the gate.
+      const w = m.world.wind, S = m.world.smoke!;
+      const men = m.world.minions.list.filter((n) => n.team === 1 && n.wave >= 0 && n.state === MinionState.Upright);
+      for (const [z, from, to] of [[-51, -68, -44], [-36, -52, -30]] as const) {
+        if (men.filter((n) => n.z > from && n.z < to).length < 5) continue;
+        // Is it thick there still, and will it be in five seconds?
+        const lying = S.pots.some((p) => Math.abs(p.z - z) < 7 && p.left > 6 * 11);
+        if (lying || (smokeSent.get(z) ?? -1e9) > t - 60 * 9) continue;
+        if (fire(1, -w.x * 1.6, 0.4, z - w.z * 1.6, 2)) {
+          smokeSent.set(z, t);
           shot = true;
           break;
         }

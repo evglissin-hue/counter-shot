@@ -148,5 +148,8 @@ export function record(m: March, id: string, o: Outcome): { march: March; news: 
   return { march: { ...m, [id]: now }, news };
 }
 
-const NUMERALS = ["", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII"];
+const NUMERALS = ["", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII", "XIII", "XIV", "XV", "XVI", "XVII", "XVIII", "XIX", "XX"];
+const WORDS = ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen", "twenty"];
+/** A small number in words. */
+export const inWords = (n: number): string => WORDS[n] ?? String(n);
 export const numeral = (n: number): string => NUMERALS[n] ?? String(n);

@@ -10,7 +10,7 @@
 // is cleared), WEAPON_COST, GUN_HITS, REMOUNT, MATCH, GOLD, WAVES, UNITS,
 // WAVE_MIXES, KEG, MUSKET, UNMANNED, BUILDINGS, REPAIR, GARRISON, STORM,
 // LADDER, HOUSEHOLD and the AI's AI_LEVELS and AI_PLANS live (the steward copies its plan
-// when the AiPlayer is built, so tune before that). FIRE, ROUNDS and SKIP are read live too, but for what a
+// when the AiPlayer is built, so tune before that). FIRE, ROUNDS, SKIP and SMOKE are read live too, but for what a
 // layout's timber is worked out from once (FIRE.limit, fuel, perM3, most, reach, gap, up, down). Values derived at module
 // load from other content do NOT follow a tuned value: castle layouts,
 // MATCH_EMPLACEMENTS (built from the weapons' positions), the muster and
@@ -29,7 +29,7 @@ import { WEAPONS } from "./weapons";
 import { REGISTER } from "./register";
 import { BUDGET, BUTTRESS, STRUCTURE } from "./structure";
 import { HOUSEHOLD } from "./household";
-import { FIRE, ROUNDS, SKIP } from "./elements";
+import { FIRE, ROUNDS, SKIP, SMOKE } from "./elements";
 
 /** The content objects a path can start from. */
 export const TUNING_ROOTS: Record<string, unknown> = {
@@ -62,6 +62,7 @@ export const TUNING_ROOTS: Record<string, unknown> = {
   FIRE,
   ROUNDS,
   SKIP,
+  SMOKE,
 };
 
 type Bag = Record<string, unknown>;

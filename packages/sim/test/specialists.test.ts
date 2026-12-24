@@ -115,6 +115,27 @@ test("a musketeer with an armed man and a mason in range marks the armed man", (
   assert.equal(gun2.target, mason.id);
 });
 
+test("3.7: a musketeer takes no mark he cannot see through smoke, lets go of one it hides, and has him again when it clears", () => {
+  const sim = world();
+  const sp = sim.specialists!;
+  const gun = mix(sim, 1, [Unit.Musketeer])[0], pike = mix(sim, 0, [Unit.Pikeman])[0];
+  const at = openRun(sim);
+  place(sim, gun, at.x, at.z);
+  place(sim, pike, at.x, at.z + 15);
+  const o = out();
+  assert.equal(sp.steer(gun, lookTick(gun), o), true);
+  assert.equal(gun.target, pike.id);
+  // Smoke between them, thick enough to hide a man.
+  for (let k = 0; k < 12; k++) for (const dx of [-4, 0, 4]) sim.smoke!.puff(at.x + dx, at.z + 8, 255);
+  assert.ok(sim.smoke!.hides(gun.x, gun.y + 1.5, gun.z, pike.x, pike.y + 1.2, pike.z));
+  assert.equal(sp.steer(gun, lookTick(gun), o), false, "he marches on");
+  assert.equal(gun.target, -1);
+  sim.smoke!.thick.fill(0);
+  sp.steer(gun, lookTick(gun), o);
+  assert.equal(gun.target, pike.id);
+  sim.free();
+});
+
 test("two sappers of one wave set kegs on opposite sides, 9.5 m or more from the gate's middle", () => {
   const sim = world();
   const sp = sim.specialists!;

@@ -134,6 +134,11 @@ export interface AiLevel {
   fire: number;
   /** 3.7: in this share of its looks, with its mortar loaded, it throws a fire shell on one of the enemy's houses before anything but a crowd at its own gate. 0 (every level): only as one of its raids. */
   arson: number;
+  /**
+   * 3.7: the share of its waves it covers with a smoke shell as they come under the enemy's guns (and from 0.6 its own gate,
+   * while its masons hang it again with the enemy before it), once a working Powder Mill makes them. 0: never.
+   */
+  smoke: number;
 }
 
 /** The numbers every level's orders share. */
@@ -189,6 +194,7 @@ export const AI_LEVELS: Record<AiName, AiLevel> = {
     household: false,
     fire: 0,
     arson: 0,
+    smoke: 0,
   },
   knight: {
     name: "Knight",
@@ -227,6 +233,7 @@ export const AI_LEVELS: Record<AiName, AiLevel> = {
     household: true,
     fire: 0.6,
     arson: 0,
+    smoke: 0.35,
   },
   warlord: {
     name: "Warlord",
@@ -265,6 +272,7 @@ export const AI_LEVELS: Record<AiName, AiLevel> = {
     household: true,
     fire: 0.85,
     arson: 0,
+    smoke: 0.7,
   },
   // M6: the guided first match's castle. Placeholder numbers (a slower,
   // looser Squire); the tutor's stages (TUTOR) decide when it does anything at all.
@@ -305,6 +313,7 @@ export const AI_LEVELS: Record<AiName, AiLevel> = {
     household: false,
     fire: 0,
     arson: 0,
+    smoke: 0,
   },
 };
 

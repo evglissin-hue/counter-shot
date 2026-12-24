@@ -7,7 +7,7 @@
 // marker). The barrel turns at the gun's own rates, it waits for the reload,
 // and it waits to see where a shot came down before it fires again.
 
-import { BRIDGES, BUILDING_KINDS, crewPostXZ, ROUNDS, keepStructure, MID_Z, ORGAN_KINDS, MUSTER, PLOTS, REGISTER, SLOTS_PER_CASTLE, shotCost, structureList, tinder, weaponOf, type AiLevel, type Emplacement, type WeaponDef, type WeaponKind } from "@keepfall/content";
+import { BRIDGES, BUILDING_KINDS, crewPostXZ, roundDef, SMOKE, keepStructure, MID_Z, ORGAN_KINDS, MUSTER, PLOTS, REGISTER, SLOTS_PER_CASTLE, shotCost, structureList, tinder, weaponOf, type AiLevel, type Emplacement, type Round, type WeaponDef, type WeaponKind } from "@keepfall/content";
 import { DPI, dcos, dsin, dsqrt, Rng } from "@keepfall/core";
 import { clampAim, clearOfCastle, DEFAULT_SIM, solveAim, Spin, StaticState, stepAim, type AimSolution, type AimState } from "@keepfall/sim";
 import { firstSlot, type Match, type MatchInput } from "@keepfall/rules";
@@ -28,6 +28,8 @@ export const enum Aim {
   Crane = 7,
   /** 3.5: the enemy's signal mast (a shell on the roof by its foot, or the long gun at its yard). */
   Mast = 8,
+  /** 3.7: a smoke shell on its own men (or before its own gate). */
+  Veil = 9,
   /** A shell on an enemy building: + its plot. */
   Raid = 10,
   Masons = 20,
@@ -38,11 +40,11 @@ export const enum Aim {
 }
 
 /** The kinds of target shots are counted by (for tools): Aim.Raid + plot counts as "raid", Aim.Gun + emplacement as "gun". */
-export const AIM_GROUPS = ["keep", "crowd", "breach", "raid", "masons", "gun", "range", "open", "cut", "bell", "crane", "mast"] as const;
+export const AIM_GROUPS = ["keep", "crowd", "breach", "raid", "masons", "gun", "range", "open", "cut", "bell", "crane", "mast", "veil"] as const;
 
 /** The index in AIM_GROUPS of a target's key. */
 function aimGroup(key: number): number {
-  if (key >= Aim.Bell && key <= Aim.Mast) return 9 + key - Aim.Bell;
+  if (key >= Aim.Bell && key <= Aim.Veil) return 9 + key - Aim.Bell;
   if (key === Aim.Cut) return 8;
   if (key === Aim.Open) return 7;
   if (key >= Aim.Range) return 6;
@@ -137,6 +139,12 @@ const MAST_RATIO = 1.5;
 const ORGAN_MEN = 6;
 /** 3.5: its waves past the stream before it goes after the bell. */
 const BELL_WAVES = 2;
+/**
+ * 3.7: smoke for its own wave: a knot of so many of its men between these distances (m) of the enemy's gate, with so many of
+ * the enemy's guns there to see them; laid so many seconds of wind ahead of them; and the ticks it lets go by after a shell, or
+ * after deciding that this wave can do without.
+ */
+const VEIL = { men: 7, near: 9, far: 46, guns: 2, ahead: 2.5, rest: 40 * 60, pass: 20 * 60 };
 /** A2: this many of its own marching men within REGISTER.aiWallNear of its gate or wall mark: its waves are arriving. */
 const ARRIVE_MEN = 3;
 
@@ -145,7 +153,7 @@ export class Gunner {
   riding = -1;
   shotsFired = 0;
   /** Shots fired by what they were laid for, indexed as AIM_GROUPS (for tools; sums to shotsFired). */
-  readonly byAim = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+  readonly byAim = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
   private aim: AimState = { yaw: 0, pitch: 0 };
   private target: Target | null = null;
   private lay: Lay | null = null;
@@ -176,6 +184,8 @@ export class Gunner {
   /** 3.5: which of the enemy's organs worked at its last look (a fall starts its rest from organs), and the tick until which it leaves organs alone. */
   private foeUp: boolean[] = ORGAN_KINDS.map(() => true);
   private organUntil = 0;
+  /** 3.7: the tick until which it lays no smoke. */
+  private veilUntil = 0;
 
   constructor(
     private m: Match,
@@ -191,6 +201,8 @@ export class Gunner {
     private organRng: Rng = new Rng(0x6f726761 + team),
     /** 3.7: its own stream for choosing the other round (so the draws of its other choices stay as they were). */
     private fireRng: Rng = new Rng(0x66697265 + team),
+    /** 3.7: and one for choosing to lay smoke. */
+    private veilRng: Rng = new Rng(0x7665696c + team),
   ) {
     // No shot by hand before its warm-up is over (it takes and lays its gun meanwhile).
     this.readyAt = L.warmup;
@@ -535,6 +547,8 @@ export class Gunner {
       this.flight = null;
       this.readyAt = Math.max(this.readyAt, tick + this.L.look);
       this.landed(f, l.x, l.z, tick);
+      // 3.7: what comes down in smoke teaches it nothing.
+      if (!this.sees(this.m.emplacements[f.emp], l.x, l.y + 0.5, l.z)) return;
       const o = this.offset(f.emp);
       const k = this.L.learn;
       if (f.lobbed) {
@@ -570,12 +584,14 @@ export class Gunner {
     // 1. A crowd at its own gate or inside: only a shell fired by hand breaks them up there (no gun depresses that far).
     const crowd = this.guns("mortar").length ? V.crowdNear(m, foe, home.x, home.z, 48, 6, L.crowd, this.team) : null;
     // Never near a bridge: a shell that falls short or long would cut a route for both sides (the burst's reach and its aim's error).
-    if (crowd && !V.nearBridge(crowd.x, crowd.z, 4.6 + L.firstErrM + L.noiseM)) {
+    // 3.7: nor into smoke it cannot see them in, unless it has the ground marked.
+    if (crowd && !V.nearBridge(crowd.x, crowd.z, 4.6 + L.firstErrM + L.noiseM) && (this.marked(crowd.x, crowd.z) || this.sees(this.guns("mortar")[0], crowd.x, m.world.terrain.heightAt(crowd.x, crowd.z) + 1.2, crowd.z))) {
       const g = m.world.terrain.heightAt(crowd.x, crowd.z);
       const t: Target = { key: Aim.Crowd, x: crowd.x, y: g + 0.4, z: crowd.z, vx: crowd.vx, vz: crowd.vz };
       const e = this.soonest("mortar", t.x, t.y, t.z);
       if (e && this.readyIn(e) < 5 * 60) pick = { e, t };
     }
+    if (!pick && L.smoke > 0 && tick >= this.veilUntil) pick = this.veilPick(tick);
     if (!pick && L.arson > 0 && this.fireRng.next() < L.arson) pick = this.arsonPick();
     if (!pick && L.counter > 0 && tick >= this.counterUntil && this.rng.next() < L.counter) {
       // After M5: the gun that has been hitting it. On a wall or a tower its crew is swept off by the chain shot; a mortar in its pit takes a shell.
@@ -635,8 +651,9 @@ export class Gunner {
    * masons, hot shot at the keep's upper floors once the wall in front of them is open (against whole stone it only cools).
    * Never near a bridge: it never aims at one, and a road that burns is shut to its own waves too.
    */
-  private roundOf(e: Emplacement, t: Target): 0 | 1 {
-    const w = this.m.world, def = ROUNDS[e.weapon];
+  private roundOf(e: Emplacement, t: Target): Round {
+    const w = this.m.world, def = roundDef(e.weapon, 1);
+    if (t.key === Aim.Veil) return w.roundFor(e, 2);
     if (!def || this.L.fire <= 0 || !w.roundFor(e, 1)) return 0;
     if (w.carriers && !w.carriers.canPay(e.id, def.powder)) return 0;
     if (e.weapon === "mortar") {
@@ -651,6 +668,44 @@ export class Gunner {
       if (wall > 2) return 0;
     }
     return this.fireRng.next() < this.L.fire ? 1 : 0;
+  }
+
+  /**
+   * 3.7: can it see a point? From the gun it lays; from a mortar in its pit it sees what the keep's roof sees. Only smoke is
+   * asked about (what stands in the way is the gun's own business).
+   */
+  private sees(e: Emplacement, x: number, y: number, z: number): boolean {
+    const S = this.m.world.smoke;
+    if (!S || !S.any) return true;
+    if (e.y > 5) return !S.hides(e.x, e.y, e.z, x, y, z);
+    const b = V.banner(this.m, this.team);
+    return !S.hides(b.x, b.floor + 2, b.z, x, y, z);
+  }
+
+  /**
+   * 3.7: a smoke shell where its own men are being looked at: on the knot of its wave that has come under the enemy's guns,
+   * or (a level that lays a good deal of it) before its own gate while its masons hang it again and the enemy is there. A
+   * little up the wind of them, so that the smoke goes over them as it drifts.
+   */
+  private veilPick(tick: number): { e: Emplacement; t: Target } | null {
+    const m = this.m, w = m.world, S = w.smoke, L = this.L, foe = this.foe;
+    if (!S || !this.guns("mortar").some((e) => w.roundFor(e, 2) === 2 && w.reload[e.id] < 90)) return null;
+    const gate = MUSTER[foe], home = MUSTER[this.team];
+    let at: { x: number; z: number; vx: number; vz: number } | null = null;
+    const c = V.crowdNear(m, this.team, gate.x, gate.z, VEIL.far, 7, VEIL.men);
+    if (c && V.flat(c.x, c.z, gate.x, gate.z) > VEIL.near && V.watching(m, foe) >= VEIL.guns) at = c;
+    else if (L.smoke >= 0.6 && w.works!.status(this.team).job === "gate" && V.marchers(m, foe, home.x, home.z, 40) > 0) at = { x: home.x, z: V.frontFaceZ(this.team) + home.dir * 5, vx: 0, vz: 0 };
+    if (!at || S.at(at.x, at.z) > 80) return null;
+    if (this.veilRng.next() >= L.smoke) {
+      this.veilUntil = tick + VEIL.pass;
+      return null;
+    }
+    const x = at.x - w.wind.x * SMOKE.drift * VEIL.ahead, z = at.z - w.wind.z * SMOKE.drift * VEIL.ahead;
+    const y = w.terrain.heightAt(x, z) + 0.3;
+    const e = this.soonest("mortar", x, y, z);
+    if (!e || w.reload[e.id] >= 90) return null;
+    this.veilUntil = tick + VEIL.rest;
+    return { e, t: { key: Aim.Veil, x, y, z, vx: at.vx, vz: at.vz } };
   }
 
   /** 3.7: the plot whose house it means to burn down (-1: none yet). */

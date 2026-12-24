@@ -12,9 +12,9 @@ export const LINE_VERSION = 1;
 export type Side = "squire" | "knight" | "warlord" | "idle";
 
 /** What a shot by hand was for (the gunner's Aim keys, grouped: every raid is "raid", every gun is "gun"). */
-export type AimKind = "keep" | "crowd" | "breach" | "raid" | "masons" | "gun" | "range" | "open" | "cut" | "bell" | "crane" | "mast";
-/** 3.5 adds the organs' aims (bell, crane, mast) at the end, as AIM_GROUPS does; a line from an older AI carries zeros for them. */
-export const AIM_KINDS: AimKind[] = ["keep", "crowd", "breach", "raid", "masons", "gun", "range", "open", "cut", "bell", "crane", "mast"];
+export type AimKind = "keep" | "crowd" | "breach" | "raid" | "masons" | "gun" | "range" | "open" | "cut" | "bell" | "crane" | "mast" | "veil";
+/** 3.5 adds the organs' aims (bell, crane, mast) at the end, as AIM_GROUPS does, and 3.7 smoke for its own men (veil); a line from an older AI carries zeros for them. */
+export const AIM_KINDS: AimKind[] = ["keep", "crowd", "breach", "raid", "masons", "gun", "range", "open", "cut", "bell", "crane", "mast", "veil"];
 
 /** How a match is set up. Everything needed to play it again. */
 export interface MatchSetup {

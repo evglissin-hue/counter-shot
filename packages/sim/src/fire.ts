@@ -689,6 +689,22 @@ export class Fire {
     return k;
   }
 
+  /** Is it raining at this tick? */
+  raining(tick: number): boolean {
+    return tick >= this.rainFrom;
+  }
+
+  /** 3.7: everything alight that smokes: each burning piece where it is, and burning pitch, with how hard it burns. */
+  smokes(fn: (x: number, y: number, z: number, blaze: number) => void) {
+    if (this.alight[0] + this.alight[1] + this.alight[2] > 0)
+      for (let i = 0; i < this.T.ids.length; i++) {
+        if (!this.blaze[i]) continue;
+        const p = this.middle(this.T.ids[i]);
+        fn(p.x, p.y, p.z, this.blaze[i]);
+      }
+    for (const s of this.spots) if (!s.ball) fn(s.x, s.y, s.z, s.blaze);
+  }
+
   hashInto(out: number[]) {
     for (let i = 0; i < this.T.ids.length; i++) {
       if (!this.blaze[i] && !this.heat[i] && !this.wet[i] && this.fuel[i] === this.T.full[i]) continue;
