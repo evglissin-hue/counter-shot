@@ -58,6 +58,8 @@ export interface BurstConfig {
   fire?: boolean;
   /** Plain soft drops and sparks, not billows. */
   drops?: boolean;
+  /** 3.7: it is only ever seen beside a fire (steam, a bucket of water), so by night it takes the fire's light and not the moon's. */
+  fireside?: boolean;
   /** Brightness multiplier (above 1 feeds the bloom). */
   glow: number;
   /** Launch speed range, m/s (times the spawn scale). */
@@ -223,13 +225,14 @@ export class Burst {
     const c1 = color(cfg.colorEnd ?? cfg.color);
     const soft = cfg.additive || cfg.drops;
     const puff = soft ? null : billow(vuv, vSeed, vTurn, smoothstep(0.12, 1.0, vAge));
+    const air: N = cfg.fireside ? mix(WEATHER.air, vec3(0.95, 0.72, 0.52), WEATHER.night.mul(0.72).add(0.1)) : WEATHER.air;
     m.colorNode = Fn(() => {
       const base: N = mix(c0 as N, c1 as N, smoothstep(0.0, 0.6, vAge) as N);
       if (cfg.additive) return vec4(base.mul(cfg.glow), 1.0);
       if (!puff) {
         const nz: N = sqrt(max(float(1).sub(dot(vuv, vuv)), 0.0));
         const lit: N = clamp(dot(vec3(vuv.x, vuv.y, nz), sunView).mul(0.5).add(0.5), 0.0, 1.0);
-        return vec4(base.mul(WEATHER.air).mul(mix(0.5, 1.05, lit)).mul(cfg.glow), 1.0);
+        return vec4(base.mul(air).mul(mix(0.5, 1.05, lit)).mul(cfg.glow), 1.0);
       }
       const L = cfg.lighting ?? 1;
       const lit: N = billowLight(puff, sunView);
@@ -244,7 +247,7 @@ export class Burst {
       // Dark smoke swallows most of the light that falls on it; dust gives it back.
       const tone: N = mix(1.0 - 0.52 * L, 1.0 + 0.16 * L, lit);
       const warm: N = vec3(1.0, 0.42, 0.14).mul(vFlash).mul(puff.light.mul(0.8).add(0.3)).mul(base.mul(1.5).add(0.05));
-      const out: N = base.mul(WEATHER.air).mul(tone).mul(cfg.glow).add(warm);
+      const out: N = base.mul(air).mul(tone).mul(cfg.glow).add(warm);
       if (!cfg.under) return vec4(out, 1.0);
       // (By night the fire is most of the light it gets, and it shows from farther up.)
       const below: N = clamp(puff.normal.y.mul(-0.7).add(0.55), 0.0, 1.0).mul(float(1).sub(smoothstep(0.0, WEATHER.night.mul(0.28).add(0.2), vAge))).mul(WEATHER.night.mul(0.35).add(1));

@@ -172,9 +172,13 @@ export class Fire {
   readonly doused: [number, number, number] = [0, 0, 0];
   /** Is any timber warm? With nothing alight either, a step has nothing to do. */
   private warm = false;
-  /** Scratch: the most heat any one burning thing gives a piece this step, and what they all give it. */
+  /** Scratch: the most heat any one burning thing gives a piece this step, that thing's shot, and what they all give it. */
   private most: Float32Array;
+  private from: Int32Array;
   private sum: Float32Array;
+  /** Scratch: timber that has fallen and lies about unlit (places in the list), and each one's box as it lies. */
+  private heap: number[] = [];
+  private lies: Float32Array;
   /** Steps each magazine's timber has burnt hard, by castle * 8 + plot. */
   private hotFor = new Uint8Array(2 * PLOTS.length);
   /** The tick it begins to rain: from then on fires catch and spread by FIRE.rain. */
@@ -205,7 +209,9 @@ export class Fire {
     this.by = new Int32Array(n).fill(-1);
     this.stood = new Uint8Array(n).fill(1);
     this.most = new Float32Array(n);
+    this.from = new Int32Array(n).fill(-1);
     this.sum = new Float32Array(n);
+    this.lies = new Float32Array(n * 6);
   }
 
   /** How hard a piece burns now (0 to 100; 0 for what does not burn). */
@@ -386,34 +392,53 @@ export class Fire {
     return this.warm || this.spots.length > 0 || this.alight[0] + this.alight[1] + this.alight[2] > 0;
   }
 
-  /** This much heat for a piece, from one burning thing. */
-  private give(j: number, heat: number) {
+  /** This much heat for a piece, from one burning thing (and the shot that lit it). */
+  private give(j: number, heat: number, by: number) {
     this.sum[j] += heat;
-    if (heat > this.most[j]) this.most[j] = heat;
+    if (heat <= this.most[j]) return;
+    this.most[j] = heat;
+    this.from[j] = by;
   }
 
   /** Everything alight warms what is near it, by the wind; timber hot enough lights, and what is not warmed cools. */
   private spread() {
-    const T = this.T, n = T.ids.length, castle = this.castle;
+    const T = this.T, n = T.ids.length, castle = this.castle, heap = this.heap;
     this.most.fill(0);
     this.sum.fill(0);
+    heap.length = 0;
+    for (let j = 0; j < n; j++) {
+      const id = T.ids[j];
+      if (!castle.dynamic[id] || this.blaze[j] || this.fuel[j] <= 0 || castle.busy[id] || !this.there(id)) continue;
+      this.lies.set(this.bounds(j), j * 6);
+      heap.push(j);
+    }
     for (let i = 0; i < n; i++) {
       const b = this.blaze[i];
       if (!b) continue;
-      const id = T.ids[i], give = (FIRE.give * b) / 100;
+      const id = T.ids[i], give = (FIRE.give * b) / 100, by = this.by[i];
       if (!castle.dynamic[id]) {
         for (let k = T.off[i]; k < T.off[i + 1]; k++) {
           const j = T.nb[k];
           if (this.blaze[j] || castle.dynamic[T.ids[j]]) continue;
-          this.give(j, give * T.share[k] * this.windAt(T.dx[k], T.dz[k]));
+          this.give(j, give * T.share[k] * this.windAt(T.dx[k], T.dz[k]), by);
         }
+        if (heap.length) this.catching(this.bounds(i), FIRE.reach, give, by);
       } else if (!castle.busy[id]) {
         const q = this.bounds(i);
+        this.catching(q, FIRE.reach, give, by);
         const x = (q[0] + q[3]) / 2, y = (q[1] + q[4]) / 2, z = (q[2] + q[5]) / 2;
-        this.warmth(x, y, z, Math.max(q[3] - q[0], q[5] - q[2]) / 2, FIRE.reach, give);
+        this.warmth(x, y, z, Math.max(q[3] - q[0], q[5] - q[2]) / 2, FIRE.reach, give, by);
       }
     }
-    for (const s of this.spots) this.warmth(s.x, s.y, s.z, 0, FIRE.pitch.reach, (FIRE.give * s.blaze * 1.5) / 100);
+    const b6 = this.b6;
+    for (const s of this.spots) {
+      const give = (FIRE.give * s.blaze * 1.5) / 100;
+      b6[0] = b6[3] = s.x;
+      b6[1] = b6[4] = s.y;
+      b6[2] = b6[5] = s.z;
+      this.catching(b6, FIRE.pitch.reach, give, s.shot);
+      this.warmth(s.x, s.y, s.z, 0, FIRE.pitch.reach, give, s.shot);
+    }
     this.warm = false;
     for (let j = 0; j < n; j++) {
       if (this.blaze[j]) continue;
@@ -424,19 +449,28 @@ export class Fire {
         continue;
       }
       this.warm = true;
-      if (this.heat[j] >= T.limit[j] + (this.wet[j] ? FIRE.wet : 0)) this.light(T.ids[j], FIRE.spark, this.source(j));
+      if (this.heat[j] >= T.limit[j] + (this.wet[j] ? FIRE.wet : 0)) this.light(T.ids[j], FIRE.spark, this.from[j]);
     }
   }
 
-  /** The shot whose fire warmed this piece most lately: that of its first burning neighbour. */
-  private source(j: number): number {
-    const T = this.T;
-    for (let k = T.off[j]; k < T.off[j + 1]; k++) if (this.blaze[T.nb[k]] && this.by[T.nb[k]] >= 0) return this.by[T.nb[k]];
-    return -1;
+  /** Something burning in this box warms the fallen timber that lies within `reach` of it: a heap burns like a house. */
+  private catching(q: Float32Array, reach: number, give: number, by: number) {
+    const L = this.lies;
+    const x = (q[0] + q[3]) / 2, y = (q[1] + q[4]) / 2, z = (q[2] + q[5]) / 2;
+    for (const j of this.heap) {
+      const o = j * 6;
+      const gx = Math.max(0, L[o] - q[3], q[0] - L[o + 3]), gz = Math.max(0, L[o + 2] - q[5], q[2] - L[o + 5]);
+      if (gx >= reach || gz >= reach) continue;
+      const gy = Math.max(0, L[o + 1] - q[4], q[1] - L[o + 4]);
+      const w = across(dsqrt(gx * gx + gy * gy + gz * gz), reach);
+      if (w <= 0) continue;
+      const ex = (L[o] + L[o + 3]) / 2 - x, ez = (L[o + 2] + L[o + 5]) / 2 - z, d = dsqrt(ex * ex + ez * ez);
+      this.give(j, give * w * climb((L[o + 1] + L[o + 4]) / 2 - y) * (d > 0.05 ? this.windAt(ex / d, ez / d) : 1), by);
+    }
   }
 
   /** Something burning at a point (its own half size `r`) warms the standing timber within `reach` of it. */
-  private warmth(x: number, y: number, z: number, r: number, reach: number, give: number) {
+  private warmth(x: number, y: number, z: number, r: number, reach: number, give: number, by: number) {
     const T = this.T, castle = this.castle;
     this.close.length = 0;
     castle.standingNear(x, y, z, r + reach + 2.5, this.close);
@@ -450,7 +484,7 @@ export class Fire {
       if (w <= 0) continue;
       const s = this.stones[id];
       const ex = s.x - x, ez = s.z - z, d = dsqrt(ex * ex + ez * ez);
-      this.give(j, give * w * climb(s.y - y) * (d > 0.05 ? this.windAt(ex / d, ez / d) : 1));
+      this.give(j, give * w * climb(s.y - y) * (d > 0.05 ? this.windAt(ex / d, ez / d) : 1), by);
     }
   }
 
@@ -577,7 +611,8 @@ export class Fire {
 
   /**
    * The burning piece of a castle that a mason at (x, z) should throw at: near him, low and burning hard, and not one
-   * others are at already (`taken`, by stone id). A keep's floors last (`high`). -1: none.
+   * others are at already (`taken`, by stone id). A magazine's timber before any other (it goes up if it burns for long), a
+   * keep's floors last (`high`). -1: none.
    */
   target(castle: number, x: number, z: number, taken: readonly number[], skip: ReadonlySet<number>): number {
     const T = this.T;
@@ -589,6 +624,7 @@ export class Fire {
       const p = this.middle(id);
       const dx = p.x - x, dz = p.z - z;
       let s = this.high(id) ? 14 - this.blaze[i] * 0.04 : dsqrt(dx * dx + dz * dz) + Math.max(0, p.y - 3) * 0.5 - this.blaze[i] * 0.04;
+      if (T.magazine[i] >= 0) s -= 12;
       for (const t of taken) if (t === id) s += 7;
       if (s < bs) {
         bs = s;

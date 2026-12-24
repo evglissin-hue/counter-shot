@@ -4,7 +4,7 @@ import { dailyId, dailySiege, DRY, EVERY_SIEGE, honourHeld, SIEGES } from "@keep
 import { readingTime, reword, talkOf, Voice } from "../src/march/voice";
 import { BEATS, Beats, muted, pressWords, type BeatCtx, type Fall } from "../src/march/beats";
 import { Hints, type HintCtx } from "../src/march/hints";
-import { loadMarch, MARCH_KEY, nextSiege, numeral, record, roadOf, saveMarch, sealsWon, siegeAfter, unlocked, walked } from "../src/march/progress";
+import { loadMarch, MARCH_KEY, nextSiege, numeral, record, roadOf, roadOpen, saveMarch, sealsWon, siegeAfter, unlocked, walked } from "../src/march/progress";
 import { chargeFor, onArc } from "../src/march/charge";
 import { bestLine, DAILY_KEY, dateWords, dayLine, loadDays, recordDay, saveDays, shareLine, week } from "../src/march/today";
 import type { MatchInfo } from "../src/protocol";
@@ -247,6 +247,18 @@ test("the second road opens where the first one ends, and the last castle stays 
   s.m.set(MARCH_KEY, JSON.stringify(Object.fromEntries(SIEGES.map((x) => [x.id, { won: true, seals: [true, false, true], best: 900, shots: 3, tries: 2 }]))));
   const old = loadMarch(s);
   assert.deepEqual([nextSiege(old), sealsWon(old), old.timber.won], ["timber", 16, false]);
+});
+
+test("somebody who knows his guns may ride ahead to the second road: it stays open once he has fought there, and the first keeps his place", () => {
+  let m = loadMarch(null);
+  const fight = (id: string, won: boolean) => (m = record(m, id, { won, honours: [1, 0, 0], ticks: 60, shots: 1 }).march);
+  fight("toll", true);
+  assert.deepEqual([roadOpen(m, 0), roadOpen(m, 1), nextSiege(m)], [true, false, "ford"]);
+  fight("timber", false);
+  assert.deepEqual([roadOpen(m, 1), unlocked(m, "timber"), unlocked(m, "ninepins"), nextSiege(m)], [true, true, false, "timber"], "a siege lost there is enough");
+  assert.ok(unlocked(m, "ford") && !unlocked(m, "powder"), "the first road is as he left it");
+  for (const s of DRY) fight(s.id, true);
+  assert.deepEqual([walked(m, 1), nextSiege(m)], [true, "ford"], "and then back to the first");
 });
 
 test("the dry year: he teaches each new thing and says nothing of it before", () => {

@@ -7,7 +7,7 @@
 // marker). The barrel turns at the gun's own rates, it waits for the reload,
 // and it waits to see where a shot came down before it fires again.
 
-import { BRIDGES, BUILDING_KINDS, crewPostXZ, ROUNDS, keepStructure, MID_Z, ORGAN_KINDS, MUSTER, REGISTER, SLOTS_PER_CASTLE, shotCost, structureList, weaponOf, type AiLevel, type Emplacement, type WeaponDef, type WeaponKind } from "@keepfall/content";
+import { BRIDGES, BUILDING_KINDS, crewPostXZ, ROUNDS, keepStructure, MID_Z, ORGAN_KINDS, MUSTER, PLOTS, REGISTER, SLOTS_PER_CASTLE, shotCost, structureList, tinder, weaponOf, type AiLevel, type Emplacement, type WeaponDef, type WeaponKind } from "@keepfall/content";
 import { DPI, dcos, dsin, dsqrt, Rng } from "@keepfall/core";
 import { clampAim, clearOfCastle, DEFAULT_SIM, solveAim, Spin, StaticState, stepAim, type AimSolution, type AimState } from "@keepfall/sim";
 import { firstSlot, type Match, type MatchInput } from "@keepfall/rules";
@@ -131,6 +131,7 @@ const GATE_RENEW = 30 * 60;
 export const RAID_STOCK = 80;
 /** 3.5: the building kind number of a spotter's tower. */
 const SPOTTER = BUILDING_KINDS.indexOf("spotter");
+const MAGAZINE = BUILDING_KINDS.indexOf("magazine");
 /** 3.5: the enemy's men in the field must be at least this many times its own, and at least ORGAN_MEN, for it to go after the roof and mast. */
 const MAST_RATIO = 1.5;
 const ORGAN_MEN = 6;
@@ -575,6 +576,7 @@ export class Gunner {
       const e = this.soonest("mortar", t.x, t.y, t.z);
       if (e && this.readyIn(e) < 5 * 60) pick = { e, t };
     }
+    if (!pick && L.arson > 0 && this.fireRng.next() < L.arson) pick = this.arsonPick();
     if (!pick && L.counter > 0 && tick >= this.counterUntil && this.rng.next() < L.counter) {
       // After M5: the gun that has been hitting it. On a wall or a tower its crew is swept off by the chain shot; a mortar in its pit takes a shell.
       const g = this.threat(tick);
@@ -649,6 +651,24 @@ export class Gunner {
       if (wall > 2) return 0;
     }
     return this.fireRng.next() < this.L.fire ? 1 : 0;
+  }
+
+  /** 3.7: the plot whose house it means to burn down (-1: none yet). */
+  private house = -1;
+
+  /** 3.7: a fire shell for one of their houses that still has timber to burn, but not for the magazine: that is no fire but a bang (Dame Ember's habit: see `arson`). */
+  private arsonPick(): { e: Emplacement; t: Target } | null {
+    const w = this.m.world, foe = this.foe, F = w.fire;
+    if (!F || !this.guns("mortar").some((e) => w.roundFor(e, 1) && w.reload[e.id] < 90)) return null;
+    const c = w.castle, left = new Array<number>(PLOTS.length).fill(0);
+    for (const s of c.layout.stones) if (s.castle === foe && s.plot !== undefined && s.building !== MAGAZINE && !c.dynamic[s.id] && tinder(s) && !F.burning(s.id)) left[s.plot]++;
+    const plots = left.flatMap((n, p) => (n >= 8 ? [p] : []));
+    if (!plots.length) return null;
+    // The house she is at until it is done with (each shell on it is laid better than the last), then another.
+    if (!plots.includes(this.house)) this.house = plots[(this.fireRng.next() * plots.length) | 0];
+    const p = this.house, at = V.plotTarget(foe, p);
+    const e = this.soonest("mortar", at.x, at.y, at.z);
+    return e && w.reload[e.id] < 90 ? { e, t: { key: Aim.Raid + p, x: at.x, y: at.y, z: at.z, vx: 0, vz: 0 } } : null;
   }
 
   /** What a loaded mortar shells: the keep's floor under the banner, or a raid. */

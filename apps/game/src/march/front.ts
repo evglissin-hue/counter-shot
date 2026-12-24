@@ -8,7 +8,7 @@ import { AI_LEVELS, DIFFICULTIES, EVERY_SIEGE, ROADS, type Difficulty, type Marc
 import { MOOD_IDS, MOODS } from "../render/moods";
 import { armsHtml } from "./arms";
 import { castleArt, sealArt } from "./art";
-import { numeral, nextSiege, roadOf, sealsWon, unlocked, walked, type March, type News } from "./progress";
+import { numeral, nextSiege, roadOf, roadOpen, sealsWon, unlocked, walked, type March, type News } from "./progress";
 
 export type Page = "title" | "road" | "brief" | "end" | "skirmish" | "pause" | "gone";
 
@@ -44,9 +44,9 @@ export interface EndPage {
   tip: string;
   /** Another siege follows (won, and not the last). */
   onward: boolean;
-  /** A road is walked: what it came to (empty otherwise), and whether there is another after it. */
+  /** A road is walked: what it came to (empty otherwise), and the way on to the other one while that is still to be walked (empty: none). */
   last: string;
-  more: boolean;
+  more: string;
   /** Today's siege: how the day stands, and the line to send a friend (once it is won). */
   today: (TodayPage & { share: string }) | null;
   replay: boolean;
@@ -191,14 +191,14 @@ export class Front {
   title(m: March, o: { sound: boolean; today: { line: string; best: string; done: boolean } }) {
     const next = EVERY_SIEGE.find((s) => s.id === nextSiege(m))!;
     const begun = EVERY_SIEGE.some((s) => m[s.id]?.won || (m[s.id]?.tries ?? 0) > 0);
-    const over = EVERY_SIEGE.every((s) => m[s.id]?.won), second = !over && walked(m, 0);
+    const over = EVERY_SIEGE.every((s) => m[s.id]?.won), on = SHEETS[over ? 0 : roadOf(next.id)].name;
     this.open(
       "title",
       `<div class="fp-sheet">
         <h1 class="fp-mark">Keepfall</h1>
         <p class="fp-sub">Twelve castles, two roads, and a great deal of powder</p>
         <nav class="fp-nav">
-          <button data-do="road" data-first><b>${second ? "The dry year" : begun ? "The march" : "Begin the march"}</b><span>${over ? `Both roads, with ${sealsWon(m)} of ${EVERY_SIEGE.length * 3} seals` : begun ? `Next: ${next.name}` : "A campaign in twelve short sieges"}</span></button>
+          <button data-do="road" data-first><b>${begun ? on : "Begin the march"}</b><span>${over ? `Both roads, with ${sealsWon(m)} of ${EVERY_SIEGE.length * 3} seals` : begun ? `Next: ${next.name}` : "A campaign in twelve short sieges"}</span></button>
           <button data-do="today"><b>Today's siege</b><span>${o.today.done ? o.today.best : o.today.line}</span></button>
           <button data-do="skirmish"><b>Skirmish</b><span>A full match against a castle of your choosing</span></button>
           <button data-do="online"><b>Against a friend</b><span>The same match, two screens</span></button>
@@ -214,7 +214,7 @@ export class Front {
     this.known = m;
     const next = nextSiege(m);
     const k = sheet !== undefined && ROADS[sheet] ? sheet : roadOf(next);
-    const S = SHEETS[k], road = ROADS[k], open2 = walked(m, 0);
+    const S = SHEETS[k], road = ROADS[k];
     const all = walked(m, k);
     const pts = S.stops.map(([x, y]) => [x * 10, y * 4.6]);
     let d = `M -40 ${pts[0][1] + 34} C 0 ${pts[0][1] + 30}, 30 ${pts[0][1]}, ${pts[0][0]} ${pts[0][1]}`;
@@ -240,12 +240,12 @@ export class Front {
       "road",
       `<div class="fp-map">
         <header><h2>${S.name}</h2><p>${all ? S.over : sealsWon(m, k) > 0 ? `${sealsWon(m, k)} of ${road.length * 3} seals so far` : S.begin}</p>
-          <nav class="fp-sheets" aria-label="Roads">${SHEETS.map((q, i) => `<button data-do="sheet" data-v="${i}" aria-pressed="${i === k}" ${i > 0 && !open2 ? 'disabled title="Once the first road is walked"' : ""}>${q.name}</button>`).join("")}</nav></header>
+          <nav class="fp-sheets" aria-label="Roads">${SHEETS.map((q, i) => `<button data-do="sheet" data-v="${i}" aria-pressed="${i === k}">${q.name}</button>`).join("")}</nav></header>
         <div class="map-sheet${S.dry ? " dry" : ""}">
           <svg class="map-road" viewBox="0 0 1000 460" preserveAspectRatio="none" aria-hidden="true"><path d="${country(S)}" class="land"/><path d="${S.river}" class="river"/><path d="${d}" class="all"/><path d="${trod}" class="trod"/></svg>
           ${stops}
         </div>
-        <footer><button class="quiet" data-do="title">Back</button></footer>
+        <footer><button class="quiet" data-do="title">Back</button>${roadOpen(m, k) ? "" : `<p class="fp-ahead"><span>This road begins where the first one ends.</span> <button class="quiet" data-do="siege" data-v="${road[0].id}">Ride ahead all the same</button></p>`}</footer>
       </div>`,
     );
   }
@@ -294,7 +294,7 @@ export class Front {
         ${e.last ? `<p class="fp-tip">${e.last}</p>` : ""}
         ${e.today?.share ? `<p class="fp-share"><span>${e.today.share}</span><button data-do="copy">Copy</button></p>` : ""}
         ${e.tip ? `<p class="fp-tip">${e.tip}</p>` : ""}
-        <p class="fp-go">${e.last ? '<button class="big" data-do="road" data-first>${e.more ? "The next road" : "The road behind you"}</button><button class="quiet" data-do="again">Fight it again</button><button class="quiet" data-do="title">Leave the field</button>' : e.onward ? '<button class="big" data-do="next" data-first>Onward</button><button class="quiet" data-do="again">Fight it again</button>' : `<button class="big" data-do="again" data-first>${e.won ? "Fight it again" : "Once more"}</button>`}${e.last ? "" : s && !e.today ? '<button class="quiet" data-do="road">The road</button>' : '<button class="quiet" data-do="title">Leave the field</button>'}</p>
+        <p class="fp-go">${e.last ? '<button class="big" data-do="road" data-first>${e.more || "The road behind you"}</button><button class="quiet" data-do="again">Fight it again</button><button class="quiet" data-do="title">Leave the field</button>' : e.onward ? '<button class="big" data-do="next" data-first>Onward</button><button class="quiet" data-do="again">Fight it again</button>' : `<button class="big" data-do="again" data-first>${e.won ? "Fight it again" : "Once more"}</button>`}${e.last ? "" : s && !e.today ? '<button class="quiet" data-do="road">The road</button>' : '<button class="quiet" data-do="title">Leave the field</button>'}</p>
         ${e.today ? this.weekHtml(e.today.week) : ""}
         <p class="fp-foot">${e.film ? '<button data-do="film">Watch the film</button>' : e.replay ? '<button data-do="last">Watch the last blow</button>' : ""}<button data-do="photo">Take a picture</button><button data-do="numbers">All the numbers</button></p>
       </div>`,

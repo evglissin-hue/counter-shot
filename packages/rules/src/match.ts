@@ -346,6 +346,8 @@ export class Match {
   /** The unmanned weapons' aim errors, drawn in the order they lay on targets. */
   private rng: Rng;
   private barracks: boolean;
+  /** 3.7: which castles began with an oak gallery along their front. */
+  private galleries: readonly [boolean, boolean];
   private plan: boolean;
   private rotate: boolean;
   /** Waves the enemy's first barracks has sent (its route turns with them). */
@@ -362,6 +364,7 @@ export class Match {
     this.emplacements = (opts.emplacements ?? MATCH_EMPLACEMENTS).map((e) => ({ ...e }));
     const buildings = [0, 1].flatMap((castle) => (opts.startBuildings?.[castle] ?? START_BUILDINGS).map((b) => ({ castle, ...b })));
     this.world = new SandboxSim(R, layout, { seed: opts.seed, minions: 0, emplacements: this.emplacements, army: true, buildings, powder: opts.powder, ruin: opts.ruin, galleries: opts.galleries, breeze: opts.breeze, rain: opts.rain, sound: opts.sound });
+    this.galleries = opts.galleries ?? [false, false];
     this.owner = this.emplacements.map(teamOf);
     this.economy = new Economy(this.world, this.gold, (emp) => this.owner[emp] ?? -1);
     this.estate = new Estate(this.world, this.economy, this.emplacements, (emp) => this.owner[emp] ?? -1);
@@ -862,6 +865,8 @@ export class Match {
     for (const s of c.layout.stones) {
       if (s.castle !== castle || !c.dynamic[s.id]) continue;
       if (s.plot !== undefined && (!st || st.slot(castle, s.plot).kind !== s.building)) continue;
+      // 3.7: a gallery this battle never had is not masonry down.
+      if (s.part === "gallery" && !this.galleries[castle]) continue;
       // 3.4: a buttress counts only once it is up (one not bought, or still rising, is not masonry down).
       if (s.part === "buttress" && (!bt || !bt.mendable(s.id))) continue;
       n++;

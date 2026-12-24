@@ -176,7 +176,9 @@ export class FireView {
     const p: N = A.xyz.add(right.mul(q.x.mul(A.w).mul(2))).add(up.mul(q.y.mul(A.w).mul(2)));
     m.positionNode = p;
     // (It is the air over the fire, not in front of it: nothing of it hangs lower than the flames' tops.)
-    const uv: N = varying(q.mul(2), "vGlUv"), power: N = varying(B, "vGlPow"), over: N = varying(p.y.sub(A.y), "vGlUp");
+    // It is seen from outside: an eye that comes in among it does not look through it like a pane of coloured glass.
+    const near: N = smoothstep(A.w.mul(0.8), A.w.mul(2.4), cameraPosition.sub(A.xyz).length());
+    const uv: N = varying(q.mul(2), "vGlUv"), power: N = varying(B.mul(near), "vGlPow"), over: N = varying(p.y.sub(A.y), "vGlUp");
     const r2: N = uv.dot(uv);
     m.colorNode = vec4(mix(vec3(1.0, 0.26, 0.045), vec3(1.0, 0.5, 0.16), exp(r2.mul(-9.0))), 1.0);
     m.opacityNode = clamp(exp(r2.mul(-3.6)).mul(float(1).sub(smoothstep(0.6, 1.0, r2))).mul(smoothstep(-3.2, 1.2, over)).mul(power), 0.0, 1.0);
@@ -239,7 +241,8 @@ export class FireView {
       const narrow: N = y.mul(y).mul(mix(float(0.7), float(0.3), smoothstep(0.7, 1.7, vWide.x)));
       const body: N = smoothstep(0.02, 0.44, rim.sub(narrow).add(torn));
       const crown: N = float(1).sub(smoothstep(reach.mul(0.5), reach, y.add(slow.mul(0.35)).add(fine.mul(0.3))));
-      return vec3(clamp(body.mul(crown).mul(smoothstep(0.0, 0.16, y)), 0.0, 1.0), rim, y.div(max(reach, 0.1)));
+      // (Thin at its foot, or it would show the straight line where its sheet goes into the wood.)
+      return vec3(clamp(body.mul(crown).mul(smoothstep(0.03, 0.27, y)), 0.0, 1.0), rim, y.div(max(reach, 0.1)));
     });
     const f: N = at();
     const lick: N = f.x;

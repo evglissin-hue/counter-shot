@@ -125,6 +125,24 @@ test("what has burnt through is gone, and what it held up comes down", () => {
   sim.free();
 });
 
+test("timber that has fallen burns where it lies: the heap under a gallery goes the way of the gallery", () => {
+  const sim = world({ galleries: [true, false], breeze: 0 });
+  // The gallery knocked off its wall, whole: a heap at the wall's foot.
+  const all = S.filter((s) => s.part === "gallery" && s.castle === 0).map((s) => s.id);
+  for (const id of all) sim.castle.looseNow(id);
+  sim.castle.supportNow();
+  run(sim, 60 * 6);
+  const lies = all.filter((id) => sim.castle.dynamic[id] && !sim.castle.shattered[id]);
+  assert.ok(lies.length > 50, `${lies.length} lie about`);
+  assert.equal(sim.fire!.ash[0], 0);
+  // One hot ball into the middle of it.
+  shoot(sim, 0, 3, 0.6, -18, 1);
+  run(sim, 60 * 75);
+  assert.ok(sim.fire!.lit[0] >= 15, `${sim.fire!.lit[0]} caught`);
+  assert.ok(sim.fire!.ash[0] >= 12, `${sim.fire!.ash[0]} burnt`);
+  sim.free();
+});
+
 test("a keep's floor board chars before it falls: once it cracks, and only then does it go, and the banner with the roof", () => {
   const sim = world();
   const F = sim.fire!;

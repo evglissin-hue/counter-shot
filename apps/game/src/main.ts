@@ -5469,8 +5469,8 @@ function endCard(info: MatchInfo, r: NonNullable<MatchInfo["result"]>, won: bool
     // (Without the keys in brackets where there is no keyboard.)
     tip: siege ? (won ? "" : LOST_TIPS[siege.id] ?? "") : ($("end-tip").textContent ?? "").replace(touch ? / \([A-Z][^)]*\)/g : /$^/, ""),
     onward: !!siege && !now && won && !last,
-    last: !last || !won ? "" : road === 0 ? `${sealsWon(march, 0)} of ${ROADS[0].length * 3} seals, and eight castles down. ${walked(march, 1) ? "" : "It has not rained since. There is another road, captain, and everything on it is dry."}`.trim() : `${sealsWon(march)} of ${EVERY_SIEGE.length * 3} seals, and twelve castles down. ${sealsWon(march) === EVERY_SIEGE.length * 3 ? "There is nobody left to fight, captain. I will put the kettle on." : "The ones you missed are still back along the road."}`,
-    more: last && road === 0 && !walked(march, 1),
+    last: !last || !won ? "" : road === 0 ? `${sealsWon(march, 0)} of ${ROADS[0].length * 3} seals, and eight castles down. ${walked(march, 1) ? "" : "It has not rained since. There is another road, captain, and everything on it is dry."}`.trim() : !walked(march, 0) ? `${sealsWon(march, 1)} of ${ROADS[1].length * 3} seals, and four castles down. The first road is still there, captain, for when you have a year to spare.` : `${sealsWon(march)} of ${EVERY_SIEGE.length * 3} seals, and twelve castles down. ${sealsWon(march) === EVERY_SIEGE.length * 3 ? "There is nobody left to fight, captain. I will put the kettle on." : "The ones you missed are still back along the road."}`,
+    more: last && !walked(march, 1 - road) ? (road === 0 ? "The next road" : "The first road") : "",
     today: now ? { ...now, share: shareText } : null,
     replay: recorder.lastClip() !== null && mode !== "online",
     film: recorder.reel.length > 1 && mode !== "online",

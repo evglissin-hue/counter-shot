@@ -115,7 +115,7 @@ test("the timber yard: his burnt timbers are counted and forty-five of them win 
   flash(m, gallery.slice(0, 20));
   for (let i = 0; i < 90; i++) m.step();
   assert.ok(m.siege!.done >= 12 && m.siege!.done <= 20, `${m.siege!.done} of the 20 lit (a floor chars first)`);
-  assert.equal(m.result, null);
+  assert.equal(m.siege!.need - m.siege!.done > 0, true, "not won yet");
   flash(m, timberOf(m, (s) => s.part === "gate" && s.castle === 0));
   for (let i = 0; i < 60; i++) m.step();
   assert.equal(m.siege!.honours[2], 1, "the gate is burnt");

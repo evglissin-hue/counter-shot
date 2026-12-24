@@ -4,7 +4,7 @@
 // second (BeatCtx) and says what comes back. Nothing here feeds the match.
 
 import type { MatchInfo } from "../protocol";
-import type { WeaponKind } from "@keepfall/content";
+import { POWDER, type WeaponKind } from "@keepfall/content";
 import type { SayOptions } from "./voice";
 
 /** Where a shot of yours came down, against the thing you were after. */
@@ -49,6 +49,8 @@ export interface Beat extends SayOptions {
 
 const near = (f: Fall, r: number) => Math.abs(f.over) < r && Math.abs(f.right) < r;
 const siege = (c: BeatCtx) => c.info.siege;
+/** Is a powder mill at work over there (more powder coming in than the keep's cellar makes)? */
+const herMill = (c: BeatCtx) => !c.info.powder || c.info.powder[c.foe].rate > POWDER.cellar + 0.05;
 const done = (c: BeatCtx) => siege(c)?.done ?? 0;
 
 /** Finding the range with a flat gun, against a target's foot. */
@@ -161,6 +163,8 @@ export const BEATS: Record<string, Beat[]> = {
     { id: "hello", when: (c) => c.t > 0.6, prio: 2, say: "Dame Ember, captain. If it comes over the wall glowing, it is hers." },
     { id: "water", when: (c) => c.t > 15, prio: 2, say: "Keep masons about, and paid. When they are not building they carry water." },
     { id: "ours", when: (c) => c.t > 34, prio: 1, say: "Our furnace is as hot as hers. {round} changes what a gun is loaded with." },
+    { id: "mill", when: (c) => c.t > 62 && herMill(c), prio: 1, say: "Her fire shells come out of that powder mill, captain. No mill, no fire shells." },
+    { id: "millgone", when: (c) => c.t > 20 && !herMill(c), prio: 2, tone: "good", say: "There goes her mill. She will have to throw iron now, like honest people." },
     { id: "rain", when: (c) => c.info.tick >= 462 * 60, prio: 2, say: "Rain! She will not like that. Nothing catches in the wet." },
   ],
   // A skirmish, by who holds the other castle, and a match against a friend.
@@ -197,6 +201,7 @@ const MUTED: Record<string, readonly string[]> = {
   brothers: ["That is their "],
   daily: ["That is their "],
   chandler: ["That was their "],
+  ember: ["That was their powder mill."],
 };
 export const muted = (id: string | null, text: string): boolean => !!id && !!MUTED[id.split(":")[0]]?.some((m) => text.startsWith(m));
 

@@ -77,7 +77,7 @@ export const FIRE = {
    * blaze, less by `perM` for every metre over `low` it has to climb, and never less than `least`. To a keep's floors the
    * buckets go up by hand, inside, from its door: `keep` a bucket. A piece just thrown at burns no harder for `damp` steps.
    */
-  bucket: { every: 110, from: 4.6, near: 2.4, water: 46, low: 3, perM: 4.5, least: 18, keep: 20, damp: 4 },
+  bucket: { every: 140, from: 4.6, near: 2.4, water: 46, low: 3, perM: 4.5, least: 18, keep: 20, damp: 4 },
   /** A doused piece is wet: it takes this much more heat before it lights again. */
   wet: 900,
 } as const;

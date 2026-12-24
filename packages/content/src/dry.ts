@@ -89,11 +89,11 @@ export const DRY: MarchSiege[] = [
     order: "Burn seventy timbers in her yard",
     toy: "The fire shell",
     won: "You could read a letter by it from here. This one is from Goodwife Taper.",
-    honours: ["Eight shells or fewer", "Done in two and a half minutes", "Leave her keep whole"],
+    honours: ["Ten shells or fewer", "Done in two and a half minutes", "Leave her keep whole"],
     ai: null,
     rules: {
       goal: { kind: "burn", count: 70 },
-      honours: [{ kind: "shots", max: 8 }, { kind: "time", max: 150 }, { kind: "keepWhole" }],
+      honours: [{ kind: "shots", max: 10 }, { kind: "time", max: 150 }, { kind: "keepWhole" }],
       guns: [[NONE, NONE, NONE, NONE, NONE, NONE, NONE, NONE], ["longGun", "mortar", NONE, NONE, NONE, NONE, NONE, NONE]],
       buildings: [
         [{ plot: 0, kind: "barracks" }, { plot: 1, kind: "barracks" }, { plot: 2, kind: "barracks" }, { plot: 3, kind: "mill" }, { plot: 4, kind: "barracks" }, { plot: 5, kind: "barracks" }, { plot: 6, kind: "spotter" }],
@@ -126,11 +126,11 @@ export const DRY: MarchSiege[] = [
     order: "Topple her keep or storm her courtyard",
     toy: "Fire, coming the other way",
     won: "Then, on the way home, it rained. Nobody ran for cover.",
-    honours: ["Lose no more than thirty timbers to fire", "Won in ten minutes", "Keep them out of your courtyard"],
-    ai: { name: "knight", level: { warmup: 25 * 60, fire: 1, raidShare: 0.8, counter: 0.1, cut: 0.4, think: 110, look: 110 } },
+    honours: ["Lose no more than thirty timbers to fire", "Won in twelve minutes", "Keep them out of your courtyard"],
+    ai: { name: "knight", level: { warmup: 20 * 60, fire: 1, arson: 0.8, firstErrM: 4, firstErrPerM: 0.015, noiseM: 1.5, learn: 0.75, counter: 0.1, cut: 0.4, think: 110, look: 110, marks: 0, organs: false } },
     rules: {
       goal: { kind: "match" },
-      honours: [{ kind: "unburnt", max: 30 }, { kind: "time", max: 600 }, { kind: "court" }],
+      honours: [{ kind: "unburnt", max: 30 }, { kind: "time", max: 720 }, { kind: "court" }],
       guns: [["longGun", "mortar", "chainShot", "swivel", NONE, NONE, NONE, NONE], ["longGun", "mortar", "chainShot", "swivel", NONE, NONE, NONE, NONE]],
       buildings: [
         [{ plot: 0, kind: "barracks" }, { plot: 1, kind: "mill" }, { plot: 3, kind: "foundry" }, { plot: 5, kind: "magazine" }],
