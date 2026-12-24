@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import RD from "@dimforge/rapier3d-deterministic-compat";
 import { buildLayout, GAME_LAYOUT, inCourtyard, MATCH_EMPLACEMENTS, repairCost, repairSections } from "@keepfall/content";
-import { Climb, EVENT_STRIDE, EventKind, LadderState, MasonTask, MinionState, SandboxSim, WorksHold, type Rapier } from "@keepfall/sim";
+import { Climb, EVENT_STRIDE, EventKind, LadderState, MasonTask, MinionState, navCell, NavKind, SandboxSim, WorksHold, type Rapier } from "@keepfall/sim";
 
 await RD.init();
 const R = RD as unknown as Rapier;
@@ -66,6 +66,37 @@ test("masons clear a breach and rebuild it from the bottom course up, paying for
   assert.equal(st.laid, laid);
   assert.ok(cleared > 0, "rubble in the gap was carried off");
   assert.ok(after < before, "the breach is smaller");
+  sim.free();
+});
+
+test("a mason walled in by a tower, or left on a roof, gets out by the ladder; a crew whose place is taken stands beside it", () => {
+  const sim = world();
+  sim.works!.policy = purse(5000).policy;
+  sim.works!.spawnCrew(0);
+  sim.explode(-8, 1.0, -16.3);
+  for (let i = 0; i < 60; i++) sim.step();
+  const crew = sim.works!.crews[0], man = (k: number) => sim.minions.list[crew.masons[k]];
+  // One in the hollow of the front right tower (it stands), one on the front wall over the gate's other side.
+  for (const [k, x, z] of [[0, 12, -12], [1, 6, -15.5]]) {
+    const m = man(k);
+    m.x = x;
+    m.z = z;
+    m.y = sim.army!.surface(x, z, navCell(x, z));
+  }
+  const height = man(1).y;
+  assert.ok(height > 5, `he is on the wall (${height.toFixed(1)} m up)`);
+  for (let i = 0; i < 25 * 60; i++) sim.step();
+  for (const k of [0, 1]) {
+    const m = man(k);
+    assert.ok(m.state === MinionState.Upright && m.y < 1.6, `mason ${k} is down and well (y ${m.y.toFixed(1)})`);
+    assert.ok(Math.hypot(m.x - crew.spotX, m.z - crew.spotZ) < 5, `mason ${k} is with the others (${m.x.toFixed(1)}, ${m.z.toFixed(1)}; they are at ${crew.spotX.toFixed(1)}, ${crew.spotZ.toFixed(1)})`);
+  }
+  // A ruin on the very place they work from: they go on from beside it.
+  const [x, z] = [crew.spotX, crew.spotZ], nav = sim.nav as unknown as { kind: Uint8Array; topo: number }, laid = crew.laid;
+  for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) nav.kind[navCell(x + i * 0.5, z + j * 0.5)] = NavKind.Blocked;
+  nav.topo++;
+  for (let i = 0; i < 15 * 60; i++) sim.step();
+  assert.ok(crew.laid > laid + 3, `${crew.laid - laid} stones laid from beside it (they stand at ${crew.spotX.toFixed(1)}, ${crew.spotZ.toFixed(1)}; it is at ${x.toFixed(1)}, ${z.toFixed(1)})`);
   sim.free();
 });
 

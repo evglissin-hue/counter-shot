@@ -49,7 +49,7 @@ import { FLOW_INF, FLOW_REGION, FlowFields, type FieldSpec } from "./flow";
 import type { Fire } from "./fire";
 import type { Ladders } from "./ladders";
 import type { Gangs } from "./gangs";
-import { LocalFields } from "./local";
+import { LOCAL_INF, LocalFields } from "./local";
 import { Cause, MinionState, Role, isWorker, yawOf, type Minion, type Minions } from "./minions";
 import type { Specialists, Steer } from "./specialists";
 import { NAV_GRID, NavKind, navCell, navWalkable, type NavGrid } from "./nav";
@@ -118,6 +118,8 @@ const BUCKET = 5;
 const CLIMB = 0.04;
 /** A floor this far below a minion's feet has dropped out from under it (m): it falls. */
 const DROP = 1.1;
+/** A worker so far (m) above or below the floor is still on his ladder: he goes no further until he is off it. */
+const ON_LADDER = 1.1;
 /** Ticks between looks for an enemy, staggered by id. */
 const LOOK_EVERY = 6;
 /** Facing turns by at most this much a tick (rad). */
@@ -601,6 +603,7 @@ export class Army {
         mz = this.dir[1];
         speed = m.speed;
       } else {
+        if (this.climbOut(m, m.home, p.x, p.z)) return;
         action = Action.Stand;
         face = m.home === 0 ? DPI : 0;
       }
@@ -718,7 +721,8 @@ export class Army {
         mx = this.dir[0];
         mz = this.dir[1];
         speed = m.speed;
-      } else action = Action.Stand;
+      } else if (this.climbOut(m, m.team, p.x, rz)) return;
+      else action = Action.Stand;
     } else action = Action.Stand;
     this.move(m, mx, mz, speed, face, action, speed > 0 ? f : -1);
   }
@@ -749,6 +753,22 @@ export class Army {
     if (c < 0 || on(c, m.x, m.z) || !this.wayBack(m, on, down, up)) return false;
     this.move(m, this.dir[0], this.dir[1], m.speed * 0.5, NaN, Action.Walk, -1, down, up);
     return true;
+  }
+
+  /**
+   * A man on his way to a point of his own castle that his cell is cut off from: walled in by a tower that was built up
+   * round him, on the roof of a house that was put up under him, between two heaps. He takes the ladder: over whatever it is,
+   * to the nearest cell that leads on. A worker goes up or down first, and on when he is there. False: he is not cut off, or
+   * no ladder is long enough.
+   */
+  climbOut(m: Minion, castle: number, gx: number, gz: number): boolean {
+    const L = this.local, dy = m.y - this.surface(m.x, m.z, navCell(m.x, m.z));
+    if (isWorker(m) && (dy > ON_LADDER || dy < -ON_LADDER)) {
+      this.move(m, 0, 0, 0, NaN, Action.Walk);
+      return true;
+    }
+    if (!L.covers(castle, m.x, m.z) || L.cost(castle, gx, gz, gx, gz) >= LOCAL_INF) return false;
+    return this.clamber(m, (_c, x, z) => L.cost(castle, gx, gz, x, z) < LOCAL_INF, MARCH.ladder, MARCH.ladder);
   }
 
   /**
@@ -912,8 +932,8 @@ export class Army {
     // Feet on the floor: ease over steps up onto a deck or a heap.
     const nc = navCell(m.x, m.z);
     const want = this.surface(m.x, m.z, nc);
-    // (Let down by his hands, he drops the last of it.)
-    if (down > 0 && m.y > want + DROP) m.y = want + DROP;
+    // (Let down by his hands, he drops the last of it. A worker has his ladder: see climbOut.)
+    if (down > 0 && m.y > want + DROP && !isWorker(m)) m.y = want + DROP;
     const dy = want - m.y;
     m.y = dy > CLIMB ? m.y + CLIMB : dy < -CLIMB ? m.y - CLIMB : want;
     m.action = action;
