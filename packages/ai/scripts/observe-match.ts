@@ -7,7 +7,7 @@ import { applyTuning, BUILDING_KINDS, buildLayout, CASTLE_SHAPE, castleOfEmp, GA
 import { EVENT_STRIDE, EventKind, RULES_VERSION, type Rapier } from "@keepfall/sim";
 import { Match, MATCH_RULES_VERSION } from "@keepfall/rules";
 import { AIM_GROUPS, AiPlayer } from "@keepfall/ai";
-import { AIM_KINDS, LINE_VERSION, type AimKind, type Fall, type BuildEntry, type MatchLine, type HouseholdTotals, type MatchSetup, type Sample, type Totals } from "./observe-line";
+import { AIM_KINDS, LINE_VERSION, type AimKind, type Fall, type BuildEntry, type FireTotals, type MatchLine, type HouseholdTotals, type MatchSetup, type Sample, type Totals } from "./observe-line";
 
 const pair = <T>(f: (c: 0 | 1) => T): [T, T] => [f(0), f(1)];
 
@@ -67,6 +67,11 @@ function play(R: Rapier, setup: MatchSetup): MatchLine {
   const reserveZero: [number, number] = [0, 0], uncrewed: [number, number] = [0, 0], firstChanges: [number, number] = [0, 0];
   const firstSeen = hh ? [hh.first[0], hh.first[1]] : ["guns", "guns"];
   const armedGuns = (c: number) => m.emplacements.filter((e) => !e.empty && (e.z < -75 ? 1 : 0) === c);
+  /** 3.7: what fire did to each castle's timber, and when its gate first stood open. */
+  const F = m.world.fire, stones = m.world.castle.layout.stones;
+  const leaves = pair((c) => stones.filter((s) => s.part === "gate" && s.castle === c).map((s) => s.id));
+  const burnt = pair((): FireTotals => ({ lit: 0, ash: 0, doused: 0, alightSecs: 0, ashOf: { gate: 0, storey: 0, houses: 0, machines: 0 }, gateOpenAt: null, gateBurnt: false, rounds: [0, 0] }));
+  const roundOf = (id: number) => (m.world as unknown as { shots: Array<{ id: number; round: number }> }).shots.find((s) => s.id === id)?.round ?? 0;
   const sample = (tick: number) => {
     const army = m.armyCounts();
     samples.push({
@@ -126,6 +131,11 @@ function play(R: Rapier, setup: MatchSetup): MatchLine {
           if (armedGuns(c).some((e) => hh.crew(e.id) === 0)) uncrewed[c]++;
           if (hh.first[c] !== firstSeen[c]) (firstSeen[c] = hh.first[c], firstChanges[c]++);
         }
+        if (F && F.alight[c] > 0) burnt[c].alightSecs++;
+        if (burnt[c].gateOpenAt === null && leaves[c].some((id) => m.world.castle.dynamic[id])) {
+          burnt[c].gateOpenAt = (i + 1) / 60;
+          burnt[c].gateBurnt = burnt[c].ashOf.gate > 0 || (!!F && leaves[c].some((id) => F.burning(id) > 0));
+        }
       }
     }
     // 3.3: every shot that left a gun burned its cost; every MagazineBlew event is a magazine gone up (the world's event log, read in place).
@@ -134,6 +144,7 @@ function play(R: Rapier, setup: MatchSetup): MatchLine {
       seenShots.add(id);
       const e = m.emplacements[info.emplacement];
       spent[castleOfEmp(e)] += shotCost(e);
+      if (roundOf(id)) burnt[castleOfEmp(e)].rounds[e.weapon === "mortar" ? 1 : 0]++;
     }
     for (; evSeen + EVENT_STRIDE <= worldEvents.length; evSeen += EVENT_STRIDE) {
       const kind = worldEvents[evSeen];
@@ -156,6 +167,11 @@ function play(R: Rapier, setup: MatchSetup): MatchLine {
       if (kind === EventKind.HouseholdDown && hh) {
         const c = worldEvents[evSeen + 1], st = hh.stations[worldEvents[evSeen + 2]];
         if ((c === 0 || c === 1) && st) lostBy[c][st.kind === StationKind.Gun ? "guns" : st.kind === StationKind.Mason ? "masons" : st.kind === StationKind.Boy ? "boys" : "keepers"]++;
+        continue;
+      }
+      if (kind === EventKind.Ash) {
+        const s = stones[worldEvents[evSeen + 1]];
+        if (s.castle === 0 || s.castle === 1) burnt[s.castle].ashOf[s.part === "gate" ? "gate" : s.part === "storey" ? "storey" : s.organ !== undefined ? "machines" : "houses"]++;
         continue;
       }
       if (kind !== EventKind.MagazineBlew) continue;
@@ -234,6 +250,7 @@ function play(R: Rapier, setup: MatchSetup): MatchLine {
     organDownAt5: downAt5,
     spotterAt,
     household,
+    fire: F ? pair((c) => ({ ...burnt[c], lit: F.lit[c], ash: F.ash[c], doused: F.doused[c] })) : undefined,
   };
   const r = m.result;
   const line: MatchLine = {

@@ -35,10 +35,14 @@
 // reserve at 0 for over 240 s with places empty (a castle run dry: reported, with the losses that drained it, though not a bug by
 // itself). And a static check, with the start plots and with plots=full, that the foot of every post (each gun slot, the bell, the
 // mast, the spotter's tower on each plot that may take one) can be reached on foot from the keep's door (the army's local field).
+// 3.7 adds the fire hunts (sampled once a second, each flagged once per piece, castle or mason, with numbers): a piece of timber
+// alight for over 60 s (a fire must run out of fuel); a castle with something alight for over 300 s without a break; a mason
+// throwing water for over 90 s with nothing of his castle's alight, or at a piece that will not go out; a gate shut by fire for
+// over 90 s; and all three bridges down at once for over 300 s. The summary says what caught, burnt and was put out.
 // Prints one line per flag and a summary; exits 1 if anything was flagged.
 // npx rolldown packages/ai/scripts/dead-ends.ts --format esm --platform node -o node_modules/.scratch/dead-ends.mjs && node node_modules/.scratch/dead-ends.mjs [enemy=knight|idle] [player=knight|idle] [secs=720] [seed=21] [plots=full]
 import RD from "@dimforge/rapier3d-deterministic-compat";
-import { allowedOn, BUILDING_KINDS, keepDoor, postFoot, StationKind, BUILDING_REBUILD, BUILDINGS, buildLayout, CRANE, GAME_LAYOUT, holdMarker, inCourtyard, KEEP_STOREYS, masonYard, MUSTER, ORGAN_KINDS, ORGANS, PLOTS, powderFoot, REPAIR, repairSections, ROUTE_NAMES, sectionOf, stoneBounds, Unit, WEAPON_COST, workSpot, type BuildingKind, type Difficulty, type Stone } from "@keepfall/content";
+import { allowedOn, BUILDING_KINDS, keepDoor, postFoot, StationKind, BUILDING_REBUILD, BUILDINGS, buildLayout, CRANE, GAME_LAYOUT, holdMarker, inCourtyard, KEEP_STOREYS, masonYard, MUSTER, ORGAN_KINDS, ORGANS, PLOTS, powderFoot, REPAIR, repairSections, ROUTE_NAMES, sectionOf, stoneBounds, Unit, WEAPON_COST, workSpot, type BuildingKind, type Difficulty, type Stone, tinder } from "@keepfall/content";
 import { Action, breachField, EVENT_STRIDE, EventKind, FLOW_INF, LadderState, LOCAL_INF, MinionState, Order, OrganWait, PlotState, Role, routeField, SeatState, StaticState, type Minion, type Rapier } from "@keepfall/sim";
 import { Match } from "@keepfall/rules";
 import { AiPlayer } from "@keepfall/ai";
@@ -249,7 +253,7 @@ const richSince = [-1, -1], richFlagged = [false, false];
 /** Every spell out: [castle, seconds]. */
 const spells: [number, number][] = [];
 const cheapest = (i: number) => Math.min(...(m.emplacements[i].allowed ?? [m.emplacements[i].weapon]).map((k) => WEAPON_COST[k]));
-const WAIT = ["", "its crew", "its masonry", "gold"];
+const WAIT = ["", "its crew", "its masonry", "gold", "hands (none of its crew stands)"];
 
 // 3.3 powder hunts.
 const POW = { dry: 60, boy: 60, boyMoved: 2, ruin: 90 };
@@ -403,6 +407,14 @@ const statics = m.world.statics;
 const castle = m.world.castle;
 const layout = castle.layout;
 const dyn = castle.dynamic;
+
+/** The fire hunts' thresholds (3.7), in seconds. */
+const BLAZE = { piece: 60, castle: 300, pour: 90, gate: 90, roads: 300 };
+const fire = m.world.fire;
+const timber = layout.stones.filter((s) => tinder(s) !== null).map((s) => s.id);
+const litSince = new Map<number, number>(), pourAt = new Map<number, { id: number; since: number }>();
+const alightSince: [number, number] = [-1, -1], alightFlagged = [false, false], gateSince: [number, number] = [-1, -1];
+let roadsSince = -1, roadsFlagged = false;
 const events = (m.world as unknown as { events: number[] }).events;
 let evSeen = 0;
 /** Per structure: since when it has held under 0.3 (-1: not), whether it was flagged, the tick it was last let go (-1: not), whether a fast piece was flagged. */
@@ -769,6 +781,62 @@ for (let tick = 0; tick < secs * 60 && !m.result; tick++) {
       } else dryRunSince[c] = -1;
     }
   }
+  if (fire) {
+    for (const id of timber) {
+      if (!fire.burning(id)) {
+        litSince.delete(id);
+        continue;
+      }
+      const since = litSince.get(id);
+      if (since === undefined) litSince.set(id, t);
+      else if (since >= 0 && t - since > BLAZE.piece * 60) {
+        litSince.set(id, -1);
+        const s = layout.stones[id];
+        flag(t, `castle ${s.castle}'s piece ${id} (${s.part}${s.plot !== undefined ? `, plot ${s.plot}` : ""}) has burnt for ${BLAZE.piece} s and is still alight at ${fire.burning(id)} (loose: ${dyn[id]})`);
+      }
+    }
+    for (const c of [0, 1] as const) {
+      if (fire.alight[c] === 0) alightSince[c] = -1;
+      else if (alightSince[c] < 0) alightSince[c] = t;
+      if (alightSince[c] >= 0 && !alightFlagged[c] && t - alightSince[c] > BLAZE.castle * 60) {
+        alightFlagged[c] = true;
+        flag(t, `castle ${c} has had something alight for ${BLAZE.castle} s without a break (${fire.alight[c]} now; ${fire.lit[c]} caught, ${fire.ash[c]} ash, ${fire.doused[c]} put out)`);
+      }
+      const leaves = layout.stones.filter((s) => s.castle === c && s.part === "gate");
+      const shut = leaves.some((s) => !dyn[s.id] && fire.burning(s.id) > 0);
+      if (!shut) gateSince[c] = -1;
+      else if (gateSince[c] < 0) gateSince[c] = t;
+      if (gateSince[c] >= 0 && t - gateSince[c] > BLAZE.gate * 60) {
+        gateSince[c] = Infinity;
+        flag(t, `castle ${c}'s gate has been shut by fire for ${BLAZE.gate} s`);
+      }
+      const crew = m.world.works?.crews[c];
+      crew?.masons.forEach((id, k) => {
+        const man = id >= 0 ? m.world.minions.list[id] : null, key = c * 16 + k;
+        const at = crew.at[k];
+        if (!man || man.state !== MinionState.Upright || man.action !== Action.Throw) {
+          pourAt.delete(key);
+          return;
+        }
+        const was = pourAt.get(key);
+        if (!was || was.id !== at) {
+          pourAt.set(key, { id: at, since: t });
+          return;
+        }
+        if (was.since >= 0 && t - was.since > BLAZE.pour * 60) {
+          was.since = -1;
+          flag(t, `castle ${c}'s mason ${k} has thrown water at piece ${at} for ${BLAZE.pour} s (alight at ${at >= 0 ? fire.burning(at) : 0}; ${fire.alight[c]} pieces alight there)`);
+        }
+      });
+    }
+    const down = m.world.bridgesOpen().every((open) => !open);
+    if (!down) roadsSince = -1;
+    else if (roadsSince < 0) roadsSince = t;
+    if (roadsSince >= 0 && !roadsFlagged && t - roadsSince > BLAZE.roads * 60) {
+      roadsFlagged = true;
+      flag(t, `all three bridges have been down for ${BLAZE.roads} s`);
+    }
+  }
   for (const c of [0, 1]) {
     if (!ais[c]) continue;
     if (m.shots[c] !== shotsSeen[c]) {
@@ -793,6 +861,7 @@ for (let tick = 0; tick < secs * 60 && !m.result; tick++) {
 }
 
 const end = m.tick;
+if (fire) console.log("  fire: " + [0, 1].map((c) => `castle ${c}: ${fire.lit[c]} caught, ${fire.ash[c]} burnt, ${fire.doused[c]} put out`).join("; ") + `; bridges: ${fire.lit[2]} caught, ${fire.ash[2]} burnt`);
 // Army hunts, judged at the end: the AI's Hold share, and the ladders it sent.
 if (stuckMore) flag(end, `${stuckMore} more soldiers stood ${ARMY.stuckFor} s with nothing to fight (not listed)`);
 for (const c of [0, 1]) {

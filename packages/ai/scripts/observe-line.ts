@@ -123,6 +123,24 @@ export interface Totals {
   spotterAt?: [number | null, number | null];
   /** 3.6, by castle: its household (older lines lack it; read as absent, not as zeros). */
   household?: [HouseholdTotals, HouseholdTotals];
+  /** 3.7, by castle: what fire did to its timber (older lines lack it). */
+  fire?: [FireTotals, FireTotals];
+}
+
+/** What fire did to a castle's timber in one match (3.7). */
+export interface FireTotals {
+  /** Pieces that caught, that burnt away and that were put out, and the seconds any of it was alight. */
+  lit: number;
+  ash: number;
+  doused: number;
+  alightSecs: number;
+  /** Of what burnt away: the gate's leaves, the keep's floors, its houses and its machines. */
+  ashOf: { gate: number; storey: number; houses: number; machines: number };
+  /** The second its gate first stood open (no leaf left in the way), and whether fire had had a leaf of it by then (null: it never did). */
+  gateOpenAt: number | null;
+  gateBurnt: boolean;
+  /** Shots this castle fired with the other round: hot shot, fire shells. */
+  rounds: [number, number];
 }
 
 /** What the household cost a castle in one match (3.6). */

@@ -48,6 +48,11 @@ test("the same setup gives the same line; a variant differs; undo leaves the bas
     assert.equal(t.magazineBlown![side], -1);
     assert.equal(t.magazinesBlown![side], 0);
   }
+  // 3.7: fire, by castle: nothing can burn or be put out that never caught, and what burnt is told apart whole.
+  for (const f of t.fire!) {
+    assert.ok(f.lit >= 0 && f.ash + f.doused <= f.lit * 2 && f.alightSecs <= 40);
+    assert.equal(f.ashOf.gate + f.ashOf.storey + f.ashOf.houses + f.ashOf.machines, f.ash);
+  }
   assert.ok(a.samples.every((x) => x.stock!.every((n) => n >= 0)) && a.samples.every((x) => x.plots.every((p) => p[5] === "K")), "the magazine stands on plot 5 (K)");
   assert.ok(a.totals.build.length > 0 && a.totals.build.every((e) => /^(build|buy|upgrade|buttress) /.test(e[2])));
   assert.equal(a.rules.match > 0, true);
