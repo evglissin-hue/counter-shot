@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { A_HOIST, A_KEG, MAX_SLOTS, POWDER_BOY, Rig, SHOW_KEG, SHOW_KIT, SHIN_L, SHIN_R, XF_N, XF_STRIDE, type FigureSink } from "../src/render/minionRig";
+import { A_HOIST, A_KEG, MASON, MAX_SLOTS, POWDER_BOY, Rig, SHOW_KEG, SHOW_KIT, SHIN_L, SHIN_R, THROW, XF_KEG, XF_N, XF_STRIDE, type FigureSink } from "../src/render/minionRig";
+import { FIRE } from "@keepfall/content";
 
 const SHIN = 0.47;
 const flat = () => 0;
@@ -143,4 +144,26 @@ test("a powder boy: a keg on his shoulder walking or standing, none while he hoi
   rig.animate(1 / 60, flat, 0, 2, -5, 0.577, sink);
   const after = Array.from(sink.seen.get(3)!);
   assert.ok(after.some((v, i) => Math.abs(v - before[i]) > 0.02), "hand over hand: the pose changes through the pull");
+});
+
+test("3.7, a mason throwing water has his bucket in his hands all the way round, and flings it out as the sim throws", () => {
+  const rig = new Rig();
+  const sink = new Keep();
+  const every = FIRE.bucket.every, reach: number[] = [];
+  for (let k = 0; k < every * 3; k++) {
+    rig.begin(k);
+    // (He faces +z; his count begins again at every throw.)
+    rig.take(9, 0, 0, 0, 0, 0, 1, THROW, k % every, MASON);
+    rig.end();
+    rig.sweep();
+    rig.animate(1 / 60, flat, 0, 1e4, 0, 0.577, sink);
+    if (k < every) continue;
+    assert.ok(sink.shows.get(9)! & SHOW_KEG, `the bucket shows at ${k % every}`);
+    reach[k % every] = sink.seen.get(9)![XF_KEG + 2];
+  }
+  assert.ok(reach.every(Number.isFinite));
+  const far = reach.indexOf(Math.max(...reach));
+  assert.ok(far <= 12 || far >= every - 4, `farthest out at ${far}`);
+  // No jump from one count to the next, the last to the first among them (the fling itself is quick).
+  for (let t = 0; t < every; t++) assert.ok(Math.abs(reach[t] - reach[(t + 1) % every]) < (t > every - 12 ? 0.2 : 0.08), `a jump of ${Math.abs(reach[t] - reach[(t + 1) % every]).toFixed(2)} m at ${t}`);
 });

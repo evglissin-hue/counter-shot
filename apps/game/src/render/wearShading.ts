@@ -112,29 +112,35 @@ function charCracks(noise: THREE.Texture, at: N): N {
   return mix(lines, 0.05, smoothstep(0.015, 0.06, length(fwidth(at))));
 }
 
+/** A noise a hand wide over the world, for the ragged edges of scorch and char. */
+const ragged = (noise: THREE.Texture): N => texture(noise, vec2(positionWorld.x.add(positionWorld.z).mul(0.45), positionWorld.y.mul(0.45))).g;
+
+/** How far a spot of timber has gone black (0..1): broad patches that run together as it burns, ragged at their edges. */
+function charred(wear: N, noise: THREE.Texture, patch: N): N {
+  const char: N = clamp(wear.y.sub(1), 0, 1);
+  const wide: N = texture(noise, vec2(positionWorld.x.add(positionWorld.z).mul(0.11), positionWorld.y.mul(0.17)).add(0.31)).r;
+  const eaten: N = wide.mul(0.66).add(patch.mul(0.34));
+  return smoothstep(float(0.72).sub(char.mul(0.95)), float(0.9).sub(char.mul(0.9)), eaten).mul(smoothstep(0.0, 0.05, char));
+}
+
 /** One line of scorch, char and dust for the materials that are not masonry. `at`: metres on the face, for the char's cracks. */
 export function wearFinish(c: N, wear: N, noise: THREE.Texture, at?: N): N {
-  const patch: N = texture(noise, vec2(positionWorld.x.add(positionWorld.z).mul(0.45), positionWorld.y.mul(0.45))).g;
+  const patch: N = ragged(noise);
   let out: N = sootOver(c, min(wear.y, float(1)), patch, patch);
   if (at) {
     // 3.7, timber that burnt: black, broken up in blocks, silver-grey ash on the shoulders of them.
-    const char: N = clamp(wear.y.sub(1), 0, 1);
     const crack: N = charCracks(noise, at);
     const coal: N = mix(vec3(0.03, 0.027, 0.025), vec3(0.068, 0.064, 0.06), smoothstep(0.55, 0.85, patch).mul(float(1).sub(crack)).mul(0.6)).mul(float(1).sub(crack.mul(0.65)));
-    // It goes black in broad patches that run together, ragged at their edges.
-    const wide: N = texture(noise, vec2(positionWorld.x.add(positionWorld.z).mul(0.11), positionWorld.y.mul(0.17)).add(0.31)).r;
-    const eaten: N = wide.mul(0.66).add(patch.mul(0.34));
-    const k: N = smoothstep(float(0.72).sub(char.mul(0.95)), float(0.9).sub(char.mul(0.9)), eaten).mul(smoothstep(0.0, 0.05, char));
-    out = mix(out, coal, k.mul(0.97));
+    out = mix(out, coal, charred(wear, noise, patch).mul(0.97));
   }
   return dustOver(out, wear.w, patch);
 }
 
-/** 3.7: how burning timber glows: in seats here and there, bright along the cracks of the char, and black between them. Add it to the material's own light. */
+/** 3.7: how burning timber glows: in seats here and there where it has gone black, bright along the cracks of the char. Add it to the material's own light. */
 export function emberGlow(wear: N, noise: THREE.Texture, at: N): N {
   const glow: N = clamp(wear.z.sub(1), 0, 1);
   const crack: N = charCracks(noise, at);
   const seat: N = smoothstep(0.53, 0.77, texture(noise, at.mul(0.15).add(0.37)).g);
   const heat: N = clamp(crack.mul(seat.mul(0.82).add(0.02)).add(seat.mul(0.17)).mul(glow.mul(0.85).add(0.15)), 0, 1).mul(smoothstep(0.0, 0.08, glow));
-  return fireColour(heat).mul(heat).mul(1.7);
+  return fireColour(heat).mul(heat).mul(charred(wear, noise, ragged(noise))).mul(1.7);
 }
