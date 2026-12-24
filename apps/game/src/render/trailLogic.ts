@@ -35,10 +35,10 @@ export const SHELL_SPACING = SHELL_PATH / (MAX_POINTS - 1) + 0.0001;
 export const TRAIL_BALL = 0;
 export const TRAIL_SHELL = 1;
 
-/** The trail kind of a projectile kind (sim's ProjectileKind: 0 ball, 1 shell, 2 chain, 3 grape), or -1 for none. */
+/** The trail kind of a projectile kind (sim's ProjectileKind: 0 ball, 1 shell, 2 chain, 3 grape, 4 hot shot, 5 fire shell), or -1 for none. */
 export function trailKind(projectileKind: number): number {
-  if (projectileKind === 0 || projectileKind === 2) return TRAIL_BALL;
-  if (projectileKind === 1) return TRAIL_SHELL;
+  if (projectileKind === 0 || projectileKind === 2 || projectileKind === 4) return TRAIL_BALL;
+  if (projectileKind === 1 || projectileKind === 5) return TRAIL_SHELL;
   return -1;
 }
 

@@ -7,7 +7,7 @@
 // marker). The barrel turns at the gun's own rates, it waits for the reload,
 // and it waits to see where a shot came down before it fires again.
 
-import { BRIDGES, BUILDING_KINDS, crewPostXZ, keepStructure, MID_Z, ORGAN_KINDS, MUSTER, REGISTER, SLOTS_PER_CASTLE, shotCost, structureList, weaponOf, type AiLevel, type Emplacement, type WeaponDef, type WeaponKind } from "@keepfall/content";
+import { BRIDGES, BUILDING_KINDS, crewPostXZ, ROUNDS, keepStructure, MID_Z, ORGAN_KINDS, MUSTER, REGISTER, SLOTS_PER_CASTLE, shotCost, structureList, weaponOf, type AiLevel, type Emplacement, type WeaponDef, type WeaponKind } from "@keepfall/content";
 import { DPI, dcos, dsin, dsqrt, Rng } from "@keepfall/core";
 import { clampAim, clearOfCastle, DEFAULT_SIM, solveAim, Spin, StaticState, stepAim, type AimSolution, type AimState } from "@keepfall/sim";
 import { firstSlot, type Match, type MatchInput } from "@keepfall/rules";
@@ -188,6 +188,8 @@ export class Gunner {
     private cutRng: Rng = new Rng(0x6b656570 + team),
     /** 3.5: its own stream for choosing to go after an organ (so the draws of its other choices stay as they were). */
     private organRng: Rng = new Rng(0x6f726761 + team),
+    /** 3.7: its own stream for choosing the other round (so the draws of its other choices stay as they were). */
+    private fireRng: Rng = new Rng(0x66697265 + team),
   ) {
     // No shot by hand before its warm-up is over (it takes and lays its gun meanwhile).
     this.readyAt = L.warmup;
@@ -375,7 +377,8 @@ export class Gunner {
     if (this.flight || tick < this.readyAt || this.m.world.reload[e.id] > 0) return;
     const dy = a.yaw - this.lay.yaw, dp = a.pitch - this.lay.pitch;
     if (dy > ON_MARK || dy < -ON_MARK || dp > ON_MARK || dp < -ON_MARK) return;
-    this.send(tick, { kind: "fire", emplacement: e.id, yaw: a.yaw, pitch: a.pitch, charge: this.lay.charge, fuse: 0, spin: Spin.None });
+    const round = this.roundOf(e, this.target);
+    this.send(tick, { kind: "fire", emplacement: e.id, yaw: a.yaw, pitch: a.pitch, charge: this.lay.charge, fuse: 0, spin: Spin.None, ...(round ? { round } : {}) });
     this.sentYaw = a.yaw;
     this.sentPitch = a.pitch;
     this.shotsFired++;
@@ -625,10 +628,33 @@ export class Gunner {
     this.lay = null;
   }
 
+  /**
+   * 3.7: which round for this shot, from a Knight up, once its castle can make the other: a fire shell on a house or the
+   * masons, hot shot at the keep's upper floors once the wall in front of them is open (against whole stone it only cools).
+   * Never near a bridge: it never aims at one, and a road that burns is shut to its own waves too.
+   */
+  private roundOf(e: Emplacement, t: Target): 0 | 1 {
+    const w = this.m.world, def = ROUNDS[e.weapon];
+    if (!def || this.L.fire <= 0 || !w.roundFor(e, 1)) return 0;
+    if (w.carriers && !w.carriers.canPay(e.id, def.powder)) return 0;
+    if (e.weapon === "mortar") {
+      if (t.key < Aim.Raid || t.key > Aim.Masons) return 0;
+    } else {
+      if (t.key !== Aim.Keep) return 0;
+      this.nearIds.length = 0;
+      w.castle.standingNear(t.x, t.y, t.z, 1.6, this.nearIds);
+      let wall = 0;
+      const L = w.castle.layout.stones;
+      for (const id of this.nearIds) if (L[id].part === "keep" && L[id].castle === this.foe && (L[id].x - t.x) * (L[id].x - t.x) + (L[id].y - t.y) * (L[id].y - t.y) + (L[id].z - t.z) * (L[id].z - t.z) < 1.6 * 1.6) wall++;
+      if (wall > 2) return 0;
+    }
+    return this.fireRng.next() < this.L.fire ? 1 : 0;
+  }
+
   /** What a loaded mortar shells: the keep's floor under the banner, or a raid. */
   private shellTarget(): Target {
     const foe = this.foe, m = this.m;
-    if (this.L.raids && this.rng.next() < 0.3) {
+    if (this.L.raids && this.rng.next() < this.L.raidShare) {
       // 3.3: the magazine first when its kegs stand in plain sight at 80 charges or more; then mills (its gold),
       // barracks (its waves) and the Foundry; or the masons putting the keep back.
       const stock = m.world.carriers?.status(foe).stock ?? 0;

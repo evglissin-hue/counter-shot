@@ -13,6 +13,7 @@ import { DIST } from "./field";
 import { BRIDGES, bridgePieces, valleyHeight, type BridgeSite } from "./map";
 import { BUTTRESS, BUTTRESS_FACES, type ButtressFace } from "./buttress";
 import { ORGAN_KINDS, organPieces } from "./organs";
+import { GALLERY, galleryPieces } from "./gallery";
 
 export type Shape = "box" | "wedge";
 /** 3.5: "iron" is the bell's (density 7,800). */
@@ -25,8 +26,10 @@ export type Material = "stone" | "wood" | "plaster" | "roof" | "banner" | "iron"
  * masonry of the keep once it is bought, withdrawn until then.
  * "organ" is a piece of one of a castle's organs (3.5, layout option organs:
  * the bell, the crane, the signal mast; Stone.organ says which).
+ * "gallery" is a piece of a timber gallery along a front wall (3.7, layout
+ * option galleries; Stone.bay says which bay), withdrawn unless a siege has it.
  */
-export type Part = "wall" | "tower" | "keep" | "merlon" | "house" | "roof" | "gate" | "floor" | "storey" | "banner" | "bridge" | "buttress" | "organ";
+export type Part = "wall" | "tower" | "keep" | "merlon" | "house" | "roof" | "gate" | "floor" | "storey" | "banner" | "bridge" | "buttress" | "organ" | "gallery";
 export type Quat = [number, number, number, number];
 
 export interface Stone {
@@ -58,6 +61,8 @@ export interface Stone {
   building?: number;
   /** 3.5: a piece of one of the castle's organs (layout option organs): the organ (index into ORGAN_KINDS). */
   organ?: number;
+  /** 3.7: a piece of the front wall's timber gallery (layout option galleries): its bay (0 to GALLERY.bays - 1, from -x on). */
+  bay?: number;
   /**
    * Dressed, well bonded masonry (M5, layout option keep): a blast reaches
    * only 1/hard as far into this piece, and a ball that strikes it keeps less
@@ -127,6 +132,12 @@ export interface CastleLayout {
    * from the first tick.
    */
   organs: Array<{ castle: 0 | 1; organ: number; first: number; count: number; key: number }>;
+  /**
+   * 3.7 (layout option galleries): each castle's timber gallery, bay by bay,
+   * castle 0's then castle 1's, with the id range of each bay's pieces. Empty
+   * without the option. The sim withdraws them unless a siege puts them up.
+   */
+  galleries: Array<{ castle: 0 | 1; bay: number; first: number; count: number }>;
 }
 
 export { DIST } from "./field";
@@ -484,6 +495,8 @@ type ButtressRange = { side: "front" | "back" | "west" | "east"; first: number; 
 
 type OrganRange = { organ: number; first: number; count: number; key: number };
 
+type BayRange = { bay: number; first: number; count: number };
+
 function oneCastle(
   seed: number,
   wedge: WedgeSpec,
@@ -493,7 +506,8 @@ function oneCastle(
   buttresses = false,
   organs = false,
   castle: 0 | 1 = 0,
-): { stones: Stone[]; bannerId: number; platformTop: number; plots: PlotRange[]; buttresses: ButtressRange[]; organs: OrganRange[] } {
+  galleries = false,
+): { stones: Stone[]; bannerId: number; platformTop: number; plots: PlotRange[]; buttresses: ButtressRange[]; organs: OrganRange[]; bays: BayRange[] } {
   const b = new Builder(seed);
   const e = TOWER_R_OUT - 0.13; // wall ends just inside the tower's skin
   // Front wall (z = -T) with the gate, back wall, and the two side walls.
@@ -573,7 +587,16 @@ function oneCastle(
       organRanges.push({ organ: k, first, count: b.stones.length - first, key });
     });
   }
-  return { stones: b.stones, bannerId: banner.id, platformTop, plots: ranges, buttresses: butt, organs: organRanges };
+  // 3.7: the timber gallery, last (so every piece before it keeps its id and its shade).
+  const bays: BayRange[] = [];
+  if (galleries) {
+    for (let bay = 0; bay < GALLERY.bays; bay++) {
+      const first = b.stones.length;
+      for (const p of galleryPieces(bay)) b.add({ ...p, shape: "box", bay });
+      bays.push({ bay, first, count: b.stones.length - first });
+    }
+  }
+  return { stones: b.stones, bannerId: banner.id, platformTop, plots: ranges, buttresses: butt, organs: organRanges, bays };
 }
 
 /** Builds both castles and the neighbour graph. Same input, same output, on every machine. */
@@ -600,6 +623,8 @@ export interface LayoutOptions {
   buttresses?: boolean;
   /** 3.5: each castle's organs (content organs.ts: the bell, the crane, the signal mast), standing from the start. Off in the lab, whose reference hash predates them. */
   organs?: boolean;
+  /** 3.7: a timber gallery laid out along each castle's front wall (gallery.ts), withdrawn unless a siege has it. Off in the lab, whose reference hash predates it. */
+  galleries?: boolean;
 }
 
 /** How a keep is built (M5). Everything absent is the old keep. */
@@ -617,8 +642,8 @@ export interface KeepOptions {
 /** The match keep: thick, hard walls and floors that crack under the first shell and give way under the next; 3.4: a harder foot (and buttresses), so cutting it is a siege of its own. */
 export const MATCH_KEEP: KeepOptions = { thick: 2.0, hard: 2, storeyHits: 2, footHard: 4 };
 
-/** The game's world (practice range and matches): wedges mirrored properly, timber floors in the keeps, the valley's bridges, the courtyards' plots, the sturdy keep, the keep's buttresses (3.4), the organs (3.5). */
-export const GAME_LAYOUT: LayoutOptions = { mirrorWedges: true, keepFloors: true, bridges: BRIDGES, plots: true, keep: MATCH_KEEP, buttresses: true, organs: true };
+/** The game's world (practice range and matches): wedges mirrored properly, timber floors in the keeps, the valley's bridges, the courtyards' plots, the sturdy keep, the keep's buttresses (3.4), the organs (3.5), the timber galleries a siege may put up (3.7). */
+export const GAME_LAYOUT: LayoutOptions = { mirrorWedges: true, keepFloors: true, bridges: BRIDGES, plots: true, keep: MATCH_KEEP, buttresses: true, organs: true, galleries: true };
 
 export function buildLayout(seed = 1, opts: LayoutOptions = {}): CastleLayout {
   const wedge = makeWedge();
@@ -626,8 +651,9 @@ export function buildLayout(seed = 1, opts: LayoutOptions = {}): CastleLayout {
   const withPlots = opts.plots === true;
   const butt = opts.buttresses === true;
   const withOrgans = opts.organs === true;
-  const enemy = oneCastle(seed, wedge, floors, withPlots, opts.keep, butt, withOrgans, 0);
-  const player = oneCastle(seed + 1, wedge, floors, withPlots, opts.keep, butt, withOrgans, 1);
+  const withGalleries = opts.galleries === true;
+  const enemy = oneCastle(seed, wedge, floors, withPlots, opts.keep, butt, withOrgans, 0, withGalleries);
+  const player = oneCastle(seed + 1, wedge, floors, withPlots, opts.keep, butt, withOrgans, 1, withGalleries);
   const stones: Stone[] = [];
   for (const s of enemy.stones) stones.push({ ...s, id: stones.length, castle: 0 });
   const offset = stones.length;
@@ -740,6 +766,10 @@ export function buildLayout(seed = 1, opts: LayoutOptions = {}): CastleLayout {
     organs: [
       ...enemy.organs.map((r) => ({ castle: 0 as const, ...r })),
       ...player.organs.map((r) => ({ castle: 1 as const, ...r, first: r.first + offset, key: r.key + offset })),
+    ],
+    galleries: [
+      ...enemy.bays.map((r) => ({ castle: 0 as const, ...r })),
+      ...player.bays.map((r) => ({ castle: 1 as const, ...r, first: r.first + offset })),
     ],
   };
 }

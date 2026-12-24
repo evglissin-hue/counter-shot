@@ -226,6 +226,9 @@ export class NavGrid {
   private seen: Uint8Array;
   /** 1 for cells in the stream's channel (its water and banks): the only place water stands. */
   private channel: Uint8Array;
+  /** 3.7: 1 for cells something burns in: shut until it is out. */
+  private burns: Uint8Array;
+  private burning: number[] = [];
 
   constructor(castle: CastleSim, terrain: Terrain) {
     this.castle = castle;
@@ -237,6 +240,7 @@ export class NavGrid {
     this.queue = new Int32Array(cells);
     this.seen = new Uint8Array(cells);
     this.channel = streamChannel();
+    this.burns = new Uint8Array(cells);
     this.idx = buildStatic(castle.layout);
     const n = castle.layout.stones.length;
     this.state = new Uint8Array(n);
@@ -447,6 +451,22 @@ export class NavGrid {
     this.settled.delete(id);
   }
 
+  /** 3.7: the cells something burns in now (in order, each once): nobody walks there until it is out. The next update looks at what changed. */
+  setFire(cells: readonly number[]) {
+    if (!cells.length && !this.burning.length) return;
+    for (const c of this.burning) this.burns[c] = 2;
+    for (const c of cells) {
+      if (!this.burns[c]) this.mark(c);
+      this.burns[c] = 1;
+    }
+    for (const c of this.burning) {
+      if (this.burns[c] !== 2) continue;
+      this.burns[c] = 0;
+      this.mark(c);
+    }
+    this.burning = cells.slice();
+  }
+
   /** Bring changed cells up to date. Call on fixed ticks. Returns true if any cell changed. */
   update(): boolean {
     const t = this.terrain.navDirty;
@@ -553,6 +573,7 @@ export class NavGrid {
         blocked = true;
       }
     }
+    if (this.burns[c]) blocked = true;
     const kind = blocked ? NavKind.Blocked : water ? NavKind.Water : steep ? NavKind.Steep : raised ? (rubble ? NavKind.Rubble : NavKind.Raised) : NavKind.Ground;
     if (this.kind[c] !== kind || this.floor[c] !== floor) {
       this.kind[c] = kind;

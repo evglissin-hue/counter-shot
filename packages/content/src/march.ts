@@ -13,6 +13,7 @@ import type { BuildingKind } from "./buildings";
 import type { CastleLayout } from "./castle";
 import { CASTLE_SHAPE } from "./castle";
 import { dailyDay, dailySiege } from "./daily";
+import { DRY } from "./dry";
 import type { RouteName } from "./map";
 import type { OrganKind } from "./organs";
 import { structureList } from "./structure";
@@ -32,6 +33,10 @@ export type SiegeGoal =
   | { kind: "storm" }
   /** Topple the keep. */
   | { kind: "keep" }
+  /** 3.7: burn so many pieces of their timber to ash. */
+  | { kind: "burn"; count: number }
+  /** 3.7: knock down so many of their men. */
+  | { kind: "kills"; count: number }
   /** Keep or courtyard, as in a skirmish. */
   | { kind: "match" };
 
@@ -66,11 +71,15 @@ export type SiegeHonour =
   /** So many things built or bought. */
   | { kind: "built"; min: number }
   /** They never stood in your courtyard. */
-  | { kind: "court" };
+  | { kind: "court" }
+  /** 3.7: so many men with a single ball. */
+  | { kind: "ball"; min: number }
+  /** 3.7: no more than so many pieces of your own timber burnt. */
+  | { kind: "unburnt"; max: number };
 
 /** Yours from the start until you break it (a limit to keep), rather than something still to be done. */
 export const honourHeld = (h: SiegeHonour): boolean =>
-  h.kind === "shots" || h.kind === "time" || h.kind === "losses" || h.kind === "gate" || h.kind === "gunsKept" || h.kind === "without" || h.kind === "keepWhole" || h.kind === "court";
+  h.kind === "shots" || h.kind === "time" || h.kind === "losses" || h.kind === "gate" || h.kind === "gunsKept" || h.kind === "without" || h.kind === "keepWhole" || h.kind === "court" || h.kind === "unburnt";
 
 /** A company the script sends: when (seconds), whose, down which road, who is in it. */
 export interface SiegeWave {
@@ -82,6 +91,8 @@ export interface SiegeWave {
   ladder?: boolean;
   /** Formed up side by side with another company sent at the same time (m to the right). */
   offset?: number;
+  /** 3.7: so many abreast (a column on the march; else four). */
+  file?: number;
 }
 
 /**
@@ -118,6 +129,14 @@ export interface SiegeRules {
   powder: boolean;
   waves: SiegeWave[];
   ruins: Ruin[];
+  /** 3.7: which castles have the timber gallery along their front wall (neither, if absent). */
+  galleries?: [boolean, boolean];
+  /** 3.7: a steady wind (m/s) across the valley, from one side or the other by the seed, in place of one that comes and goes. */
+  breeze?: number;
+  /** 3.7: nothing breaks the bridges (the siege wants them on the road). */
+  sound?: boolean;
+  /** 3.7: it begins to rain after so many seconds: fires catch and spread half as well from then on. */
+  rain?: number;
 }
 
 /** What the page shows of the castle's machinery in this siege: nothing appears before the siege that teaches it. */
@@ -136,6 +155,8 @@ export interface SiegeShows {
   eye: boolean;
   /** Masons, the household, the organs. */
   works: boolean;
+  /** 3.7: a gun's other round: hot shot, the fire shell. */
+  rounds: boolean;
 }
 
 export interface MarchSiege {
@@ -163,13 +184,15 @@ export interface MarchSiege {
   shows: SiegeShows;
   /** The gun you ride first (slot). */
   ride: number;
+  /** 3.7: your guns begin with their other round chosen (it is what the siege is about). */
+  loaded?: 1;
 }
 
 const NONE = null;
 const pikes = (n: number): UnitKind[] => Array.from({ length: n }, () => "pikeman" as UnitKind);
 /** Pikemen in front, these behind. */
 const withRear = (n: number, rear: UnitKind[]): UnitKind[] => [...pikes(n), ...rear];
-const nothing: SiegeShows = { rack: false, army: false, build: false, powder: false, volley: false, eye: false, works: false };
+const nothing: SiegeShows = { rack: false, army: false, build: false, powder: false, volley: false, eye: false, works: false, rounds: false };
 
 export const SIEGES: MarchSiege[] = [
   {
@@ -411,7 +434,7 @@ export const SIEGES: MarchSiege[] = [
       waves: Array.from({ length: 12 }, (_, k) => ({ at: 25 + k * 45, team: 0 as const, route: (["centre", "left", "centre", "right"] as const)[k % 4], units: pikes(k < 3 ? 6 : 8), ladder: k % 4 === 3 })),
       ruins: [],
     },
-    shows: { rack: true, army: false, build: true, powder: true, volley: true, eye: true, works: true },
+    shows: { rack: true, army: false, build: true, powder: true, volley: true, eye: true, works: true, rounds: false },
     ride: 0,
   },
   {
@@ -426,7 +449,7 @@ export const SIEGES: MarchSiege[] = [
     toy: "Everything",
     won: "The banner is down. It is morning, and the valley is quiet for the first time anyone can remember.",
     honours: ["Topple the keep before twelve minutes", "Keep them out of your courtyard", "Lose no more than a hundred men"],
-    ai: { name: "knight", level: { think: 100, react: 26, settle: 100, look: 80, warmup: 30 * 60, firstErr: 0.015, noise: 0.0043, learn: 0.65, focus: 0.78, marks: 2, cut: 0.8, cutTries: 9 } },
+    ai: { name: "knight", level: { think: 100, react: 26, settle: 100, look: 80, warmup: 30 * 60, firstErr: 0.015, noise: 0.0043, learn: 0.65, focus: 0.78, marks: 2, cut: 0.8, cutTries: 9, fire: 0 } },
     rules: {
       goal: { kind: "match" },
       honours: [{ kind: "time", max: 720 }, { kind: "court" }, { kind: "losses", max: 100 }],
@@ -443,15 +466,20 @@ export const SIEGES: MarchSiege[] = [
       waves: [],
       ruins: [],
     },
-    shows: { rack: true, army: true, build: true, powder: true, volley: true, eye: true, works: true },
+    shows: { rack: true, army: true, build: true, powder: true, volley: true, eye: true, works: true, rounds: false },
     ride: 0,
   },
 ];
 
-/** A siege by its id: one of the eight on the road, or a day's ("daily:20809"). */
+/** The roads, in the order they are walked: the march's eight sieges, then the dry year's four. */
+export const ROADS: readonly MarchSiege[][] = [SIEGES, DRY];
+/** Every siege on every road. */
+export const EVERY_SIEGE: readonly MarchSiege[] = ROADS.flat();
+
+/** A siege by its id: one on a road, or a day's ("daily:20809"). */
 export function marchSiege(id: string): MarchSiege | null {
   const day = dailyDay(id);
-  return day !== null ? dailySiege(day) : SIEGES.find((s) => s.id === id) ?? null;
+  return day !== null ? dailySiege(day) : EVERY_SIEGE.find((s) => s.id === id) ?? null;
 }
 
 /** A fixed hash of a few whole numbers to 0..1 (plain integer arithmetic: the same everywhere). */

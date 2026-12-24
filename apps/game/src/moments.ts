@@ -9,7 +9,7 @@
 // book of feats) call `onMoment`.
 
 import { Earn, repairSections, structureList, sectionOf, BUILDINGS, BUILDING_KINDS, plotCentre, type CastleLayout } from "@keepfall/content";
-import { Cause, EVENT_STRIDE, EventKind, MINION_STRIDE, PART_STRIDE, PLOT_STRIDE, type FrameData } from "@keepfall/sim";
+import { Cause, EVENT_STRIDE, EventKind, FIRE_STRIDE, MINION_STRIDE, PART_STRIDE, PLOT_STRIDE, type FrameData } from "@keepfall/sim";
 
 export type MomentKind =
   | "multiKill"
@@ -31,6 +31,7 @@ export type MomentKind =
   | "bridgeDown"
   | "stormBegun"
   | "stormBeaten"
+  | "blaze"
   | "lastBlow";
 
 export interface Moment {
@@ -86,6 +87,8 @@ export const SCORE: Record<MomentKind, { base: number; per: number }> = {
   bridgeDown: { base: 60, per: 30 },
   stormBegun: { base: 50, per: 0 },
   stormBeaten: { base: 120, per: 0 },
+  /** 3.7: a castle well alight, sized by the most of its timbers burning at once (30: 260, 80: 460). */
+  blaze: { base: 140, per: 4 },
   lastBlow: { base: 1000, per: 0 },
 };
 const MAN_BONUS = 20;
@@ -119,6 +122,11 @@ const T = {
   kegMin: 3,
   /** A burst this near a lit keg is that keg (m). */
   kegNear: 4,
+  /** 3.7: timbers of one castle alight at once that make a blaze of it; it is told at its height, once it has fallen this far off it or gone on this long (ticks), and no more often than this. */
+  blazeMin: 24,
+  blazeFall: 0.8,
+  blazeWait: 60 * 20,
+  blazeAgain: 60 * 80,
   /** A ricochet credit counts for a shot whose knockdowns fall within this many ticks of it. */
   ricochetSlack: 45,
   /** Landings and bridges: a shot that came down this near a bridge (m) dropped it. */
@@ -219,6 +227,8 @@ export class Moments {
   private chain: KegChain | null = null;
   private ricochets: Array<{ team: number; tick: number; x: number; z: number }> = [];
   private landings: Array<{ team: number; tick: number; x: number; z: number }> = [];
+  /** 3.7: each castle's fire: where its heart is and when that was so, how big it is at its height and when that was, and when a blaze was last told. */
+  private fires = [0, 1].map(() => ({ x: 0, y: 0, z: 0, seen: -1e9, n: 0, peak: 0, peakAt: 0, since: -1, px: 0, py: 0, pz: 0, told: -1e9 }));
   private tick = 0;
   private prevMatch: MatchView | null = null;
   private lastKeeps: [number, number] = [3, 3];
@@ -282,6 +292,7 @@ export class Moments {
     this.tick = 0;
     this.lastSeen.clear();
     this.plotState.clear();
+    for (const f of this.fires) Object.assign(f, { seen: -1e9, n: 0, peak: 0, since: -1, told: -1e9 });
   }
 
   private emit(m: Omit<Moment, "atMs" | "score"> & { score?: number }) {
@@ -295,6 +306,7 @@ export class Moments {
 
   frame(f: FrameData) {
     this.tick = f.tick;
+    this.blazes(f);
     // Who stands where (the last two frames, so a man who fell this frame is still found).
     this.prev = this.cur;
     this.cur = new Map();
@@ -616,6 +628,34 @@ export class Moments {
     }
   }
 
+  // ---- fire --------------------------------------------------------------------
+
+  /** 3.7: how much of each castle burns, and a word when it was at its height. */
+  private blazes(f: FrameData) {
+    const n = [0, 0], at = [[0, 0, 0], [0, 0, 0]];
+    for (let i = 0; i < f.fireCount; i++) {
+      const o = i * FIRE_STRIDE, id = f.fires[o] | 0, c = id >= 0 ? this.o.layout.stones[id]?.castle : 2;
+      if (c !== 0 && c !== 1) continue;
+      n[c]++;
+      for (let k = 0; k < 3; k++) at[c][k] += f.fires[o + 1 + k];
+    }
+    for (const c of [0, 1]) {
+      const F = this.fires[c];
+      F.n = n[c];
+      if (n[c] >= 3) Object.assign(F, { x: at[c][0] / n[c], y: at[c][1] / n[c], z: at[c][2] / n[c], seen: f.tick });
+      if (F.since < 0) {
+        if (n[c] < T.blazeMin || f.tick - F.told < T.blazeAgain) continue;
+        F.since = f.tick;
+        F.peak = 0;
+      }
+      if (n[c] > F.peak) Object.assign(F, { peak: n[c], peakAt: f.tick, px: F.x, py: F.y, pz: F.z });
+      if (n[c] > F.peak * T.blazeFall && f.tick - F.since < T.blazeWait) continue;
+      F.since = -1;
+      F.told = f.tick;
+      this.emit({ tick: F.peakAt, x: F.px, y: F.py, z: F.pz, kind: "blaze", team: 1 - c, size: F.peak, text: `A blaze: ${F.peak} timbers alight` });
+    }
+  }
+
   // ---- the match report --------------------------------------------------------
 
   /** The match's report (called as each arrives). */
@@ -655,7 +695,9 @@ export class Moments {
       this.ended = true;
       const r = info.result;
       const loser = r.winner === 0 || r.winner === 1 ? 1 - r.winner : -1;
-      const at = loser >= 0 ? (r.reason === "keep" ? this.keepAt[loser] : this.yardAt[loser]) : this.yardAt[0];
+      // (A goal met while their castle burns was met there.)
+      const F = loser >= 0 ? this.fires[loser] : null;
+      const at: readonly number[] = loser < 0 ? this.yardAt[0] : r.reason === "keep" ? this.keepAt[loser] : r.reason === "goal" && F && info.tick - F.seen < 120 ? [F.x, F.y, F.z] : this.yardAt[loser];
       const text = r.winner < 0 ? "Both fell on the same blow" : r.reason === "keep" ? "The banner falls" : r.reason === "storm" ? "The courtyard is held" : r.reason === "surrender" ? "The last word: a surrender" : "Time called";
       this.emit({ tick: r.tick, x: at[0], y: at[1], z: at[2], kind: "lastBlow", team: r.winner, size: 1, text });
     }

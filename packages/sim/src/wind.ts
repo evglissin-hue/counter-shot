@@ -29,7 +29,8 @@ export class Wind {
   /** The gust easing in now: from and to (strength, veer), when it started and how long it eases. */
   private gust = { fromS: 1, fromV: 0, toS: 1, toV: 0, start: 0, len: 1 };
 
-  constructor(rng: Rng, private maxSpeed = 11) {
+  /** `breeze` (3.7): a steady wind of this speed (m/s) across the valley, from one side or the other, in place of one that turns; the gusts stay. */
+  constructor(rng: Rng, private maxSpeed = 11, private breeze = 0) {
     this.rng = rng;
     this.pick(0);
     this.baseX = this.x = this.toX;
@@ -42,6 +43,15 @@ export class Wind {
     this.fromZ = this.baseZ;
     const speed = this.rng.range(1, this.maxSpeed);
     const dir = this.rng.range(0, 6.283185307179586);
+    if (this.breeze > 0) {
+      if (tick === 0) {
+        this.toX = dir < 3.141592653589793 ? this.breeze : -this.breeze;
+        this.toZ = ((speed / this.maxSpeed) * 2 - 1) * this.breeze * 0.25;
+      }
+      this.turnStart = tick;
+      this.changeAt = tick + 60 * 60;
+      return;
+    }
     this.toX = dsin(dir) * speed;
     this.toZ = dcos(dir) * speed;
     this.turnStart = tick;

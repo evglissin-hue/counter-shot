@@ -388,6 +388,8 @@ function buildFrame(dt: number): FrameData {
     plotCount: PLOTS.length,
     kegs: kegBuf,
     kegCount: 1,
+    fires: new Float32Array(0),
+    fireCount: 0,
   };
 }
 
@@ -422,6 +424,8 @@ function animFrame(dt: number): FrameData {
     plotCount: PLOTS.length,
     kegs: A.kegs,
     kegCount: A.kegCount,
+    fires: new Float32Array(0),
+    fireCount: 0,
   };
 }
 

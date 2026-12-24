@@ -21,7 +21,7 @@
 // same collapse on every machine when used with the deterministic build.
 
 import type RAPIER_NS from "@dimforge/rapier3d-deterministic-compat";
-import { CASTLE_SHAPE, keepStructure, structureList, type CastleLayout, type Stone } from "@keepfall/content";
+import { CASTLE_SHAPE, keepStructure, structureList, tinder, type CastleLayout, type Stone } from "@keepfall/content";
 import { aim } from "./ballistics";
 import { dsqrt, hashBytes, hex8 } from "@keepfall/core";
 
@@ -96,6 +96,8 @@ export interface Ball {
   life: number;
   /** A full blast's radius as a multiple of a cannonball's (heavy shot, M3). */
   power: number;
+  /** 3.7: a hot shot's blast on what burns (a share of a full one: it lodges in timber rather than breaking it); 0 for any other ball. */
+  hot: number;
 }
 
 export interface FireOptions {
@@ -112,6 +114,8 @@ export interface FireOptions {
   groups?: number;
   /** Gravity multiplier for this ball. */
   gravity?: number;
+  /** 3.7: a hot shot: its blast on what burns, as a share of a full one. */
+  hot?: number;
 }
 
 export interface Impact {
@@ -242,6 +246,8 @@ export class CastleSim {
    * carryOff() refuse them. Always 0 in a layout without structures.
    */
   readonly busy: Uint8Array;
+  /** 3.7: pieces nothing breaks or knocks loose in this world (a siege's sound bridges); null: none. */
+  spared: Uint8Array | null = null;
   /** Per castle: its keep's storey boards (id order), the keep's middle and each board's top (stone y + hy). For the win check. */
   private keepBoards: number[][] = [[], []];
   private keepCx: number[] = [0, 0];
@@ -410,7 +416,7 @@ export class CastleSim {
     this.owner.set(col.handle, -(slot + 1));
     this.balls[slot] = {
       body, handle: col.handle, radius, vx, vy, vz, age: 0, alive: true,
-      blast: o.blast ?? 1, ricochet: o.ricochet ?? false, touched: false, touchedNow: false, struck: -1, life: o.life ?? 60 * 12, power: o.power ?? 1,
+      blast: o.blast ?? 1, ricochet: o.ricochet ?? false, touched: false, touchedNow: false, struck: -1, life: o.life ?? 60 * 12, power: o.power ?? 1, hot: o.hot ?? 0,
     };
     return slot;
   }
@@ -616,12 +622,15 @@ export class CastleSim {
         this.impacts.push({ x: p.x, y: p.y, z: p.z, strength: Math.min(0.3, (speed / 200) * (ball.radius / 0.1)) });
         continue;
       }
-      if (ball.blast < 1) {
+      // 3.7: a hot shot lodges in what burns.
+      const force = ball.hot > 0 && tinder(this.layout.stones[stoneId]) !== null ? ball.hot : ball.blast;
+      if (force < 1) {
         // A weak shot: knocks the piece it hit loose (and maybe a neighbour), no shatter core.
-        const r = (this.opts.blastBase + speed * this.opts.blastPerSpeed) * ball.blast;
+        const r = (this.opts.blastBase + speed * this.opts.blastPerSpeed) * force;
         const dx = ball.vx / speed, dy = ball.vy / speed, dz = ball.vz / speed;
-        this.loosenAround(p.x + dx * 0.4, p.y + dy * 0.4, p.z + dz * 0.4, r, dx, dy, dz, speed * ball.blast);
-        ball.body.setLinvel({ x: ball.vx * 0.7, y: ball.vy * 0.7, z: ball.vz * 0.7 }, true);
+        this.loosenAround(p.x + dx * 0.4, p.y + dy * 0.4, p.z + dz * 0.4, r, dx, dy, dz, speed * force);
+        const on = ball.hot > 0 ? 0.35 : 0.7;
+        ball.body.setLinvel({ x: ball.vx * on, y: ball.vy * on, z: ball.vz * on }, true);
         this.impacts.push({ x: p.x, y: p.y, z: p.z, strength: Math.min(0.6, speed / 120) });
         changed = true;
         continue;
@@ -906,6 +915,21 @@ export class CastleSim {
   /** A standing piece is dust now (a footing crushed under a load): the shatter path, with a support check due. */
   dust(id: number) {
     this.shatter(id);
+  }
+
+  /**
+   * 3.7: fire has burnt through a standing piece. A tough one (a keep's floor board) takes it as it takes a blast: charred,
+   * it stands until its last (false). Any other is ash and leaves the world (true). The caller runs supportNow() after.
+   */
+  burnt(id: number): boolean {
+    if (this.dynamic[id] || this.withstands(id)) return false;
+    this.shatter(id);
+    if (this.layout.stones[id].part === "storey") {
+      // The banner may have stood on it, asleep.
+      const c = this.castleOf[id];
+      if (c < 2) this.bodies[this.layout.bannerIds[c]].wakeUp();
+    }
+    return true;
   }
 
   /** A standing piece comes loose with no push (a floor board under a falling keep). The caller runs supportNow() after. */
@@ -1243,7 +1267,7 @@ export class CastleSim {
 
   /** A direct hit turns the piece to dust and chips: it leaves the simulation. */
   private shatter(id: number) {
-    if (this.shattered[id]) return;
+    if (this.shattered[id] || (this.spared && this.spared[id])) return;
     if (!this.dynamic[id]) {
       this.dynamic[id] = 1;
       this.dynList.push(id);
@@ -1258,7 +1282,7 @@ export class CastleSim {
   }
 
   private loosen(id: number) {
-    if (this.dynamic[id]) return;
+    if (this.dynamic[id] || (this.spared && this.spared[id])) return;
     // T9: with no room left, masonry that comes loose turns to dust (never a storey board, a banner, a gate leaf or, 3.5, an organ's key piece).
     if (this.opts.budget && this.room() <= 0) {
       const part = this.layout.stones[id].part;

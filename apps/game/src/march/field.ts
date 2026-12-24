@@ -6,7 +6,7 @@
 // minimap) live on the war table; this file moves the ones it needs.
 
 import type { WeaponKind } from "@keepfall/content";
-import { BANNER, COIN, GUN_ART } from "./art";
+import { BANNER, COIN, FLAME, GUN_ART } from "./art";
 import type { Line } from "./voice";
 
 export interface GunToken {
@@ -17,6 +17,8 @@ export interface GunToken {
   state: "ready" | "loading" | "out" | "dry" | "nocrew" | "empty";
   /** Shots left in its box, of how many (powder only). */
   pips: [number, number] | null;
+  /** 3.7: the round it is loaded with: its own (0) or its other one (1); null where it has no other to hand. */
+  round: 0 | 1 | null;
 }
 
 export interface FieldState {
@@ -24,8 +26,8 @@ export interface FieldState {
   on: boolean;
   view: "sight" | "overview";
   order: string;
-  /** Pips for a goal counted in a few (towers, guns), or a share of time left with its clock. */
-  goal: { kind: "pips"; done: number; need: number } | { kind: "clock"; left: number; share: number } | null;
+  /** Pips for a goal counted in a few (towers, guns), a share of time left with its clock, or a count of many (timbers burnt, men down). */
+  goal: { kind: "pips"; done: number; need: number } | { kind: "clock"; left: number; share: number } | { kind: "share"; done: number; need: number; of: "fire" | "men"; /** Alight now: on its way to being done. */ going: number } | null;
   /** Floors under each banner and how sound the top one is (yours first), when a keep is at stake. */
   keeps: Array<{ floors: number; sound: number; name: string }> | null;
   clock: string;
@@ -193,6 +195,11 @@ export class Field {
       const m = Math.floor(g.left / 60);
       this.set(this.goal, `${m}:${String(Math.floor(g.left % 60)).padStart(2, "0")}`);
       this.goal.className = `f-goal clock${g.left <= 30 ? " late" : ""}`;
+    } else if (g?.kind === "share") {
+      this.set(this.goal, `${g.of === "fire" ? FLAME : ""}<b>${g.done}</b><small>of ${g.need}</small><i></i>`);
+      this.goal.className = `f-goal share ${g.of}`;
+      this.goal.style.setProperty("--s", String(Math.round((g.done / g.need) * 100) / 100));
+      this.goal.style.setProperty("--g", String(Math.round(Math.min(1, (g.done + g.going) / g.need) * 100) / 100));
     }
     this.show(this.keeps, !!s.keeps);
     if (s.keeps) {
@@ -271,7 +278,9 @@ export class Field {
       if (b.style.getPropertyValue("--load") !== load) b.style.setProperty("--load", load);
       let pips = "";
       if (t.pips && t.pips[1] > 0) for (let k = 0; k < t.pips[1]; k++) pips += `<i class="${k < t.pips[0] ? "on" : ""}"></i>`;
-      this.set(b, `<span class="gt-ring"></span>${t.weapon ? GUN_ART[t.weapon] : '<span class="gt-plus">+</span>'}<span class="gt-n">${i + 1}</span>${pips ? `<span class="gt-pips">${pips}</span>` : ""}<span class="gt-name">${t.name}</span>`);
+      // 3.7: a flame by a gun that has another round to hand, burning when that is what it is loaded with.
+      const flame = t.round !== null && t.weapon ? `<span class="gt-round${t.round ? " lit" : ""}">${FLAME}</span>` : "";
+      this.set(b, `<span class="gt-ring"></span>${t.weapon ? GUN_ART[t.weapon] : '<span class="gt-plus">+</span>'}<span class="gt-n">${i + 1}</span>${pips ? `<span class="gt-pips">${pips}</span>` : ""}${flame}<span class="gt-name">${t.name}</span>`);
       const title = t.weapon ? t.name : "Empty: buy a gun for this place";
       if (b.title !== title) {
         b.title = title;

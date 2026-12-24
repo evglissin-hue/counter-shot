@@ -85,6 +85,7 @@ export const MOMENT_NAMES: Record<MomentKind, string> = {
   bridgeDown: "The bridge",
   stormBegun: "Into the yard",
   stormBeaten: "Thrown out",
+  blaze: "All of it alight",
   lastBlow: "The last blow",
 };
 /** What the caption says after the name, where the moment's own words only say it again. */

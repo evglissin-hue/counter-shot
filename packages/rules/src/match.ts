@@ -68,7 +68,7 @@ export const enum Team {
 }
 
 /** Bump whenever the same match inputs would play out differently because of the match rules (the sim has its own RULES_VERSION). */
-export const MATCH_RULES_VERSION = 14;
+export const MATCH_RULES_VERSION = 15;
 
 /** A shot from one of a team's emplacements. */
 export type FireInput = Extract<SandboxInput, { kind: "fire" }>;
@@ -168,6 +168,12 @@ export interface MatchOptions {
   powder?: boolean;
   /** The march: masonry already down when the match begins (ids, from ruinPieces). */
   ruin?: number[];
+  /** 3.7: which castles have the timber gallery along their front wall, and a steady wind (m/s) in place of one that turns (SiegeRules). */
+  galleries?: [boolean, boolean];
+  breeze?: number;
+  /** 3.7: the tick it begins to rain, and whether nothing breaks the bridges. */
+  rain?: number;
+  sound?: boolean;
   /** The march: this match is a siege with a script, a goal and honours of its own (Siege). */
   siege?: SiegeRules;
 }
@@ -248,7 +254,7 @@ function wellFormed(input: MatchInput): boolean {
   const slots = MATCH_EMPLACEMENTS.length - 1, plots = PLOTS.length - 1;
   switch (input.kind) {
     case "fire":
-      return int(input.emplacement, 0, slots) && num(input.yaw) && num(input.pitch) && num(input.charge) && num(input.fuse) && int(input.spin, 0, 4);
+      return int(input.emplacement, 0, slots) && num(input.yaw) && num(input.pitch) && num(input.charge) && num(input.fuse) && int(input.spin, 0, 4) && (input.round === undefined || int(input.round, 0, 1));
     case "aim":
       return int(input.emplacement, 0, slots) && num(input.yaw) && num(input.pitch);
     case "order":
@@ -355,7 +361,7 @@ export class Match {
     // The match's own copies: empty slots fill in as guns are bought, upgrades are worked in.
     this.emplacements = (opts.emplacements ?? MATCH_EMPLACEMENTS).map((e) => ({ ...e }));
     const buildings = [0, 1].flatMap((castle) => (opts.startBuildings?.[castle] ?? START_BUILDINGS).map((b) => ({ castle, ...b })));
-    this.world = new SandboxSim(R, layout, { seed: opts.seed, minions: 0, emplacements: this.emplacements, army: true, buildings, powder: opts.powder, ruin: opts.ruin });
+    this.world = new SandboxSim(R, layout, { seed: opts.seed, minions: 0, emplacements: this.emplacements, army: true, buildings, powder: opts.powder, ruin: opts.ruin, galleries: opts.galleries, breeze: opts.breeze, rain: opts.rain, sound: opts.sound });
     this.owner = this.emplacements.map(teamOf);
     this.economy = new Economy(this.world, this.gold, (emp) => this.owner[emp] ?? -1);
     this.estate = new Estate(this.world, this.economy, this.emplacements, (emp) => this.owner[emp] ?? -1);

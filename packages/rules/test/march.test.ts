@@ -1,8 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import RD from "@dimforge/rapier3d-deterministic-compat";
-import { buildLayout, GAME_LAYOUT, marchSiege, plotCentre, structureList, type SiegeRules } from "@keepfall/content";
-import { solveAim, Spin, type Rapier } from "@keepfall/sim";
+import { buildLayout, GAME_LAYOUT, marchSiege, plotCentre, ROUNDS, structureList, tinder, type SiegeRules } from "@keepfall/content";
+import { MinionState, solveAim, Spin, type Rapier } from "@keepfall/sim";
 import { Match, siegeOptions, Team } from "@keepfall/rules";
 
 await RD.init();
@@ -91,5 +91,87 @@ test("the powder house: a shell in the yard sets the magazine off, and that is t
 test("a match without a siege knows nothing of one", () => {
   const m = new Match(R, layout, { seed: 3 });
   assert.equal(m.siege, null);
+  m.free();
+});
+
+// ---- the dry year (3.7) -------------------------------------------------------------------
+
+const timberOf = (m: Match, pick: (s: (typeof layout.stones)[number]) => boolean) => layout.stones.filter((s) => pick(s) && tinder(s) !== null && !m.world.castle.shattered[s.id]).map((s) => s.id);
+/** Set pieces alight with next to nothing left in them, so that a test need not sit and watch them burn. */
+function flash(m: Match, ids: number[]) {
+  const F = m.world.fire!, wood = layout.stones.filter((s) => tinder(s) !== null).map((s) => s.id);
+  for (const id of ids) {
+    F.light(id, 100);
+    F.fuel[wood.indexOf(id)] = 2;
+  }
+}
+
+test("the timber yard: his burnt timbers are counted and forty-five of them win it; his gate burnt open is an honour, and ours burning is nothing to it", () => {
+  const m = begin("timber");
+  assert.deepEqual([m.siege!.done, m.siege!.need], [0, 45]);
+  const gallery = timberOf(m, (s) => s.part === "gallery" && s.castle === 0);
+  assert.equal(gallery.length, 80);
+  flash(m, timberOf(m, (s) => s.castle === 1 && s.plot === 0).slice(0, 5));
+  flash(m, gallery.slice(0, 20));
+  for (let i = 0; i < 90; i++) m.step();
+  assert.ok(m.siege!.done >= 12 && m.siege!.done <= 20, `${m.siege!.done} of the 20 lit (a floor chars first)`);
+  assert.equal(m.result, null);
+  flash(m, timberOf(m, (s) => s.part === "gate" && s.castle === 0));
+  for (let i = 0; i < 60; i++) m.step();
+  assert.equal(m.siege!.honours[2], 1, "the gate is burnt");
+  flash(m, gallery.slice(20));
+  for (let i = 0; i < 240 && !m.result; i++) m.step();
+  assert.deepEqual([m.result?.winner, m.result?.reason], [Team.Player, "goal"]);
+  assert.deepEqual(m.siege!.honours, [1, 1, 1]);
+  m.free();
+});
+
+test("ninepins: his men are counted as they fall, and the best ball is remembered; his bridges are sound", () => {
+  const m = begin("ninepins");
+  let shots = 0;
+  for (let i = 0; i < 60 * 52; i++) {
+    const men = m.world.minions.list.filter((x) => x.team === 0 && x.wave >= 0 && x.state === MinionState.Upright && x.z > -48);
+    if (men.length >= 6 && m.world.reload[0] <= 0) {
+      const front = Math.min(...men.map((x) => x.z)), x = men.reduce((s, q) => s + q.x, 0) / men.length;
+      if (front < -26 && front > -46) {
+        shoot(m, 0, x, 0, front - 9);
+        shots++;
+        m.step();
+      }
+    }
+    m.step();
+  }
+  assert.ok(shots >= 3, `${shots} shots`);
+  assert.ok(m.siege!.done >= 4, `${m.siege!.done} down`);
+  assert.ok(m.economy.ball[1] >= 2 && m.economy.ball[0] === 0, `${m.economy.ball[1]} with one ball`);
+  assert.ok(m.siege!.done >= m.economy.ball[1]);
+  for (const b of layout.bridges) for (let id = b.first; id < b.first + b.count; id++) assert.equal(m.world.castle.dynamic[id], 0, "the road over the water holds");
+  m.free();
+});
+
+test("the other round: it takes two charges and two seconds more, a box that cannot pay fires the ordinary one, and nonsense is refused", () => {
+  const m = new Match(R, layout, { seed: 5, barracks: false, plan: false, masons: false, startBuildings: [[], [{ plot: 0, kind: "barracks" }, { plot: 3, kind: "foundry" }, { plot: 5, kind: "magazine" }]] });
+  for (let i = 0; i < 30; i++) m.step();
+  const fire = (round: unknown) => ({ kind: "fire", emplacement: 0, yaw: 0, pitch: 0.02, charge: 1, fuse: 0, spin: Spin.None, round }) as never;
+  for (const bad of [2, -1, 0.5, "1", null, NaN]) m.queue(m.tick, Team.Player, fire(bad));
+  m.step();
+  assert.deepEqual(m.shots, [0, 0], "nonsense is refused whole");
+  // (Its box is its own business: a test may look in and take some out.)
+  const boxes = (m.world.carriers as unknown as { boxes: number[] }).boxes, full = boxes[0];
+  m.queue(m.tick, Team.Player, fire(0));
+  m.step();
+  const cost = full - boxes[0], reload = m.world.reload[0];
+  assert.ok(cost > 0 && reload > 0);
+  while (m.world.reload[0] > 0) m.step();
+  boxes[0] = full;
+  m.queue(m.tick, Team.Player, fire(1));
+  m.step();
+  assert.equal(full - boxes[0], cost + ROUNDS.longGun!.powder);
+  assert.equal(m.world.reload[0], reload + ROUNDS.longGun!.reload);
+  while (m.world.reload[0] > 0) m.step();
+  boxes[0] = cost + 1;
+  m.queue(m.tick, Team.Player, fire(1));
+  m.step();
+  assert.deepEqual([boxes[0], m.world.reload[0], m.shots[1]], [1, reload, 3], "cold iron, for want of powder to heat it by");
   m.free();
 });

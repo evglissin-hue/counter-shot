@@ -7,17 +7,22 @@
 // shot, a ladder) makes them wait. Every stone costs gold, paid through the
 // match's policy, which also says which kinds of section a castle repairs.
 // Masons run from enemy minions close by and go back once it is calm; a
-// mason knocked down is replaced at the yard after a while.
+// mason knocked down is replaced at the yard after a while. While timber in
+// their castle burns they leave all that and throw water (3.7): each at the
+// nearest, lowest, hottest piece the others are not at.
 // Deterministic: crews and masons in a fixed order, Rapier's deterministic
 // queries sorted, + - * / and comparisons.
 
-import { CRANE, keepDoor, masonRefuge, masonYard, ORGAN_KINDS, REPAIR, REPAIR_ORDER, repairCost, repairSections, sectionOf, StationKind, STRUCTURE, Unit, workSpot, type RepairKind, type RepairSection } from "@keepfall/content";
-import { DPI, dsqrt } from "@keepfall/core";
+import { CRANE, FIRE, keepDoor, masonRefuge, masonYard, ORGAN_KINDS, REPAIR, REPAIR_ORDER, repairCost, repairSections, sectionOf, StationKind, STRUCTURE, Unit, workSpot, type RepairKind, type RepairSection } from "@keepfall/content";
+import { DPI, dcos, dsin, dsqrt } from "@keepfall/core";
 import { Action, type Army, type Emit } from "./army";
 import type { CastleSim } from "./castleSim";
 import { EventKind, WORKS_STRIDE } from "./frame";
 import { MinionState, Role, yawOf, type Minion, type Minions } from "./minions";
+import type { Fire } from "./fire";
 import type { Household } from "./household";
+import { navCell, navWalkable, type NavGrid } from "./nav";
+import { LOCAL_INF } from "./local";
 import { OrganWait, type Organs } from "./organs";
 import type { Terrain } from "./terrain";
 
@@ -34,6 +39,8 @@ export const enum MasonTask {
   Walk = 1,
   Work = 2,
   Flee = 3,
+  /** 3.7: fighting a fire. */
+  Fire = 4,
 }
 
 /** Why a crew is not putting stones back right now (for the HUD). */
@@ -48,6 +55,8 @@ export const enum WorksHold {
   Danger = 3,
   /** Nothing to repair (or nothing allowed). */
   Idle = 4,
+  /** 3.7: fighting a fire. */
+  Fire = 5,
 }
 
 interface Crew {
@@ -66,6 +75,11 @@ interface Crew {
   hold: WorksHold;
   /** Pieces still down in the job's section. */
   left: number;
+  /** 3.7: per place in the crew, the burning piece he is throwing at (-1: none), where he stands to throw, and ticks to his next bucket. */
+  at: number[];
+  atX: number[];
+  atZ: number[];
+  pour: number[];
   /** Stones put back, pieces of rubble and bodies carried off, and gold spent. */
   laid: number;
   cleared: number;
@@ -99,6 +113,10 @@ export class Works {
    * through refill().
    */
   household: Household | null = null;
+  /** 3.7: what burns (set by the world). */
+  fire: Fire | null = null;
+  /** Burning pieces nobody could get near, passed over until the crews look afresh. */
+  private hopeless = new Set<number>();
   private sections: RepairSection[];
   private sectionOf: Int16Array;
   /** Per castle, per organ (ORGAN_KINDS order): its Works section (index into sections), or -1. */
@@ -110,6 +128,7 @@ export class Works {
     private castle: CastleSim,
     private terrain: Terrain,
     private army: Army,
+    private nav: NavGrid,
     private emit: Emit,
   ) {
     this.sections = repairSections(castle.layout);
@@ -119,7 +138,7 @@ export class Works {
       return ORGAN_KINDS.map((_, k) => (mine[k] ? mine[k].index : -1));
     });
     this.crews = [0, 1].map((c) => ({
-      castle: c as 0 | 1, wave: -1, masons: [], due: [], job: -1, next: -1, spotX: 0, spotZ: 0, spotJob: -1, hold: WorksHold.Idle, left: 0, laid: 0, cleared: 0, spent: 0,
+      castle: c as 0 | 1, wave: -1, masons: [], due: [], job: -1, next: -1, spotX: 0, spotZ: 0, spotJob: -1, hold: WorksHold.Idle, left: 0, at: [], atX: [], atZ: [], pour: [], laid: 0, cleared: 0, spent: 0,
     }));
   }
 
@@ -152,11 +171,14 @@ export class Works {
     m.task = MasonTask.Home;
     m.cool = 0;
     crew.masons[slot] = m.id;
+    crew.at[slot] = -1;
+    crew.atX[slot] = crew.atZ[slot] = crew.pour[slot] = 0;
     return m;
   }
 
   /** Every crew plans and every mason moves and works (after the army's step, before physics). */
   step(tick: number) {
+    if (tick % 120 === 0) this.hopeless.clear();
     for (const crew of this.crews) {
       if (crew.wave < 0) continue;
       for (let k = 0; k < crew.masons.length; k++) {
@@ -171,7 +193,10 @@ export class Works {
           this.spawnMason(crew, k);
         }
       }
-      if ((tick + crew.castle * 15) % 30 === 0 || (crew.next < 0 && crew.job >= 0 && tick % 5 === 0)) this.plan(crew);
+      if ((tick + crew.castle * 15) % 30 === 0 || (crew.next < 0 && crew.job >= 0 && tick % 5 === 0)) {
+        this.plan(crew);
+        if (crew.at.some((id) => id >= 0)) crew.hold = WorksHold.Fire;
+      }
       for (let k = 0; k < crew.masons.length; k++) {
         const id = crew.masons[k];
         if (id >= 0) this.think(crew, this.minions.list[id], k, tick);
@@ -497,6 +522,7 @@ export class Works {
       this.walkTo(m, tx, tz, m.speed * 1.25);
       return;
     }
+    if (this.fight(crew, m, slot, tick)) return;
     const working = crew.job >= 0 && crew.next >= 0 && crew.hold !== WorksHold.Danger;
     let tx: number, tz: number;
     if (working) {
@@ -539,6 +565,89 @@ export class Works {
     if (--m.cool <= 0) this.work(crew, m);
     army.move(m, 0, 0, 0, fl > 0.05 ? yawOf(fx / fl, fz / fl) : m.yaw, Action.Work);
     if (m.act >= STROKE) m.act = 0;
+  }
+
+  /**
+   * 3.7: while timber in his castle burns a mason leaves his work, runs to where he can reach it and throws a bucket every
+   * FIRE.bucket.every ticks. False: nothing burns that he can get at (he goes on as before).
+   */
+  private fight(crew: Crew, m: Minion, slot: number, tick: number): boolean {
+    const fire = this.fire, team = crew.castle;
+    let id = crew.at[slot];
+    if (!fire || fire.alight[team] === 0) {
+      if (id >= 0) {
+        crew.at[slot] = -1;
+        m.cool = 20;
+      }
+      return false;
+    }
+    if (crew.pour[slot] > 0) crew.pour[slot]--;
+    if (id >= 0 && !fire.burning(id)) id = crew.at[slot] = -1;
+    if (id < 0 || (tick + slot * 11) % 90 === 0) {
+      const taken = crew.at.filter((t, k) => k !== slot && t >= 0);
+      for (let tries = 0; tries < 3; tries++) {
+        const t = fire.target(team, m.x, m.z, taken, this.hopeless);
+        if (t < 0) break;
+        if (t === id) break; // still the one
+        const p = fire.middle(t), door = keepDoor(team);
+        const spot: [number, number] | null = fire.high(t) ? [door.x + (slot - (crew.masons.length - 1) / 2) * 1.1, door.z] : this.throwFrom(team, m, p.x, p.z);
+        if (!spot) {
+          this.hopeless.add(t);
+          continue;
+        }
+        id = crew.at[slot] = t;
+        crew.atX[slot] = spot[0];
+        crew.atZ[slot] = spot[1];
+        break;
+      }
+    }
+    if (id < 0) return false;
+    const army = this.army;
+    const dx = crew.atX[slot] - m.x, dz = crew.atZ[slot] - m.z;
+    if (dx * dx + dz * dz > 0.5 * 0.5) {
+      if (m.task !== MasonTask.Fire || dx * dx + dz * dz > 1) {
+        m.task = MasonTask.Walk;
+        if (this.walkTo(m, crew.atX[slot], crew.atZ[slot], m.speed * 1.5)) return true;
+        // The way there has closed since.
+        this.hopeless.add(id);
+        crew.at[slot] = -1;
+        army.move(m, 0, 0, 0, NaN, Action.Stand);
+        return true;
+      }
+    }
+    m.task = MasonTask.Fire;
+    const p = fire.middle(id);
+    const fx = p.x - m.x, fz = p.z - m.z, fl = dsqrt(fx * fx + fz * fz);
+    if (crew.pour[slot] <= 0) {
+      crew.pour[slot] = FIRE.bucket.every;
+      m.act = 0;
+      this.emit(EventKind.Bucket, m.id, p.x, p.y, p.z);
+      if (fire.douse(id)) crew.at[slot] = -1;
+    }
+    army.move(m, 0, 0, 0, fl > 0.05 ? yawOf(fx / fl, fz / fl) : m.yaw, Action.Throw);
+    return true;
+  }
+
+  /** Where in his castle a mason can stand to throw at a point: walkable, near enough and not too near, the least walk from where he is. Null: nowhere. */
+  private throwFrom(team: number, m: Minion, px: number, pz: number): [number, number] | null {
+    const B = FIRE.bucket, nav = this.nav;
+    const d0 = dsqrt((m.x - px) * (m.x - px) + (m.z - pz) * (m.z - pz));
+    if (d0 <= B.from && d0 >= B.near) return [m.x, m.z];
+    let best: [number, number] | null = null, bc = LOCAL_INF;
+    for (const r of [B.near + 0.4, (B.near + B.from) / 2, B.from - 0.2]) {
+      for (let k = 0; k < 12; k++) {
+        const a = (k * DPI) / 6;
+        const x = px + r * dcos(a), z = pz + r * dsin(a), c = navCell(x, z);
+        if (c < 0 || !navWalkable(nav.kind[c])) continue;
+        // (Walking there costs what walking back does: one field serves every place he might go.)
+        const cost = this.army.local.cost(team, m.x, m.z, x, z);
+        if (cost < bc) {
+          bc = cost;
+          best = [x, z];
+        }
+      }
+    }
+    return best;
   }
 
   /** Walk a mason towards a point in its castle; false if there is no way. */
@@ -646,7 +755,7 @@ export class Works {
 
   hashInto(out: number[]) {
     for (const c of this.crews) {
-      out.push(c.wave, c.job, c.next, c.hold, c.left, c.laid, c.cleared, c.spent, c.spotX, c.spotZ, ...c.masons, ...c.due);
+      out.push(c.wave, c.job, c.next, c.hold, c.left, c.laid, c.cleared, c.spent, c.spotX, c.spotZ, ...c.masons, ...c.due, ...c.at, ...c.atX, ...c.atZ, ...c.pour);
     }
   }
 }

@@ -1,8 +1,8 @@
-// How far you are up the valley: which sieges are won, the seals each has
+// How far you are along the roads: which sieges are won, the seals each has
 // earned and your best time. Kept in the browser; pure, so it is tested in
 // Node. Nothing here feeds a match.
 
-import { SIEGES } from "@keepfall/content";
+import { EVERY_SIEGE, ROADS } from "@keepfall/content";
 
 export const MARCH_KEY = "keepfall.march";
 
@@ -36,7 +36,7 @@ export function browserStore(): Store | null {
 
 export function loadMarch(store: Store | null): March {
   const out: March = {};
-  for (const s of SIEGES) out[s.id] = blank();
+  for (const s of EVERY_SIEGE) out[s.id] = blank();
   let raw: string | null = null;
   try {
     raw = store?.getItem(MARCH_KEY) ?? null;
@@ -47,7 +47,7 @@ export function loadMarch(store: Store | null): March {
   try {
     const o = JSON.parse(raw) as Record<string, Partial<SiegeRecord>>;
     const n = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && v > 0 ? Math.floor(v) : 0);
-    for (const s of SIEGES) {
+    for (const s of EVERY_SIEGE) {
       const r = o[s.id];
       if (!r || typeof r !== "object") continue;
       const seals = Array.isArray(r.seals) ? r.seals : [];
@@ -67,9 +67,9 @@ export function saveMarch(store: Store | null, m: March) {
   }
 }
 
-/** The road is open as far as the first siege not yet won. */
+/** The road is open as far as the first siege not yet won, and the second road once the first is walked. */
 export function unlocked(m: March, id: string): boolean {
-  for (const s of SIEGES) {
+  for (const s of EVERY_SIEGE) {
     if (s.id === id) return true;
     if (!m[s.id]?.won) return false;
   }
@@ -78,11 +78,28 @@ export function unlocked(m: March, id: string): boolean {
 
 /** The siege to fight next: the first not won, or the last once all are. */
 export function nextSiege(m: March): string {
-  return (SIEGES.find((s) => !m[s.id]?.won) ?? SIEGES[SIEGES.length - 1]).id;
+  return (EVERY_SIEGE.find((s) => !m[s.id]?.won) ?? EVERY_SIEGE[EVERY_SIEGE.length - 1]).id;
 }
 
-export function sealsWon(m: March): number {
-  return SIEGES.reduce((n, s) => n + (m[s.id]?.seals.filter(Boolean).length ?? 0), 0);
+/** The siege after this one, over the end of one road onto the next; null after the last. */
+export function siegeAfter(id: string): string | null {
+  const k = EVERY_SIEGE.findIndex((s) => s.id === id);
+  return k < 0 ? null : (EVERY_SIEGE[k + 1]?.id ?? null);
+}
+
+/** Which road a siege is on (0 the first). */
+export function roadOf(id: string): number {
+  return Math.max(0, ROADS.findIndex((r) => r.some((s) => s.id === id)));
+}
+
+/** Is every siege of a road won? */
+export function walked(m: March, road: number): boolean {
+  return ROADS[road].every((s) => m[s.id]?.won);
+}
+
+/** Seals earned, on one road or on all of them. */
+export function sealsWon(m: March, road?: number): number {
+  return (road === undefined ? EVERY_SIEGE : ROADS[road]).reduce((n, s) => n + (m[s.id]?.seals.filter(Boolean).length ?? 0), 0);
 }
 
 export interface Outcome {
@@ -120,5 +137,5 @@ export function record(m: March, id: string, o: Outcome): { march: March; news: 
   return { march: { ...m, [id]: now }, news };
 }
 
-const NUMERALS = ["", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X"];
+const NUMERALS = ["", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII"];
 export const numeral = (n: number): string => NUMERALS[n] ?? String(n);

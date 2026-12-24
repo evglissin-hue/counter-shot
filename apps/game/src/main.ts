@@ -24,6 +24,7 @@ import {
   ORGAN_KINDS,
   ORGANS,
   REPAIR_KINDS,
+  ROUNDS,
   SPOTTER,
   repairSections,
   ROUTE_NAMES,
@@ -33,6 +34,7 @@ import {
   weaponOf,
   type Emplacement,
   type RepairKind,
+  type Round,
   type RouteName,
   type Stone,
 } from "@keepfall/content";
@@ -132,7 +134,7 @@ import { Intro, introLines } from "./ui/intro";
 import { WorldLabels } from "./ui/worldLabels";
 import { EYE_KEY, fallShake, holdsClass, landing as fallLanding, structureWords } from "./eye";
 import "./march/march.css";
-import { dailyDay, dailyId, dailySiege, dayNumber, honourHeld, marchSiege, SIEGES, type MarchSiege, type SiegeShows } from "@keepfall/content";
+import { dailyDay, dailyId, dailySiege, dayNumber, EVERY_SIEGE, honourHeld, marchSiege, ROADS, SIEGES, type MarchSiege, type SiegeShows } from "@keepfall/content";
 import { siegeOptions } from "@keepfall/rules";
 import { Field, type GunToken } from "./march/field";
 import { Front, type FrontAct, type TodayPage } from "./march/front";
@@ -140,8 +142,9 @@ import { bestLine, dateWords, dayLine, loadDays, recordDay, saveDays, shareLine,
 import { reword, talkOf, Voice, type Line } from "./march/voice";
 import { Beats, muted, pressWords, type Fall } from "./march/beats";
 import { Hints } from "./march/hints";
+import { FireWatch } from "./march/fireWatch";
 import { ChargeArc } from "./march/charge";
-import { browserStore, loadMarch, nextSiege, record as recordSiege, saveMarch, sealsWon, type News as MarchNews } from "./march/progress";
+import { browserStore, loadMarch, nextSiege, record as recordSiege, roadOf, saveMarch, sealsWon, siegeAfter, walked, type News as MarchNews } from "./march/progress";
 import type { MoodId } from "./render/moods";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -662,6 +665,18 @@ worker.onmessage = (e: MessageEvent<FromWorker>) => {
 };
 worker.onerror = (e) => showError(e.message || "The simulation worker failed to start.");
 
+/** 3.7: what a frame says of fire, in the sergeant's words. (A replay of the last moments is not news.) */
+function fireNews(f: FrameData) {
+  if (mode === null || mode === "show" || mode === "watch" || matchInfo?.result) return;
+  const masons = isMatch() && (matchInfo?.masons[ME].up ?? 0) > 0;
+  for (const n of fires.frame(f, ME, masons)) {
+    // In a siege that is about burning them, their fire is no news after the first.
+    if (siege?.rules.goal.kind === "burn" && n.tone === "good" && (matchInfo?.siege?.done ?? 0) > 0) continue;
+    voice.say(n.text, { prio: n.prio, tone: n.tone, key: n.key });
+    if (isMatch() && n.prio === 3) logMoment(n.text, n.tone === "bad", f.tick);
+  }
+}
+
 /** What the page knows with a frame that the frame does not carry (for the recorder): barrels, guns out, the storm rings, bridges, arms. */
 function frameExtras(m: Extract<FromWorker, { t: "frame" }>): FrameExtras {
   const info = m.match;
@@ -784,9 +799,10 @@ function onFrame(f: FrameData) {
       if (cracks++ < 2) sound.woodHit(b, c, d, 0.8);
     } else if (kind >= EventKind.Strain && kind <= EventKind.Released) {
       structureEvent(kind, a, c, d, true);
-    }
+    } else if (kind === EventKind.Skip) skips++;
   }
   laidSounds = clearSounds = cracks = 0;
+  fireNews(f);
   // Masons at work: a mallet stroke whenever one comes down (act counts ticks since each stroke began).
   let strokes = 0;
   for (let i = 0; i < f.minionCount; i++) {
@@ -869,7 +885,7 @@ function onFrame(f: FrameData) {
       ride.seenAt = now;
       ride.alive = true;
     }
-    if (kind === ProjectileKind.Shell) {
+    if (kind === ProjectileKind.Shell || kind === ProjectileKind.Fire) {
       // Seconds until it comes down: from the ride's prediction, else from its height and fall.
       const t = ride && ride.id === id && !ride.hold ? ride.tImpact : (vy + Math.sqrt(Math.max(0, vy * vy + 2 * SHELL_G * Math.max(0, y)))) / SHELL_G;
       sound.shell(id, x, y, z, vx, vy, vz, t);
@@ -1193,6 +1209,48 @@ function powderRefused(): boolean {
   return true;
 }
 
+/**
+ * 3.7: the round each gun is loaded with: its own (0), or the other one it has (1: hot shot, a fire shell), from a building
+ * of ours that has to be standing. R changes it (on a phone, a tap on the gun you are at).
+ */
+const rounds: Round[] = ASHWRIGHT_SLOTS.map(() => 0);
+/** What a plot that stands says of itself (sim structures.ts PlotState). */
+const PLOT_UP = 2;
+/** Is this gun's other round to hand: this battle has them, and the building it comes from works? */
+function hasRound(slot: number): boolean {
+  const e = EMP[slot], def = e && !e.empty ? ROUNDS[e.weapon] : undefined;
+  if (!def || !showsNow().rounds) return false;
+  const kind = BUILDING_KINDS.indexOf(def.needs);
+  return estate.ownPlots().some((p) => p.kind === kind && p.state === PLOT_UP);
+}
+/** The round a gun fires now. A box that cannot pay for the dearer one fires the ordinary. */
+function roundNow(slot: number): Round {
+  if (rounds[slot] !== 1 || !hasRound(slot)) return 0;
+  const b = boxOf(matchInfo, gid(slot));
+  return b && b.box < b.cost + ROUNDS[EMP[slot].weapon]!.powder ? 0 : 1;
+}
+/** R: the other round of the gun you are at. Where there are none yet, it spins a round shot, as it always did. */
+function switchRound() {
+  const e = EMP[current];
+  if (!e || e.empty || mode === "watch") return;
+  if (!showsNow().rounds) return turnSpin();
+  const def = ROUNDS[e.weapon];
+  if (!def) return void voice.say(`The ${WEAPONS[e.weapon].name.toLowerCase()} takes what it is given.`, { prio: 1, key: "round-none", again: 20000 });
+  if (!hasRound(current)) {
+    sound.dryClick();
+    voice.say(def.needs === "foundry" ? "Hot shot wants a furnace. That is a foundry, captain." : "Fire shells want pitch. That is powder mill work.", { prio: 1, key: `round-${def.needs}`, again: 6000 });
+    return;
+  }
+  rounds[current] = rounds[current] === 1 ? 0 : 1;
+  sound.ui("switch");
+  hints.use("round");
+  voice.say(rounds[current] ? (e.weapon === "mortar" ? "A fire shell. Keep it away from the others." : "Hot shot. Mind your fingers.") : e.weapon === "mortar" ? "Plain shell." : "Cold iron.", { prio: 0, key: `round-${e.weapon}-${rounds[current]}`, again: 15000 });
+  updateHud(true);
+}
+function turnSpin() {
+  if (EMP[current].weapon === "longGun") spin = ((spin + 1) % 5) as Spin;
+}
+
 function fire(charge = 1, pitch?: number) {
   if (mode === "watch" || !ready || userPause || rl(current) > 0 || matchInfo?.result) return;
   if (!input.locked) playedFree = true;
@@ -1208,8 +1266,9 @@ function fire(charge = 1, pitch?: number) {
   if (powderRefused()) return;
   const a = aims[current];
   if (pitch !== undefined) aims[current] = { yaw: a.yaw, pitch };
-  send({ t: "input", input: { kind: "fire", emplacement: gid(current), yaw: a.yaw, pitch: pitch ?? a.pitch, charge, fuse: fuseTicks, spin: e.weapon === "longGun" ? spin : Spin.None } });
-  reload[gid(current)] = weaponOf(e).reload; // until the worker confirms
+  const round = roundNow(current);
+  send({ t: "input", input: { kind: "fire", emplacement: gid(current), yaw: a.yaw, pitch: pitch ?? a.pitch, charge, fuse: fuseTicks, spin: e.weapon === "longGun" ? spin : Spin.None, ...(round ? { round } : {}) } });
+  reload[gid(current)] = weaponOf(e).reload + (round ? ROUNDS[e.weapon]!.reload : 0); // until the worker confirms
   if (isMatch()) firePending.set(gid(current), performance.now() + 1500);
   // A phone that can gives the hand a kick.
   if (touch) navigator.vibrate?.(e.weapon === "mortar" ? 34 : 18);
@@ -1430,6 +1489,7 @@ function drawMap() {
     stores: info?.powder ? [info.powder[0], info.powder[1]] : null,
     marks: regInfo()?.marks.map((m) => ({ n: m.n, x: m.x, z: m.z })),
     organs: info?.organs ?? null,
+    fires: renderer.fireView.hearts,
     ...mapPatch,
   });
 }
@@ -1846,6 +1906,7 @@ const PART_NAMES: Record<Stone["part"], string> = {
   bridge: "bridge",
   buttress: "buttress",
   organ: "works",
+  gallery: "gallery",
 };
 
 /** "the target keep, 151 m" for the HUD. */
@@ -2498,8 +2559,9 @@ function updateHud(force = false) {
     extra = `Fuse <b>${fuseTicks === 0 ? "impact" : `${(fuseTicks / 60).toFixed(1)} s${air}`}</b> <kbd>[</kbd><kbd>]</kbd>`;
   } else {
     setAimStat(hitText ? "Hits" : "Elevation", hitText || elevation);
-    if (e.weapon === "longGun") extra = `Spin <b>${SPIN_NAMES[spin].toLowerCase()}</b> <kbd>R</kbd>`;
+    if (e.weapon === "longGun") extra = `Spin <b>${SPIN_NAMES[spin].toLowerCase()}</b> <kbd>Shift</kbd><kbd>R</kbd>`;
   }
+  if (hasRound(current)) extra = `Round <b>${(roundNow(current) ? ROUNDS[e.weapon]!.name : e.weapon === "mortar" ? "Shell" : "Round shot").toLowerCase()}</b> <kbd>R</kbd> ${extra}`;
   setExtra(extra);
   hud.shotCam.checked = shotCam[current];
   // Wind relative to where you look: up on the gauge is straight ahead.
@@ -2589,6 +2651,13 @@ hud.sound.addEventListener("click", () => {
   hud.sound.blur();
   updateHud(true);
 });
+/** What this world began with that no frame says: masonry already down, and which castles have their galleries up. */
+let begun: { ruin: readonly number[]; galleries: readonly [boolean, boolean] } = { ruin: [], galleries: [false, false] };
+/** (Again once the renderer has its castles: a page opened straight into a battle starts it before that.) */
+function masonryAtStart() {
+  renderer.setRuins(begun.ruin);
+  renderer.setGalleries(begun.galleries);
+}
 /** Start (or restart) a mode: the worker builds a fresh world for it. Online, `net` says which castle is yours and the host's seed. */
 function startMode(m: Mode, net?: OnlineStart, replay?: ReplayFile, siegeId?: string) {
   const first = mode === null;
@@ -2667,7 +2736,11 @@ function startMode(m: Mode, net?: OnlineStart, replay?: ReplayFile, siegeId?: st
   // M3: a match starts with its emplacements as built (empty slots empty); your guns are your castle's eight.
   const built = siege ? siegeOptions(siege.rules, seed, layout) : m === "watch" && replay ? replay.setup.opts : null;
   MATCH_EMPLACEMENTS.forEach((e, i) => Object.assign(ALL_EMP[i], e, { upgrade: undefined, empty: undefined }, built?.emplacements?.[i] ?? {}));
-  renderer.setRuins(built?.ruin ?? []);
+  begun = { ruin: built?.ruin ?? [], galleries: built?.galleries ?? [false, false] };
+  masonryAtStart();
+  rounds.fill(0);
+  if (siege?.loaded === 1) rounds[siege.ride] = 1;
+  fires.reset();
   EMP = match ? ALL_EMP.slice(BASE, BASE + SLOTS) : ASHWRIGHT_EMPLACEMENTS;
   if (siege) current = siege.ride;
   if (current >= EMP.length || EMP[current].empty) current = 0;
@@ -3161,6 +3234,8 @@ function masonText(m: MasonInfo): { short: string; long: string } {
       return { short: "waiting", long: `Your masons wait to repair ${m.job}` };
     case 3:
       return { short: "driven off", long: `Your masons were driven off ${m.job}` };
+    case 5:
+      return { short: "fighting the fire", long: "Your masons are putting out a fire: nothing is mended until it is out" };
     default:
       return { short: `${m.left} to lay`, long: `Your masons are repairing ${m.job}: ${m.left} pieces to lay` };
   }
@@ -3991,6 +4066,7 @@ function keyHintState(blocked: boolean) {
     hasEmptySlot: EMP.some((g) => g.empty),
     isMatch: isMatch(),
     hasMarks: (regInfo()?.marks.length ?? 0) > 0,
+    hasRound: hasRound(current),
     paused: userPause,
     suppressed: blocked || mode === null || mode === "watch" || player.playing || film.active || !!photo || !!endFlow,
   } as const;
@@ -4021,6 +4097,7 @@ function countKeyUses(p: ReturnType<typeof input.read>, blocked: boolean, salvo:
   prevWheelOpen = estate.wheelOpen;
   if (salvo) keyHints.use("salvo");
   if (p.spin) keyHints.use("spin");
+  if (p.round) keyHints.use("round");
   if (p.fuseUp || p.fuseDown) keyHints.use("fuse");
   if (p.shotCam) keyHints.use("shotcam");
   if (p.overview) keyHints.use(view === "overview" ? "ov-back" : "overview");
@@ -4811,7 +4888,8 @@ function frame(wall: number) {
   if (p.orderNext && matchInfo) giveOrder((matchInfo.order + 1) % 3);
   if (p.route && matchInfo) setRoute(ROUTE_NAMES[(ROUTE_NAMES.indexOf(ownSide(matchInfo.route)) + 1) % ROUTE_NAMES.length]);
   if (p.repair >= 0) toggleRepair(REPAIR_KINDS[p.repair]);
-  if (p.spin && EMP[current].weapon === "longGun") spin = ((spin + 1) % 5) as Spin;
+  if (p.round && !estate.wheelOpen && !blocked) switchRound();
+  if (p.spin) turnSpin();
   const w = weaponOf(EMP[current]);
   const fuseStep = (dir: number) => {
     if (EMP[current].weapon !== "mortar") return;
@@ -4972,8 +5050,8 @@ let siege: MarchSiege | null = null;
 let shows = 0;
 /** The light a skirmish is fought in: a mood, or "day" (it turns as the match runs). */
 let light = "day";
-const ALL_SHOWS: SiegeShows = { rack: true, army: true, build: true, powder: true, volley: true, eye: true, works: true };
-const RANGE_SHOWS: SiegeShows = { rack: true, army: false, build: false, powder: false, volley: true, eye: true, works: false };
+const ALL_SHOWS: SiegeShows = { rack: true, army: true, build: true, powder: true, volley: true, eye: true, works: true, rounds: true };
+const RANGE_SHOWS: SiegeShows = { rack: true, army: false, build: false, powder: false, volley: true, eye: true, works: false, rounds: true };
 const showsNow = (): SiegeShows => (siege ? siege.shows : mode === "practice" ? RANGE_SHOWS : ALL_SHOWS);
 /** A phone or a tablet: aim by dragging, fire with the button. */
 const touch = location.hash.includes("touch") || (matchMedia("(pointer: coarse)").matches && !matchMedia("(any-pointer: fine)").matches);
@@ -4985,6 +5063,8 @@ if (touch) {
 }
 const voice = new Voice(clock);
 const beats = new Beats();
+/** 3.7: what the sergeant says about fire. */
+const fires = new FireWatch(layout);
 const hints = new Hints(marchStore);
 hints.on = keyHintsBox.checked;
 const front = new Front($("app"), (a) => {
@@ -4994,6 +5074,8 @@ const front = new Front($("app"), (a) => {
 $("charge").remove();
 const field = new Field($("app"), {
   pick: (i) => {
+    // A tap on the gun you are at changes its round, where it has another.
+    if (touch && i === current && view === "sight" && !EMP[i]?.empty && showsNow().rounds && ROUNDS[EMP[i].weapon]) return switchRound();
     select(i);
     if (EMP[i]?.empty && isMatch() && showsNow().build) estate.openFor(i);
   },
@@ -5098,7 +5180,7 @@ function dress(m: Mode, replay?: ReplayFile) {
   mapNames.set([]);
   renderer.setCovered(0, 0);
   volleyWait = volleyOn = 0;
-  falls = 0;
+  falls = skips = 0;
   fall = null;
   voice.clear();
 }
@@ -5223,7 +5305,7 @@ function onFront(a: FrontAct) {
       return takeField();
     case "next":
       $("end").hidden = true;
-      return openBrief(siege ? (SIEGES[siege.n] ?? SIEGES[SIEGES.length - 1]).id : nextSiege(march));
+      return openBrief(siege ? siegeAfter(siege.id) ?? siege.id : nextSiege(march));
     case "again":
       $("end").hidden = true;
       return again();
@@ -5307,6 +5389,8 @@ const LOST_TIPS: Record<string, string> = {
   winter: "A second barracks in the first minute is worth more than anything you can buy later.",
   quoin: "Open the gate, then put every shot through it, into the same side of the keep's foot.",
   keepfall: "He has to win with that mortar. Yours can reach it.",
+  ninepins: "Aim at the road in front of them, not at them. The ball comes up off the ground and goes the length of the file.",
+  ember: "Water first. A fire nobody fights takes the whole yard, and the magazine with it.",
 };
 function endPage() {
   const info = matchInfo;
@@ -5362,7 +5446,10 @@ function copyShare() {
 
 function endCard(info: MatchInfo, r: NonNullable<MatchInfo["result"]>, won: boolean, draw: boolean, day: number | null) {
   const rec = siege && day === null ? march[siege.id] : undefined;
-  const best = rec?.best ?? 0, last = SIEGES[SIEGES.length - 1].id;
+  const best = rec?.best ?? 0;
+  // The last castle of a road ends it.
+  const road = siege && day === null ? roadOf(siege.id) : -1;
+  const last = road >= 0 && siege!.id === ROADS[road][ROADS[road].length - 1].id;
   const now = day !== null && siege ? todayPage(day) : null;
   shareText = now && won && siege && day !== null ? shareLine(siege, day, { won, shots: info.shots[ME], ticks: r.tick, tries: 1, seals: [false, false, false] }) : "";
   cover();
@@ -5370,7 +5457,7 @@ function endCard(info: MatchInfo, r: NonNullable<MatchInfo["result"]>, won: bool
     siege,
     won,
     draw,
-    title: siege ? (won ? (siege.id === last ? "The end of the road" : "Taken") : draw ? "Both down" : "Driven off") : won ? "Victory" : draw ? "A draw" : "Defeat",
+    title: siege ? (won ? (last ? "The end of the road" : "Taken") : draw ? "Both down" : "Driven off") : won ? "Victory" : draw ? "A draw" : "Defeat",
     line: siege && won ? (now ? (marchNews?.faster ? `${siege.won} That is your best of the day.` : `${siege.won} ${now.best}.`) : siege.won) : endLine(r).long,
     honours: info.siege?.honours ?? [],
     news: siege ? marchNews : null,
@@ -5381,8 +5468,9 @@ function endCard(info: MatchInfo, r: NonNullable<MatchInfo["result"]>, won: bool
     feats: newFeats,
     // (Without the keys in brackets where there is no keyboard.)
     tip: siege ? (won ? "" : LOST_TIPS[siege.id] ?? "") : ($("end-tip").textContent ?? "").replace(touch ? / \([A-Z][^)]*\)/g : /$^/, ""),
-    onward: !!siege && !now && won && siege.id !== last,
-    last: !!siege && won && siege.id === last ? `${sealsWon(march)} of ${SIEGES.length * 3} seals, and eight castles down. ${sealsWon(march) === SIEGES.length * 3 ? "There is nobody left to fight, captain. I will put the kettle on." : "The ones you missed are still back along the road."}` : "",
+    onward: !!siege && !now && won && !last,
+    last: !last || !won ? "" : road === 0 ? `${sealsWon(march, 0)} of ${ROADS[0].length * 3} seals, and eight castles down. ${walked(march, 1) ? "" : "It has not rained since. There is another road, captain, and everything on it is dry."}`.trim() : `${sealsWon(march)} of ${EVERY_SIEGE.length * 3} seals, and twelve castles down. ${sealsWon(march) === EVERY_SIEGE.length * 3 ? "There is nobody left to fight, captain. I will put the kettle on." : "The ones you missed are still back along the road."}`,
+    more: last && road === 0 && !walked(march, 1),
     today: now ? { ...now, share: shareText } : null,
     replay: recorder.lastClip() !== null && mode !== "online",
     film: recorder.reel.length > 1 && mode !== "online",
@@ -5424,6 +5512,8 @@ function platePose(): CameraPose {
   return plate(mine ? (ME as 0 | 1) : (FOE as 0 | 1), a, 74 + 3 * Math.sin(t * 0.07), 13 + (k % 3) * 5);
 }
 
+/** 3.7: balls of yours that have skipped off the ground in this battle. */
+let skips = 0;
 /** Where your last shot fell against what the siege is after, for the sergeant to call. */
 let fall: Fall | null = null;
 let falls = 0;
@@ -5445,10 +5535,34 @@ function noteFall(slot: number, x: number, y: number, z: number) {
     const p = plotCentre(0, siege.rules.buildings[0].find((b) => b.kind === "magazine")?.plot ?? 5);
     tx = p.x;
     tz = p.z;
+  } else if (goal === "burn") {
+    // What there is to burn nearest to where it fell: a bay of the gallery, or a building in the yard.
+    const p = nearestTinder(x, z);
+    if (!p) return;
+    tx = p.x;
+    tz = p.z;
   } else return;
   const dx = tx - e.x, dz = tz - e.z, d = Math.hypot(dx, dz) || 1;
   const ox = x - tx, oz = z - tz;
   fall = { weapon: e.weapon, over: (ox * dx + oz * dz) / d, right: (ox * -dz + oz * dx) / d, y, n: falls };
+}
+
+/** 3.7: the middle of the nearest thing a siege of burning is after: a bay of their gallery, or one of the buildings in their yard. */
+function nearestTinder(x: number, z: number): { x: number; z: number } | null {
+  const spots: { x: number; z: number }[] = [];
+  if (siege?.rules.galleries?.[FOE])
+    for (const g of layout.galleries) {
+      if (g.castle !== FOE) continue;
+      const s = layout.stones.slice(g.first, g.first + g.count);
+      spots.push({ x: s.reduce((a, b) => a + b.x, 0) / s.length, z: s.reduce((a, b) => a + b.z, 0) / s.length });
+    }
+  else for (const b of siege?.rules.buildings[FOE] ?? []) spots.push(plotCentre(FOE as 0 | 1, b.plot));
+  let best: { x: number; z: number } | null = null, bd = Infinity;
+  for (const p of spots) {
+    const d = Math.hypot(p.x - x, p.z - z);
+    if (d < bd) (bd = d), (best = p);
+  }
+  return best;
 }
 
 /** F: every gun that can reach it fires where your last shot fell (a mark there, then fire for effect on it). */
@@ -5633,7 +5747,7 @@ function stageFrame(now: number, _dt: number, blocked: boolean) {
     }
     const t = (clock() - tookAt) / 1000;
     if (info && !info.result) {
-      const due = beats.due({ t, idle: (clock() - actedAt) / 1000, shots: info.shots[ME], info, me: ME, foe: FOE, gun: e && !e.empty ? e.weapon : null, view, fall, keepHolds: info.structures?.[FOE * 5]?.holds ?? 1 });
+      const due = beats.due({ t, idle: (clock() - actedAt) / 1000, shots: info.shots[ME], info, me: ME, foe: FOE, gun: e && !e.empty ? e.weapon : null, view, fall, keepHolds: info.structures?.[FOE * 5]?.holds ?? 1, skipped: skips });
       for (const b of due) voice.say(pressWords(b.text, touch), b.o);
     }
     fall = null;
@@ -5654,9 +5768,10 @@ function stageFrame(now: number, _dt: number, blocked: boolean) {
     const w = g.empty ? null : WEAPONS[g.weapon];
     const left = g.empty ? 0 : rl(i), out = isOut(i), box = boxOf(info, gid(i));
     const crew = isMatch() && !g.empty ? crewOf(info?.crews, gid(i))?.men ?? null : null;
-    const s = tabState({ empty: !!g.empty, out, reloadLeft: left, reloadTotal: w ? w.reload : 0, dry: !g.empty && !out && left === 0 && !!dryState(box), crew });
+    const s = tabState({ empty: !!g.empty, out, reloadLeft: left, reloadTotal: w ? Math.max(w.reload, left > w.reload ? w.reload + (ROUNDS[g.weapon]?.reload ?? 0) : 0) : 0, dry: !g.empty && !out && left === 0 && !!dryState(box), crew });
     const p = boxPips(box);
-    return { weapon: g.empty ? null : g.weapon, name: w ? w.name : "", load: g.empty ? 0 : s.fill, state: TOKEN_STATE[s.cls], pips: sh.powder && p.total > 0 ? [p.lit, p.total] : null };
+    const other = hasRound(i) ? roundNow(i) : null;
+    return { weapon: g.empty ? null : g.weapon, name: other ? ROUNDS[g.weapon]!.name : w ? w.name : "", load: g.empty ? 0 : s.fill, state: TOKEN_STATE[s.cls], pips: sh.powder && p.total > 0 ? [p.lit, p.total] : null, round: other };
   });
   const canVolley = !!r && r.salvoReady === 0 && r.canMark.length > 0;
   const t = (clock() - tookAt) / 1000;
@@ -5664,7 +5779,7 @@ function stageFrame(now: number, _dt: number, blocked: boolean) {
     on: on || (looking && !front.page && !blocked) || (mode !== null && mode !== "show" && mode !== "watch" && !front.page && (estate.wheelOpen || endFlow !== null || !!info?.result) && !!$("end").hidden && !!$("menu").hidden),
     view: looking ? "sight" : view,
     order: dressed ? dressed.order : mode === "practice" ? "The range" : "",
-    goal: !st || !goal ? null : goal.kind === "towers" || goal.kind === "guns" ? { kind: "pips", done: st.done, need: st.need } : goal.kind === "hold" ? { kind: "clock", left: Math.max(0, st.need - tick / 60), share: Math.min(1, tick / 60 / st.need) } : null,
+    goal: !st || !goal ? null : goal.kind === "towers" || goal.kind === "guns" ? { kind: "pips", done: st.done, need: st.need } : goal.kind === "hold" ? { kind: "clock", left: Math.max(0, st.need - tick / 60), share: Math.min(1, tick / 60 / st.need) } : goal.kind === "burn" || goal.kind === "kills" ? { kind: "share", done: Math.min(st.done, st.need), need: st.need, of: goal.kind === "burn" ? "fire" : "men", going: goal.kind === "burn" ? fires.burning[FOE] : 0 } : null,
     keeps: keepsOn ? [{ floors: keepsShown[ME], sound: floorShown[ME], name: "Ours" }, { floors: keepsShown[FOE], sound: floorShown[FOE], name: "Theirs" }] : null,
     clock: clockText(info?.result ? info.result.tick : tick),
     guns: looking ? [] : tokens,
@@ -5675,7 +5790,7 @@ function stageFrame(now: number, _dt: number, blocked: boolean) {
     income: info ? info.income[ME] : 0,
     volley: !sh.volley || !r || looking ? "none" : r.salvoReady > 0 ? r.salvoReady / 60 : canVolley || r.marks.length > 0 ? "ready" : "none",
     line,
-    hint: on && ready && (atGun || view === "overview") && line?.text.includes("Tab") !== true ? hints.next({ t, view, locked: input.locked || performance.now() - Math.max(unlockedAt, askedAt) < 900 || t < 0.9, keys: performance.now() - keyAimAt < 30000, noMouse: input.clickRefused, touch, pad: input.usedPad, gun: e && !e.empty && !isOut(current) ? e.weapon : null, loaded: rl(current) === 0, shots: info?.shots[ME] ?? falls, guns: EMP.filter((g) => !g.empty).length, shows: sh, canVolley, gold: info?.gold[ME] ?? 0, building: estate.wheelOpen, tableDue: siege?.id !== "gate" || wordDue }) : null,
+    hint: on && ready && (atGun || view === "overview") && line?.text.includes("Tab") !== true ? hints.next({ t, view, locked: input.locked || performance.now() - Math.max(unlockedAt, askedAt) < 900 || t < 0.9, keys: performance.now() - keyAimAt < 30000, noMouse: input.clickRefused, touch, pad: input.usedPad, gun: e && !e.empty && !isOut(current) ? e.weapon : null, loaded: rl(current) === 0, shots: info?.shots[ME] ?? falls, guns: EMP.filter((g) => !g.empty).length, shows: sh, round: hasRound(current) && rounds[current] === 0, canVolley, gold: info?.gold[ME] ?? 0, building: estate.wheelOpen, tableDue: siege?.id !== "gate" || wordDue }) : null,
     seals: st ? st.honours : null,
     sealText: dressed?.honours ?? null,
     sealHeld: dressed?.rules.honours.map(honourHeld) ?? null,
@@ -5718,6 +5833,7 @@ async function start() {
   if (location.hash.includes("low")) tier = "low";
   quality.value = tier;
   renderer.setLayout(layout, ALL_EMP);
+  masonryAtStart();
   renderer.showEmplacements(ALL_EMP.length);
   renderer.setMarkers(isMatch());
   renderer.setQuality(tier);
@@ -6148,6 +6264,10 @@ if (hashMode) {
     fov[emp] = f;
   },
   /** After M5: lay a slot's gun on a point in still air (the aim solver the AI uses); false if it cannot reach. */
+  /** 3.7 test hook: which guns have their other round to hand, and what each is loaded with. */
+  get rounds() {
+    return EMP.map((_, i) => ({ has: hasRound(i), now: roundNow(i) }));
+  },
   aimAtPoint(emp: number, x: number, y: number, z: number) {
     const sol = solveAim(EMP[emp], x, y, z);
     if (!sol) return false;

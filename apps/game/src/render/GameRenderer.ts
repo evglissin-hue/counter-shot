@@ -10,7 +10,7 @@ import * as THREE from "three/webgpu";
 import { float, uniform } from "three/tsl";
 import type { CastleLayout, Emplacement, RouteName, WeaponKind } from "@keepfall/content";
 import { EVENT_STRIDE, EventKind, TERRAIN_GRID, type FrameData, type TerrainPatch } from "@keepfall/sim";
-import { STREAM } from "@keepfall/content";
+import { BRIDGES, CASTLE_SHAPE, STREAM } from "@keepfall/content";
 import type { CameraPose, GameRendererApi, InsetPose, InsetRect, Listener, PathHit, Picture, QualityTier, RenderStats } from "./api";
 import { Burst, type FlashLight } from "./bursts";
 import { Haze } from "./haze";
@@ -54,7 +54,7 @@ import { setWearChips } from "./wearShading";
 import { Storm } from "./storm";
 import { PAINTED } from "./styles";
 import { blendMoods, dayAt, MOODS, moodState, sunVector, type MoodId, type MoodState } from "./moods";
-import { setWeatherNoise, WEATHER } from "./weather";
+import { setLamps, setWeatherNoise, WEATHER } from "./weather";
 import { setTeamArms, setTeamColours } from "./teams";
 import { Pennants } from "./pennants";
 import { Ivy } from "./ivy";
@@ -68,6 +68,7 @@ import { GrassTufts } from "./grass";
 import { Meadow } from "./meadow";
 import { Birds } from "./birds";
 import { Braziers } from "./braziers";
+import { FireView } from "./fire";
 import { Works, type WorksState } from "./works";
 import { OrganView, type OrganState } from "./organs";
 
@@ -125,7 +126,7 @@ export class GameRenderer implements GameRendererApi {
   /** The ring on a courtyard being stormed (M4). */
   private storm = new Storm();
   private decals: Decals;
-  private bursts: Record<"flash" | "fire" | "fireball" | "smoke" | "column" | "skirt" | "muzzleSmoke" | "bank" | "ring" | "dust" | "spray" | "trickle" | "chimney" | "spark" | "brazier", Burst>;
+  private bursts: Record<"flash" | "fire" | "fireball" | "smoke" | "column" | "skirt" | "muzzleSmoke" | "bank" | "ring" | "dust" | "spray" | "trickle" | "chimney" | "spark" | "brazier" | "pyre" | "steam" | "cinder" | "water" | "pitch", Burst>;
   /** M3: the plots' stakes, scaffolds and trades, set kegs; pieces rising into place (stone id -> when it started). */
   private estate = new EstateView();
   private powderView = new PowderView();
@@ -135,6 +136,11 @@ export class GameRenderer implements GameRendererApi {
   private meadow!: Meadow;
   private birds!: Birds;
   private braziers!: Braziers;
+  /** 3.7: whatever burns. */
+  private fire!: FireView;
+  /** Timber a ball meets first (gates, galleries), for what flies off it. */
+  private leaves: number[] = [];
+  private readonly poseTmp = new Float32Array(7);
   private pennants = new Pennants();
   private ivy: Ivy | null = null;
   private hangings: Hangings | null = null;
@@ -325,6 +331,12 @@ export class GameRenderer implements GameRendererApi {
       chimney: mk({ name: "chimney", slots: 40, per: 3, life: [3.5, 6], color: 0x2a2826, colorEnd: 0x56524c, additive: false, glow: 1, speed: [0.2, 0.6], size: [0.35, 1.8], grow: 0.7, gravity: 0, rise: 1.4, drag: 1.2, windScale: 0.9, spread: 0.5, opacity: 0.55, floor: true, lighting: 0.4, clearAim: true }),
       spark: mk({ name: "spark", slots: 32, per: 4, life: [0.12, 0.32], color: 0xffd28a, colorEnd: 0xff6a20, additive: true, glow: 3, speed: [0.8, 2.2], size: [0.03, 0.07], grow: 1, gravity: 4, rise: 0, drag: 2, windScale: 0, spread: 1.2, opacity: 1, floor: true }),
       // L3: a brazier's thin thread of smoke.
+      // 3.7: smoke off burning timber, lit from beneath as it leaves the fire; steam where water goes on it; what is left when a piece has burnt through; water thrown from a bucket; and drops of burning pitch.
+      pyre: mk({ name: "pyre", slots: 110, per: 2, life: [5.5, 9.5], color: 0x332c27, colorEnd: 0x716960, additive: false, glow: 1, speed: [0.3, 1.3], size: [0.7, 4.6], grow: 0.3, gravity: 0, rise: 2.4, drag: 0.8, windScale: 0.8, spread: 0.55, opacity: 0.5, floor: false, lighting: 0.45, clearAim: true, under: 0.9 }),
+      steam: mk({ name: "steam", slots: 20, per: 7, life: [1.1, 2.6], color: 0xcfd0cd, colorEnd: 0xb9bab7, additive: false, glow: 1, speed: [0.6, 2.4], size: [0.3, 1.7], grow: 1.6, gravity: 0, rise: 2.0, drag: 1.8, windScale: 0.7, spread: 0.8, opacity: 0.6, floor: false, lighting: 0.7, clearAim: true }),
+      cinder: mk({ name: "cinder", slots: 20, per: 7, life: [1.2, 2.8], color: 0x1f1b18, colorEnd: 0x57504a, additive: false, glow: 1, speed: [0.5, 2.2], size: [0.3, 1.5], grow: 1.2, gravity: 0, rise: 0.7, drag: 1.9, windScale: 0.6, spread: 1.0, opacity: 0.7, floor: true, lighting: 0.5, clearAim: true, under: 1.2 }),
+      water: mk({ name: "water", slots: 28, per: 12, life: [0.5, 0.85], color: 0xb9c6cc, additive: false, drops: true, glow: 1, speed: [0.86, 1.05], size: [0.02, 0.034], grow: 3, gravity: 9.8, rise: 0, drag: 0.02, windScale: 0, spread: 0.09, opacity: 0.85, floor: false }),
+      pitch: mk({ name: "pitch", slots: 6, per: 26, life: [0.5, 1.15], color: 0xffc060, colorEnd: 0xff5a14, additive: true, glow: 3.2, speed: [3, 9], size: [0.1, 0.2], grow: 1, gravity: 9.8, rise: 0, drag: 0.7, windScale: 0, spread: 1.1, opacity: 1, floor: true }),
       brazier: mk({ name: "brazier", slots: 24, per: 2, life: [3, 5], color: 0x3a3836, colorEnd: 0x6a665f, additive: false, glow: 1, speed: [0.1, 0.3], size: [0.1, 0.9], grow: 0.6, gravity: 0, rise: 1.2, drag: 1.2, windScale: 0.9, spread: 0.3, opacity: 0.4, floor: true, lighting: 0.4, clearAim: true }),
     };
     this.haze = new Haze(this.noise, this.sky.sunDir, this.clear);
@@ -339,6 +351,12 @@ export class GameRenderer implements GameRendererApi {
     this.meadow = new Meadow(this.windField, this.noise, this.terrain);
     this.birds = new Birds(this.time, this.clear);
     this.braziers = new Braziers(this.time);
+    this.fire = new FireView(this.time, this.wind, this.noise, {
+      smoke: (x, y, z, s) => this.bursts.pyre.spawn(this.now, x, y, z, s, 0, 1, 0),
+      steam: (x, y, z, s) => this.bursts.steam.spawn(this.now, x, y, z, s, 0, 0.8, 0),
+      ash: (x, y, z, s) => this.bursts.cinder.spawn(this.now, x, y, z, s, 0, 0.1, 0),
+    });
+    this.scene.add(this.fire.root);
     this.fall = new Fall(this.time);
     this.scene.add(this.grass.root, this.meadow.root, this.birds.root, this.braziers.root, this.fall.root, this.pennants.root);
     this.shock = new Shock(this.noise);
@@ -538,6 +556,8 @@ export class GameRenderer implements GameRendererApi {
         bytes: (st) => st.byteLength + 16,
       }),
     );
+    // 3.7: what burns is in every frame and how it is charred in the wear; only what still glows has to be found again.
+    this.registerKeyframePart("fire", part<null>({ capture: () => null, apply: () => this.fire.resume(), bytes: () => 0 }));
     this.registerKeyframePart(
       "birds",
       part<ReturnType<Birds["capture"]>>({
@@ -871,6 +891,8 @@ export class GameRenderer implements GameRendererApi {
     this.stones.root.add(this.hangings.root);
     this.fineShadows();
     this.wear = new StoneWear(layout, this.stones);
+    this.fire.build(layout, this.stones, this.wear);
+    this.leaves = layout.stones.filter((s) => s.part === "gate" || s.part === "gallery").map((s) => s.id);
     const n = layout.stones.length;
     this.prevPos = new Float32Array(n * 3);
     this.prevTick = new Int32Array(n).fill(-1);
@@ -978,10 +1000,16 @@ export class GameRenderer implements GameRendererApi {
       else if (kind === EventKind.Built) this.spawnBuilt(x | 0, y | 0);
       // M5: a keep floor board cracked but held ([stone id, x, y, z]): splinters and a little dust where it lies.
       else if (kind === EventKind.Cracked) this.spawnImpact(y, z, v, 0.45, 0.35);
+      // 3.7: a fire shell bursting, a mason's bucket, a ball skipping on.
+      else if (kind === EventKind.Flare) this.spawnFlare(x, y, z, v);
+      else if (kind === EventKind.Bucket) this.spawnBucket(x | 0, y, z, v);
+      else if (kind === EventKind.Skip) this.spawnSkip(x, y, z, v);
       // 3.4: a structure toppling or crushing, and its stones let go: the great cloud (the page handles the sounds and notes).
       else if (kind === EventKind.Topple || kind === EventKind.Crush || kind === EventKind.Released) this.collapse.event(kind, x, y, z, v, this.structures, this.now);
       // EventKind.Landed: the page handles the landing marker.
     }
+    // 3.7: what burns.
+    this.fire.frame(frame, this.now);
     // L2/L3: scorch, dust and trodden paths on the ground, and the haze of a great collapse.
     this.groundMarks.frame(frame, this.groundHeight);
     this.haze.frame(frame, this.layout, this.now, this.groundHeight);
@@ -996,6 +1024,46 @@ export class GameRenderer implements GameRendererApi {
   /** 3.4: draw the mason's eye on these structures (indices into the last report); [] hides it. */
   setEye(targets: readonly number[]): void {
     this.eye.set(this.structures, targets);
+  }
+
+  /** 3.7: a fire shell bursts: more flame than blast, and burning drops all round. */
+  private spawnFlare(x: number, y: number, z: number, reach: number) {
+    this.bursts.flash.spawn(this.now, x, y + 0.3, z, reach * 0.4, 0, 0.4, 0);
+    this.bursts.fireball.spawn(this.now, x, y + 0.4, z, reach * 0.3, 0, 0.8, 0);
+    this.bursts.fire.spawn(this.now, x, y + 0.2, z, reach * 0.42, 0, 0.7, 0);
+    this.bursts.pitch.spawn(this.now, x, y + 0.4, z, 1, 0, 0.75, 0);
+    this.bursts.pyre.spawn(this.now, x, y + 0.8, z, 1.1, 0, 1, 0);
+    this.fire.throwSparks(this.now, x, y + 0.5, z, 0.6, 40, 5);
+    this.pulseLight(x, y + 1.5, z, 3.2, 0xff8a3a, 4);
+    this.birds.noise(x, y, z, this.now);
+  }
+
+  /** 3.7: a mason threw his water at a burning piece at (x, y, z): an arc of it from his bucket, and steam where it lands. */
+  private spawnBucket(mason: number, x: number, y: number, z: number) {
+    const p = this.minions.positionOf(mason);
+    if (p) {
+      const mx = p[0], my = p[1] + 1.35, mz = p[2];
+      const dx = x - mx, dy = y - my, dz = z - mz, d = Math.hypot(dx, dz);
+      // (Water for a keep's floors goes up inside it: only the steam shows.)
+      if (d < 9 && dy < 7) {
+        const t = 0.42 + d * 0.045 + Math.max(0, dy) * 0.05;
+        const vx = dx / t, vy = dy / t + 4.9 * t, vz = dz / t, v = Math.hypot(vx, vy, vz) || 1;
+        this.bursts.water.spawn(this.now, mx + (dx / (d || 1)) * 0.5, my, mz + (dz / (d || 1)) * 0.5, v, vx / v, vy / v, vz / v);
+      }
+    }
+    this.bursts.steam.spawn(this.now, x, y, z, 0.55, 0, 0.8, 0);
+  }
+
+  /** 3.7: a ball struck the ground (or the stream: a speed below 0) and skipped on. */
+  private spawnSkip(x: number, y: number, z: number, speed: number) {
+    const s = Math.min(1.2, Math.abs(speed) / 80);
+    if (speed < 0) this.splashes.spawn(this.now, x, z, 0.5 + s * 0.8, false);
+    else {
+      // A low spurt of dry earth, and the ball is gone before it has risen.
+      this.spawnImpact(x, y, z, 0.2 + s * 0.25, 0.22);
+      this.bursts.ring.spawn(this.now, x, y + 0.05, z, 2.6, 0, 0.3, 0);
+      this.bursts.dust.spawn(this.now, x, y + 0.2, z, 1.3, 0, 0.5, 0);
+    }
   }
 
   /** M3: a building's piece rose into its place (it eases up the last half metre and settles in a puff); id -1: rubble carried off. */
@@ -1034,6 +1102,7 @@ export class GameRenderer implements GameRendererApi {
   setProjectiles(proj: Float32Array, count: number, chains: Float32Array, chainCount: number): void {
     this.projectiles.update(proj, count, chains, chainCount);
     this.trails.update(proj, count, this.now, this.wind.value.x, this.wind.value.y);
+    this.fire.shots(proj, count, this.now);
     this.splashes.begin();
     this.splashes.projectiles(this.now, proj, count, (x, z) => this.terrain.heightAt(x, z));
   }
@@ -1069,6 +1138,7 @@ export class GameRenderer implements GameRendererApi {
     this.estate.clear();
     this.powderView.clear();
     this.braziers.reset();
+    this.fire.reset();
     this.birds.reset();
     this.raising.clear();
     this.stones?.resetStones();
@@ -1106,6 +1176,26 @@ export class GameRenderer implements GameRendererApi {
     });
     this.stones.updateBodies(a, ids.length);
     this.braziers.bodies(a, ids.length);
+  }
+
+  /** 3.7: which castles have their timber galleries up for this battle (after resetWorld: they start out of sight). */
+  setGalleries(up: readonly [boolean, boolean]): void {
+    const layout = this.layout;
+    if (!this.stones || !layout) return;
+    for (const g of layout.galleries) {
+      if (!up[g.castle]) continue;
+      const a = new Float32Array(g.count * 8);
+      for (let i = 0; i < g.count; i++) {
+        const s = layout.stones[g.first + i];
+        a.set([s.id, s.x, s.y, s.z, s.q[0], s.q[1], s.q[2], s.q[3]], i * 8);
+      }
+      this.stones.updateBodies(a, g.count);
+    }
+  }
+
+  /** 3.7: how much burns now: pieces at full blaze (for its voice). */
+  get fireView(): FireView {
+    return this.fire;
   }
 
   /** Readability rule 5: slow-moving masonry (settling, about to go) sheds a thin dust trickle. */
@@ -1148,8 +1238,26 @@ export class GameRenderer implements GameRendererApi {
     // Debris is thrown back towards the shooter (this page's castle).
     const cz = this.layout ? this.layout.castleZ[this.side] : -150;
     this.effects.bias.set(0 - x, 0, cz - z);
-    this.effects.spawnImpact(x, y, z, strength, dust);
+    this.effects.spawnImpact(x, y, z, strength, dust, this.struck(x, y, z));
     this.blink.spawn(this.now, x, y, z, strength);
+  }
+
+  /** What stands (or lies) at a point: masonry (0), open ground (1) or timber (2), for the chips a blow throws. */
+  private struck(x: number, y: number, z: number): 0 | 1 | 2 {
+    const L = this.layout;
+    if (!L) return 0;
+    for (const b of BRIDGES) if (Math.abs(x - b.x) < b.width / 2 + 0.6 && Math.abs(z - b.z) < b.length / 2 + 0.6 && y < 2.4) return 2;
+    if (this.stones) {
+      const P = this.poseTmp;
+      for (const id of this.leaves) {
+        const s = L.stones[id];
+        if (Math.abs(x - s.x) > s.hx + 0.5 || Math.abs(y - s.y) > s.hy + 0.5 || Math.abs(z - s.z) > s.hz + 0.7) continue;
+        this.stones.getTransform(id, P);
+        if (P[1] > -500) return 2;
+      }
+    }
+    const inside = L.castleZ.some((cz) => Math.abs(x) < CASTLE_SHAPE.half + 3 && Math.abs(z - cz) < CASTLE_SHAPE.half + 3);
+    return y - this.terrain.heightAt(x, z) < (inside ? 0.25 : 0.9) ? 1 : 0;
   }
 
   /** A powder burst: fireball, a fountain of chips, dust thrown along the ground, a shock, a smoke column. */
@@ -1721,6 +1829,8 @@ export class GameRenderer implements GameRendererApi {
     this.meadow.update();
     this.birds.update(this.now, (x, z, out) => this.windField.sampleAt(x, z, out));
     this.braziers.update(dt, this.now, (x, y, z) => this.bursts.brazier.spawn(this.now, x, y, z, 0.4, 0, 0.6, 0));
+    this.fire.update(dt, this.now);
+    setLamps(this.fire.lamps, this.braziers.lamps);
     this.powderView.update(dt);
     this.collapse.update(this.now, dt, this.structures, this.groundHeight);
     this.estate.update(dt, this.now, (kind, x, y, z, s) => this.bursts[kind === "smoke" ? "chimney" : kind === "spark" ? "spark" : "dust"].spawn(this.now, x, y, z, s, 0, 0.6, 0));
@@ -1779,6 +1889,7 @@ export class GameRenderer implements GameRendererApi {
       this.primeFrames--;
       this.shock.prime(true);
       this.projectiles.prime(true);
+      this.fire.prime(true);
       this.trails.prime(true);
       this.decals.prime(true);
       this.minions.prime(true);
@@ -1810,6 +1921,7 @@ export class GameRenderer implements GameRendererApi {
     if (priming) {
       this.shock.prime(false);
       this.projectiles.prime(false);
+      this.fire.prime(false);
       this.trails.prime(false);
       this.decals.prime(false);
       this.minions.prime(false);

@@ -1,14 +1,17 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { allowedOn, buildLayout, DAILY_KINDS, DAILY_PAR, dailyDay, dailyId, dailySiege, dayNumber, GAME_LAYOUT, marchSiege, PLOTS, ruinPieces, SIEGES, MATCH_EMPLACEMENTS, structureList } from "@keepfall/content";
+import { allowedOn, bucketAt, buildLayout, DAILY_KINDS, DAILY_PAR, dailyDay, dailyId, dailySiege, dayNumber, DRY, EVERY_SIEGE, FIRE, fuelOf, GAME_LAYOUT, marchSiege, PLOTS, ROADS, ROUNDS, ruinPieces, SIEGES, MATCH_EMPLACEMENTS, structureList, tinder } from "@keepfall/content";
 
 const layout = buildLayout(1, GAME_LAYOUT);
 
-test("eight sieges, in order, each with an order, a lord and three honours", () => {
-  assert.equal(SIEGES.length, 8);
-  assert.deepEqual(SIEGES.map((s) => s.n), [1, 2, 3, 4, 5, 6, 7, 8]);
-  assert.equal(new Set(SIEGES.map((s) => s.id)).size, 8);
-  for (const s of SIEGES) {
+test("two roads, eight sieges and four, in order, each with an order, a lord and three honours", () => {
+  assert.deepEqual([SIEGES.length, DRY.length], [8, 4]);
+  assert.deepEqual(ROADS, [SIEGES, DRY]);
+  assert.deepEqual(EVERY_SIEGE.map((s) => s.n), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
+  assert.equal(new Set(EVERY_SIEGE.map((s) => s.id)).size, 12);
+  assert.equal(new Set(EVERY_SIEGE.map((s) => s.lord.name)).size, 12);
+  for (const s of EVERY_SIEGE) assert.equal(marchSiege(s.id), s);
+  for (const s of EVERY_SIEGE) {
     assert.equal(s.honours.length, 3, s.id);
     assert.equal(s.rules.honours.length, 3, s.id);
     assert.equal(new Set(s.honours).size, 3, s.id);
@@ -21,7 +24,7 @@ test("eight sieges, in order, each with an order, a lord and three honours", () 
 });
 
 test("every siege's castle can be built: a gun you ride, guns its slots take, buildings its plots take", () => {
-  for (const s of SIEGES) {
+  for (const s of EVERY_SIEGE) {
     const r = s.rules;
     assert.ok(r.guns[1][s.ride], `${s.id}: you start at an empty place`);
     for (const c of [0, 1] as const) {
@@ -38,14 +41,26 @@ test("every siege's castle can be built: a gun you ride, guns its slots take, bu
     }
     if (r.goal.kind === "magazine") assert.ok(r.buildings[0].some((b) => b.kind === "magazine"), s.id);
     if (r.goal.kind === "guns") assert.ok(r.guns[0].filter(Boolean).length >= r.goal.count, s.id);
-    for (const w of r.waves) assert.ok(w.units.length > 0 && w.units.length <= 12, s.id);
+    for (const w of r.waves) assert.ok(w.units.length > 0 && w.units.length <= 14, s.id);
+    // A gun that starts with its other round in it has the building that round comes from.
+    if (s.loaded) {
+      const def = ROUNDS[r.guns[1][s.ride]!]!;
+      assert.ok(def && r.buildings[1].some((b) => b.kind === def.needs), `${s.id}: nothing to heat it with`);
+    }
+    if (r.goal.kind === "kills") assert.ok(r.waves.reduce((n, w) => n + w.units.length, 0) >= r.goal.count * 1.5, `${s.id}: enough men, and some to spare`);
+    // Enough to burn: his gallery, and what stands in his yard.
+    if (r.goal.kind === "burn") {
+      const yard = new Set(r.buildings[0].map((b) => b.plot));
+      const wood = layout.stones.filter((x) => x.castle === 0 && tinder(x) !== null && ((x.part === "gallery" && r.galleries?.[0]) || (x.plot !== undefined && yard.has(x.plot)))).length;
+      assert.ok(wood >= r.goal.count * 1.25, `${s.id}: ${wood} timbers`);
+    }
   }
 });
 
 test("a new thing is taught before it is asked for", () => {
-  const seen = { rack: false, army: false, build: false, powder: false, volley: false, eye: false, works: false };
+  const seen = { rack: false, army: false, build: false, powder: false, volley: false, eye: false, works: false, rounds: false };
   let fresh = 0;
-  for (const s of SIEGES) {
+  for (const s of EVERY_SIEGE) {
     let now = 0;
     for (const k of Object.keys(seen) as (keyof typeof seen)[]) {
       if (s.shows[k] && !seen[k]) {
@@ -62,11 +77,20 @@ test("a new thing is taught before it is asked for", () => {
       if (h.kind === "built") assert.ok(s.shows.build, s.id);
     }
   }
-  assert.equal(fresh, 7);
+  assert.equal(fresh, 8);
+  assert.ok(SIEGES.every((s) => !s.shows.rounds), "no other round is spoken of on the first road");
+});
+
+test("fire's numbers hold together: water reaches as high as the wall, a beam outlasts a board, and nothing burns for ever", () => {
+  assert.ok(bucketAt(1) === FIRE.bucket.water && bucketAt(8) < bucketAt(4) && bucketAt(60) === FIRE.bucket.least);
+  assert.ok(fuelOf({ hx: 0.1, hy: 0.1, hz: 0.1 }) < fuelOf({ hx: 1.4, hy: 0.15, hz: 1.2 }));
+  for (const s of layout.stones) if (tinder(s) !== null) assert.ok(fuelOf(s) >= 60 && fuelOf(s) <= FIRE.most);
+  // A keep's boards take longest to catch and thatch the least.
+  assert.ok(FIRE.limit.storey > FIRE.limit.plaster && FIRE.limit.plaster > FIRE.limit.wood && FIRE.limit.wood > FIRE.limit.roof);
 });
 
 test("ruins take masonry away, the same pieces every time, and never the keep", () => {
-  for (const s of SIEGES) {
+  for (const s of EVERY_SIEGE) {
     const a = ruinPieces(layout, s.rules.ruins), b = ruinPieces(layout, s.rules.ruins);
     assert.deepEqual(a, b, s.id);
     assert.equal(a.length > 0, s.rules.ruins.length > 0, s.id);

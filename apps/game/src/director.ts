@@ -135,6 +135,7 @@ const TOPPLE_KINDS: readonly MomentKind[] = [
   "bannerDown",
   "collapseKill",
   "bridgeDown",
+  "blaze",
   "lastBlow",
 ];
 const KEG_KINDS: readonly MomentKind[] = ["kegChain", "kegBack"];

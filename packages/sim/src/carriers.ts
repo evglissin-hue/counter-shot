@@ -347,16 +347,16 @@ export class Carriers {
     return e ? boxSize(e) : 0;
   }
 
-  /** Does the box hold a shot's cost now? (An empty slot: false.) */
-  canPay(emp: number): boolean {
+  /** Does the box hold a shot's cost now (and `extra` charges more: 3.7, a gun's other round)? (An empty slot: false.) */
+  canPay(emp: number, extra = 0): boolean {
     const e = this.emps[emp];
-    return !!e && !e.empty && this.boxes[emp] >= shotCost(e);
+    return !!e && !e.empty && this.boxes[emp] >= shotCost(e) + extra;
   }
 
   /** The gun fires: take a shot's cost from its box (false, and nothing taken, if it cannot pay). */
-  pay(emp: number): boolean {
-    if (!this.canPay(emp)) return false;
-    this.boxes[emp] -= shotCost(this.emps[emp]);
+  pay(emp: number, extra = 0): boolean {
+    if (!this.canPay(emp, extra)) return false;
+    this.boxes[emp] -= shotCost(this.emps[emp]) + extra;
     return true;
   }
 
@@ -892,6 +892,12 @@ export class Carriers {
     return y < POWDER.insideY && dx >= -hx && dx <= hx && dz >= -hz && dz <= hz;
   }
 
+  /** 3.7: the timber of a magazine on this plot has burnt long enough: if it stands with powder in it, up it goes. */
+  ignite(c: number, p: number, shot: number): void {
+    const s = this.structures?.slot(c, p);
+    if (s && s.kind === MAGAZINE && s.state === PlotState.Standing) this.blow(c, p, shot);
+  }
+
   /** The magazine goes up with everything in it (false: it was empty, no burst). */
   private blow(c: number, p: number, shot: number): boolean {
     const stock = this.stock[c];
@@ -936,7 +942,8 @@ export class Carriers {
     const p = m.parts.length > 1 ? m.parts[1].translation() : { x: m.x, y: m.y + 1, z: m.z };
     // Thrown down by a burst, his keg goes off only if the burst's fire reached it (its radius, not the farther shove of
     // its knock: burstNear marks him): a shell bursting on the keep 10 m away knocks him down, and the keg rolls away unlit.
-    const lit = b.lit;
+    // (3.7: a boy who runs into a fire with his keg has it lit.)
+    const lit = b.lit || m.downCause === Cause.Fire;
     b.lit = false;
     if (m.downCause === Cause.Burst && !lit) return false;
     this.emit(EventKind.KegBurst, m.id, p.x, p.y, p.z);

@@ -32,6 +32,10 @@ export function siegeOptions(rules: SiegeRules, seed: number, layout: CastleLayo
     orders: [rules.hold[0] ? Order.Hold : Order.Advance, rules.hold[1] ? Order.Hold : Order.Advance],
     powder: rules.powder,
     ruin: ruinPieces(layout, rules.ruins),
+    galleries: rules.galleries,
+    breeze: rules.breeze,
+    rain: rules.rain === undefined ? undefined : rules.rain * 60,
+    sound: rules.sound,
     siege: rules,
   };
 }
@@ -90,7 +94,7 @@ export class Siege {
     readonly rules: SiegeRules,
   ) {
     const g = rules.goal;
-    this.need = g.kind === "towers" || g.kind === "guns" ? g.count : g.kind === "hold" ? g.seconds : 1;
+    this.need = "count" in g ? g.count : g.kind === "hold" ? g.seconds : 1;
     this.gateLeaves = m.world.castle.layout.stones.filter((s) => s.castle === 1 && s.part === "gate").map((s) => s.id);
     this.theirGate = m.world.castle.layout.stones.filter((s) => s.castle === 0 && s.part === "gate").map((s) => s.id);
     this.waves = [...rules.waves].sort((a, b) => a.at - b.at);
@@ -106,7 +110,7 @@ export class Siege {
   before(tick: number) {
     while (this.sent < this.waves.length && this.waves[this.sent].at * 60 <= tick) {
       const w = this.waves[this.sent++];
-      this.m.army.spawnMix(w.team, ROUTE_NAMES.indexOf(w.route), w.units.map((u) => UNIT_NUMBER[u]), w.offset ?? 0, undefined, { ladder: w.ladder === true });
+      this.m.army.spawnMix(w.team, ROUTE_NAMES.indexOf(w.route), w.units.map((u) => UNIT_NUMBER[u]), w.offset ?? 0, undefined, { ladder: w.ladder === true, file: w.file });
       this.m.waves[w.team]++;
     }
   }
@@ -164,6 +168,18 @@ export class Siege {
         this.done = Math.min(g.seconds, Math.floor(tick / 60));
         won = tick >= g.seconds * 60 || (!this.pending && tick % 30 === 0 && m.army.standing(0) - m.army.garrisonCount(0) <= 0);
         break;
+      case "burn":
+        this.done = Math.min(g.count, w.fire?.ash[0] ?? 0);
+        won = this.done >= g.count;
+        break;
+      case "kills":
+        if (tick % 6 === 0) {
+          let n = 0;
+          for (const x of w.minions.list) if (x.team === 0 && x.wave >= 0 && x.state !== MinionState.Upright) n++;
+          this.done = Math.min(g.count, n);
+        }
+        won = this.done >= g.count;
+        break;
       default:
         break;
     }
@@ -209,6 +225,13 @@ export class Siege {
           break;
         case "court":
           broken = this.entered;
+          break;
+        case "unburnt":
+          broken = (m.world.fire?.ash[1] ?? 0) > h.max;
+          break;
+        case "ball":
+          needs = true;
+          reached = m.economy.ball[1] >= h.min;
           break;
         case "kills":
           needs = true;

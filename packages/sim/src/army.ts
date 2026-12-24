@@ -17,6 +17,7 @@
 // every random draw comes from the army's own stream, in that order.
 
 import {
+  FIRE,
   APPROACH,
   BRIDGES,
   COURTYARD,
@@ -45,6 +46,7 @@ import { DPI, dsqrt, Rng } from "@keepfall/core";
 import type { CastleSim } from "./castleSim";
 import { EventKind } from "./frame";
 import { FLOW_INF, FLOW_REGION, FlowFields, type FieldSpec } from "./flow";
+import type { Fire } from "./fire";
 import type { Ladders } from "./ladders";
 import type { Gangs } from "./gangs";
 import { LocalFields } from "./local";
@@ -77,6 +79,8 @@ export const enum Action {
   Climb = 6,
   /** Raising a ladder against a wall. */
   Raise = 7,
+  /** 3.7: a mason throwing water (8 to 11 are the specialists' and the boys': frame.ts). */
+  Throw = 12,
 }
 
 /** Steps of a minion on its way over a wall by a ladder (Minion.task); ladders.ts moves those from Wait on. */
@@ -99,6 +103,8 @@ export interface WaveOptions {
   ladder?: boolean;
   /** It musters inside its own courtyard (under attack) and defends it, then marches. */
   inside?: boolean;
+  /** 3.7: so many abreast, in place of WAVES.file. */
+  file?: number;
 }
 
 /** Cell visits per tick spent refreshing flow fields: a full refresh of all eight takes about a second and a half. */
@@ -234,6 +240,8 @@ export class Army {
   specialists: Specialists | null = null;
   /** 3.2: bridge gangs take two men of a wave sent down a road whose bridge is down (the sandbox sets it in a match). */
   gangs: Gangs | null = null;
+  /** 3.7: what burns (the sandbox sets it): waves stand off from a burning gate. */
+  fire: Fire | null = null;
   private steerOut: Steer = { mx: 0, mz: 0, speed: 0, face: NaN, action: 0 };
 
   constructor(
@@ -371,7 +379,7 @@ export class Army {
    * spawned.
    */
   spawnWave(team: 0 | 1, route: number, count: number, at?: { x: number; z: number }, opts: WaveOptions = {}): number {
-    const W = WAVES;
+    const W = opts.file ? { ...WAVES, file: opts.file } : WAVES;
     const inside = opts.inside === true && !at;
     const ladder = opts.ladder === true && !inside && count >= 3 && this.ladders !== null;
     const M = at ? { x: at.x, z: at.z, dir: MUSTER[team].dir } : MUSTER[team];
@@ -669,7 +677,16 @@ export class Army {
       const ux = this.dir[0], uz = this.dir[1];
       const own = f < 6 && fieldTeam(f) === m.team;
       const door = own ? this.flow.doorAhead(f, m.x, m.z, ux, uz, DOOR_REACH) : -1;
-      if (door >= 0 && unit.batters !== false) {
+      const heat = own ? this.burningDoor(f, 1 - m.team, m.x, m.z, ux, uz) : Infinity;
+      if (heat < Infinity) {
+        // 3.7: the gate burns: they stand off, facing it, until it is ash.
+        face = yawOf(ux, uz);
+        if (heat < FIRE.backOff) {
+          mx = -ux;
+          mz = -uz;
+          speed = m.speed * 0.6;
+        } else action = Action.Stand;
+      } else if (door >= 0 && unit.batters !== false) {
         face = yawOf(ux, uz);
         action = Action.Batter;
         if (--m.cool <= 0) this.batter(m, door, ux, uz, unit);
@@ -700,6 +717,17 @@ export class Army {
       } else action = Action.Stand;
     } else action = Action.Stand;
     this.move(m, mx, mz, speed, face, action, speed > 0 ? f : -1);
+  }
+
+  /** 3.7: how far ahead (m) a door that burns stands on field f, or Infinity: looked for as doorWithin does, FIRE.standOff m out. */
+  private burningDoor(f: number, castle: number, x: number, z: number, ux: number, uz: number): number {
+    const fire = this.fire;
+    if (!fire || fire.alight[castle] === 0) return Infinity;
+    for (let r = DOOR_REACH; r <= FIRE.standOff; r += 0.5) {
+      const leaf = this.flow.doorAhead(f, x, z, ux, uz, r);
+      if (leaf >= 0) return fire.burning(leaf) > 0 ? r : Infinity;
+    }
+    return Infinity;
   }
 
   /** Is a door that field f leads into within `reach` m ahead of (x, z) along (ux, uz)? Looked for every half metre from DOOR_REACH out. */

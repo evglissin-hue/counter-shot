@@ -1,14 +1,14 @@
-// The pages in front of the battle: the title, the road with its eight
-// sieges, a siege's order before you take the field, how it ended, the
+// The pages in front of the battle: the title, the roads with their sieges
+// (the march, and the dry year after it), a siege's order before you take the field, how it ended, the
 // skirmish, and the pause card. They lie as printed text over the live valley,
 // which the renderer draws as an engraving behind them (render/ink.ts). This
 // file only draws pages and says which button was pressed; main.ts does it.
 
-import { AI_LEVELS, DIFFICULTIES, SIEGES, type Difficulty, type MarchSiege } from "@keepfall/content";
+import { AI_LEVELS, DIFFICULTIES, EVERY_SIEGE, ROADS, type Difficulty, type MarchSiege } from "@keepfall/content";
 import { MOOD_IDS, MOODS } from "../render/moods";
 import { armsHtml } from "./arms";
 import { castleArt, sealArt } from "./art";
-import { numeral, nextSiege, sealsWon, unlocked, type March, type News } from "./progress";
+import { numeral, nextSiege, roadOf, sealsWon, unlocked, walked, type March, type News } from "./progress";
 
 export type Page = "title" | "road" | "brief" | "end" | "skirmish" | "pause" | "gone";
 
@@ -44,8 +44,9 @@ export interface EndPage {
   tip: string;
   /** Another siege follows (won, and not the last). */
   onward: boolean;
-  /** The march is over: what it came to (empty otherwise). */
+  /** A road is walked: what it came to (empty otherwise), and whether there is another after it. */
   last: string;
+  more: boolean;
   /** Today's siege: how the day stands, and the line to send a friend (once it is won). */
   today: (TodayPage & { share: string }) | null;
   replay: boolean;
@@ -54,12 +55,46 @@ export interface EndPage {
 }
 
 const hex = (n: number) => `#${n.toString(16).padStart(6, "0")}`;
-/** Where each castle stands along the drawn road (percent of the map's width and height). */
-const STOPS: Array<[number, number]> = [[8, 74], [21, 46], [34, 70], [46, 38], [58, 66], [70, 34], [82, 62], [93, 28]];
+/** A sheet of the map for each road: what it is called, what is said of it, and where each castle stands along it (percent of the map's width and height). */
+interface Sheet {
+  name: string;
+  /** Before a seal is earned, and once every castle on it is down. */
+  begin: string;
+  over: string;
+  stops: Array<[number, number]>;
+  seed: number;
+  river: string;
+  /** Woods among the hills (0 to 1), and a river with no water in it. */
+  woods: number;
+  dry: boolean;
+}
+const SHEETS: Sheet[] = [
+  {
+    name: "The march",
+    begin: "Eight lords hold the valley road. We are going to the end of it.",
+    over: "Every castle on the road is down. Fight any of them again for the seals you missed.",
+    stops: [[8, 74], [21, 46], [34, 70], [46, 38], [58, 66], [70, 34], [82, 62], [93, 28]],
+    seed: 41,
+    river: "M548 -30C530 60 612 96 596 170s-88 96-70 170 66 80 50 150",
+    woods: 0.55,
+    dry: false,
+  },
+  {
+    name: "The dry year",
+    begin: "It has not rained since the Baron fell. Four castles, all of them kindling, and the ground like a skittle alley.",
+    over: "Every castle on this road is ash, or damp. Fight any of them again for the seals you missed.",
+    stops: [[13, 40], [38, 70], [62, 36], [87, 62]],
+    seed: 977,
+    river: "M250 -30C268 70 196 120 214 200s96 84 88 170-40 70-30 130",
+    woods: 0.2,
+    dry: true,
+  },
+];
 
 /** The country beside the road: hills, woods and a river, scattered the same way every time and clear of the castles. */
-function country(): string {
-  let seed = 41;
+function country(sheet: Sheet): string {
+  const STOPS = sheet.stops;
+  let seed = sheet.seed;
   const rnd = () => {
     seed = (Math.imul(seed, 1103515245) + 12345) & 0x7fffffff;
     return seed / 0x7fffffff;
@@ -70,7 +105,7 @@ function country(): string {
   const free = (x: number, y: number, r: number) => taken.every(([a, b, c]) => Math.hypot((x - a) * 1, (y - b) * 1.25) > c * 0.5 + r + 14);
   for (let k = 0, tries = 0; k < 30 && tries < 900; tries++) {
     const x = 14 + rnd() * 972, y = 34 + rnd() * 400;
-    const wood = rnd() < 0.55, r = wood ? 26 : 40;
+    const wood = rnd() < sheet.woods, r = wood ? 26 : 40;
     if (!free(x, y, r)) continue;
     taken.push([x, y, r * 1.5]);
     k++;
@@ -94,6 +129,8 @@ export class Front {
   page: Page | null = null;
   private level: Difficulty = "squire";
   private light = "day";
+  /** The march as the road was last drawn with (another of its sheets is turned up without asking the page). */
+  private known: March = {};
 
   constructor(host: HTMLElement, private on: (a: FrontAct) => void) {
     this.root.className = "front";
@@ -117,6 +154,7 @@ export class Front {
       if (act === "level" && blurb) blurb.textContent = AI_LEVELS[this.level].blurb;
       return;
     }
+    if (act === "sheet") return this.road(this.known, Number(b.dataset.v));
     if (act === "fight") this.on({ do: "fight", level: this.level, light: this.light });
     else if (act === "siege") this.on({ do: "siege", id: b.dataset.v! });
     else this.on({ do: act } as FrontAct);
@@ -151,16 +189,16 @@ export class Front {
   }
 
   title(m: March, o: { sound: boolean; today: { line: string; best: string; done: boolean } }) {
-    const next = SIEGES.find((s) => s.id === nextSiege(m))!;
-    const begun = SIEGES.some((s) => m[s.id]?.won || (m[s.id]?.tries ?? 0) > 0);
-    const over = SIEGES.every((s) => m[s.id]?.won);
+    const next = EVERY_SIEGE.find((s) => s.id === nextSiege(m))!;
+    const begun = EVERY_SIEGE.some((s) => m[s.id]?.won || (m[s.id]?.tries ?? 0) > 0);
+    const over = EVERY_SIEGE.every((s) => m[s.id]?.won), second = !over && walked(m, 0);
     this.open(
       "title",
       `<div class="fp-sheet">
         <h1 class="fp-mark">Keepfall</h1>
-        <p class="fp-sub">Eight castles, one road, and a great deal of powder</p>
+        <p class="fp-sub">Twelve castles, two roads, and a great deal of powder</p>
         <nav class="fp-nav">
-          <button data-do="road" data-first><b>${begun ? "The march" : "Begin the march"}</b><span>${over ? `The whole road, with ${sealsWon(m)} of ${SIEGES.length * 3} seals` : begun ? `Next: ${next.name}` : "A campaign in eight short sieges"}</span></button>
+          <button data-do="road" data-first><b>${second ? "The dry year" : begun ? "The march" : "Begin the march"}</b><span>${over ? `Both roads, with ${sealsWon(m)} of ${EVERY_SIEGE.length * 3} seals` : begun ? `Next: ${next.name}` : "A campaign in twelve short sieges"}</span></button>
           <button data-do="today"><b>Today's siege</b><span>${o.today.done ? o.today.best : o.today.line}</span></button>
           <button data-do="skirmish"><b>Skirmish</b><span>A full match against a castle of your choosing</span></button>
           <button data-do="online"><b>Against a friend</b><span>The same match, two screens</span></button>
@@ -171,22 +209,26 @@ export class Front {
     );
   }
 
-  road(m: March) {
+  /** The road, or the sheet of it asked for (without one: the sheet the next siege is on). */
+  road(m: March, sheet?: number) {
+    this.known = m;
     const next = nextSiege(m);
-    const all = SIEGES.every((s) => m[s.id]?.won);
-    const pts = STOPS.map(([x, y]) => [x * 10, y * 4.6]);
+    const k = sheet !== undefined && ROADS[sheet] ? sheet : roadOf(next);
+    const S = SHEETS[k], road = ROADS[k], open2 = walked(m, 0);
+    const all = walked(m, k);
+    const pts = S.stops.map(([x, y]) => [x * 10, y * 4.6]);
     let d = `M -40 ${pts[0][1] + 34} C 0 ${pts[0][1] + 30}, 30 ${pts[0][1]}, ${pts[0][0]} ${pts[0][1]}`;
     let trod = d;
     for (let i = 1; i < pts.length; i++) {
       const [ax, ay] = pts[i - 1], [bx, by] = pts[i];
       const seg = ` C ${ax + 74} ${ay}, ${bx - 74} ${by}, ${bx} ${by}`;
       d += seg;
-      if (unlocked(m, SIEGES[i].id)) trod += seg;
+      if (unlocked(m, road[i].id)) trod += seg;
     }
-    const stops = SIEGES.map((s, i) => {
+    const stops = road.map((s, i) => {
       const r = m[s.id], open = unlocked(m, s.id), here = s.id === next && !all;
-      const [x, y] = STOPS[i];
-      return `<button class="stop${open ? "" : " shut"}${here ? " here" : ""}${r?.won ? " won" : ""}" style="left:${x}%;top:${y}%;--cloth:${hex(s.lord.cloth)}" data-do="siege" data-v="${s.id}" ${open ? "" : "disabled"} ${here || (all && i === SIEGES.length - 1) ? "data-first" : ""}>
+      const [x, y] = S.stops[i];
+      return `<button class="stop${open ? "" : " shut"}${here ? " here" : ""}${r?.won ? " won" : ""}" style="left:${x}%;top:${y}%;--cloth:${hex(s.lord.cloth)}" data-do="siege" data-v="${s.id}" ${open ? "" : "disabled"} ${here || (all && i === road.length - 1) ? "data-first" : ""}>
         ${castleArt(hex(s.lord.cloth), !!r?.won)}
         <span class="stop-n">${numeral(s.n)}</span>
         <span class="stop-name">${s.name}</span>
@@ -197,9 +239,10 @@ export class Front {
     this.open(
       "road",
       `<div class="fp-map">
-        <header><h2>The march</h2><p>${all ? "Every castle on the road is down. Fight any of them again for the seals you missed." : sealsWon(m) > 0 ? `${sealsWon(m)} of ${SIEGES.length * 3} seals so far` : "Eight lords hold the valley road. We are going to the end of it."}</p></header>
-        <div class="map-sheet">
-          <svg class="map-road" viewBox="0 0 1000 460" preserveAspectRatio="none" aria-hidden="true"><path d="${country()}" class="land"/><path d="M548 -30C530 60 612 96 596 170s-88 96-70 170 66 80 50 150" class="river"/><path d="${d}" class="all"/><path d="${trod}" class="trod"/></svg>
+        <header><h2>${S.name}</h2><p>${all ? S.over : sealsWon(m, k) > 0 ? `${sealsWon(m, k)} of ${road.length * 3} seals so far` : S.begin}</p>
+          <nav class="fp-sheets" aria-label="Roads">${SHEETS.map((q, i) => `<button data-do="sheet" data-v="${i}" aria-pressed="${i === k}" ${i > 0 && !open2 ? 'disabled title="Once the first road is walked"' : ""}>${q.name}</button>`).join("")}</nav></header>
+        <div class="map-sheet${S.dry ? " dry" : ""}">
+          <svg class="map-road" viewBox="0 0 1000 460" preserveAspectRatio="none" aria-hidden="true"><path d="${country(S)}" class="land"/><path d="${S.river}" class="river"/><path d="${d}" class="all"/><path d="${trod}" class="trod"/></svg>
           ${stops}
         </div>
         <footer><button class="quiet" data-do="title">Back</button></footer>
@@ -251,7 +294,7 @@ export class Front {
         ${e.last ? `<p class="fp-tip">${e.last}</p>` : ""}
         ${e.today?.share ? `<p class="fp-share"><span>${e.today.share}</span><button data-do="copy">Copy</button></p>` : ""}
         ${e.tip ? `<p class="fp-tip">${e.tip}</p>` : ""}
-        <p class="fp-go">${e.last ? '<button class="big" data-do="road" data-first>The road behind you</button><button class="quiet" data-do="again">Fight it again</button><button class="quiet" data-do="title">Leave the field</button>' : e.onward ? '<button class="big" data-do="next" data-first>Onward</button><button class="quiet" data-do="again">Fight it again</button>' : `<button class="big" data-do="again" data-first>${e.won ? "Fight it again" : "Once more"}</button>`}${e.last ? "" : s && !e.today ? '<button class="quiet" data-do="road">The road</button>' : '<button class="quiet" data-do="title">Leave the field</button>'}</p>
+        <p class="fp-go">${e.last ? '<button class="big" data-do="road" data-first>${e.more ? "The next road" : "The road behind you"}</button><button class="quiet" data-do="again">Fight it again</button><button class="quiet" data-do="title">Leave the field</button>' : e.onward ? '<button class="big" data-do="next" data-first>Onward</button><button class="quiet" data-do="again">Fight it again</button>' : `<button class="big" data-do="again" data-first>${e.won ? "Fight it again" : "Once more"}</button>`}${e.last ? "" : s && !e.today ? '<button class="quiet" data-do="road">The road</button>' : '<button class="quiet" data-do="title">Leave the field</button>'}</p>
         ${e.today ? this.weekHtml(e.today.week) : ""}
         <p class="fp-foot">${e.film ? '<button data-do="film">Watch the film</button>' : e.replay ? '<button data-do="last">Watch the last blow</button>' : ""}<button data-do="photo">Take a picture</button><button data-do="numbers">All the numbers</button></p>
       </div>`,

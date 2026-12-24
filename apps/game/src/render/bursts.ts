@@ -86,6 +86,8 @@ export interface BurstConfig {
   clearAim?: boolean;
   /** Particles below this height vanish (droplets falling back into the water). */
   sink?: number;
+  /** Smoke off a fire: lit from beneath while it is young, this strongly. */
+  under?: number;
 }
 
 /** The flash light of muzzles and bursts, for particles that should glow near it. */
@@ -242,7 +244,11 @@ export class Burst {
       // Dark smoke swallows most of the light that falls on it; dust gives it back.
       const tone: N = mix(1.0 - 0.52 * L, 1.0 + 0.16 * L, lit);
       const warm: N = vec3(1.0, 0.42, 0.14).mul(vFlash).mul(puff.light.mul(0.8).add(0.3)).mul(base.mul(1.5).add(0.05));
-      return vec4(base.mul(WEATHER.air).mul(tone).mul(cfg.glow).add(warm), 1.0);
+      const out: N = base.mul(WEATHER.air).mul(tone).mul(cfg.glow).add(warm);
+      if (!cfg.under) return vec4(out, 1.0);
+      // (By night the fire is most of the light it gets, and it shows from farther up.)
+      const below: N = clamp(puff.normal.y.mul(-0.7).add(0.55), 0.0, 1.0).mul(float(1).sub(smoothstep(0.0, WEATHER.night.mul(0.28).add(0.2), vAge))).mul(WEATHER.night.mul(0.35).add(1));
+      return vec4(out.add(vec3(1.0, 0.3, 0.05).mul(below.mul(below)).mul(cfg.under)), 1.0);
     })();
     const hole: N = clear && cfg.clearAim ? clear.hole() : float(1);
     m.opacityNode = Fn(() => {

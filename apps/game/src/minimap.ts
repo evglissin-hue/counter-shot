@@ -189,6 +189,8 @@ export interface MinimapState {
   organs?: [Array<{ up: boolean; keeper?: boolean }>, Array<{ up: boolean; keeper?: boolean }>] | null;
   /** 3.2: your team's marks (world x, z and number): a chalk-white circled number. Never the other side's. */
   marks?: Array<{ n: number; x: number; z: number }>;
+  /** 3.7: what burns, by where it is: a small flame at each heart of it, bigger the more burns there. */
+  fires?: ReadonlyArray<{ x: number; z: number; heat: number }>;
 }
 
 interface Plate {
@@ -460,6 +462,7 @@ export class Minimap {
     // Their castle above, yours below (castle index c = team).
     for (const c of [(1 - me) as 0 | 1, me]) this.castle(st, c, now);
     for (const c of [0, 1] as const) this.stormRing(st, c, now);
+    this.fires(st, now);
     this.guns(st);
     const counts = this.men(st, dt);
     this.marks(st);
@@ -998,6 +1001,30 @@ export class Minimap {
   }
 
   /** 3.2: your marks, each a chalk-white circle (about 14 px across) with its number in it: the same chalk as the sight's, not a team colour. */
+  private fires(st: MinimapState, now: number) {
+    if (!st.fires?.length) return;
+    const ctx = this.ctx!, sg = getSigns();
+    const tmp = [0, 0];
+    for (const [i, f] of st.fires.entries()) {
+      if (i >= 10 || f.heat < 0.3) break;
+      Minimap.px(st.me, f.x, f.z, tmp);
+      const s = Math.min(1.5, 0.62 + 0.24 * Math.sqrt(f.heat)) * (1 + 0.08 * Math.sin(now * 0.011 + i * 2.1));
+      ctx.save();
+      ctx.translate(tmp[0], tmp[1]);
+      ctx.scale(s, s);
+      ctx.fillStyle = "#ff7a22";
+      ctx.strokeStyle = "rgba(46, 14, 4, 0.85)";
+      ctx.lineWidth = 1.4;
+      ctx.stroke(sg.flame);
+      ctx.fill(sg.flame);
+      ctx.translate(0, 2);
+      ctx.scale(0.5, 0.5);
+      ctx.fillStyle = "#ffe09a";
+      ctx.fill(sg.flame);
+      ctx.restore();
+    }
+  }
+
   private marks(st: MinimapState) {
     if (!st.marks || st.marks.length === 0) return;
     const ctx = this.ctx!;

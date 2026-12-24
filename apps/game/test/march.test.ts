@@ -1,10 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { dailyId, dailySiege, honourHeld, SIEGES } from "@keepfall/content";
+import { dailyId, dailySiege, DRY, EVERY_SIEGE, honourHeld, SIEGES } from "@keepfall/content";
 import { readingTime, reword, talkOf, Voice } from "../src/march/voice";
 import { BEATS, Beats, muted, pressWords, type BeatCtx, type Fall } from "../src/march/beats";
 import { Hints, type HintCtx } from "../src/march/hints";
-import { loadMarch, MARCH_KEY, nextSiege, numeral, record, saveMarch, sealsWon, unlocked } from "../src/march/progress";
+import { loadMarch, MARCH_KEY, nextSiege, numeral, record, roadOf, saveMarch, sealsWon, siegeAfter, unlocked, walked } from "../src/march/progress";
 import { chargeFor, onArc } from "../src/march/charge";
 import { bestLine, DAILY_KEY, dateWords, dayLine, loadDays, recordDay, saveDays, shareLine, week } from "../src/march/today";
 import type { MatchInfo } from "../src/protocol";
@@ -56,7 +56,7 @@ test("the same thing is not said twice in a row, and what has waited too long is
 });
 
 test("no line is up for less than it takes to read", () => {
-  for (const s of SIEGES) for (const b of BEATS[s.id]) for (const t of typeof b.say === "string" ? [b.say] : b.say) assert.ok(readingTime(t) >= 1500 + Math.min(6000, t.length * 40), t);
+  for (const s of EVERY_SIEGE) for (const b of BEATS[s.id]) for (const t of typeof b.say === "string" ? [b.say] : b.say) assert.ok(readingTime(t) >= 1500 + Math.min(6000, t.length * 40), t);
 });
 
 test("the game's notes come out in his words, or not at all", () => {
@@ -108,11 +108,11 @@ test("the more often a thing has been said, the longer until it is said again", 
 // ---- the beats ------------------------------------------------------------------------
 
 const info = (o: Partial<MatchInfo> = {}) => ({ tick: 0, shots: [0, 0], canMark: [], gateOpen: [false, false], order: 1, siege: { done: 0, need: 2, honours: [0, 0, 0] }, ...o }) as unknown as MatchInfo;
-const ctx = (o: Partial<Omit<BeatCtx, "since">> = {}): Omit<BeatCtx, "since"> => ({ t: 1, idle: 0, shots: 0, info: info(), me: 1, foe: 0, gun: "longGun", view: "sight", fall: null, keepHolds: 1, ...o });
+const ctx = (o: Partial<Omit<BeatCtx, "since">> = {}): Omit<BeatCtx, "since"> => ({ t: 1, idle: 0, shots: 0, info: info(), me: 1, foe: 0, gun: "longGun", view: "sight", fall: null, keepHolds: 1, skipped: 0, ...o });
 const fell = (over: number, right: number, y = 0): Fall => ({ weapon: "longGun", over, right, y, n: 1 });
 
 test("every siege has a good morning, and none of his lines has a dash or runs on", () => {
-  for (const id of [...SIEGES.map((s) => s.id), "daily", "squire", "knight", "warlord", "friend"]) {
+  for (const id of [...EVERY_SIEGE.map((s) => s.id), "daily", "squire", "knight", "warlord", "friend"]) {
     const list = BEATS[id];
     assert.ok(list?.some((b) => b.id === "hello"), id);
     for (const b of list) for (const t of typeof b.say === "string" ? [b.say] : b.say) {
@@ -156,7 +156,7 @@ test("the gate: he gives the word once it is open, and again if nobody moves", (
 
 // ---- the hints --------------------------------------------------------------------------
 
-const hint = (o: Partial<HintCtx> = {}): HintCtx => ({ t: 20, view: "sight", locked: true, touch: false, pad: false, keys: false, noMouse: false, gun: "longGun", loaded: true, shots: 0, guns: 4, shows: SIEGES[7].shows, canVolley: false, gold: 0, building: false, tableDue: true, ...o });
+const hint = (o: Partial<HintCtx> = {}): HintCtx => ({ t: 20, view: "sight", locked: true, touch: false, pad: false, keys: false, noMouse: false, gun: "longGun", loaded: true, shots: 0, guns: 4, shows: SIEGES[7].shows, round: false, canVolley: false, gold: 0, building: false, tableDue: true, ...o });
 
 test("one key at a time, gone once it has been used, and kept gone", () => {
   const s = store();
@@ -228,12 +228,54 @@ test("junk in the browser's store is a fresh march, not a broken one", () => {
   saveMarch(blocked, loadMarch(blocked));
 });
 
-test("the last castle stays the next one once all are down", () => {
+test("the second road opens where the first one ends, and the last castle stays the next one once all are down", () => {
   let m = loadMarch(null);
-  for (const s of SIEGES) m = record(m, s.id, { won: true, honours: [1, 1, 1], ticks: 60, shots: 1 }).march;
-  assert.equal(nextSiege(m), "keepfall");
-  assert.equal(sealsWon(m), 24);
-  assert.deepEqual([1, 4, 8].map(numeral), ["I", "IV", "VIII"]);
+  const win = (id: string) => (m = record(m, id, { won: true, honours: [1, 1, 1], ticks: 60, shots: 1 }).march);
+  for (const s of SIEGES) {
+    assert.ok(!unlocked(m, "timber") && !walked(m, 0), s.id);
+    win(s.id);
+  }
+  assert.ok(walked(m, 0) && !walked(m, 1) && unlocked(m, "timber") && !unlocked(m, "ninepins"));
+  assert.deepEqual([nextSiege(m), sealsWon(m), sealsWon(m, 0), sealsWon(m, 1)], ["timber", 24, 24, 0]);
+  assert.deepEqual([siegeAfter("toll"), siegeAfter("keepfall"), siegeAfter("ember"), siegeAfter("daily:1")], ["ford", "timber", null, null]);
+  assert.deepEqual([roadOf("keepfall"), roadOf("timber")], [0, 1]);
+  for (const s of DRY) win(s.id);
+  assert.deepEqual([nextSiege(m), sealsWon(m), walked(m, 1)], ["ember", 36, true]);
+  assert.deepEqual([1, 4, 8, 9, 12].map(numeral), ["I", "IV", "VIII", "IX", "XII"]);
+  // Somebody who had walked the first road before there was a second keeps every seal, and finds it open.
+  const s = store();
+  s.m.set(MARCH_KEY, JSON.stringify(Object.fromEntries(SIEGES.map((x) => [x.id, { won: true, seals: [true, false, true], best: 900, shots: 3, tries: 2 }]))));
+  const old = loadMarch(s);
+  assert.deepEqual([nextSiege(old), sealsWon(old), old.timber.won], ["timber", 16, false]);
+});
+
+test("the dry year: he teaches each new thing and says nothing of it before", () => {
+  const b = new Beats();
+  b.start("timber");
+  assert.match(b.due(ctx())[0].text, /oak, captain/);
+  assert.match(b.due(ctx({ t: 12 }))[0].text, /where the wind comes from/);
+  assert.match(b.due(ctx({ t: 14, shots: 1, fall: fell(0, 0, 3) }))[0].text, /That was stone/);
+  b.start("ninepins");
+  const kills = (done: number) => info({ siege: { done, need: 70, honours: [0, 0, 0] } } as Partial<MatchInfo>);
+  b.due(ctx({ info: kills(0) }));
+  assert.match(b.due(ctx({ t: 14, shots: 1, info: kills(1) }))[0].text, /Hit the road in front of them/);
+  assert.match(b.due(ctx({ t: 20, shots: 2, skipped: 1, info: kills(6) }))[0].text, /like a stone across a pond/);
+  assert.ok(b.due(ctx({ t: 30, skipped: 4, info: kills(35) })).some((x) => /Half of them down/.test(x.text)));
+  b.start("ember");
+  b.due(ctx());
+  assert.match(pressWords(b.due(ctx({ t: 40 })).map((x) => x.text).join(" "), false), /R changes what a gun is loaded with/);
+  for (const s of SIEGES) for (const x of BEATS[s.id]) assert.ok(!/hot shot|fire shell|\{round\}/i.test([x.say].flat().join(" ")), s.id);
+});
+
+test("the other round is hinted at only where a gun has one, and until it has been used", () => {
+  const h = new Hints(null);
+  for (let i = 0; i < 3; i++) h.use("fire"), h.use("guns");
+  const shows = DRY[0].shows;
+  assert.equal(h.next(hint({ shows, guns: 1 })), null);
+  assert.deepEqual(h.next(hint({ t: 21, shows, guns: 1, round: true }))?.keys, ["R"]);
+  assert.deepEqual(new Hints(null).next(hint({ t: 21, shows, guns: 1, round: true, touch: true, loaded: false }))?.keys, ["Tap"]);
+  h.use("round"), h.use("round");
+  assert.equal(h.next(hint({ t: 90, shows, guns: 1, round: true })), null);
 });
 
 // ---- the mortar's arc --------------------------------------------------------------------

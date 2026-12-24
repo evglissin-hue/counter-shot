@@ -28,7 +28,7 @@ import {
 } from "three/tsl";
 import type { CastleLayout } from "@keepfall/content";
 import { BrazierFires, pickBraziers } from "./brazierLogic";
-import { WEATHER, setLamps } from "./weather";
+import { WEATHER } from "./weather";
 import { fireColour } from "./billow";
 import { mergeGeometries } from "./geometry";
 import { getNoiseTexture } from "./noiseTexture";
@@ -70,6 +70,8 @@ export class Braziers {
   private timers: number[] = [];
   private time: N;
   private layout: CastleLayout | null = null;
+  /** The light they give the walls this frame (night only): GameRenderer hands it to the weather with the fires'. */
+  lamps: [number, number, number, number][] = [];
 
   constructor(time: N) {
     this.time = time;
@@ -237,15 +239,15 @@ export class Braziers {
   /** Light the walls by the fires that still burn, each flickering on its own beat (night only: by day it is lost in the sun). */
   private light(now: number) {
     const f = this.fires;
-    if (!f) return;
-    if (WEATHER.night.value < 0.01) return;
-    setLamps(
-      f.spots.map((s, i) => {
-        const ph = s.x * 1.7 + s.z * 2.3;
-        const k = 0.86 + 0.1 * Math.sin(now * 9 + ph) * Math.sin(now * 5.3 + ph * 2.1) + 0.04 * Math.sin(now * 23 + ph);
-        return [s.x, s.y + 0.7, s.z, f.lit[i] ? k * 2.6 : 0] as const;
-      }),
-    );
+    if (!f || WEATHER.night.value < 0.01) {
+      this.lamps = [];
+      return;
+    }
+    this.lamps = f.spots.map((s, i) => {
+      const ph = s.x * 1.7 + s.z * 2.3;
+      const k = 0.86 + 0.1 * Math.sin(now * 9 + ph) * Math.sin(now * 5.3 + ph * 2.1) + 0.04 * Math.sin(now * 23 + ph);
+      return [s.x, s.y + 0.7, s.z, f.lit[i] ? k * 2.6 : 0] as [number, number, number, number];
+    });
   }
 
   /** Once a frame: each lit brazier lets out a puff of thin smoke now and then, and lights what is near it at night. */
