@@ -7,7 +7,7 @@
 // marker). The barrel turns at the gun's own rates, it waits for the reload,
 // and it waits to see where a shot came down before it fires again.
 
-import { BRIDGES, BUILDING_KINDS, crewPostXZ, keepStructure, MID_Z, ORGAN_KINDS, MUSTER, REGISTER, SLOTS_PER_CASTLE, shotCost, structureList, weaponOf, type AiLevel, type Emplacement, type WeaponDef, type WeaponKind } from "@keepfall/content";
+import { BRIDGES, BUILDING_KINDS, crewPostXZ, ROUNDS, keepStructure, MID_Z, ORGAN_KINDS, MUSTER, PLOTS, REGISTER, SLOTS_PER_CASTLE, shotCost, structureList, tinder, weaponOf, type AiLevel, type Emplacement, type WeaponDef, type WeaponKind } from "@keepfall/content";
 import { DPI, dcos, dsin, dsqrt, Rng } from "@keepfall/core";
 import { clampAim, clearOfCastle, DEFAULT_SIM, solveAim, Spin, StaticState, stepAim, type AimSolution, type AimState } from "@keepfall/sim";
 import { firstSlot, type Match, type MatchInput } from "@keepfall/rules";
@@ -131,6 +131,7 @@ const GATE_RENEW = 30 * 60;
 export const RAID_STOCK = 80;
 /** 3.5: the building kind number of a spotter's tower. */
 const SPOTTER = BUILDING_KINDS.indexOf("spotter");
+const MAGAZINE = BUILDING_KINDS.indexOf("magazine");
 /** 3.5: the enemy's men in the field must be at least this many times its own, and at least ORGAN_MEN, for it to go after the roof and mast. */
 const MAST_RATIO = 1.5;
 const ORGAN_MEN = 6;
@@ -188,6 +189,8 @@ export class Gunner {
     private cutRng: Rng = new Rng(0x6b656570 + team),
     /** 3.5: its own stream for choosing to go after an organ (so the draws of its other choices stay as they were). */
     private organRng: Rng = new Rng(0x6f726761 + team),
+    /** 3.7: its own stream for choosing the other round (so the draws of its other choices stay as they were). */
+    private fireRng: Rng = new Rng(0x66697265 + team),
   ) {
     // No shot by hand before its warm-up is over (it takes and lays its gun meanwhile).
     this.readyAt = L.warmup;
@@ -375,7 +378,8 @@ export class Gunner {
     if (this.flight || tick < this.readyAt || this.m.world.reload[e.id] > 0) return;
     const dy = a.yaw - this.lay.yaw, dp = a.pitch - this.lay.pitch;
     if (dy > ON_MARK || dy < -ON_MARK || dp > ON_MARK || dp < -ON_MARK) return;
-    this.send(tick, { kind: "fire", emplacement: e.id, yaw: a.yaw, pitch: a.pitch, charge: this.lay.charge, fuse: 0, spin: Spin.None });
+    const round = this.roundOf(e, this.target);
+    this.send(tick, { kind: "fire", emplacement: e.id, yaw: a.yaw, pitch: a.pitch, charge: this.lay.charge, fuse: 0, spin: Spin.None, ...(round ? { round } : {}) });
     this.sentYaw = a.yaw;
     this.sentPitch = a.pitch;
     this.shotsFired++;
@@ -572,6 +576,7 @@ export class Gunner {
       const e = this.soonest("mortar", t.x, t.y, t.z);
       if (e && this.readyIn(e) < 5 * 60) pick = { e, t };
     }
+    if (!pick && L.arson > 0 && this.fireRng.next() < L.arson) pick = this.arsonPick();
     if (!pick && L.counter > 0 && tick >= this.counterUntil && this.rng.next() < L.counter) {
       // After M5: the gun that has been hitting it. On a wall or a tower its crew is swept off by the chain shot; a mortar in its pit takes a shell.
       const g = this.threat(tick);
@@ -625,10 +630,51 @@ export class Gunner {
     this.lay = null;
   }
 
+  /**
+   * 3.7: which round for this shot, from a Knight up, once its castle can make the other: a fire shell on a house or the
+   * masons, hot shot at the keep's upper floors once the wall in front of them is open (against whole stone it only cools).
+   * Never near a bridge: it never aims at one, and a road that burns is shut to its own waves too.
+   */
+  private roundOf(e: Emplacement, t: Target): 0 | 1 {
+    const w = this.m.world, def = ROUNDS[e.weapon];
+    if (!def || this.L.fire <= 0 || !w.roundFor(e, 1)) return 0;
+    if (w.carriers && !w.carriers.canPay(e.id, def.powder)) return 0;
+    if (e.weapon === "mortar") {
+      if (t.key < Aim.Raid || t.key > Aim.Masons) return 0;
+    } else {
+      if (t.key !== Aim.Keep) return 0;
+      this.nearIds.length = 0;
+      w.castle.standingNear(t.x, t.y, t.z, 1.6, this.nearIds);
+      let wall = 0;
+      const L = w.castle.layout.stones;
+      for (const id of this.nearIds) if (L[id].part === "keep" && L[id].castle === this.foe && (L[id].x - t.x) * (L[id].x - t.x) + (L[id].y - t.y) * (L[id].y - t.y) + (L[id].z - t.z) * (L[id].z - t.z) < 1.6 * 1.6) wall++;
+      if (wall > 2) return 0;
+    }
+    return this.fireRng.next() < this.L.fire ? 1 : 0;
+  }
+
+  /** 3.7: the plot whose house it means to burn down (-1: none yet). */
+  private house = -1;
+
+  /** 3.7: a fire shell for one of their houses that still has timber to burn, but not for the magazine: that is no fire but a bang (Dame Ember's habit: see `arson`). */
+  private arsonPick(): { e: Emplacement; t: Target } | null {
+    const w = this.m.world, foe = this.foe, F = w.fire;
+    if (!F || !this.guns("mortar").some((e) => w.roundFor(e, 1) && w.reload[e.id] < 90)) return null;
+    const c = w.castle, left = new Array<number>(PLOTS.length).fill(0);
+    for (const s of c.layout.stones) if (s.castle === foe && s.plot !== undefined && s.building !== MAGAZINE && !c.dynamic[s.id] && tinder(s) && !F.burning(s.id)) left[s.plot]++;
+    const plots = left.flatMap((n, p) => (n >= 8 ? [p] : []));
+    if (!plots.length) return null;
+    // The house she is at until it is done with (each shell on it is laid better than the last), then another.
+    if (!plots.includes(this.house)) this.house = plots[(this.fireRng.next() * plots.length) | 0];
+    const p = this.house, at = V.plotTarget(foe, p);
+    const e = this.soonest("mortar", at.x, at.y, at.z);
+    return e && w.reload[e.id] < 90 ? { e, t: { key: Aim.Raid + p, x: at.x, y: at.y, z: at.z, vx: 0, vz: 0 } } : null;
+  }
+
   /** What a loaded mortar shells: the keep's floor under the banner, or a raid. */
   private shellTarget(): Target {
     const foe = this.foe, m = this.m;
-    if (this.L.raids && this.rng.next() < 0.3) {
+    if (this.L.raids && this.rng.next() < this.L.raidShare) {
       // 3.3: the magazine first when its kegs stand in plain sight at 80 charges or more; then mills (its gold),
       // barracks (its waves) and the Foundry; or the masons putting the keep back.
       const stock = m.world.carriers?.status(foe).stock ?? 0;

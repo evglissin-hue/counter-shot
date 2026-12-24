@@ -11,6 +11,8 @@ export const enum ProjectileKind {
   Shell = 1, // mortar shell (fuse lit)
   Chain = 2, // one ball of a chain-shot pair
   Grape = 3, // grapeshot pellet
+  Hot = 4, // 3.7: long gun shot, red from the furnace
+  Fire = 5, // 3.7: mortar shell full of pitch
 }
 
 /** Projectiles: [kind, shot id, x, y, z, radius, vx, vy, vz]. A shot id matches its Muzzle event. */
@@ -26,7 +28,7 @@ export const CHAIN_STRIDE = 6;
  * (a ladder or the rope inside), 7 raising a ladder, 8 a sapper setting his
  * keg, 9 a musketeer with his musket up, 10 a powder boy with a keg on his
  * shoulder (walking or standing), 11 a powder boy hoisting a keg up to its
- * gun; act counts ticks since its last blow (or mallet stroke, or shot) began
+ * gun, 12 (3.7) a mason throwing water; act counts ticks since its last blow (or mallet stroke, or shot) began
  * (a hoist: ticks into it). Unit is content's Unit (0 pikeman, 1 mason, 2
  * ladder crew, 3 sapper, 4 musketeer, 5 powder boy).
  */
@@ -58,6 +60,12 @@ export const LADDER_STRIDE = 10;
  * goes; the work spot is where its masons stand (the hoist's foot).
  */
 export const WORKS_STRIDE = 8;
+
+/**
+ * 3.7: what burns: [stone id, x, y, z, how hard (0..1), fuel left (0..1)]. x, y, z is the piece's middle where it is now.
+ * Id -1: burning pitch; -2: a hot ball where it lies.
+ */
+export const FIRE_STRIDE = 6;
 
 /** Ragdoll parts: [minionId, part, x, y, z, qx, qy, qz, qw]. Part shapes are in MINION_PARTS. */
 export const PART_STRIDE = 9;
@@ -138,6 +146,18 @@ export const enum EventKind {
   HouseholdUp = 34,
   /** 3.6: a team's reserve has run dry (a: team), or gained one (b: 1) back from none. */
   Reserve = 35,
+  /** 3.7: [kind, stone id, x, y, z]: a piece of timber caught fire. */
+  Lit = 36,
+  /** 3.7: [kind, stone id, x, y, z]: a piece burnt through and is ash; x, y, z is where it was. */
+  Ash = 37,
+  /** 3.7: [kind, stone id, x, y, z]: masons put a burning piece out. */
+  Doused = 38,
+  /** 3.7: [kind, mason (minion id), x, y, z]: a mason threw a bucket of water at x, y, z. */
+  Bucket = 39,
+  /** 3.7: [kind, x, y, z, reach]: a fire shell burst. */
+  Flare = 40,
+  /** 3.7: [kind, x, y, z, speed (m/s; negative off water)]: a round shot skipped. */
+  Skip = 41,
 }
 export const EVENT_STRIDE = 5;
 
@@ -195,6 +215,9 @@ export interface FrameData {
   /** Kegs burning at the foot of a wall (M3, KEG_STRIDE each). */
   kegs: Float32Array;
   kegCount: number;
+  /** 3.7: what burns (FIRE_STRIDE each). */
+  fires: Float32Array;
+  fireCount: number;
 }
 
 /** Ragdoll body parts: capsule half-length (between sphere centres) and radius, in metres. */

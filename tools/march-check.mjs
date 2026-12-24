@@ -1,16 +1,16 @@
 // Phase 4: the page from the title to a siege's end and through a skirmish, in headless Chromium (software rendering, Low).
-// It walks the way a player does: title, road, a siege's order, the field, its last page, onward; today's siege; a
-// skirmish with the build menu, the war table's orders by button and by key, the household, pause, settings and a picture; a saved
+// It walks the way a player does: title, road, a siege's order, the field, its last page, onward; the second road and its
+// first siege, burnt down; today's siege; a skirmish with the build menu, the war table's orders by button and by key, the household, pause, settings and a picture; a saved
 // siege watched again; and the same first siege on a phone. Every step is an "ok" or a "FAIL"; exits 1 if anything failed.
 // It takes the place of the old HUD's tools (hud-check, orders-check, guided-check, first-match-shots, overview-shots).
-// Screenshots: tools/.shots/march-*.png. Usage: PORT=5320 node tools/march-check.mjs [only=march,today,skirmish,replay,phone]
+// Screenshots: tools/.shots/march-*.png. Usage: PORT=5320 node tools/march-check.mjs [only=march,dry,today,skirmish,replay,phone]
 import { createServer } from "vite";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { mkdirSync } from "node:fs";
 
 const PORT = Number(process.env.PORT) || 5320;
-const only = (process.argv.find((a) => a.startsWith("only=")) ?? "only=march,today,skirmish,replay,phone").slice(5).split(",");
+const only = (process.argv.find((a) => a.startsWith("only=")) ?? "only=march,dry,today,skirmish,replay,phone").slice(5).split(",");
 const require = createRequire(import.meta.url);
 const { chromium } = require("playwright");
 const root = fileURLToPath(new URL("../apps/game", import.meta.url));
@@ -106,6 +106,49 @@ if (only.includes("march")) {
   ok("and Esc goes back to the last page", await matchIs(page, () => document.body.dataset.page === "end" && document.getElementById("photo").hidden));
   await press(page, "next");
   ok("onward is the next castle", (await text(page, ".front h2")) === "The Ford");
+  await page.context().close();
+}
+
+// ---- the second road (3.7) ---------------------------------------------------------------------
+const walked = JSON.stringify(Object.fromEntries(["toll", "ford", "powder", "gate", "brothers", "winter", "quoin", "keepfall"].map((id) => [id, { won: true, seals: [true, false, false], best: 3000, shots: 5, tries: 1 }])));
+if (only.includes("dry")) {
+  const page = await open("webgl-low", { "keepfall.march": walked });
+  const stops = () => S(page, () => [...document.querySelectorAll(".stop")].map((b) => (b.disabled ? 0 : 1)).join(""));
+  ok("with the first road walked, the title goes on to the second", (await text(page, '.front [data-do="road"] b')) === "The dry year");
+  await press(page, "road");
+  ok("it is a sheet of its own, with one castle open", (await stops()) === "1000", await stops());
+  await shot(page, "dry-road");
+  await S(page, () => document.querySelector('.front [data-do="sheet"][data-v="0"]').click());
+  ok("the first road is a tab away, open all along", (await stops()) === "11111111", await stops());
+  await S(page, () => document.querySelector('.front [data-do="sheet"][data-v="1"]').click());
+  await S(page, () => document.querySelector('.stop[data-v="timber"]').click());
+  ok("the timber yard's order opens", (await text(page, ".front h2")) === "The Timber Yard");
+  await fieldReady(page);
+  await shot(page, "dry-brief");
+  await press(page, "field");
+  ok("a count of timbers to burn, none yet", await matchIs(page, () => document.querySelector(".f-goal.share b")?.textContent === "0" && document.querySelector(".f-goal.share small")?.textContent === "of 45"));
+  ok("a flame by the gun: it is loaded hot", await matchIs(page, () => !!document.querySelector(".gt-round.lit") && window.__sandbox.rounds[0].now === 1));
+  await page.keyboard.press("KeyR");
+  ok("R loads it cold", await matchIs(page, () => !document.querySelector(".gt-round.lit") && !!document.querySelector(".gt-round") && window.__sandbox.rounds[0].now === 0));
+  await page.keyboard.press("KeyR");
+  ok("and hot again", await matchIs(page, () => !!document.querySelector(".gt-round.lit") && window.__sandbox.rounds[0].now === 1));
+  // Along the gallery until enough of it is alight, then wait for it: no more than a player does.
+  let shots = 0;
+  for (const x of [-9, 3, 12, -3, 8, -12, 0, 6]) {
+    await matchIs(page, () => window.__sandbox.reload[0] <= 0 || !!window.__sandbox.match.result);
+    if (await S(page, () => !!window.__sandbox.match.result)) break;
+    await S(page, (x) => window.__sandbox.aimAtPoint(0, x, 8.7, -16.6), x);
+    await sleep(300);
+    await page.keyboard.press("Space");
+    shots++;
+    if (shots === 1) ok("a hot shot sets his timber alight", await matchIs(page, () => window.__sandbox.renderer.fireView.burning > 0));
+    if (shots === 2) await shot(page, "dry-field");
+  }
+  ok("the count climbs as it burns", await matchIs(page, () => Number(document.querySelector(".f-goal.share b")?.textContent) > 5 || !!window.__sandbox.match.result));
+  ok("and the yard burnt down is a siege won", (await toTheEnd(page)) && (await text(page, ".front h2")) === "Taken");
+  await shot(page, "dry-end");
+  await press(page, "next");
+  ok("onward is the next castle of the same road", (await text(page, ".front h2")) === "Ninepins");
   await page.context().close();
 }
 
@@ -224,8 +267,7 @@ if (only.includes("phone")) {
     await fieldReady(page);
     ok(`${name}: the way on is in reach`, await S(page, () => { const r = document.querySelector('.front [data-do="field"]').getBoundingClientRect(); return r.bottom <= innerHeight + 1 && r.top >= 0; }));
     await press(page, "field");
-    await sleep(2500);
-    ok(`${name}: a red button and a glass`, (await seen(page, ".f-trigger")) && (await seen(page, ".f-glass")));
+    ok(`${name}: a red button and a glass`, await matchIs(page, () => [".f-trigger", ".f-glass"].every((q) => { const e = document.querySelector(q); return !!e && e.getClientRects().length > 0 && getComputedStyle(e).visibility !== "hidden"; })));
     const before = await S(page, () => window.__sandbox.knock.aims[0].yaw);
     const touch = await page.context().newCDPSession(page);
     const point = (type, x, y) => touch.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x, y, id: 1 }] });
@@ -244,6 +286,16 @@ if (only.includes("phone")) {
     await shot(page, `phone-${w}`);
     await page.context().close();
   }
+  // 3.7: no R on a phone: the gun you are at, tapped, takes its other round.
+  const page = await open("siege=timber-webgl-low-touch", {}, { viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true });
+  ok("on a phone the gun shows its flame", await matchIs(page, () => !!document.querySelector(".gt-round.lit")));
+  const tap = async () => { const r = await page.locator(".gt:has(.gt-round)").boundingBox(); await page.touchscreen.tap(r.x + r.width / 2, r.y + r.height / 2); };
+  await tap();
+  ok("a tap on it loads the other round", await matchIs(page, () => !!document.querySelector(".gt-round") && !document.querySelector(".gt-round.lit")));
+  await tap();
+  ok("and another the first again", await matchIs(page, () => !!document.querySelector(".gt-round.lit")));
+  await shot(page, "phone-dry");
+  await page.context().close();
 }
 
 ok("nothing went wrong in the console", errors.length === 0, errors.slice(0, 3).join(" | ").slice(0, 600));

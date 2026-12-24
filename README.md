@@ -1,10 +1,12 @@
 # Keepfall (working title)
 
-A physics-heavy 3D castle game for the browser. You aim siege guns in first person at castles of real masonry: down a road of eight short sieges, at a new castle every day, or in a full match against an AI or a friend with gold, buildings, repairs and three roads full of men.
+A physics-heavy 3D castle game for the browser. You aim siege guns in first person at castles of real masonry: down two roads of short sieges, at a new castle every day, or in a full match against an AI or a friend with gold, buildings, repairs and three roads full of men.
 
 ![The title page: the valley drawn as an engraving behind the words](docs/img/title.jpg)
 
 ![At the long gun: one line at the top, your guns along the bottom](docs/img/field.jpg)
+
+![The Timber Yard: hot shot, an oak gallery and a dry wind](docs/img/fire.jpg)
 
 ![The war table: a surveyor's map of the valley, your companies' road marked in red](docs/img/table.jpg)
 
@@ -14,7 +16,8 @@ Keepfall is a working title; the repo keeps the name counter-shot until the fina
 
 ## What is in it
 
-- **The march:** eight sieges, each with its own lord, light, order and three seals to earn. Each teaches one thing, so it is also the way in.
+- **The march:** twelve sieges down two roads, each with its own lord, light, order and three seals to earn. Each teaches one thing, so the first road is also the way in.
+- **Fire:** hot shot and fire shells light timber, the wind carries it along a wall and across a yard, gates burn open, floors char and fall, masons run with buckets. And a cannonball laid low skips along the road through a file of men.
 - **Today's siege:** one a day, drawn from the date and the same for everybody; the fewest shots win.
 - **Skirmish, a friend, the range:** a full match against an AI at three levels, in the light you choose or as the day turns; the same match against a friend online in lockstep; and every gun with nobody shooting back.
 - **One thing at a time:** at the guns you see the valley, your guns and one line; everything about running a castle is at the war table (Tab). Sergeant Tallow tells you the rest, one line at a time.
@@ -32,7 +35,7 @@ npm install
 npm run game:dev   # then open the address it prints
 ```
 
-The game is made for laptops (keyboard and mouse); it can be played on a phone too (drag to aim). Add `#siege=toll` (or `ford`, `powder`, `gate`, `brothers`, `winter`, `quoin`, `keepfall`), `#practice`, `#versus` or `#versus=warlord` to the address to skip the menu; `#net=local` plays a friend between two tabs, `#touch` shows a phone's controls, `#webgl` and `#low` force the renderer and the quality.
+The game is made for laptops (keyboard and mouse); it can be played on a phone too (drag to aim). Add `#siege=toll` (or `ford`, `powder`, `gate`, `brothers`, `winter`, `quoin`, `keepfall`, `timber`, `ninepins`, `chandler`, `ember`), `#practice`, `#versus` or `#versus=warlord` to the address to skip the menu; `#net=local` plays a friend between two tabs, `#touch` shows a phone's controls, `#webgl` and `#low` force the renderer and the quality.
 
 ## How it is built
 
@@ -40,7 +43,7 @@ The code is written by AI coding agents working from the owner's spec and playte
 
 ## Where things are
 
-- `SPEC.md`: the game spec (draft 0.12). `docs/phase-4.md`: the march and the painted world, the newest work: what they are, why, what was measured and what to ask the owner. `docs/plan.md`: decisions and findings. `docs/phase-1.md`: the Sandbox plan and its status. `docs/phase-2.md`: the plan for a full match versus the AI, its decisions and status. `docs/handoff.md`: a brief for the next session.
+- `SPEC.md`: the game spec (draft 0.13). `docs/phase-3/07-elements.md`: fire, the newest work. `docs/phase-4.md`: the march, the painted world and the dry year: what they are, why, what was measured and what to ask the owner. `docs/plan.md`: decisions and findings. `docs/phase-1.md`: the Sandbox plan and its status. `docs/phase-2.md`: the plan for a full match versus the AI, its decisions and status. `docs/handoff.md`: a brief for the next session.
 - `docs/phase-3.md`: the plan for what is built next (the parts of a match made to depend on each other): the targets, the order, the rules for every milestone. `docs/phase-3/`: a spec for each milestone (`01-observatory.md` to `13-two-seats.md`) and each track on the page (`show.md`: the kill cam, replays and the film; `steward.md`: orders typed and spoken; `look.md`: the visual rounds, with `minimap-mock.svg` as the minimap's target). `docs/future.md`: ideas kept for later and what was dropped.
 - `packages/`: DOM-free, deterministic code. `core` (maths, Rng, hashing), `content` (castles with the sturdy match keep, the valley map, weapons, the economy, buildings and guns, pikemen, sappers, musketeers and waves, repairs, the garrison, storming and ladders, the AI's levels and build plans, as data), `sim` (the Rapier simulation: masonry, bridges, buildings, projectiles, wind, terrain, minions, the nav grid, flow fields, the army, masons and repairs, ladders, gunnery, guns on their masonry, the chain shot's whirling chain), `rules` (the match: teams, gold, the clock, plots and buildings, guns and upgrades, barracks, orders, guns nobody rides, the garrison, repairs, storming, sudden death, surrender, who has won), `ai` (the AI castle: a player in the sim that sends the same inputs you do).
 - `apps/game`: the game page. `src/march/`: the pages (title, road, a siege's order, how it ended), all that shows at the guns, the sergeant's words, the hints, today's siege. `src/render/`: the renderer (eight lights, weather, the painted sheets and what is made of them, the engraver, the minions' procedural rig). `src/sim.worker.ts` runs the match, the AI or the lockstep. The war table, the build menu, the household, replays, the film, sound and music are beside them. Parts of the old HUD and the guided match's coach still run unseen.
@@ -59,7 +62,7 @@ node tools/game-shots.mjs  # screenshots of every camera view into tools/.shots/
 node tools/wave-shots.mjs  # a match on the real clock: waves forming up, meeting, fighting, at the gates
 node tools/estate-shots.mjs  # M3: buildings on the Practice range, then a match: a mill rising, the build wheel, sappers and musketeers
 node tools/online-check.mjs  # M5: two headless pages play each other through the lobby (lockstep must hold), then Versus AI
-node tools/march-check.mjs  # phase 4: the page walked the way a player does (title, road, a siege to its last page, today's siege, a skirmish with the ledger and the war table, a siege watched again, a phone both ways up): ok or FAIL a step; only=march,today,skirmish,replay,phone picks parts
+node tools/march-check.mjs  # phase 4: the page walked the way a player does (title, road, a siege to its last page, the second road and a yard burnt down, today's siege, a skirmish with the ledger and the war table, a siege watched again, a phone both ways up): ok or FAIL a step; only=march,dry,today,skirmish,replay,phone picks parts
 node tools/anim-shots.mjs  # contact sheets of the minions' animation on the renderer test page (gait, turning, fights, musket reload, sapper, climbing, a fall); --bench=200 times them
 node tools/guns-shots.mjs  # the mortar's spotter and charge ring, a chain shot silencing a gun, a tower gun falling with its masonry
 npx rolldown packages/ai/scripts/dead-ends.ts --format esm --platform node -o node_modules/.scratch/dead-ends.mjs && node node_modules/.scratch/dead-ends.mjs enemy=knight player=knight seed=21  # the dead-end hunt: an AI match that flags guns stuck out, slots that cannot be bought, idle gunners, hoarded gold

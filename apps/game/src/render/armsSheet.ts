@@ -28,7 +28,7 @@ export const ARMS = {
   key: 15,
 } as const;
 
-/** The lords of the march by name; anyone else draws a device by the letters of his. */
+/** The lords of both roads by name; anyone else draws a device by the letters of his. */
 const LORDS: Record<string, number> = {
   "Gaffer Pence": ARMS.coins,
   "Dame Oda Wick": ARMS.waves,
@@ -38,6 +38,11 @@ const LORDS: Record<string, number> = {
   "Marl of the Barns": ARMS.sheaf,
   "Master Quoin": ARMS.chevron,
   "The Baron of Keepfall": ARMS.tower,
+  // The dry year: two beams crossed, a file of men, a light, and a new moon to see by.
+  "Master Adze": ARMS.saltire,
+  "Sir Rupert Pace": ARMS.pale,
+  "Goodwife Taper": ARMS.star,
+  "Dame Ember Rook": ARMS.crescent,
 };
 const OTHERS = [ARMS.saltire, ARMS.cross, ARMS.star, ARMS.crescent, ARMS.pale, ARMS.fess, ARMS.key, ARMS.coins, ARMS.chevron, ARMS.waves];
 

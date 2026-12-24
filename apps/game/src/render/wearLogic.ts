@@ -4,9 +4,11 @@
 //  faces  bits 0..5: fresh (newly bared) faces in the stone's LOCAL frame, in
 //         the order +X, -X, +Y, -Y, +Z, -Z; bit 6 (64): "new stone", laid back
 //         by the masons.
-//  soot   0..1, scorch from shells, guns and kegs.
+//  soot   0..1, scorch from shells, guns, kegs and the smoke of a fire below;
+//         on timber 1 + how far it is charred (3.7: 1..2).
 //  crack  0..1, hairlines (blows held for now; milestone 3.4's crushing
-//         report will drive it through setCrack).
+//         report will drive it through setCrack); on timber that burns
+//         1 + how it glows (1..2).
 //  dust   0..1, a pale wash that halves every 90 s.
 //
 // Everything here is cosmetic and rendering-only. Work per frame is O(moving
@@ -26,6 +28,7 @@ export interface RestStone {
   material: string;
   shape: string;
   plot?: number;
+  part?: string;
 }
 
 export const FACE_NEW = 64;
@@ -108,8 +111,8 @@ export class WearModel {
   private resetPositions() {
     for (const s of this.stones) {
       this.cur[s.id * 3] = s.x;
-      // Plot buildings start out of sight until the sim raises them.
-      this.cur[s.id * 3 + 1] = s.plot !== undefined ? -1000 : s.y;
+      // Plot buildings start out of sight until the sim raises them, and galleries until a siege has them.
+      this.cur[s.id * 3 + 1] = s.plot !== undefined || s.part === "gallery" ? -1000 : s.y;
       this.cur[s.id * 3 + 2] = s.z;
     }
     this.gone.fill(0);
@@ -307,6 +310,9 @@ export class WearModel {
     if (id < 0 || id >= this.n) return;
     const o = id * WEAR_STRIDE;
     this.wear[o] = FACE_NEW;
+    // Timber that was burnt is new timber now.
+    if (this.wear[o + 1] > 1) this.wear[o + 1] = 0;
+    if (this.wear[o + 2] > 1) this.wear[o + 2] = 0;
     this.touch(id);
     this.gone[id] = 0;
     this.hold[id] = this.now + HOLD_SECONDS;
@@ -322,8 +328,8 @@ export class WearModel {
   raised(id: number) {
     if (id < 0 || id >= this.n) return;
     const o = id * WEAR_STRIDE;
-    if (this.wear[o] !== 0) {
-      this.wear[o] = 0;
+    if (this.wear[o] !== 0 || this.wear[o + 1] !== 0 || this.wear[o + 2] !== 0) {
+      this.wear[o] = this.wear[o + 1] = this.wear[o + 2] = 0;
       this.touch(id);
     }
   }
@@ -346,6 +352,31 @@ export class WearModel {
       const d = Math.hypot(c[id * 3] - x, c[id * 3 + 1] - y, c[id * 3 + 2] - z);
       if (d < R) this.addSoot(id, 0.8 * (1 - d / R), 1);
       if (d < C && !this.gone[id]) this.addCrack(id, 0.5 * (1 - d / C));
+    });
+  }
+
+  /** 3.7: a burning piece of timber: how far it is charred (0..1, never less than it was) and how it glows (0..1). */
+  setBurn(id: number, char: number, glow: number) {
+    if (id < 0 || id >= this.n) return;
+    const o = id * WEAR_STRIDE;
+    const soot = Math.max(this.wear[o + 1], char > 0 ? 1 + Math.min(1, char) : 0), z = glow > 0.004 ? 1 + Math.min(1, glow) : 0;
+    if (Math.abs(soot - this.wear[o + 1]) < 0.004 && Math.abs(z - this.wear[o + 2]) < 0.004) return;
+    this.wear[o + 1] = soot;
+    if (z > 0 || this.wear[o + 2] > 1) this.wear[o + 2] = z;
+    this.touch(id);
+  }
+
+  /** How a piece glows now (0: it does not). */
+  glowOf(id: number): number {
+    return Math.max(0, this.wear[id * WEAR_STRIDE + 2] - 1);
+  }
+
+  /** 3.7: smoke and heat from a fire at a point blacken what is round it and over it. */
+  scorch(x: number, y: number, z: number, r: number, amount: number) {
+    const c = this.cur;
+    this.near(x, y, z, r, (id) => {
+      const d = Math.hypot(c[id * 3] - x, c[id * 3 + 1] - y, c[id * 3 + 2] - z);
+      if (d < r) this.addSoot(id, amount * (1 - d / r), 0.92);
     });
   }
 

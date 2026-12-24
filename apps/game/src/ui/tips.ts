@@ -45,7 +45,13 @@ export const TIPS: Tip[] = [
   { text: "Alt+1 to 5 turn your masons' repairs on or off: gate, walls, towers, keep, works.", where: "menu" },
   { text: "Hold Shift for fine aim when the shot has to be just so.", where: "menu" },
   { text: "Press H in a match for every control and the settings.", where: "menu" },
-  { text: "The long gun's spin (R) bends a ball's flight: top, back, left or right.", where: "both" },
+  { text: "The long gun's spin (Shift+R) bends a ball's flight: top, back, left or right.", where: "both" },
+  { text: "Press R to load hot shot, with a foundry standing, or a fire shell, with a powder mill.", where: "both" },
+  { text: "Fire runs with the wind. Light the end the wind comes from.", where: "both" },
+  { text: "A ball laid low skips off hard ground and goes the length of a file.", where: "both" },
+  { text: "Masons put down their mallets and carry water while anything of yours burns.", where: "both" },
+  { text: "Hot shot lodges in timber and lights it. Against stone, cold iron is better.", where: "loading" },
+  { text: "A keep's floors burn too. With the floors goes the banner.", where: "loading" },
 ];
 
 /** The tips for one place ("menu" or "loading"), in their list order. */

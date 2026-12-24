@@ -344,3 +344,33 @@ test("a keep or tower toppling or crushing is a moment, the doing of the castle'
   assert.equal(got[1].text, "Tower felled");
   assert.ok(scoreOf("towerFelled", 1) > scoreOf("magazine", 120) && scoreOf("keepFelled", 1) > scoreOf("towerFelled", 1));
 });
+
+test("3.7: a castle well alight is a moment, told once at its height; a few sticks are not", () => {
+  const { m, got } = rig();
+  const timber = layout.stones.filter((s) => s.castle === 0 && s.part === "gallery").map((s) => s.id);
+  const burn = (tick: number, n: number) => {
+    const f = frame(tick) as FrameData & { fires: Float32Array; fireCount: number };
+    f.fires = Float32Array.from(timber.slice(0, n).flatMap((id) => [id, layout.stones[id].x, layout.stones[id].y, layout.stones[id].z, 1, 1]));
+    f.fireCount = n;
+    m.frame(f);
+  };
+  for (let t = 0; t < 600; t += 15) burn(t, 12);
+  assert.equal(got.length, 0);
+  for (let t = 600; t <= 1200; t += 15) burn(t, Math.min(48, 12 + Math.floor((t - 600) / 15)));
+  assert.equal(got.length, 0, "still growing");
+  for (let t = 1215; t < 1800; t += 15) burn(t, Math.max(0, 48 - Math.floor((t - 1200) / 15) * 2));
+  assert.equal(got.length, 1);
+  assert.deepEqual([got[0].kind, got[0].team, got[0].size, got[0].score], ["blaze", 1, 48, scoreOf("blaze", 48)]);
+  assert.ok(got[0].tick >= 1140 && got[0].tick <= 1200 && got[0].y > 6.5, `at its height, up on the wall (${got[0].tick})`);
+  // Alight again at once: the same fire, and no news.
+  for (let t = 1800; t < 3000; t += 15) burn(t, t < 2400 ? 40 : 0);
+  assert.equal(got.length, 1);
+  // A siege won by burning is won where it burns.
+  burn(3000, 40);
+  const view = (o: Partial<MatchView> = {}): MatchView => ({ tick: 3000, earned: new Float32Array(0), gateOpen: [false, false], storm: [0, 0], keeps: [3, 3], result: null, ...o });
+  m.match(view());
+  m.match(view({ tick: 3001, result: { winner: 1, reason: "goal", tick: 3001 } }));
+  const last = got[got.length - 1];
+  assert.equal(last.kind, "lastBlow");
+  assert.ok(last.y > 6.5 && Math.abs(last.z + 16.6) < 3, `${last.x}, ${last.y}, ${last.z}`);
+});

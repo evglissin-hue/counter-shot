@@ -28,6 +28,8 @@ export interface HintState {
   enabled?: boolean;
   /** A menu, the end screen, a replay, a film or a photo is up. */
   suppressed?: boolean;
+  /** 3.7: the gun has another round to hand (hot shot, a fire shell). */
+  hasRound?: boolean;
 }
 
 /** How many times an action must be seen before its hint goes for good. */
@@ -56,7 +58,8 @@ export function hintsFor(s: HintState, used: Uses = {}): Hint[] {
     const build = s.isMatch ? [H("build", ["B"], "Build")] : [];
     if (s.hasEmptySlot) all.push(...build);
     if (s.hasMarks) all.push(H("salvo", ["F"], "Fire for effect"));
-    if (s.weapon === "longGun") all.push(H("spin", ["R"], "Spin"));
+    if (s.hasRound) all.push(H("round", ["R"], "The other round"));
+    if (s.weapon === "longGun") all.push(H("spin", ["Shift", "R"], "Spin"));
     if (s.weapon === "mortar") all.push(H("fuse", ["[", "]"], "Fuse"));
     all.push(H("shotcam", ["V"], "Shot camera"));
     all.push(H("overview", ["Tab"], "Overview"));

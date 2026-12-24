@@ -55,8 +55,9 @@ export interface AiLevel {
   focus: number;
   /** It fires its mortar on enemy minions at its own gate (big events: only on a crowd of at least this many). */
   crowd: number;
-  /** It shells the enemy's buildings and masons, not only walls, gate and keep. */
+  /** It shells the enemy's buildings and masons, not only walls, gate and keep: this share of its shells that nothing else has a claim on. */
   raids: boolean;
+  raidShare: number;
   /**
    * After M5: in this share of its looks at the field it goes after the enemy
    * gun that has hit its castle in the last 20 seconds: its chain shot sweeps
@@ -126,6 +127,13 @@ export interface AiLevel {
    * leave it at guns.
    */
   household: boolean;
+  /**
+   * 3.7: the share of the shots a fire would help (a shell on a house or its masons, a ball into a keep the wall has
+   * been opened of) for which it takes its gun's other round, once a working Foundry or Powder Mill makes them. 0: never.
+   */
+  fire: number;
+  /** 3.7: in this share of its looks, with its mortar loaded, it throws a fire shell on one of the enemy's houses before anything but a crowd at its own gate. 0 (every level): only as one of its raids. */
+  arson: number;
 }
 
 /** The numbers every level's orders share. */
@@ -161,6 +169,7 @@ export const AI_LEVELS: Record<AiName, AiLevel> = {
     focus: 0.35,
     crowd: 7,
     raids: false,
+    raidShare: 0.3,
     counter: 0,
     counterRest: 0,
     plan: 9 * 60,
@@ -178,6 +187,8 @@ export const AI_LEVELS: Record<AiName, AiLevel> = {
     organAims: 0,
     organRest: 0,
     household: false,
+    fire: 0,
+    arson: 0,
   },
   knight: {
     name: "Knight",
@@ -196,6 +207,7 @@ export const AI_LEVELS: Record<AiName, AiLevel> = {
     focus: 0.7,
     crowd: 5,
     raids: true,
+    raidShare: 0.3,
     counter: 0.2,
     counterRest: 75 * 60,
     plan: 4 * 60,
@@ -213,6 +225,8 @@ export const AI_LEVELS: Record<AiName, AiLevel> = {
     organAims: 0.5,
     organRest: 45 * 60,
     household: true,
+    fire: 0.6,
+    arson: 0,
   },
   warlord: {
     name: "Warlord",
@@ -231,6 +245,7 @@ export const AI_LEVELS: Record<AiName, AiLevel> = {
     focus: 0.92,
     crowd: 4,
     raids: true,
+    raidShare: 0.3,
     counter: 0.3,
     counterRest: 45 * 60,
     plan: 2 * 60,
@@ -248,6 +263,8 @@ export const AI_LEVELS: Record<AiName, AiLevel> = {
     organAims: 0.7,
     organRest: 30 * 60,
     household: true,
+    fire: 0.85,
+    arson: 0,
   },
   // M6: the guided first match's castle. Placeholder numbers (a slower,
   // looser Squire); the tutor's stages (TUTOR) decide when it does anything at all.
@@ -268,6 +285,7 @@ export const AI_LEVELS: Record<AiName, AiLevel> = {
     focus: 0.3,
     crowd: 9,
     raids: false,
+    raidShare: 0.3,
     counter: 0,
     counterRest: 0,
     plan: 6 * 60,
@@ -285,6 +303,8 @@ export const AI_LEVELS: Record<AiName, AiLevel> = {
     organAims: 0,
     organRest: 0,
     household: false,
+    fire: 0,
+    arson: 0,
   },
 };
 

@@ -8,6 +8,7 @@ import * as THREE from "three/webgpu";
 import {
   Fn,
   abs,
+  atan,
   attribute,
   clamp,
   color,
@@ -40,7 +41,7 @@ import type { StylePreset } from "./styles";
 import { N, aaLine, boxUV, bumpNormal, median3, qrot } from "./tslUtils";
 import { applyCloudShadow } from "./clouds";
 import { WEATHER } from "./weather";
-import { WEAR_CHIPS, crackLines, dustOver, faceBits, sootOver, wearFinish, wearVarying } from "./wearShading";
+import { WEAR_CHIPS, crackLines, dustOver, emberGlow, faceBits, sootOver, wearFinish, wearVarying } from "./wearShading";
 
 export type GroupKind = "stone" | "wedge" | "wood" | "plaster" | "roof" | "pole" | "iron";
 
@@ -104,6 +105,16 @@ function bounce(mat: THREE.MeshStandardNodeMaterial, k: number) {
   const m = mat as unknown as { emissiveNode: N | null };
   const back: N = vec3((diffuseColor as N).rgb).mul(WEATHER.air).mul(k);
   m.emissiveNode = m.emissiveNode ? m.emissiveNode.add(back) : back;
+}
+
+/** Where on the face, shifted from piece to piece: a row of like boards chars and glows each in its own way. */
+const own = (I: { vShade: N }, at: N): N => at.add(vec2(I.vShade.mul(23.0), I.vShade.mul(11.0)));
+
+/** 3.7: timber glows while it burns. `at`: metres on the face. */
+function embers(mat: THREE.MeshStandardNodeMaterial, wear: N, noise: THREE.Texture, at: N) {
+  const m = mat as unknown as { emissiveNode: N | null };
+  const glow = emberGlow(wear, noise, at);
+  m.emissiveNode = m.emissiveNode ? m.emissiveNode.add(glow) : glow;
 }
 
 function masonry(ctx: Ctx, isWedge: boolean): THREE.MeshStandardNodeMaterial {
@@ -275,7 +286,9 @@ function wood(ctx: Ctx): THREE.MeshStandardNodeMaterial {
   const endFace: N = abs(select(isX, n.x, select(isY, n.y, n.z))).greaterThan(0.5);
   const wear: N = wearVarying();
   const isGate: N = I.vSize.y.greaterThan(I.vSize.x);
-  const across: N = select(isGate, p.x, p.z);
+  // Boards lie flat, or (3.7: a gallery's breastwork) stand on edge, their planks one over another.
+  const isWall: N = sz.z.lessThan(sz.y.mul(0.6)).and(sz.x.greaterThan(sz.y));
+  const across: N = select(isGate, p.x, select(isWall, p.y, p.z));
   const along: N = select(isGate, p.y, p.x);
   const plankW = 0.27;
   const pc: N = across.div(plankW).add(7.0);
@@ -305,11 +318,12 @@ function wood(ctx: Ctx): THREE.MeshStandardNodeMaterial {
     const w: N = mix(c, beam, select(isBeam, 1.0, 0.0)).toVar();
     // Weathered grey timber: silvered on top, darker and damp low down (and just above the water).
     w.mulAssign(mix(0.62, 1.0, smoothstep(-0.9, 1.2, positionWorld.y)));
-    return wearFinish(w, wear, noise);
+    return wearFinish(w, wear, noise, own(I, boxUV(p, n)));
   })();
   mat.roughness = 0.88;
   applyCloudShadow(mat);
   bounce(mat, 0.09);
+  embers(mat, wear, noise, own(I, boxUV(p, n)));
   return mat;
 }
 
@@ -374,7 +388,7 @@ function plaster(ctx: Ctx): THREE.MeshStandardNodeMaterial {
     // Glass: dark, a little of the sky at its top.
     const glass: N = mix(vec3(0.045, 0.045, 0.05), vec3(0.17, 0.18, 0.19), smoothstep(-0.4, 0.4, wy));
     c.assign(mix(c, mix(mix(glass, vec3(0.03, 0.03, 0.035), lead), color(style.timber), bars), win));
-    return wearFinish(c, wear, noise);
+    return wearFinish(c, wear, noise, own(I, boxUV(p, n)));
   })();
   // Which panes are lit after dark: every other window or so.
   const vLit: N = win.mul(float(1).sub(max(lead.mul(0.7), bars))).mul(step(0.35, hash(floor(u.add(L.mul(0.5)).div(cell)).add(I.vShade.mul(317.0)))));
@@ -384,6 +398,9 @@ function plaster(ctx: Ctx): THREE.MeshStandardNodeMaterial {
   // Somebody is at home after dark.
   const m = mat as unknown as { emissiveNode: N };
   m.emissiveNode = m.emissiveNode.add(vec3(1.0, 0.52, 0.2).mul(vLit).mul(WEATHER.night).mul(0.85));
+  // The fire is inside before it is through: its windows light first.
+  embers(mat, wear, noise, own(I, boxUV(p, n)));
+  m.emissiveNode = m.emissiveNode.add(vec3(1.0, 0.36, 0.08).mul(win).mul(float(1).sub(bars)).mul(clamp(wear.z.sub(1), 0, 1)).mul(2.4));
   return mat;
 }
 
@@ -418,11 +435,12 @@ function roof(ctx: Ctx): THREE.MeshStandardNodeMaterial {
       const tiled = c.mul(lip).mul(t).mul(float(1).sub(seamV.mul(0.45)));
       c.assign(select(top, tiled, c.mul(0.6)));
     }
-    return wearFinish(c, wear, noise);
+    return wearFinish(c, wear, noise, own(I, vec2(p.x, up)));
   })();
   mat.roughness = 0.7;
   applyCloudShadow(mat);
   bounce(mat, 0.06);
+  embers(mat, wear, noise, own(I, vec2(p.x, up)));
   return mat;
 }
 
@@ -432,10 +450,14 @@ function pole(ctx: Ctx): THREE.MeshStandardNodeMaterial {
   mat.name = `${style.name}-pole`;
   const I = applyInstancing(mat, false);
   const p: N = I.vLocal;
-  mat.colorNode = wearFinish(color(style.pole).mul(texture(noise, vec2(p.x.add(p.z).mul(3.0), p.y.mul(0.3))).g.mul(0.4).add(0.8)), wearVarying(), noise);
+  const wear: N = wearVarying();
+  // (Round the pole, so that its faces do not mirror one another.)
+  const at: N = own(I, vec2(atan(p.z, p.x).mul(0.32), p.y));
+  mat.colorNode = wearFinish(color(style.pole).mul(texture(noise, vec2(p.x.add(p.z).mul(3.0), p.y.mul(0.3))).g.mul(0.4).add(0.8)), wear, noise, at);
   mat.roughness = 0.7;
   applyCloudShadow(mat);
   bounce(mat, 0.08);
+  embers(mat, wear, noise, at);
   return mat;
 }
 

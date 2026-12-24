@@ -10,8 +10,11 @@ import {
   exp2,
   float,
   floor,
+  fract,
   fwidth,
+  length,
   max,
+  min,
   mix,
   mod,
   normalWorld,
@@ -26,6 +29,7 @@ import {
   vec3,
 } from "three/tsl";
 import type * as THREE from "three/webgpu";
+import { fireColour } from "./billow";
 import type { N } from "./tslUtils";
 
 /** 1 at High and Ultra (chipped edges), 0 below; set from the quality tier. */
@@ -96,8 +100,47 @@ export function crackLines(noise: THREE.Texture, uv: N, crack: N, shade: N): N {
   return max(l1, l2).mul(gate);
 }
 
-/** One line of scorch and dust for the materials that are not masonry. */
-export function wearFinish(c: N, wear: N, noise: THREE.Texture): N {
-  const patch: N = texture(noise, vec2(positionWorld.x.add(positionWorld.z).mul(0.45), positionWorld.y.mul(0.45))).g;
-  return dustOver(sootOver(c, wear.y, patch, patch), wear.w, patch);
+/**
+ * The cracks burnt timber breaks up in: crooked, a stride or so apart, finer ones between (0..1, 1 in a crack). `at`: metres on
+ * the face (shifted from piece to piece, or a row of like boards would all break alike).
+ */
+function charCracks(noise: THREE.Texture, at: N): N {
+  const a: N = texture(noise, at.mul(0.26).add(0.13)), b: N = texture(noise, vec2(at.y, at.x).mul(0.51).add(0.57));
+  const line = (v: N, w: number): N => float(1).sub(smoothstep(0.0, w, abs(v.sub(0.5))));
+  const lines: N = max(max(line(a.r, 0.024), line(a.g, 0.021)), max(line(b.r, 0.026), line(b.g, 0.023)).mul(0.7));
+  // Far off, where one pixel holds several of them, only what they come to on the whole.
+  return mix(lines, 0.05, smoothstep(0.015, 0.06, length(fwidth(at))));
+}
+
+/** A noise a hand wide over the world, for the ragged edges of scorch and char. */
+const ragged = (noise: THREE.Texture): N => texture(noise, vec2(positionWorld.x.add(positionWorld.z).mul(0.45), positionWorld.y.mul(0.45))).g;
+
+/** How far a spot of timber has gone black (0..1): broad patches that run together as it burns, ragged at their edges. */
+function charred(wear: N, noise: THREE.Texture, patch: N): N {
+  const char: N = clamp(wear.y.sub(1), 0, 1);
+  const wide: N = texture(noise, vec2(positionWorld.x.add(positionWorld.z).mul(0.11), positionWorld.y.mul(0.17)).add(0.31)).r;
+  const eaten: N = wide.mul(0.66).add(patch.mul(0.34));
+  return smoothstep(float(0.72).sub(char.mul(0.95)), float(0.9).sub(char.mul(0.9)), eaten).mul(smoothstep(0.0, 0.05, char));
+}
+
+/** One line of scorch, char and dust for the materials that are not masonry. `at`: metres on the face, for the char's cracks. */
+export function wearFinish(c: N, wear: N, noise: THREE.Texture, at?: N): N {
+  const patch: N = ragged(noise);
+  let out: N = sootOver(c, min(wear.y, float(1)), patch, patch);
+  if (at) {
+    // 3.7, timber that burnt: black, broken up in blocks, silver-grey ash on the shoulders of them.
+    const crack: N = charCracks(noise, at);
+    const coal: N = mix(vec3(0.03, 0.027, 0.025), vec3(0.068, 0.064, 0.06), smoothstep(0.55, 0.85, patch).mul(float(1).sub(crack)).mul(0.6)).mul(float(1).sub(crack.mul(0.65)));
+    out = mix(out, coal, charred(wear, noise, patch).mul(0.97));
+  }
+  return dustOver(out, wear.w, patch);
+}
+
+/** 3.7: how burning timber glows: in seats here and there where it has gone black, bright along the cracks of the char. Add it to the material's own light. */
+export function emberGlow(wear: N, noise: THREE.Texture, at: N): N {
+  const glow: N = clamp(wear.z.sub(1), 0, 1);
+  const crack: N = charCracks(noise, at);
+  const seat: N = smoothstep(0.53, 0.77, texture(noise, at.mul(0.15).add(0.37)).g);
+  const heat: N = clamp(crack.mul(seat.mul(0.82).add(0.02)).add(seat.mul(0.17)).mul(glow.mul(0.85).add(0.15)), 0, 1).mul(smoothstep(0.0, 0.08, glow));
+  return fireColour(heat).mul(heat).mul(charred(wear, noise, ragged(noise))).mul(1.7);
 }

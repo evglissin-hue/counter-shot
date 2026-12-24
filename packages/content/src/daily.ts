@@ -79,7 +79,7 @@ export function dailySiege(day: number): MarchSiege {
   const ruins: Ruin[] = [];
   let magazine = 5;
   let goal: SiegeRules["goal"], order: string, brief: string, ride = 0;
-  const shows: SiegeShows = { rack: true, army: false, build: false, powder: false, volley: false, eye: false, works: false };
+  const shows: SiegeShows = { rack: true, army: false, build: false, powder: false, volley: false, eye: false, works: false, rounds: false };
   const wall = (side: "front" | "left" | "right" | "back", top: number, from: number, to: number) => ruins.push({ castle: 0, wall: side, top, rough: 1.6 + r(8) / 10, seed: 1 + r(900), from, to });
   if (kind === "magazine") {
     // Somewhere else every time, and nothing between you and it but the wall.

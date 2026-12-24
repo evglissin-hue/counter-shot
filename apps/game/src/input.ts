@@ -18,6 +18,8 @@ export interface Pressed {
   photoShot: boolean;
   stepBack: boolean;
   stepFwd: boolean;
+  /** 3.7: the gun's other round (R), and a round shot's spin (Shift and R). */
+  round: boolean;
   spin: boolean;
   fuseUp: boolean;
   fuseDown: boolean;
@@ -264,7 +266,8 @@ export class Input {
       photoShot: e.has("KeyC") || e.has("Space"),
       stepBack: e.has("Comma") || e.has("ArrowLeft"),
       stepFwd: e.has("Period") || e.has("ArrowRight"),
-      spin: e.has("KeyR") || edge(2),
+      round: (e.has("KeyR") && !this.keys.has("ShiftLeft") && !this.keys.has("ShiftRight")) || edge(2),
+      spin: e.has("KeyR") && (this.keys.has("ShiftLeft") || this.keys.has("ShiftRight")),
       fuseUp: e.has("BracketRight") || edge(12),
       fuseDown: e.has("BracketLeft") || edge(13),
       help: e.has("KeyH") || edge(9),

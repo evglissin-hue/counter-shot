@@ -1,6 +1,7 @@
-// Projectiles in flight: iron round shot, mortar shells with a glowing fuse
-// spark (readability rule 3: threats glow), chain-shot balls and the chain
-// between each pair, and grapeshot pellets. All instanced; the page sends the
+// Projectiles in flight: iron round shot (red from the furnace when it is hot
+// shot), mortar shells with a glowing fuse spark (readability rule 3: threats
+// glow) or burning pitch, chain-shot balls and the chain between each pair,
+// and grapeshot pellets. All instanced; the page sends the
 // flat arrays from the sim every frame.
 
 import * as THREE from "three/webgpu";
@@ -26,6 +27,7 @@ import {
 import { CHAIN_STRIDE, PROJECTILE_STRIDE, ProjectileKind } from "@keepfall/sim";
 import type { StylePreset } from "./styles";
 import { noAoNormal, type N } from "./tslUtils";
+import { fireColour } from "./billow";
 import { applyCloudShadow } from "./clouds";
 
 const MAX_BALLS = 256;
@@ -74,9 +76,16 @@ export class Projectiles {
     const rust: N = texture(noise, positionGeometry.xy.mul(0.8).add(b.xz.mul(0.01))).r;
     const iron: N = mix(color(style.iron), color(0x4a3426), smoothstep(0.55, 0.8, rust).mul(0.5));
     // Shells: dull black cast iron; grape pellets tiny and dark.
-    bm.colorNode = select(vKind.equal(1), color(0x161514), select(vKind.equal(3), color(0x1d1c1b), iron));
+    bm.colorNode = select(vKind.equal(1).or(vKind.greaterThan(4.5)), color(0x161514), select(vKind.equal(3), color(0x1d1c1b), iron));
     bm.metalness = 0.6;
     bm.roughness = 0.6;
+    // 3.7: hot shot, bright orange with darker scale on it; a fire shell shows its fire through the holes in its case.
+    const scale: N = smoothstep(0.35, 0.75, texture(noise, positionGeometry.xy.mul(0.55).add(b.xz.mul(0.01))).g);
+    const hot: N = fireColour(float(0.62).sub(scale.mul(0.3))).mul(3.2);
+    const pitch: N = fireColour(float(0.55)).mul(smoothstep(0.6, 0.8, scale)).mul(3.0);
+    const was = bm as unknown as { emissiveNode: N | null };
+    const glow: N = select(vKind.greaterThan(3.5).and(vKind.lessThan(4.5)), hot, select(vKind.greaterThan(4.5), pitch, vec3(0)));
+    was.emissiveNode = was.emissiveNode ? was.emissiveNode.add(glow) : glow;
     this.balls = new THREE.Mesh(g, bm);
     this.balls.name = "projectile-balls";
     this.balls.frustumCulled = false;
@@ -175,7 +184,7 @@ export class Projectiles {
       this.ballArr[i * 4 + 2] = proj[o + 4];
       this.ballArr[i * 4 + 3] = r;
       this.kindArr[i] = kind;
-      if (kind === ProjectileKind.Shell && ns < MAX_SPARKS) {
+      if ((kind === ProjectileKind.Shell || kind >= ProjectileKind.Hot) && ns < MAX_SPARKS) {
         // The fuse sits on the shell, trailing a little against the flight.
         const vx = proj[o + 6], vy = proj[o + 7], vz = proj[o + 8];
         const vl = Math.hypot(vx, vy, vz) || 1;
@@ -184,6 +193,8 @@ export class Projectiles {
         this.sparkArr[k + 1] = proj[o + 3] - (vy / vl) * r * 0.9 + r * 0.4;
         this.sparkArr[k + 2] = proj[o + 4] - (vz / vl) * r * 0.9;
         this.sparkArr[k + 3] = proj[o + 1];
+        // A hot ball glows all round, not at a fuse.
+        if (kind === ProjectileKind.Hot) this.sparkArr.set([proj[o + 2], proj[o + 3], proj[o + 4]], k);
         ns++;
       }
     }

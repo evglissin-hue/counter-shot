@@ -101,4 +101,33 @@ Heat shot and burn the enemy's gate open. Lay smoke on your own breach and watch
 
 ## Status
 
-Not started.
+Part A (fire) and rule 14 (a ball that skips) are built (December 24) on `claude/keepfall-elements`, from `main` at version 32, with a second road of four sieges that teach them. Part B (smoke), rule 15 (mud) and part D (water) are not started: each can ship on its own, as the spec says.
+
+**What was built.**
+
+- Content: `elements.ts` (what burns, how fast, how the wind carries it, water, the two other rounds, the skip), `gallery.ts` (an oak hoarding along a castle's front wall, 80 pieces, there only when a siege asks for it), `dry.ts` (the second road).
+- Sim: `fire.ts` (class `Fire`: heat, blaze and fuel for every piece of timber, whole numbers stepped four times a second in id order, neighbours worked out once from the layout; burning pitch and hot balls as "spots" on the ground). A lit piece burns for 20 to 40 s by its size and leaves the world as ash; what it held up falls by the support check. Hashed, in the frame (a row for each burning piece) and in new events (lit, a rush of fire, ash, a bucket, doused, a skip). `sandbox.ts`: hot shot lodges in timber and lights it, a fire shell bursts into flame and leaves pitch lying about for 12 s, and a round shot that meets hard ground at under 12 degrees skips.
+- Rules: the fire input carries the round (0 its own, 1 the other), and anything else is refused. Hot shot needs a working foundry and takes two charges and two seconds more; a box that cannot pay for the heat fires cold iron. A fire shell needs a working powder mill and costs what a shell costs. Goals "burn" and "kills", honours "unburnt" and "ball".
+- Masons leave their work and carry water while anything of theirs burns, each to the hottest piece it can reach; the magazine before anything else; to a keep's floors the buckets go up by hand from its door.
+- A burning piece that falls goes on burning, and fallen timber catches from what burns beside it: a heap goes the way of the house. (So a siege of burning cannot be shot into a dead end: what is knocked down still counts once it is lit.)
+- The AI: from a Knight up it loads hot shot for a standing gate and a keep's upper floors once it has a foundry, and fire shells for its raids on buildings, and holds its own waves back from a burning gate. A level may also have a habit of `arson` (0 for all of them; the Red Dame's is 0.8): a fire shell on a house of yours before anything else, the same house until it is burnt.
+- The page: flames, embers, smoke and light by how hard each piece burns, char that stays and glows (`render/fire.ts`, `fireLogic.ts`); a flame on a gun's badge that has another round to hand, R to change it (on a phone a tap on the gun you are at); a gauge for what has burnt and what is alight; fire on the map; fire's roar, a hiss, a ball's skip; feats Bonfire and Beacon.
+
+**The second road, the dry year** (`packages/content/src/dry.ts`; it opens once the first is walked, on a sheet of its own):
+
+| | Siege | Light | New | Order |
+|---|---|---|---|---|
+| IX | The Timber Yard | harvest | hot shot | Burn forty-five of his timbers |
+| X | Ninepins | high summer | the ball that skips | Knock down seventy of his men |
+| XI | The Chandlery | moonlight | the fire shell | Burn seventy timbers in her yard |
+| XII | The Red Dame | red dusk, then rain | fire, coming the other way | Topple her keep or storm her courtyard |
+
+**Where it differs from the spec.**
+
+- Rule 2: an ordinary burst lights timber within half its reach one piece in three (a shell) or two in three (a keg, a magazine), and never a keep's floors, the mast on its roof, or a bridge. So a plain shell never burns a keep down by accident, and a bridge that a shell has cut is still there for a gang to mend (3.2's gang tests found that). Hot shot and fire shells light all of these.
+- Rule 4: fire also climbs (1.6 times the heat to timber above, 0.35 to timber below).
+- Rule 6: no cistern yet. Masons with buckets hold a small fire and lose to a large one without it; it is worth building when smoke and water come.
+- Rule 14: a ball leaves at about half the angle it came in at and keeps 70% of its speed (the spec has the same angle and 60%), up to three times, so that it stays at the height of a man; once on water at half its speed. It keeps 74% of its speed through a man, so a low ball goes through a file.
+- A gun's round is changed with R, not X (X watches the last blow again). Shift+R is the spin; where a battle has no other rounds R still spins.
+- Rule 7: rain halves the heat timber gathers. When it rains is a siege's data (`rain`, the second it begins; the Red Dame's comes at 7:40); an ordinary match has none until 3.8.
+

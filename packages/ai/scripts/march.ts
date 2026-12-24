@@ -5,7 +5,7 @@
 //   who=knight  the AI's own Knight in your place (the later sieges)
 // npx rolldown packages/ai/scripts/march.ts --format esm --platform node -o node_modules/.scratch/march.mjs && node node_modules/.scratch/march.mjs [siege=toll] [who=hand] [seeds=1-3] [err=0.005] [wait=1.5] [secs=900] [log=1]
 import RD from "@dimforge/rapier3d-deterministic-compat";
-import { buildLayout, dailyId, GAME_LAYOUT, marchSiege, plotCentre, SIEGES, structureList, type MarchSiege } from "@keepfall/content";
+import { buildLayout, dailyId, EVERY_SIEGE, GAME_LAYOUT, GALLERY, marchSiege, plotCentre, structureList, tinder, type MarchSiege, type Round } from "@keepfall/content";
 import { Rng } from "@keepfall/core";
 import { MinionState, Order, solveAim, Spin, type Rapier } from "@keepfall/sim";
 import { Match, siegeOptions, Team } from "@keepfall/rules";
@@ -33,7 +33,7 @@ function hand(m: Match, s: MarchSiege, rng: Rng, err: number, wait: number) {
       b.z += (b.tz - l.z) * 0.75;
     }
   };
-  const fire = (slot: number, x: number, y: number, z: number): boolean => {
+  const fire = (slot: number, x: number, y: number, z: number, round: Round = 0): boolean => {
     const e = m.emplacements[slot];
     if (e.empty || m.world.reload[slot] > 0 || !m.world.mounts.up(slot)) return false;
     const b = bias.get(slot) ?? { x: 0, z: 0, tx: x, ty: y, tz: z };
@@ -44,7 +44,7 @@ function hand(m: Match, s: MarchSiege, rng: Rng, err: number, wait: number) {
     if (!a) return false;
     const g = () => (rng.next() + rng.next() + rng.next() - 1.5) * 1.1;
     m.queue(m.tick, Team.Player, { kind: "man", emplacement: slot });
-    m.queue(m.tick, Team.Player, { kind: "fire", emplacement: slot, yaw: a.yaw + g() * err, pitch: a.pitch + g() * err, charge: Math.min(1, Math.max(0, a.charge + g() * err * 3)), fuse: 0, spin: Spin.None });
+    m.queue(m.tick, Team.Player, { kind: "fire", emplacement: slot, yaw: a.yaw + g() * err, pitch: a.pitch + g() * err, charge: Math.min(1, Math.max(0, a.charge + g() * err * 3)), fuse: 0, spin: Spin.None, round });
     return true;
   };
   const standing = (pick: (st: (typeof layout.stones)[number]) => boolean) => layout.stones.filter((st) => pick(st) && !m.world.castle.dynamic[st.id]);
@@ -99,6 +99,39 @@ function hand(m: Match, s: MarchSiege, rng: Rng, err: number, wait: number) {
         const gun = m.emplacements.find((e) => e.id >= 8 && !e.empty && m.world.mounts.up(e.id));
         shot = gun ? fire(0, gun.x, gun.y - 0.2, gun.z) || fire(2, gun.x, gun.y, gun.z) : false;
       }
+    } else if (g.kind === "burn") {
+      const lob = s.rules.guns[1][1] === "mortar";
+      const F = m.world.fire!;
+      if (s.rules.galleries?.[0]) {
+        // The upwind end of what still hangs there and does not burn; then his gate; then a wait for it all to catch.
+        const wx = m.world.wind.x;
+        const bays = layout.galleries.filter((b) => b.castle === 0).filter((b) => {
+          let n = 0;
+          for (let id = b.first; id < b.first + b.count; id++) if (!m.world.castle.dynamic[id] && !F.burning(id)) n++;
+          return n > b.count * 0.6;
+        });
+        bays.sort((p, q) => (wx > 0 ? p.bay - q.bay : q.bay - p.bay));
+        const b = bays[0], gate = standing((st) => st.castle === 0 && st.part === "gate" && !F.burning(st.id))[0];
+        if (b && F.alight[0] < 14) shot = fire(0, (b.bay - GALLERY.bays / 2 + 0.5) * GALLERY.width, 7.7, -17.9, 1);
+        else if (gate) shot = fire(0, gate.x, 2.4, gate.z, 1);
+      } else if (lob) {
+        // The house with the most timber in it that does not burn yet.
+        const houses = s.rules.buildings[0].map((b) => ({ b, n: standing((st) => st.castle === 0 && st.plot === b.plot && tinder(st) !== null && !F.burning(st.id)).length })).filter((h) => h.n > 6);
+        houses.sort((p, q) => q.n - p.n || p.b.plot - q.b.plot);
+        const h = houses[0];
+        if (h) {
+          const p = plotCentre(0, h.b.plot);
+          shot = fire(1, p.x, h.b.kind === "spotter" ? 8 : 3.4, p.z, 1);
+        }
+      }
+    } else if (g.kind === "kills") {
+      // Down the road at the head of a column: the ball lands short of it and skips in.
+      let best: { x: number; z: number; vx: number; vz: number } | null = null;
+      for (const n of m.world.minions.list) if (n.team === 0 && n.state === MinionState.Upright && n.wave >= 0 && n.z < -24 && (!best || n.z < best.z)) best = n;
+      if (best) {
+        const z = best.z + best.vz * 1.1, x = best.x + best.vx * 1.1;
+        shot = z < -112 ? fire(3, x, 0.9, z) || fire(0, x, 0.8, z) : fire(0, x, 0.2, z - (z > -88 ? 7 : 1));
+      }
     } else {
       // The nearest of theirs coming on.
       let best: { x: number; y: number; z: number; vx: number; vz: number } | null = null, bd = 1e9;
@@ -126,7 +159,7 @@ const [a, b] = arg("seeds", "1-3").split("-").map(Number);
 const only = arg("siege", ""), who = arg("who", "hand"), err = Number(arg("err", "0.005")), wait = Number(arg("wait", "1.5")), secs = Number(arg("secs", "900"));
 // days=20810-20817: those days' sieges in place of the march's.
 const [d0, d1] = arg("days", "0-0").split("-").map(Number);
-const all = d0 ? Array.from({ length: d1 - d0 + 1 }, (_, k) => marchSiege(dailyId(d0 + k))!) : SIEGES;
+const all = d0 ? Array.from({ length: d1 - d0 + 1 }, (_, k) => marchSiege(dailyId(d0 + k))!) : EVERY_SIEGE;
 for (const s of all) {
   if (only && !only.split(",").includes(s.id)) continue;
   for (let seed = a; seed <= (b || a); seed++) {
@@ -142,7 +175,7 @@ for (const s of all) {
       act?.();
       m.step();
       if (i === 120) settled = m.masonryDown(0) - loose0;
-      if (arg("log", "") && i % (15 * 60) === 0) console.log(`   ${clock(i)} goal ${m.siege!.done}/${m.siege!.need} honours ${m.siege!.honours} shots ${m.shots} standing ${m.army.standing(0)}/${m.army.standing(1)} storm ${m.storm} down ${m.masonryDown(0) - loose0}/${m.masonryDown(1)} silenced ${m.economy.silenced}`);
+      if (arg("log", "") && i % (15 * 60) === 0) console.log(`   ${clock(i)} goal ${m.siege!.done}/${m.siege!.need} honours ${m.siege!.honours} shots ${m.shots} standing ${m.army.standing(0)}/${m.army.standing(1)} storm ${m.storm} down ${m.masonryDown(0) - loose0}/${m.masonryDown(1)} silenced ${m.economy.silenced} alight ${m.world.fire!.alight} ash ${m.world.fire!.ash} out ${m.world.fire!.doused} ball ${m.economy.ball[1]}`);
     }
     const r = m.result, c = m.armyCounts();
     console.log(`${s.n} ${s.id.padEnd(9)} seed ${seed} ${who}: ${r ? `${r.winner === 1 ? "WON" : r.winner === 0 ? "LOST" : "DRAW"} by ${r.reason}` : "no end"} at ${clock(m.tick)}  shots ${m.shots[1]}  honours ${m.siege!.honours}  fell ${c.fallen}  ruin ${loose0} (${settled} settled)  ${((Date.now() - t0) / 1000).toFixed(0)}s`);

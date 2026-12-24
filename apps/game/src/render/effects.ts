@@ -226,7 +226,9 @@ export class Effects {
       return qrot(q, positionGeometry.mul(scale)).add(landed);
     })();
     const shade: N = varying(r4.mul(0.35).add(0.75), "vChipShade");
-    m.colorNode = color(style.chip).mul(shade);
+    // Off masonry: stone. Off the ground: clods of brown earth. Off timber: splinters.
+    const of: N = varying(this.uImpG.element(slot).w, "vChipOf");
+    m.colorNode = select(of.lessThan(0.5), color(style.chip), select(of.lessThan(1.5), color(0x5a4530), color(0x8a6238))).mul(shade);
     return m;
   }
 
@@ -278,7 +280,8 @@ export class Effects {
     const vTurn: N = varying(vec2(cos(ang), sin(ang)), "vDustTurn");
     const vFlash: N = this.flash ? varying(this.flash.at(centre), "vDustFlash") : float(0);
     const sunView: N = normalize(cameraViewMatrix.mul(vec4(this.sunDir, 0.0)).xyz);
-    const dustCol = color(style.dust);
+    const of: N = varying(G.w, "vDustOf");
+    const dustCol: N = select(of.lessThan(0.5), color(style.dust), select(of.lessThan(1.5), color(0x8a7354), color(style.dust)));
     const puff = billow(vuv, vSeed, vTurn, smoothstep(0.1, 1.0, vAge));
     m.colorNode = Fn(() => {
       const warm: N = vec3(1.0, 0.42, 0.14).mul(vFlash).mul(puff.light.mul(0.8).add(0.3)).mul(dustCol);
@@ -363,7 +366,8 @@ export class Effects {
   }
 
   /** One impact: chips and dust. `dust` is the share of dust puffs to show (0..1). */
-  spawnImpact(x: number, y: number, z: number, strength: number, dust = 1) {
+  /** A blow at a point. `of`: what it struck: 0 masonry, 1 the ground, 2 timber. */
+  spawnImpact(x: number, y: number, z: number, strength: number, dust = 1, of: 0 | 1 | 2 = 0) {
     const k = this.nextSlot;
     this.nextSlot = (k + 1) % SLOTS;
     const s = Math.max(0, Math.min(2.5, strength));
@@ -373,6 +377,7 @@ export class Effects {
     const bl = Math.hypot(bx, bz) || 1;
     this.impB[k].set(s, Math.max(0, Math.min(1, dust)), bx / bl, bz / bl);
     lieOfGround(this.ground, x, z, this.impG[k]);
+    this.impG[k].w = of;
   }
 
   /** Keyframe (S3): no impacts in flight, and the ring back at its first slot (the chips draw their motion from the slot). */

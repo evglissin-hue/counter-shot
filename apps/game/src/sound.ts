@@ -835,6 +835,7 @@ export class Sound {
     }
     if (this.clatterDebt > 4) this.clatterDebt = 4;
     this.updateBeds();
+    this.updateFire(dt);
     this.updateTramp();
     this.stormBeat(now);
   }
@@ -1182,6 +1183,116 @@ export class Sound {
       const at = c.t0 + 0.12 + (0.3 + 0.9 * s) * u * u;
       this.burstNoise(c.input, at, this.white, "bandpass", 2400 + 2600 * Math.random(), 1.4, 0.001, 0.012, (0.03 + 0.05 * Math.random()) * s);
     }
+  }
+
+  // --- fire (3.7) ---------------------------------------------------------------------
+
+  private fireTarget = { level: 0, x: 0, y: 0, z: 0 };
+  private fireBed: { gain: GainNode; pan: StereoPannerNode; air: BiquadFilterNode; band: BiquadFilterNode } | null = null;
+  private crackleDebt = 0;
+
+  /** How much burns near enough to be heard (0..1), and where the heart of it is. */
+  setFire(level: number, x: number, y: number, z: number) {
+    const t = this.fireTarget;
+    t.level = Math.max(0, Math.min(1, level));
+    if (level > 0) Object.assign(t, { x, y, z });
+  }
+
+  /** The fire's own voice: a low roar that breathes with the wind, and timber cracking in it. */
+  private updateFire(dt: number) {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    const t = this.fireTarget;
+    if (!this.fireBed) {
+      if (t.level <= 0) return;
+      const src = ctx.createBufferSource();
+      src.buffer = this.brown;
+      src.loop = true;
+      src.playbackRate.value = 0.9;
+      const band = ctx.createBiquadFilter();
+      band.type = "lowpass";
+      band.frequency.value = 420;
+      band.Q.value = 0.9;
+      // Two slow flutters over one another, so it never beats in time.
+      const flutter = ctx.createGain();
+      flutter.gain.value = 1;
+      for (const [f, d] of [[6.3, 0.16], [2.1, 0.22]]) {
+        const o = ctx.createOscillator();
+        o.frequency.value = f;
+        const depth = ctx.createGain();
+        depth.gain.value = d;
+        o.connect(depth);
+        depth.connect(flutter.gain);
+        o.start();
+      }
+      const air = ctx.createBiquadFilter();
+      air.type = "lowpass";
+      air.frequency.value = 3000;
+      const gain = ctx.createGain();
+      gain.gain.value = 0;
+      const pan = ctx.createStereoPanner();
+      src.connect(band);
+      band.connect(flutter);
+      flutter.connect(air);
+      air.connect(gain);
+      gain.connect(pan);
+      pan.connect(this.dry);
+      const send = ctx.createGain();
+      send.gain.value = 0.35;
+      pan.connect(send);
+      send.connect(this.reverbIn);
+      src.start(0, 0.7);
+      this.fireBed = { gain, pan, air, band };
+    }
+    const now = ctx.currentTime, p = this.place(t.x, t.y, t.z, 46), b = this.fireBed;
+    b.gain.gain.setTargetAtTime(0.62 * t.level * p.gain * (0.7 + 0.5 * this.gust), now, 0.5);
+    b.pan.pan.setTargetAtTime(p.pan, now, 0.3);
+    b.air.frequency.setTargetAtTime(Math.min(4200, p.cutoff), now, 0.3);
+    b.band.frequency.setTargetAtTime(300 + 260 * t.level + 160 * this.gust, now, 0.4);
+    this.crackleDebt += t.level > 0 ? (3 + 24 * t.level) * dt * Math.min(1, p.gain * 1.6) : 0;
+    for (let n = 0; this.crackleDebt >= 1 && n < 5; n++) {
+      this.crackleDebt -= 1;
+      const c = this.out(this.place(t.x + (Math.random() - 0.5) * 9, t.y + Math.random() * 3, t.z + (Math.random() - 0.5) * 9, 34), 0.2, 0.5);
+      const at = c.t0 + Math.random() * 0.12;
+      if (Math.random() < 0.14) {
+        // A beam splitting.
+        this.burstNoise(c.input, at, this.white, "bandpass", 700 + 700 * Math.random(), 1.6, 0.001, 0.05, 0.3 * (0.5 + t.level));
+        this.tone(c.input, at, 240 + 120 * Math.random(), 150, 0.05, 0.001, 0.07, 0.14);
+      } else this.burstNoise(c.input, at, this.white, "highpass", 1800 + 3600 * Math.random(), 0.8, 0.001, 0.004 + 0.012 * Math.random(), 0.09 + 0.16 * Math.random());
+    }
+    if (this.crackleDebt > 4) this.crackleDebt = 4;
+  }
+
+  /** Timber catches: a breath of air drawn in, and it goes up (size 0..1: a thatched roof, a fire shell's pitch). */
+  whoomp(x: number, y: number, z: number, size: number) {
+    if (!this.ctx) return;
+    const s = Math.max(0.15, Math.min(1, size));
+    const c = this.out(this.place(x, y, z, 34), 0.35, 2.4);
+    this.sweptNoise(c.input, c.t0, this.brown, 260 + 900 * s, 130, 0.5 + 0.4 * s, 0.05 + 0.07 * (1 - s), 0.45 + 0.7 * s, 0.75 * s);
+    this.burstNoise(c.input, c.t0 + 0.03, this.white, "bandpass", 900, 0.6, 0.08, 0.35, 0.16 * s);
+    if (s > 0.6) this.tone(c.input, c.t0, 84, 40, 0.4, 0.01, 0.5, 0.5 * s, 1.5);
+  }
+
+  /** Water on burning timber: a slap, then steam. */
+  hiss(x: number, y: number, z: number, out: boolean) {
+    if (!this.ctx) return;
+    const c = this.out(this.place(x, y, z, 26), 0.25, 2.2);
+    this.burstNoise(c.input, c.t0, this.white, "bandpass", 1300, 0.9, 0.001, 0.06, 0.26);
+    this.burstNoise(c.input, c.t0 + 0.02, this.white, "highpass", 3000, 0.5, 0.03, out ? 1.3 : 0.55, out ? 0.32 : 0.2);
+    if (out) this.burstNoise(c.input, c.t0 + 0.1, this.white, "bandpass", 5200, 0.8, 0.2, 1.0, 0.12);
+  }
+
+  /** A round shot skips off hard ground: a crack at the turf, and the ball away again, humming. */
+  skip(x: number, y: number, z: number, strength: number) {
+    if (!this.ctx) return;
+    const s = Math.max(0.25, Math.min(1, strength));
+    const c = this.out(this.place(x, y, z, 36), 0.35, 2);
+    this.burstNoise(c.input, c.t0, this.brown, "lowpass", 420, 0.8, 0.002, 0.13, 0.7 * s);
+    this.burstNoise(c.input, c.t0, this.white, "bandpass", 1500, 1.1, 0.001, 0.035, 0.4 * s);
+    this.tone(c.input, c.t0, 128, 58, 0.09, 0.002, 0.13, 0.5 * s, 1.5);
+    const f = 300 + 90 * s;
+    this.tone(c.input, c.t0 + 0.02, f, f * 0.62, 0.7, 0.04, 0.55, 0.07 * s, 2);
+    this.tone(c.input, c.t0 + 0.02, f * 1.52, f * 0.93, 0.7, 0.04, 0.4, 0.035 * s);
   }
 
   /** A blow on timber (a bridge, a gate leaf, a ladder): a hollow knock, splinters when it is hard. */

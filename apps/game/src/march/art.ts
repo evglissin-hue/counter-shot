@@ -28,4 +28,6 @@ export function sealArt(on: boolean): string {
 }
 
 export const COIN = svg("0 0 24 24", '<circle cx="12" cy="12" r="9.200"/><circle cx="12" cy="12" r="6.400" fill="none" stroke="#5c4310" stroke-width="1.100" opacity=".7"/><path d="M9 15.200V10h1.200v1h1.100v-1h1.400v1h1.100v-1H15v5.200z" fill="#5c4310" opacity=".8"/>', "coin");
+/** 3.7: a flame: a gun loaded with hot shot or a fire shell, and what a siege of burning is counted in. */
+export const FLAME = svg("0 0 20 24", '<path d="M10.600 1.200c.7 3.500-1.200 5.200-3 7.200C5.700 10.500 3.600 12.600 3.600 16c0 4 2.900 6.800 6.500 6.800s6.400-2.800 6.400-6.600c0-2.600-1.200-4.300-2.300-5.900-.3 1.700-1 2.700-2.200 3.300.6-4.300-.5-9.300-1.400-12.400z"/><path d="M10 21.200c-1.900 0-3.200-1.400-3.200-3.200 0-1.900 1.500-2.900 2.600-4.500 1.700 1.300 3.800 2.700 3.800 4.700 0 1.700-1.400 3-3.200 3z" fill="#fff2c4" opacity=".85"/>', "flame");
 export const BANNER = svg("0 0 20 24", '<path d="M3 1.600v21" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M4.400 2.600h13l-3.600 4.700 3.600 4.700h-13z"/>', "banner");

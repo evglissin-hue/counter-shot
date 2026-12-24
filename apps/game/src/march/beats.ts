@@ -4,7 +4,7 @@
 // second (BeatCtx) and says what comes back. Nothing here feeds the match.
 
 import type { MatchInfo } from "../protocol";
-import type { WeaponKind } from "@keepfall/content";
+import { POWDER, type WeaponKind } from "@keepfall/content";
 import type { SayOptions } from "./voice";
 
 /** Where a shot of yours came down, against the thing you were after. */
@@ -32,6 +32,8 @@ export interface BeatCtx {
   fall: Fall | null;
   /** The keep you are after: how much its weakest course holds (1 whole). */
   keepHolds: number;
+  /** 3.7: balls of yours that have skipped off the ground so far. */
+  skipped: number;
   /** Seconds since a beat was said (-1: not yet). */
   since: (id: string) => number;
 }
@@ -47,6 +49,8 @@ export interface Beat extends SayOptions {
 
 const near = (f: Fall, r: number) => Math.abs(f.over) < r && Math.abs(f.right) < r;
 const siege = (c: BeatCtx) => c.info.siege;
+/** Is a powder mill at work over there (more powder coming in than the keep's cellar makes)? */
+const herMill = (c: BeatCtx) => !c.info.powder || c.info.powder[c.foe].rate > POWDER.cellar + 0.05;
 const done = (c: BeatCtx) => siege(c)?.done ?? 0;
 
 /** Finding the range with a flat gun, against a target's foot. */
@@ -126,6 +130,43 @@ export const BEATS: Record<string, Beat[]> = {
     { id: "half", when: (c) => c.keepHolds < 0.6, prio: 2, tone: "good", say: "She is leaning on what is left. Same side, captain." },
     { id: "most", when: (c) => c.keepHolds < 0.3, prio: 3, tone: "good", say: "She is going. One more!" },
   ],
+  // The dry year: fire, and ground hard enough to skip a ball along.
+  timber: [
+    { id: "hello", when: (c) => c.t > 0.6, prio: 2, say: "All that brown along the top of his wall is oak, captain, and dry as a sermon. She is loaded hot." },
+    { id: "wind", when: (c) => c.t > 11 && done(c) === 0, prio: 1, say: "Light it where the wind comes from. The wind is working for nothing today." },
+    { id: "low", often: true, prio: 1, again: 6000, when: (c) => !!c.fall && near(c.fall, 6) && c.fall.y < 6.4 && done(c) === 0, say: ["That was stone. Stone does not burn. The wood starts higher up.", "Up a little. It is the boards you want."] },
+    ...RANGING,
+    { id: "buckets", when: (c) => c.t > 26 && done(c) > 2 && done(c) < (siege(c)?.need ?? 0) / 2, prio: 2, say: "He has sent for buckets. Give them two fires to run between." },
+    { id: "half", when: (c) => done(c) >= (siege(c)?.need ?? 1e9) / 2, prio: 2, tone: "good", say: "Half of it gone. Listen to those joints." },
+    { id: "last", when: (c) => done(c) >= (siege(c)?.need ?? 1e9) - 6, prio: 2, tone: "good", say: "A few sticks more and he can call it a stone wall." },
+  ],
+  ninepins: [
+    { id: "hello", when: (c) => c.t > 0.6, prio: 2, say: "Two abreast and all in step, heaven help them. Lay her low, captain, and aim short." },
+    { id: "short", when: (c) => c.t > 13 && c.shots > 0 && c.skipped === 0, prio: 2, say: "Lower. Hit the road in front of them and let it come up off the ground." },
+    { id: "skipped", when: (c) => c.skipped > 0 && c.t > 4, prio: 2, tone: "good", say: "There she goes, like a stone across a pond. The whole file will do for one ball." },
+    { id: "six", when: (c) => c.t > 38, prio: 1, say: "Six with one ball. I have seen it done once, by a man who was aiming at a cow." },
+    { id: "swivel", when: (c) => c.t > 56, prio: 1, say: "Whatever gets past the ball is the swivel's business." },
+    { id: "half", when: (c) => done(c) >= (siege(c)?.need ?? 1e9) / 2, prio: 2, tone: "good", say: "Half of them down, and he is still calling the step." },
+    { id: "last", when: (c) => done(c) >= (siege(c)?.need ?? 1e9) - 10, prio: 2, tone: "good", say: "Ten more. One good roll." },
+  ],
+  chandler: [
+    { id: "hello", when: (c) => c.t > 0.6, prio: 2, say: "Seven sheds of candles, captain. Tallow, most of it. That is my own family over there. Aim well." },
+    { id: "yard", when: (c) => !!c.fall && c.fall.weapon === "mortar" && near(c.fall, 7), prio: 2, tone: "good", say: "In among the candles. Somewhere else next time: that one will look after itself." },
+    ...MORTAR,
+    { id: "wait", when: (c) => c.shots >= 4 && done(c) < 20, prio: 1, say: "Let it take hold. Shells cost money, captain. Fire is free." },
+    { id: "pitch", when: (c) => c.t > 9 && c.shots === 0, prio: 1, say: "She is loaded with pitch. It breaks nothing and it lights everything." },
+    { id: "wind", when: (c) => c.t > 34, prio: 1, say: "It goes the way the wind goes. Light the near side of it." },
+    { id: "half", when: (c) => done(c) >= (siege(c)?.need ?? 1e9) / 2, prio: 2, tone: "good", say: "Half the yard. I can smell the lavender ones from here." },
+    { id: "last", when: (c) => done(c) >= (siege(c)?.need ?? 1e9) - 10, prio: 2, tone: "good", say: "Nearly all of it. Somebody over there is going to have a dark winter." },
+  ],
+  ember: [
+    { id: "hello", when: (c) => c.t > 0.6, prio: 2, say: "Dame Ember, captain. If it comes over the wall glowing, it is hers." },
+    { id: "water", when: (c) => c.t > 15, prio: 2, say: "Keep masons about, and paid. When they are not building they carry water." },
+    { id: "ours", when: (c) => c.t > 34, prio: 1, say: "Our furnace is as hot as hers. {round} changes what a gun is loaded with." },
+    { id: "mill", when: (c) => c.t > 62 && herMill(c), prio: 1, say: "Her fire shells come out of that powder mill, captain. No mill, no fire shells." },
+    { id: "millgone", when: (c) => c.t > 20 && !herMill(c), prio: 2, tone: "good", say: "There goes her mill. She will have to throw iron now, like honest people." },
+    { id: "rain", when: (c) => c.info.tick >= 462 * 60, prio: 2, say: "Rain! She will not like that. Nothing catches in the wet." },
+  ],
   // A skirmish, by who holds the other castle, and a match against a friend.
   squire: [
     { id: "hello", when: (c) => c.t > 0.6, prio: 2, say: "A squire has the other castle. Go easy on him, captain. Not very easy." },
@@ -148,6 +189,7 @@ const PRESS: Record<string, [string, string]> = {
   "{volley}": ["F", "Volley"],
   "{build}": ["B", "Build"],
   "{eye}": ["C", "the eye"],
+  "{round}": ["R", "A tap on the gun"],
 };
 export function pressWords(text: string, touch: boolean): string {
   return text.replace(/\{\w+\}/g, (k) => PRESS[k]?.[touch ? 1 : 0] ?? k);
@@ -158,6 +200,8 @@ const MUTED: Record<string, readonly string[]> = {
   gate: ["Their gate is open."],
   brothers: ["That is their "],
   daily: ["That is their "],
+  chandler: ["That was their "],
+  ember: ["That was their powder mill."],
 };
 export const muted = (id: string | null, text: string): boolean => !!id && !!MUTED[id.split(":")[0]]?.some((m) => text.startsWith(m));
 

@@ -74,6 +74,7 @@
 // comparisons, the names' own stream drawn only when a person joins.
 
 import {
+  FIRE,
   BUILDING_KINDS,
   castleOfEmp,
   crewPostXZ,
@@ -101,6 +102,7 @@ import { dsqrt, hashString, Rng } from "@keepfall/core";
 import { Action, type Army, type Emit } from "./army";
 import type { Carriers } from "./carriers";
 import type { CastleSim } from "./castleSim";
+import type { Fire } from "./fire";
 import { EventKind } from "./frame";
 import { LOCAL_INF } from "./local";
 import { Cause, MinionState, Role, type Minion, type Minions } from "./minions";
@@ -238,6 +240,8 @@ interface StationRun extends Station {
   /** 3.6 (tuning): a gun's men each stand on their own footing: the masonry under each post (a tower's deck: its ring's top). */
   footing: number[][];
   seats: SeatRun[];
+  /** 3.7: does something burn beside each post (looked at four times a second)? Its man climbs down from it, and nobody goes up until it is out. */
+  hot: boolean[];
 }
 
 /** A man is at a place when this close (m). */
@@ -263,6 +267,8 @@ const RING: Array<[number, number]> = [
 const SPOTTER_KIND = BUILDING_KINDS.indexOf("spotter");
 
 export class Household {
+  /** 3.7: what burns (set by the world). */
+  fire: Fire | null = null;
   readonly stations: Station[] = [];
   readonly people: Person[] = [];
   /** Hands in each team's reserve, and the tick it gains the next (-1: full). */
@@ -356,7 +362,7 @@ export class Household {
   }
 
   private addStation(team: 0 | 1, kind: StationKind, index: number, seats: number): StationRun {
-    const st: StationRun = { team, kind, index, seats: [], floor: 0, pieces: [], footing: [] };
+    const st: StationRun = { team, kind, index, seats: [], floor: 0, pieces: [], footing: [], hot: [] };
     for (let k = 0; k < seats; k++) st.seats.push({ state: SeatState.Empty, person: -1, minion: -1, lostAt: -1, due: -1, cool: 0, gx: NaN, gz: NaN, tx: 0, tz: 0, seek: 0, stuck: 0, best: Infinity });
     const i = this.run.length;
     this.run.push(st);
@@ -426,12 +432,12 @@ export class Household {
 
   /** May a replacement be hoisted up to this post (its masonry stands again)? */
   private postUp(st: StationRun, k = 0): boolean {
-    return this.share(st, k) >= GUN_HITS.mountBack;
+    return !st.hot[k] && this.share(st, k) >= GUN_HITS.mountBack;
   }
 
   /** Does the post still hold a man (under GUN_HITS.mountOut of its masonry down, a man on it falls)? */
   private postHolds(st: StationRun, k = 0): boolean {
-    return this.share(st, k) >= GUN_HITS.mountOut;
+    return !st.hot[k] && this.share(st, k) >= GUN_HITS.mountOut;
   }
 
   /** The plot of a team's working spotter's tower (-1: none). */
@@ -619,6 +625,19 @@ export class Household {
   step(tick: number): void {
     if (!this.started) return;
     this.now = tick;
+    if (this.fire && tick % FIRE.every === 0) {
+      const burns = this.fire.alight[0] + this.fire.alight[1] + this.fire.spots.length > 0;
+      for (const st of this.run) {
+        if (st.kind === StationKind.Mason || st.kind === StationKind.Boy) continue;
+        for (let k = 0; k < st.seats.length; k++) {
+          if (!burns) st.hot[k] = false;
+          else {
+            const p = this.postOf(st, k);
+            st.hot[k] = this.fire.near(p.x, p.y, p.z);
+          }
+        }
+      }
+    }
     for (const team of [0, 1] as const) {
       // The reserve gains one every HOUSEHOLD.refill while it holds fewer.
       if (this.reserve[team] < HOUSEHOLD.reserve && this.refillAt[team] >= 0 && tick >= this.refillAt[team]) {

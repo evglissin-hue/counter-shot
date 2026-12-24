@@ -4,7 +4,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { CASTLE_SHAPE, GAME_LAYOUT, LADDER_SPOTS, SIEGES, buildLayout, stoneBounds, type Stone } from "@keepfall/content";
+import { CASTLE_SHAPE, EVERY_SIEGE, GAME_LAYOUT, LADDER_SPOTS, buildLayout, stoneBounds, type Stone } from "@keepfall/content";
 import { ARMS_CELLS, ARMS_SIZE, armsOf, paintArms } from "../src/render/armsSheet";
 import { CLOUD_CELL_H, CLOUD_CELL_W, CLOUD_COLS, CLOUD_ROWS, cloudSheet } from "../src/render/cloudSheet";
 import { LIMB_LENGTH, axe, apron, bodyShapes, cap, hat, helmet, keg, mallet, musket, pike, ramrod, type Shape } from "../src/render/figureShapes";
@@ -85,8 +85,8 @@ test("clouds and smoke stay inside their squares", () => {
 });
 
 test("every lord bears arms of his own, and every charge stands clear in its square", () => {
-  const lords = SIEGES.map((s) => armsOf(s.lord.name));
-  assert.equal(new Set(lords).size, SIEGES.length, "no two alike");
+  const lords = EVERY_SIEGE.map((s) => armsOf(s.lord.name));
+  assert.equal(new Set(lords).size, EVERY_SIEGE.length, "no two alike");
   assert.ok(!lords.includes(8), "none bears yours");
   for (const name of ["Sir Nobody", "Ann of the Hill", "Old Tom"]) {
     assert.equal(armsOf(name), armsOf(name));

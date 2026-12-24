@@ -6,17 +6,22 @@
 
 import * as THREE from "three/webgpu";
 import { Fn, If, clamp, diffuseColor, float, max, mix, normalWorld, positionWorld, smoothstep, texture, uniform, uniformArray, vec2, vec3 } from "three/tsl";
+import { CASTLE_SHAPE } from "@keepfall/content";
 import type { N } from "./tslUtils";
 
-/** The most fires that light the walls and the ground at night. */
-export const MAX_LAMPS = 8;
+/** The most fires that light the walls and the ground: the braziers at night, and (3.7) whatever burns. */
+export const MAX_LAMPS = 10;
 const lamps: THREE.Vector4[] = Array.from({ length: MAX_LAMPS }, () => new THREE.Vector4(0, -500, 0, 0));
+/** For a fire inside a castle: the middle of it (z), and 1 (its walls keep the light off the ground outside); 0 for any other. */
+const homes: THREE.Vector2[] = Array.from({ length: MAX_LAMPS }, () => new THREE.Vector2(0, 0));
 
 export const WEATHER = {
   /** Snow lying, wet ground, night: 0..1 each. */
   snow: uniform(0) as N,
   wet: uniform(0) as N,
   night: uniform(0) as N,
+  /** 1 while any lamp is lit (the walls look for none otherwise). */
+  lamps: uniform(0) as N,
   /** Tints over the painted grass and leaves. */
   grass: uniform(new THREE.Color(1, 1, 1)) as N,
   leaf: uniform(new THREE.Color(1, 1, 1)) as N,
@@ -34,19 +39,33 @@ export const WEATHER = {
 };
 
 const lampNodes: N = uniformArray(lamps, "vec4");
+const homeNodes: N = uniformArray(homes, "vec2");
 let noiseTex: THREE.Texture | null = null;
 
 export function setWeatherNoise(noise: THREE.Texture) {
   noiseTex = noise;
 }
 
-/** The fires that light the night: [x, y, z, strength] each (at most MAX_LAMPS). */
-export function setLamps(list: ReadonlyArray<readonly [number, number, number, number]>) {
-  for (let i = 0; i < MAX_LAMPS; i++) {
-    const l = list[i];
-    if (l) lamps[i].set(l[0], l[1], l[2], l[3]);
-    else lamps[i].set(0, -500, 0, 0);
+/** How much of a fire's light on the walls is left by day. */
+const BY_DAY = 0.4;
+
+/** What gives light now, [x, y, z, strength] each: whatever burns first (it shows a little by day too), then the braziers, by night. */
+export function setLamps(fires: ReadonlyArray<readonly [number, number, number, number, number]>, braziers: ReadonlyArray<readonly [number, number, number, number]>) {
+  const night = WEATHER.night.value as number;
+  let k = 0;
+  for (const l of fires) {
+    if (k >= MAX_LAMPS || l[3] <= 0) continue;
+    homes[k].set(Number.isNaN(l[4]) ? 0 : l[4], Number.isNaN(l[4]) ? 0 : 1);
+    lamps[k++].set(l[0], l[1], l[2], l[3] * (BY_DAY + (1 - BY_DAY) * night));
   }
+  if (night > 0.01)
+    for (const l of braziers) {
+      if (k >= MAX_LAMPS || l[3] <= 0) continue;
+      homes[k].set(0, 0);
+      lamps[k++].set(l[0], l[1], l[2], l[3] * night);
+    }
+  WEATHER.lamps.value = k > 0 ? 1 : 0;
+  for (; k < MAX_LAMPS; k++) lamps[k].set(0, -500, 0, 0);
 }
 
 const SNOW = vec3(0.86, 0.9, 0.97);
@@ -66,8 +85,12 @@ function firelight(p: N, n: N): N {
     const d: N = l.xyz.sub(p);
     const d2: N = d.dot(d);
     const facing: N = clamp(d.dot(n).div(max(d2.sqrt(), 0.01)).mul(0.6).add(0.4), 0.0, 1.0);
+    // A castle's walls stand between a fire inside it and what lies low outside.
+    const home: N = homeNodes.element(i);
+    const past: N = max(p.x.abs(), p.z.sub(home.x).abs()).sub(CASTLE_SHAPE.half);
+    const held: N = smoothstep(0.4, 1.4, past).mul(float(1).sub(smoothstep(4.5, 8.0, p.y))).mul(home.y);
     // Strong at the fire, gone within a dozen metres.
-    sum = sum.add(l.w.mul(facing).mul(max(float(1).div(d2.mul(0.09).add(1.0)).sub(0.05), 0.0)));
+    sum = sum.add(l.w.mul(facing).mul(max(float(1).div(d2.mul(0.09).add(1.0)).sub(0.05), 0.0)).mul(float(1).sub(held)));
   }
   return sum;
 }
@@ -106,8 +129,8 @@ export function applyWeather(mat: THREE.MeshStandardNodeMaterial, opts: { snow?:
       const albedo: N = vec3((diffuseColor as N).rgb).toVar();
       const n: N = vec3(normalWorld).toVar();
       const p: N = vec3(positionWorld).toVar();
-      If(WEATHER.night.greaterThan(0.01), () => {
-        e.addAssign(albedo.add(0.015).mul(FIRE).mul(firelight(p, n)).mul(WEATHER.night.mul(fire)));
+      If(WEATHER.lamps.greaterThan(0.5), () => {
+        e.addAssign(albedo.add(0.015).mul(FIRE).mul(firelight(p, n)).mul(fire));
       });
       return e;
     })();

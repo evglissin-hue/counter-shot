@@ -45,6 +45,8 @@ export const FEATS: FeatDef[] = [
   { id: "hill", name: "Over the hill", hint: "Throw a man 35 m or more", unit: "m", rule: of("thrown", 35) },
   { id: "wrecker", name: "Wrecker", hint: "Wreck an enemy building", unit: "", rule: of(["buildingWrecked", "magazine"]) },
   { id: "kegfeat", name: "Powder keg", hint: "Blow up the enemy magazine", unit: "charges", rule: of("magazine") },
+  { id: "bonfire", name: "Bonfire", hint: "Have thirty enemy timbers alight at once", unit: "timbers", rule: of("blaze", 30) },
+  { id: "beacon", name: "Beacon", hint: "Have sixty enemy timbers alight at once", unit: "timbers", rule: of("blaze", 60) },
   { id: "wet", name: "Wet feet", hint: "Drop a bridge with men on it", unit: "men", rule: of("bridgeDown") },
   { id: "yard", name: "Over the wall", hint: "Begin a storm of the enemy courtyard", unit: "", rule: of("stormBegun") },
   { id: "hold", name: "Hold the yard", hint: "Beat off an enemy storm", unit: "", rule: of("stormBeaten") },

@@ -127,7 +127,12 @@ body.unlit #scene, body.turning #scene { opacity: 0; }
 @keyframes rise { from { opacity: 0; } }
 .fp-map header { display: flex; align-items: baseline; gap: 8px 30px; flex-wrap: wrap; }
 .fp-map h2 { font: 400 clamp(42px, 5vw, 74px)/0.95 var(--display); }
-.fp-map header p { font-style: italic; color: var(--press-dim); font-size: 20px; }
+.fp-map header p { flex: 1 1 260px; max-width: 46em; font-style: italic; color: var(--press-dim); font-size: 20px; line-height: 1.25; text-wrap: balance; }
+/* The two roads, as the tabs of an atlas. */
+.fp-sheets { flex: none; display: flex; gap: 6px 22px; margin-left: auto; align-self: center; }
+.front .fp-sheets button { font: 400 21px/1 var(--display); color: var(--press-dim); padding: 6px 2px; border-bottom: 2px solid transparent; }
+.front .fp-sheets button[aria-pressed="true"] { color: var(--press); border-color: var(--wax); }
+.front .fp-sheets button:hover { color: var(--wax); }
 .map-sheet { position: relative; flex: 1; min-height: 0; margin: 10px 0 4px; }
 .map-road { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
 .map-road path { fill: none; stroke: var(--press); vector-effect: non-scaling-stroke; }
@@ -135,6 +140,7 @@ body.unlit #scene, body.turning #scene { opacity: 0; }
 .map-road .trod { stroke-width: 3; opacity: 0.9; }
 .map-road .land { stroke-width: 1.1; opacity: 0.42; stroke-linejoin: round; stroke-linecap: round; }
 .map-road .river { stroke-width: 7; opacity: 0.16; stroke-linecap: round; }
+.map-sheet.dry .river { stroke-width: 1.6; opacity: 0.5; stroke-dasharray: 9 7; }
 .front .stop:focus-visible { outline: none; }
 .stop:focus-visible .stop-name { text-decoration: underline; text-decoration-color: var(--wax); text-decoration-thickness: 2px; text-underline-offset: 4px; }
 .stop > span { text-shadow: 0 0 4px var(--paper), 0 0 7px var(--paper), 0 0 10px var(--paper), 0 0 14px var(--paper); }
@@ -151,7 +157,8 @@ body.unlit #scene, body.turning #scene { opacity: 0; }
 .stop.here .castle { filter: drop-shadow(0 0 0 var(--press)); }
 .stop.here::before { content: ""; position: absolute; left: 50%; top: calc(var(--castle) * 0.44); width: calc(var(--castle) * 1.5); aspect-ratio: 1; transform: translate(-50%, -50%); border-radius: 50%; border: 2px solid var(--wax); opacity: 0.85; animation: ring 2.4s ease-in-out infinite; }
 @keyframes ring { 50% { transform: translate(-50%, -50%) scale(1.07); opacity: 0.4; } }
-.fp-map footer { display: flex; justify-content: space-between; }
+.fp-map footer { display: flex; justify-content: space-between; align-items: baseline; gap: 6px 26px; flex-wrap: wrap; }
+.fp-ahead { display: flex; align-items: baseline; gap: 6px 18px; flex-wrap: wrap; font-style: italic; color: var(--press-dim); font-size: 18px; }
 
 /* The pause card. */
 .fp-pause { display: grid; place-items: center; background: rgba(28, 22, 14, 0.42); }
@@ -174,6 +181,14 @@ body.unlit #scene, body.turning #scene { opacity: 0; }
 .f-goal.pips i.on { background: #d8323e; border-color: #ffd9c9; }
 .f-goal.clock { font-variant-numeric: tabular-nums; min-width: 2.4em; }
 .f-goal.late { color: #ffc05a; }
+/* A count of many: timbers burnt, men down. A number, and a line under it that fills. */
+.f-goal.share { position: relative; display: inline-flex; align-items: baseline; gap: 6px; font-variant-numeric: tabular-nums; padding-bottom: 5px; }
+.f-goal.share b { font-weight: 400; }
+.f-goal.share small { font-size: 0.68em; opacity: 0.8; }
+.f-goal.share i { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; border-radius: 2px; background: linear-gradient(90deg, #ffcf6a calc(var(--s, 0) * 100%), rgba(251, 244, 226, 0.3) 0); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.6); }
+/* What burns now is on its way: paler, and it breathes. */
+.f-goal.share.fire i { background: linear-gradient(90deg, #ff7a1e calc(var(--s, 0) * 100%), #ffd27a 0 calc(var(--g, 0) * 100%), rgba(251, 244, 226, 0.3) 0); }
+.f-goal.share .flame { width: 15px; height: 18px; align-self: center; color: #ff8a2e; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.7)); }
 .f-keeps { display: flex; align-items: center; gap: 18px; }
 .f-clock { font: 400 24px/1 var(--fell); min-width: 3em; text-align: center; font-variant-numeric: tabular-nums; }
 .f-keep { display: inline-flex; align-items: center; gap: 5px; }
@@ -223,6 +238,12 @@ body.unlit #scene, body.turning #scene { opacity: 0; }
 .gt-pips { position: absolute; top: -12px; display: flex; gap: 3px; }
 .gt-pips i { width: 6px; height: 6px; border-radius: 50%; border: 1px solid rgba(251, 244, 226, 0.8); box-sizing: border-box; }
 .gt-pips i.on { background: #fbf4e2; }
+/* The other round: a flame at the gun's shoulder, cold until it is loaded. */
+.gt-round { position: absolute; left: -5px; bottom: -5px; width: 24px; height: 24px; display: grid; place-items: center; border-radius: 50%; background: rgba(14, 11, 8, 0.78); box-shadow: inset 0 0 0 1.5px rgba(251, 244, 226, 0.5); color: rgba(251, 244, 226, 0.62); }
+.gt .gt-round .flame { width: 11px; filter: none; opacity: 1; }
+.gt-round .flame path + path { fill: transparent; }
+.gt-round.lit { color: #ff8a2e; background: #3a1206; box-shadow: inset 0 0 0 1.5px #ffb25a, 0 0 12px rgba(255, 120, 30, 0.75); }
+.gt-round.lit .flame path + path { fill: #fff2c4; }
 .f-foot { padding-bottom: 20px; }
 
 .field .f-purse { position: absolute; left: calc(22px + var(--safe-l)); bottom: calc(22px + var(--safe-b)); display: grid; grid-template-columns: 40px auto; column-gap: 11px; align-items: center; text-align: left; }
@@ -600,6 +621,8 @@ body.touch .gt-n { display: none; }
   .fp-num { font-size: 26px; }
   .fp-sheet h2, .fp-card h2 { font-size: 34px; }
   .fp-lord { font-size: 16px; margin-top: 3px !important; }
+  /* (An order must show its three seals without a scroll: the lord's own line gives way, his name is in the story.) */
+  .fp-brief .fp-lord { display: none; }
   .fp-story { font-size: 16.5px; margin-top: 9px !important; }
   .fp-story, .fp-tip { max-width: 44vw; }
   .fp-orders { margin-top: 10px !important; padding: 7px 0 8px !important; max-width: 46vw; }
@@ -607,6 +630,8 @@ body.touch .gt-n { display: none; }
   .fp-orders dt { font-size: 15px; }
   .fp-seals { margin-top: 9px !important; gap: 3px; }
   .fp-seals li { font-size: 15.5px; }
+  .fp-brief .fp-orders { margin-top: 7px !important; padding: 5px 0 6px !important; }
+  .fp-brief .fp-seals { margin-top: 6px !important; }
   .art.seal { width: 23px; height: 23px; }
   .fp-tally { margin-top: 10px !important; padding: 7px 0 8px !important; }
   .fp-tally b { font-size: 20px; }

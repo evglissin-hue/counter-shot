@@ -170,6 +170,8 @@ export const enum Cause {
   Fall = 5,
   /** A musket ball. */
   Musket = 6,
+  /** 3.7: something burning. */
+  Fire = 7,
 }
 
 export interface Knock {

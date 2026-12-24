@@ -107,8 +107,8 @@ test("trick shots pay a gunner (ricochet, collapse, multi-kill, keep hit), never
   run(m, 2);
   const enemy = w.minions.list.filter((x) => x.team === Team.Enemy && !isWorker(x));
   // Shot 9001 from the player's long gun, by hand, that glanced off stone; 9002 the same but fired by the gun on its own.
-  w.shotInfo.set(9001, { emplacement: 0, auto: false, glanced: true, ended: -1 });
-  w.shotInfo.set(9002, { emplacement: 0, auto: true, glanced: true, ended: -1 });
+  w.shotInfo.set(9001, { emplacement: 0, auto: false, glanced: true, skips: 0, ended: -1 });
+  w.shotInfo.set(9002, { emplacement: 0, auto: true, glanced: true, skips: 0, ended: -1 });
   const knock = (id: number, cause: number, shot: number, stone = -1) => w.minions.knock({ minion: id, vx: 0, vy: 1, vz: 0, px: 0, py: 0, pz: 0, extra: 0, cause, shot, stone }, m.tick);
   m.economy.feed.length = 0;
   knock(enemy[0].id, Cause.Ball, 9001);
@@ -209,7 +209,7 @@ test("a sapper knocked down on his way sets his keg off among his own wave, and 
   m.army.spawnMix(Team.Enemy, 1, [Unit.Pikeman, Unit.Pikeman, Unit.Pikeman, Unit.Pikeman, Unit.Pikeman, Unit.Sapper, Unit.Pikeman, Unit.Pikeman], 0, { x: 0, z: -70 });
   run(m, 30);
   const sapper = m.world.minions.list.find((x) => x.unit === Unit.Sapper)!;
-  m.world.shotInfo.set(9100, { emplacement: 2, auto: false, glanced: false, ended: -1 }); // the player's chain shot, by hand
+  m.world.shotInfo.set(9100, { emplacement: 2, auto: false, glanced: false, skips: 0, ended: -1 }); // the player's chain shot, by hand
   m.economy.feed.length = 0;
   let bursts = 0;
   m.world.minions.knock({ minion: sapper.id, vx: 0, vy: 2, vz: 3, px: sapper.x, py: 1, pz: sapper.z, extra: 1, cause: Cause.Ball, shot: 9100 }, m.tick);

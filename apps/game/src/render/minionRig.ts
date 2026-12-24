@@ -17,6 +17,7 @@
 // Pure maths and typed arrays, allocation free per frame, testable in Node.
 
 import { haulHands, HAUL_TICKS } from "./powderLogic";
+import { FIRE } from "@keepfall/content";
 
 export const NPARTS = 11;
 export const PELVIS = 0, TORSO = 1, HEAD = 2, UARM_L = 3, LARM_L = 4, UARM_R = 5, LARM_R = 6, THIGH_L = 7, SHIN_L = 8, THIGH_R = 9, SHIN_R = 10;
@@ -28,6 +29,9 @@ export const PIKEMAN = 0, MASON = 1, CREW = 2, SAPPER = 3, MUSKETEER = 4, POWDER
 export const HOUSEHOLD = 6, A_HOIST_CREW = 14;
 /** A powder boy's actions (carriers.ts ACTION_KEG, ACTION_HOIST): a keg on his shoulder, hauling one up. */
 export const A_KEG = 10, A_HOIST = 11;
+/** 3.7: a mason throwing water (army.ts Action.Throw): act counts from the throw, and the next follows after content's FIRE.bucket.every. */
+export const THROW = 12;
+const BUCKET = FIRE.bucket.every;
 /** Where in a mason's stroke the mallet strikes, and the stroke's length (ticks; works.ts STROKE, the page's knock). */
 export const MALLET_HIT = 14;
 export const MALLET_STROKE = 45;
@@ -95,7 +99,7 @@ export const XF_N = XF_ROD + XF_STRIDE;
 export const SHOW_KIT = 1, SHOW_KEG = 2, SHOW_ROD = 4;
 
 /** Pose families: a change of family blends from the last pose. */
-const F_LOCO = 0, F_FIGHT = 1, F_BATTER = 2, F_WORK = 3, F_CARRY = 4, F_RAISE = 5, F_LADDER = 6, F_ROPE = 7, F_PLANT = 8, F_AIM = 9, F_CHOP = 10, F_JAB = 11, F_HOIST = 12;
+const F_LOCO = 0, F_FIGHT = 1, F_BATTER = 2, F_WORK = 3, F_CARRY = 4, F_RAISE = 5, F_LADDER = 6, F_ROPE = 7, F_PLANT = 8, F_AIM = 9, F_CHOP = 10, F_JAB = 11, F_HOIST = 12, F_THROW = 13;
 
 /** Blows: ticks between blows and from meeting an enemy to the first one (content's UNITS, by unit). */
 const BLOW_MIN = [70, 0, 60, 70, 70];
@@ -534,6 +538,9 @@ export class Rig {
       case F_WORK:
         this.masonWork();
         break;
+      case F_THROW:
+        this.throwWater();
+        break;
       case F_CARRY:
         this.carry();
         break;
@@ -587,7 +594,7 @@ export class Rig {
     if (a === RAISE) return F_RAISE;
     if (u === POWDER_BOY) return a === A_HOIST ? F_HOIST : F_LOCO;
     if (u === HOUSEHOLD) return a === A_HOIST_CREW ? F_ROPE : F_LOCO;
-    if (u === MASON) return a === WORK ? F_WORK : F_LOCO;
+    if (u === MASON) return a === WORK ? F_WORK : a === THROW ? F_THROW : F_LOCO;
     if (a === FIGHT) return u === CREW || u === SAPPER ? F_CHOP : u === MUSKETEER ? F_JAB : F_FIGHT;
     if (a === BATTER) return F_BATTER;
     if (a === PLANT) return F_PLANT;
@@ -1055,6 +1062,25 @@ export class Rig {
     P[P_KIT_T] = -0.5;
   }
 
+  /** 3.7: a mason at a fire: the bucket flung up and out, down again, dipped, lifted to the hip, swung back, and flung. */
+  private throwWater() {
+    const P = this.P, V = this.vars, vo = this.cVar;
+    const t = this.cAct % BUCKET;
+    // How far each part of it has come (0..1): out at the end of the throw, down at the trough, back behind the hip.
+    const out = Math.max(t < 11 ? 1 : 1 - smooth(11, 33, t), smooth(BUCKET - 10, BUCKET, t));
+    const low = smooth(36, 54, t) * (1 - smooth(BUCKET - 60, BUCKET - 36, t));
+    const back = smooth(BUCKET - 28, BUCKET - 11, t) * (1 - smooth(BUCKET - 10, BUCKET - 4, t));
+    const lean = 0.1 + V[vo + V_LEAN] + 0.62 * low - 0.16 * back + 0.12 * out;
+    this.feet(0.17, 0.24, -0.16, -0.24);
+    this.trunk(0, PELVIS_Y - 0.05 - 0.24 * low - 0.02 * back, 0.05 * out - 0.04 * back, -0.25 * back + 0.1 * out, 0, 0.05 + 0.12 * low, -0.5 * back + 0.2 * out, 0, lean, 0.25 * back, 0, 0.18 * low - 0.35 * out);
+    const x = -0.24 * back, y = 0.9 - 0.52 * low - 0.06 * back + 0.62 * out, z = 0.34 + 0.12 * low - 0.44 * back + 0.4 * out;
+    // Both hands to it, one at the rim and one under it. (Held upright, its mouth goes over as it is flung.)
+    this.keg(x, y, z, 0, Math.PI / 2, 1.35 * out - 0.35 * back);
+    this.hand(1, x + 0.17, y + 0.06, z - 0.04, 0.8, -0.4, -0.5);
+    this.hand(-1, x - 0.16, y - 0.12 + 0.1 * low, z - 0.06, -0.8, -0.5, -0.5);
+    P[P_KIT_M] = KM_BELT;
+  }
+
   // --- ladder crews and climbers ------------------------------------------------------------------
 
   /** Carrying the ladder on the right shoulder: both hands up on its rails, a heavier, shorter step (the legs come from the walk). */
@@ -1468,7 +1494,7 @@ export class Rig {
       this.put(X, xo + XF_KIT, bx, by, bz, this.qx, this.qy, this.qz, this.qw, false, sc, 1, 1, 1, x, y, z, hs, hc, ys, yc);
       shows |= SHOW_KIT;
     }
-    if (P[o + P_KEG_ON] > 0.5 && (u === POWDER_BOY || (u === SAPPER && !this.kegless.has(this.id[s])))) {
+    if (P[o + P_KEG_ON] > 0.5 && (u === POWDER_BOY || u === MASON || (u === SAPPER && !this.kegless.has(this.id[s])))) {
       euler(P[o + P_KEG_A], P[o + P_KEG_A + 1], P[o + P_KEG_A + 2], this);
       this.put(X, xo + XF_KEG, P[o + P_KEG], P[o + P_KEG + 1], P[o + P_KEG + 2], this.qx, this.qy, this.qz, this.qw, false, sc, 1, 1, 1, x, y, z, hs, hc, ys, yc);
       shows |= SHOW_KEG;

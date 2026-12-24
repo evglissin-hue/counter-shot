@@ -50,6 +50,16 @@ export class StoneWear {
     this.model.explosion(x, y, z, radius);
   }
 
+  /** 3.7: a burning piece of timber: how far it is charred and how it glows (0..1 each). */
+  setBurn(id: number, char: number, glow: number) {
+    this.model.setBurn(id, char, glow);
+  }
+
+  /** 3.7: a fire at a point blackens what is round it. */
+  scorch(x: number, y: number, z: number, r: number, amount: number) {
+    this.model.scorch(x, y, z, r, amount);
+  }
+
   /** A gun fired from this muzzle point towards this direction. */
   muzzle(x: number, y: number, z: number, dx: number, dy: number, dz: number) {
     this.model.muzzle(x, y, z, dx, dy, dz);

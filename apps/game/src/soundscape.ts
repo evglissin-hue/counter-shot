@@ -8,7 +8,7 @@
 // buildings rising and falling, masons' ropes, and your castle's alarms.
 
 import { BRIDGES, CRANE, MID_Z, ORGAN_KINDS, STREAM, plotCentre, streamOffset, streamWidth, valleyHeight, type CastleLayout, type WeaponKind } from "@keepfall/content";
-import { EVENT_STRIDE, EventKind, KEG_STRIDE, MINION_STRIDE, PLOT_STRIDE, WORKS_STRIDE, type FrameData } from "@keepfall/sim";
+import { EVENT_STRIDE, EventKind, FIRE_STRIDE, KEG_STRIDE, MINION_STRIDE, PLOT_STRIDE, WORKS_STRIDE, type FrameData } from "@keepfall/sim";
 import type { Listener } from "./render/api";
 import { organWatch } from "./organWatch";
 import type { Sound } from "./sound";
@@ -217,6 +217,24 @@ export class Soundscape {
     this.organs(f);
     this.plots(f, ear);
     this.kegsSet(f);
+    this.fire(f, ear);
+  }
+
+  /** 3.7: how much burns, weighed by how near it is, and where the heart of it is. */
+  private fire(f: FrameData, ear: Listener) {
+    let w = 0, x = 0, y = 0, z = 0, all = 0;
+    for (let i = 0; i < f.fireCount; i++) {
+      const o = i * FIRE_STRIDE, b = f.fires[o + 4];
+      const d = Math.hypot(f.fires[o + 1] - ear.x, f.fires[o + 2] - ear.y, f.fires[o + 3] - ear.z);
+      const k = b / (1 + d / 30);
+      all += b;
+      w += k;
+      x += f.fires[o + 1] * k;
+      y += f.fires[o + 2] * k;
+      z += f.fires[o + 3] * k;
+    }
+    if (w > 0) this.sound.setFire(Math.min(1, Math.sqrt(all) / 6.5), x / w, y / w, z / w);
+    else this.sound.setFire(0, 0, 0, 0);
   }
 
   /** True at most once in `gap` seconds for a kind of sound. */
@@ -288,6 +306,22 @@ export class Soundscape {
         }
       } else if (kind === EventKind.Swept) {
         if (this.every("swish", 0.3)) this.sound.swish(b, c, d);
+      } else if (kind === EventKind.Lit) {
+        // Big pieces are heard to catch; sticks are not.
+        const s = this.layout.stones[a | 0], v = s ? s.hx * s.hy * s.hz * 8 : 0;
+        if (this.every("catch", 0.4)) this.sound.whoomp(b, c, d, Math.min(0.6, 0.15 + v * 0.2));
+      } else if (kind === EventKind.Flare) {
+        this.sound.whoomp(a, b, c, 1);
+      } else if (kind === EventKind.Ash) {
+        if (this.every("ash", 0.3)) this.sound.woodHit(b, c, d, 0.55);
+      } else if (kind === EventKind.Bucket) {
+        if (this.every("bucket", 0.3)) this.sound.hiss(b, c, d, false);
+      } else if (kind === EventKind.Doused) {
+        if (this.every("doused", 0.5)) this.sound.hiss(b, c, d, true);
+      } else if (kind === EventKind.Skip) {
+        // (Off water its speed is given below nothing: that is a splash.)
+        if (d < 0) this.sound.splash(a, b, c, 0.8);
+        else this.sound.skip(a, b, c, Math.min(1, d / 75));
       } else if (kind === EventKind.Laid) {
         this.lift(a | 0);
       } else if (kind === EventKind.OrganDown && (b | 0) === ORGAN_KINDS.indexOf("bell") && (a === 0 || a === 1)) {
