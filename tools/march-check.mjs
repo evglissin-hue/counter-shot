@@ -3,14 +3,14 @@
 // first siege, burnt down; today's siege; a skirmish with the build menu, the war table's orders by button and by key, the household, pause, settings and a picture; a saved
 // siege watched again; and the same first siege on a phone. Every step is an "ok" or a "FAIL"; exits 1 if anything failed.
 // It takes the place of the old HUD's tools (hud-check, orders-check, guided-check, first-match-shots, overview-shots).
-// Screenshots: tools/.shots/march-*.png. Usage: PORT=5320 node tools/march-check.mjs [only=march,dry,today,skirmish,replay,phone]
+// Screenshots: tools/.shots/march-*.png. Usage: PORT=5320 node tools/march-check.mjs [only=march,dry,smoke,today,skirmish,replay,phone]
 import { createServer } from "vite";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { mkdirSync } from "node:fs";
 
 const PORT = Number(process.env.PORT) || 5320;
-const only = (process.argv.find((a) => a.startsWith("only=")) ?? "only=march,dry,today,skirmish,replay,phone").slice(5).split(",");
+const only = (process.argv.find((a) => a.startsWith("only=")) ?? "only=march,dry,smoke,today,skirmish,replay,phone").slice(5).split(",");
 const require = createRequire(import.meta.url);
 const { chromium } = require("playwright");
 const root = fileURLToPath(new URL("../apps/game", import.meta.url));
@@ -116,7 +116,7 @@ if (only.includes("dry")) {
   const stops = () => S(page, () => [...document.querySelectorAll(".stop")].map((b) => (b.disabled ? 0 : 1)).join(""));
   ok("with the first road walked, the title goes on to the second", (await text(page, '.front [data-do="road"] b')) === "The dry year");
   await press(page, "road");
-  ok("it is a sheet of its own, with one castle open", (await stops()) === "1000", await stops());
+  ok("it is a sheet of its own, with one castle open", (await stops()) === "10000", await stops());
   await shot(page, "dry-road");
   await S(page, () => document.querySelector('.front [data-do="sheet"][data-v="0"]').click());
   ok("the first road is a tab away, open all along", (await stops()) === "11111111", await stops());
@@ -149,6 +149,28 @@ if (only.includes("dry")) {
   await shot(page, "dry-end");
   await press(page, "next");
   ok("onward is the next castle of the same road", (await text(page, ".front h2")) === "Ninepins");
+  await page.context().close();
+}
+
+// ---- smoke (3.7, part B) -----------------------------------------------------------------------
+if (only.includes("smoke")) {
+  const page = await open("siege=meadow-webgl-low");
+  const round = (n) => matchIs(page, (n) => window.__sandbox.rounds[1].now === n, n);
+  ok("the mortar is loaded with smoke, and shows a puff", (await round(2)) && (await matchIs(page, () => !!document.querySelector(".gt-round.puff"))));
+  await S(page, () => {
+    const x = window.__sandbox, a = x.aimAtPoint(1, 0, 0.3, -48);
+    x.fire(a.charge, x.knock.aims[1].pitch);
+  });
+  ok("a shell of it is one shot", await matchIs(page, () => window.__sandbox.match.shots[1] === 1));
+  ok("and smoke lies on her meadow", await matchIs(page, () => { const b = window.__sandbox.renderer.smoke.cells.box; return !!b && b.z1 - b.z0 > 12 && b.x1 - b.x0 > 12; }));
+  await sleep(4000);
+  await shot(page, "smoke-field");
+  await page.keyboard.press("KeyR");
+  ok("R goes round to the plain shell", (await round(0)) && !(await S(page, () => !!document.querySelector(".gt-round.puff"))));
+  await page.keyboard.press("KeyR");
+  ok("then to the fire shell", (await round(1)) && (await matchIs(page, () => !!document.querySelector(".gt-round.lit"))));
+  await page.keyboard.press("KeyR");
+  ok("and back to smoke", (await round(2)) && (await matchIs(page, () => !!document.querySelector(".gt-round.puff"))));
   await page.context().close();
 }
 

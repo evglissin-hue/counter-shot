@@ -355,7 +355,7 @@ export class SandboxSim {
     this.army?.step(tick);
     this.ladders?.step(tick);
     this.works?.step(tick);
-    this.gangs?.step();
+    this.gangs?.step(tick);
     this.carriers?.step(tick);
     this.household?.step(tick);
     this.structures?.step(tick);

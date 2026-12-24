@@ -4,18 +4,22 @@
 // enemy close to it, relay the deck over a fixed time for a fixed price: the
 // pieces go back as masons' stones do (lowest first, each only where its place
 // is clear and what it rests on stands), loose masonry in a place is carried
-// off, and bodies are buried. A man who falls is not replaced; with none left
-// the gang ends. When every piece stands the men march on with their wave's
+// off, and bodies are buried. They find their way round what stands between
+// and get over heaps on their planks; a gang that has not got there after
+// REGISTER.gangLost gives it up. With every bridge down, two of the men who
+// stand waiting take one up (at the cap of men no new wave comes to do it). A
+// man who falls is not replaced; with none left the gang ends. When every piece stands the men march on with their wave's
 // road, and the nav grid (which sees restored pieces) opens the crossing.
 // Deterministic: gangs in creation order, men in order, + - * / and comparisons.
 
-import { REGISTER, Unit, type BridgeSite } from "@keepfall/content";
+import { inCourtyard, REGISTER, Unit, type BridgeSite } from "@keepfall/content";
 import { DPI, dsqrt } from "@keepfall/core";
-import { Action, type Army, type Emit } from "./army";
+import { Action, Order, routeField, type Army, type Emit } from "./army";
 import type { CastleSim } from "./castleSim";
+import { FLOW_INF } from "./flow";
 import { EventKind } from "./frame";
 import { isWorker, MinionState, Role, type Minion, type Minions } from "./minions";
-import type { NavGrid } from "./nav";
+import { NAV_GRID, navCell, type NavGrid } from "./nav";
 import type { Terrain } from "./terrain";
 
 /** What a match decides about gangs: paying for a bridge's relaying. */
@@ -52,6 +56,10 @@ interface Gang {
   laid: number;
   cleared: number;
   credit: number;
+  /** Ticks on the way so far; the way (the cell to step to next, by cell) and the topology it was found for. */
+  walked: number;
+  way: Int32Array | null;
+  topo: number;
 }
 
 /** A gang man this close to an enemy leaves his work and fights (m). */
@@ -62,6 +70,9 @@ const STAND_OFF = 3;
 const ARRIVE = 0.6;
 /** Places checked for the next piece each tick. */
 const CHECKS = 8;
+/** A gang man looks this many cells along his way for one he can walk straight to; within this (m) of his place he goes for the place itself. */
+const AHEAD = 12;
+const CLOSE = 2.5;
 
 /** Read-only view of a gang for the page and the AI. */
 export interface GangStatus {
@@ -77,6 +88,7 @@ export interface GangStatus {
 
 export class Gangs {
   readonly list: Gang[] = [];
+  private at: [number, number] = [0, 0];
   /** Set by the match; without one, gangs work for nothing. */
   policy: GangPolicy | null = null;
 
@@ -127,7 +139,7 @@ export class Gangs {
       }
     }
     if (!pick.length) return;
-    const g: Gang = { bridge, route, team, men: [], state: GangState.Walking, paid: false, laid: 0, cleared: 0, credit: 0 };
+    const g: Gang = { bridge, route, team, men: [], state: GangState.Walking, paid: false, laid: 0, cleared: 0, credit: 0, walked: 0, way: null, topo: -1 };
     for (const m of pick) {
       m.role = Role.Gang;
       m.task = GangTask.Walk;
@@ -152,9 +164,58 @@ export class Gangs {
     out[1] = g.team === 1 ? s.z - s.length / 2 - STAND_OFF : s.z + s.length / 2 + STAND_OFF;
   }
 
+  /**
+   * With every bridge down nobody goes round by another, and at the cap of men no new wave comes to put one back: two of the
+   * team's men who stand and wait on their own side take up the bridge that has two of them nearest (not on Hold, and not
+   * while a gang of theirs is at one).
+   */
+  private call(team: number) {
+    if (this.list.some((g) => g.team === team)) return;
+    const men = this.minions.list.filter((m) => m.team === team && m.state === MinionState.Upright && m.role === Role.March && m.wave >= 0 && !inCourtyard(team, m.x, m.z) && this.army.orderOf(m) !== Order.Hold);
+    let route = -1, bd = Infinity, best: Minion[] = [];
+    this.castle.layout.bridges.forEach((b, k) => {
+      if (this.busy(k)) return;
+      const s = b.site, z = team === 1 ? s.z - s.length / 2 - STAND_OFF : s.z + s.length / 2 + STAND_OFF;
+      const near = men.filter((m) => (team === 1 ? m.z < s.z : m.z > s.z)).map((m) => ({ m, d: dsqrt((m.x - s.x) * (m.x - s.x) + (m.z - z) * (m.z - z)) }));
+      near.sort((a, c) => a.d - c.d || a.m.id - c.m.id);
+      const d = near.length >= REGISTER.gangMen ? near[REGISTER.gangMen - 1].d : Infinity;
+      if (d >= bd) return;
+      bd = d;
+      route = [0, 1, 2].findIndex((r) => this.army.routeName(r) === s.name);
+      best = near.map((n) => n.m);
+    });
+    if (route >= 0) this.form(team, route, best);
+  }
+
+  /** One step of a gang man on his way to his place (x, z), `d` m off. */
+  private walk(g: Gang, m: Minion, x: number, z: number, d: number) {
+    const nav = this.nav, army = this.army, up = REGISTER.gangPlanks;
+    let tx = x, tz = z;
+    if (d > CLOSE || !army.walkLine(m.x, m.z, x, z, up, up)) {
+      if (!g.way || (g.topo !== nav.topo && g.walked % 60 === 0)) {
+        this.spot(g, (g.men.length - 1) / 2, this.at);
+        g.way = nav.wayTo(navCell(this.at[0], this.at[1]), up, up);
+        g.topo = nav.topo;
+      }
+      let c = navCell(m.x, m.z);
+      for (let s = 0; s < AHEAD && c >= 0; s++) {
+        c = g.way[c];
+        if (c < 0) break;
+        const i = c % NAV_GRID.nx, cx = NAV_GRID.x0 + (i + 0.5) * NAV_GRID.cell, cz = NAV_GRID.z0 + ((c - i) / NAV_GRID.nx + 0.5) * NAV_GRID.cell;
+        if (s > 0 && !army.walkLine(m.x, m.z, cx, cz, up, up)) break;
+        tx = cx;
+        tz = cz;
+      }
+    }
+    const dx = tx - m.x, dz = tz - m.z, l = dsqrt(dx * dx + dz * dz) + 1e-9;
+    m.task = GangTask.Walk;
+    army.move(m, dx / l, dz / l, m.speed, NaN, Action.Carry, -1, up, up);
+  }
+
   /** Gangs walk, wait and work (after the army's step, before physics). */
-  step() {
+  step(tick: number) {
     const p: [number, number] = [0, 0];
+    if (tick % REGISTER.gangCall === 0 && !this.army.bridgeOpen.some((open) => open)) for (const team of [0, 1]) this.call(team);
     for (let gi = 0; gi < this.list.length; gi++) {
       const g = this.list[gi];
       // Men who fell are gone from the gang for good.
@@ -182,8 +243,7 @@ export class Gangs {
         const d = dsqrt(dx * dx + dz * dz);
         if (d > ARRIVE) {
           arrived = false;
-          m.task = GangTask.Walk;
-          this.army.move(m, dx / d, dz / d, m.speed, NaN, Action.Carry);
+          this.walk(g, m, p[0], p[1], d);
         } else standing.push(m);
       }
       this.spot(g, (g.men.length - 1) / 2, p);
@@ -195,6 +255,12 @@ export class Gangs {
         }
       };
       if (!arrived) {
+        if (++g.walked > REGISTER.gangLost) {
+          // They cannot get there: ordinary men of their waves again, and the bridge is free for another gang.
+          this.leave(g);
+          this.list.splice(gi--, 1);
+          continue;
+        }
         hold(GangState.Walking);
         continue;
       }
@@ -226,7 +292,7 @@ export class Gangs {
   /**
    * An upright enemy within r of the gang's check point on the gang's own side of the gap.
    * A man holding the far bank is not in the way (his hold point can lie inside r of a flank bridge's check
-   * point, which would wait forever with every bridge down).
+   * point, which would wait forever with every bridge down); nor is one left on what still stands of the bridge, with no way on.
    */
   private nearSideFoe(g: Gang, x: number, z: number, r: number): boolean {
     const mid = this.site(g.bridge).z;
@@ -235,7 +301,7 @@ export class Gangs {
       if (n.team === g.team || n.state !== MinionState.Upright || isWorker(n)) continue;
       if (g.team === 1 ? n.z >= mid : n.z <= mid) continue;
       const dx = n.x - x, dz = n.z - z;
-      if (dx * dx + dz * dz < r2) return true;
+      if (dx * dx + dz * dz < r2 && this.army.flow.at(routeField(n.team, n.route), n.x, n.z) < FLOW_INF) return true;
     }
     return false;
   }
@@ -294,15 +360,20 @@ export class Gangs {
     if (blocked) g.state = GangState.Waiting;
   }
 
-  /** The deck stands: the men march on with their road. */
-  private finish(g: Gang) {
-    const s = this.site(g.bridge);
+  /** The men are ordinary men of their waves again. */
+  private leave(g: Gang) {
     for (const id of g.men) {
       const m = this.minions.list[id];
       m.role = Role.March;
       m.task = 0;
-      m.route = g.route;
     }
+  }
+
+  /** The deck stands: the men march on with their road. */
+  private finish(g: Gang) {
+    const s = this.site(g.bridge);
+    this.leave(g);
+    for (const id of g.men) this.minions.list[id].route = g.route;
     this.emit(EventKind.Relaid, g.bridge, g.team, s.x, s.z);
   }
 
@@ -316,6 +387,6 @@ export class Gangs {
 
   hashInto(out: number[]) {
     out.push(this.list.length);
-    for (const g of this.list) out.push(g.bridge, g.route, g.team, g.state, g.paid ? 1 : 0, g.laid, g.cleared, g.credit, ...g.men);
+    for (const g of this.list) out.push(g.bridge, g.route, g.team, g.state, g.paid ? 1 : 0, g.laid, g.cleared, g.credit, g.walked, ...g.men);
   }
 }

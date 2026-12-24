@@ -101,7 +101,9 @@ Heat shot and burn the enemy's gate open. Lay smoke on your own breach and watch
 
 ## Status
 
-Part A (fire) and rule 14 (a ball that skips) are built (December 24) on `claude/keepfall-elements`, from `main` at version 32, with a second road of four sieges that teach them. Part B (smoke), rule 15 (mud) and part D (water) are not started: each can ship on its own, as the spec says.
+Part A (fire) and rule 14 (a ball that skips) are built (December 24; version 33, on `main`), with a second road of sieges that teach them. Part B (smoke) is built (December 25) on `claude/keepfall-smoke`, from `main` at version 33, with a siege of its own on that road. Rule 15 (mud) and part D (water) are not started: each can ship on its own, as the spec says.
+
+### Part A, fire
 
 **What was built.**
 
@@ -110,7 +112,7 @@ Part A (fire) and rule 14 (a ball that skips) are built (December 24) on `claude
 - Rules: the fire input carries the round (0 its own, 1 the other), and anything else is refused. Hot shot needs a working foundry and takes two charges and two seconds more; a box that cannot pay for the heat fires cold iron. A fire shell needs a working powder mill and costs what a shell costs. Goals "burn" and "kills", honours "unburnt" and "ball".
 - Masons leave their work and carry water while anything of theirs burns, each to the hottest piece it can reach; the magazine before anything else; to a keep's floors the buckets go up by hand from its door.
 - A burning piece that falls goes on burning, and fallen timber catches from what burns beside it: a heap goes the way of the house. (So a siege of burning cannot be shot into a dead end: what is knocked down still counts once it is lit.)
-- The AI: from a Knight up it loads hot shot for a keep's upper floors once the wall before them is open and it has a foundry, and fire shells for its raids on buildings and masons (the spec also has hot shot at a standing gate: left out, see the observatory below), and holds its own waves back from a burning gate. A level may also have a habit of `arson` (0 for all of them; the Red Dame's is 0.8): a fire shell on a house of yours before anything else, the same house until it is burnt.
+- The AI: from a Knight up it loads hot shot for a keep's upper floors once the wall before them is open and it has a foundry, and fire shells for its raids on buildings and masons (the spec also has hot shot at a standing gate: left out, see the observatory below), and holds its own waves back from a burning gate. A level may also have a habit of `arson` (0 for all of them; Dame Ember's is 0.8): a fire shell on a house of yours before anything else, the same house until it is burnt.
 - The page: flames, embers, smoke and light by how hard each piece burns, char that stays and glows (`render/fire.ts`, `fireLogic.ts`); a flame on a gun's badge that has another round to hand, R to change it (on a phone a tap on the gun you are at); a gauge for what has burnt and what is alight; fire on the map; fire's roar, a hiss, a ball's skip; feats Bonfire and Beacon.
 
 **The second road, the dry year** (`packages/content/src/dry.ts`; it opens once the first is walked, on a sheet of its own):
@@ -120,7 +122,8 @@ Part A (fire) and rule 14 (a ball that skips) are built (December 24) on `claude
 | IX | The Timber Yard | harvest | hot shot | Burn forty-five of his timbers |
 | X | Ninepins | high summer | the ball that skips | Knock down seventy of his men |
 | XI | The Chandlery | moonlight | the fire shell | Burn seventy timbers in her yard |
-| XII | The Red Dame | red dusk, then rain | fire, coming the other way | Topple her keep or storm her courtyard |
+| XII | The Open Meadow | dawn | the smoke shell (part B) | Get your men into her courtyard |
+| XIII | Rook's Hearth (in version 33: The Red Dame) | red dusk, then rain | fire, coming the other way | Topple her keep or storm her courtyard |
 
 **Where it differs from the spec.**
 
@@ -129,5 +132,23 @@ Part A (fire) and rule 14 (a ball that skips) are built (December 24) on `claude
 - Rule 6: no cistern yet. Masons with buckets hold a small fire and lose to a large one without it; it is worth building when smoke and water come.
 - Rule 14: a ball leaves at about half the angle it came in at and keeps 70% of its speed (the spec has the same angle and 60%), up to three times, so that it stays at the height of a man; once on water at half its speed. It keeps 74% of its speed through a man, so a low ball goes through a file.
 - A gun's round is changed with R, not X (X watches the last blow again). Shift+R is the spin; where a battle has no other rounds R still spins.
-- Rule 7: rain halves the heat timber gathers. When it rains is a siege's data (`rain`, the second it begins; the Red Dame's comes at 7:40); an ordinary match has none until 3.8.
+- Rule 7: rain halves the heat timber gathers. When it rains is a siege's data (`rain`, the second it begins; Dame Ember's comes at 7:40); an ordinary match has none until 3.8.
+
+### Part B, smoke
+
+**What was built.**
+
+- Content: `SMOKE_GRID` and `SMOKE` in `elements.ts` (what makes it, how it drifts, spreads and thins, what it takes to hide a man, the shell); a mortar's third round (`ROUNDS`); the siege "The Open Meadow" (`dry.ts`), the dry year's fourth of five.
+- Sim: `smoke.ts` (class `Smoke`: 48 by 67 cells of 4 m, whole numbers, stepped six times a second in a fixed order; the wind carries a share of each cell to its lee neighbours, so none is made or lost on the way; half of it is gone in 11 s). It comes from every muzzle and burst, from what burns lower than 14 m, from a smoke shell's pot for 28 s, and from the stones of a tower or a keep that go to dust as it comes down. Along with how thick a cell is goes how much of that is soot. Hashed; in the frame, two bytes a cell.
+- Rules: a gun nobody rides does not lay on a man it cannot see (`Smoke.hides`), and neither does a musketeer; the fire input's round goes to 2, and anything else is refused. A smoke shell costs four charges less than a shell and a second less to load, and needs a working powder mill.
+- The AI: from a Knight up (a Knight one wave in three, a Warlord two in three) it makes up its mind while its wave is still 74 m from your gate, keeps its mortar loaded for it, and lays the shell a little up the wind of its men once they come under your guns. A Warlord also covers his gate while it is hung again with you before it. A shot that comes down in smoke teaches its hand nothing, and it does not shell a crowd it cannot see unless the ground is marked.
+- The page: the same cells drawn as one volume (`render/smokeField.ts`: a ray walked through them in 14 to 40 steps by tier, the same thickness at every one), with billows, the light of the hour, its own shade, a shadow on the ground and firelight from below; the fall of a tower raises a bank of dust the colour of its stone. A puff on the mortar's badge; a puff across the badge of a gun of ours whose crew cannot see; smoke on the map; the sergeant says when it hides our men, theirs, or the field from our crews; a pot's hiss.
+- The Open Meadow (XII): Lady Pryce's gate has been off its hinges for years and nobody has got near enough to mention it. Three swivels that miss little (`keen` 2) look over open grass, a company goes in every 24 s, and there is one gun of ours: a mortar loaded with smoke.
+
+**Where it differs from the spec.**
+
+- Rule 11: not "8 m of thick smoke" but what lies along the whole line of sight, thin smoke counting next to nothing (`smokeVeil`): a wisp hides nobody, and a bank seen end on hides sooner than across.
+- Rule 12: the landing marker and the last shot's trail go behind it. The mortar's own aiming line stays: with it hidden there was nothing left to aim by after the first shell.
+- R goes round a gun's rounds (the mortar has three).
+- Two sources the spec does not have: dust, and fires only as high as their smoke comes down to the field.
 

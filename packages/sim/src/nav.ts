@@ -602,6 +602,30 @@ export class NavGrid {
     return this.flood([start], out, null);
   }
 
+  /**
+   * The way to a cell from all round it: for each cell the neighbour (of four) to step to next, -1 at the cell itself and
+   * where there is no way; for a walker who can let himself down and pull himself up so far (m) at a step.
+   */
+  wayTo(goal: number, down: number, up: number): Int32Array {
+    const way = new Int32Array(this.kind.length).fill(-1);
+    if (goal < 0 || !navWalkable(this.kind[goal])) return way;
+    const q = this.queue, nx = this.nx, nz = this.nz;
+    let head = 0, tail = 0;
+    q[tail++] = goal;
+    while (head < tail) {
+      const c = q[head++], i = c % nx, j = (c - i) / nx;
+      for (let k = 0; k < 4; k++) {
+        const ni = k === 0 ? i - 1 : k === 1 ? i + 1 : i, nj = k === 2 ? j - 1 : k === 3 ? j + 1 : j;
+        if (ni < 0 || nj < 0 || ni >= nx || nj >= nz) continue;
+        const n = nj * nx + ni;
+        if (n === goal || way[n] >= 0 || !this.passable(n, c, down, up)) continue;
+        way[n] = c;
+        q[tail++] = n;
+      }
+    }
+    return way;
+  }
+
   /** Breadth-first flood from walkable start cells, inside a box of cells if given (`out` must be clear there). */
   private flood(starts: number[], out: Uint8Array, box: { i0: number; i1: number; j0: number; j1: number } | null): number {
     const q = this.queue;

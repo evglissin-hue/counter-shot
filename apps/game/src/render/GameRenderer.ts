@@ -128,7 +128,7 @@ export class GameRenderer implements GameRendererApi {
   /** The ring on a courtyard being stormed (M4). */
   private storm = new Storm();
   private decals: Decals;
-  private bursts: Record<"flash" | "fire" | "fireball" | "smoke" | "column" | "skirt" | "muzzleSmoke" | "bank" | "ring" | "dust" | "spray" | "trickle" | "chimney" | "spark" | "brazier" | "pyre" | "steam" | "cinder" | "water" | "pitch" | "pot", Burst>;
+  private bursts: Record<"flash" | "fire" | "fireball" | "smoke" | "column" | "plume" | "skirt" | "muzzleSmoke" | "bank" | "ring" | "dust" | "spray" | "trickle" | "chimney" | "spark" | "brazier" | "pyre" | "steam" | "cinder" | "water" | "pitch" | "pot", Burst>;
   /** M3: the plots' stakes, scaffolds and trades, set kegs; pieces rising into place (stone id -> when it started). */
   private estate = new EstateView();
   private powderView = new PowderView();
@@ -323,6 +323,8 @@ export class GameRenderer implements GameRendererApi {
       smoke: mk({ name: "smoke", slots: 10, per: 26, life: [4.5, 7.5], color: 0x37312b, colorEnd: 0x575048, additive: false, glow: 1, speed: [1.5, 5], size: [0.6, 2.0], grow: 0.8, gravity: 0, rise: 1.0, drag: 1.6, windScale: 0.6, spread: 1.0, opacity: 0.85, floor: true, lighting: 0.3, clearAim: true }),
       // A tall column of dark smoke that leans with the wind and lingers.
       column: mk({ name: "column", slots: 4, per: 22, life: [6, 11], color: 0x352f2a, colorEnd: 0x5f584f, additive: false, glow: 1, speed: [1.5, 6], size: [1.0, 4.2], grow: 0.55, gravity: 0, rise: 3.2, drag: 1.0, windScale: 0.85, spread: 0.55, opacity: 0.82, floor: true, lighting: 0.35, clearAim: true }),
+      // The dust that stands up over a fallen tower or keep, the colour of its stone.
+      plume: mk({ name: "plume", slots: 6, per: 22, life: [4.5, 8.5], color: 0xb19a7a, colorEnd: 0xc6b89f, additive: false, glow: 1, speed: [1.5, 5.5], size: [1.0, 4.4], grow: 0.55, gravity: 0, rise: 1.9, drag: 1.2, windScale: 0.85, spread: 0.7, opacity: 0.62, floor: true, lighting: 0.85, clearAim: true }),
       // Dust thrown out along the ground by the blast.
       skirt: mk({ name: "skirt", slots: 4, per: 24, life: [2.2, 4.2], color: 0xa08c6e, colorEnd: 0xb3a48c, additive: false, glow: 1, speed: [10, 22], size: [0.8, 3.2], grow: 1.4, gravity: 0, rise: 0.35, drag: 2.6, windScale: 0.5, spread: 1.0, opacity: 0.8, floor: true, lighting: 0.9, clearAim: true }),
       muzzleSmoke: mk({ name: "muzzle", slots: 10, per: 18, life: [2.5, 4.5], color: 0x8f8c87, additive: false, glow: 1, speed: [3, 14], size: [0.4, 2.4], grow: 1.1, gravity: 0, rise: 0.5, drag: 2.2, windScale: 0.7, spread: 0.35, opacity: 0.42, floor: true, clearAim: true }),

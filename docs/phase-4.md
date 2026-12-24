@@ -116,7 +116,8 @@ The owner's word (December 24): "continue with the further game development". Th
 | IX | The Timber Yard | harvest | hot shot | Burn forty-five of his timbers |
 | X | Ninepins | high summer | the ball that skips | Knock down seventy of his men |
 | XI | The Chandlery | moonlight | the fire shell | Burn seventy timbers in her yard |
-| XII | The Red Dame | red dusk, then rain | fire, coming the other way | Topple her keep or storm her courtyard |
+| XII | The Open Meadow (version 34) | dawn | the smoke shell | Get your men into her courtyard |
+| XIII | Rook's Hearth (in version 33: The Red Dame) | red dusk, then rain | fire, coming the other way | Topple her keep or storm her courtyard |
 
 **How it is kept simple.**
 

@@ -933,7 +933,7 @@ export class Army {
     const nc = navCell(m.x, m.z);
     const want = this.surface(m.x, m.z, nc);
     // (Let down by his hands, he drops the last of it. A worker has his ladder: see climbOut.)
-    if (down > 0 && m.y > want + DROP && !isWorker(m)) m.y = want + DROP;
+    if (down > 0 && m.y > want + DROP && !isWorker(m)) m.y = want + DROP * 0.95;
     const dy = want - m.y;
     m.y = dy > CLIMB ? m.y + CLIMB : dy < -CLIMB ? m.y - CLIMB : want;
     m.action = action;
