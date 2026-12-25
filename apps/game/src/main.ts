@@ -1098,6 +1098,9 @@ function startRide(id: number, emp: number, now: number) {
     lx: predicted?.x ?? e.x + fx * 120, ly: predicted?.y ?? 0, lz: predicted?.z ?? e.z + fz * 120,
     hold: false, boomAt: 0, bx: 0, by: 0, bz: 0,
   };
+  const [what, back] = $("ride-hint").querySelectorAll("span"), stone = e.weapon === "trebuchet";
+  what.textContent = stone ? "Riding the stone" : "Riding the shell";
+  back.textContent = stone ? "back to the engine" : "back to the mortar";
   $("ride-hint").hidden = false;
 }
 
@@ -1123,7 +1126,8 @@ function refreshImpact(r: Ride) {
 
 function ridePose(now: number, dt: number): CameraPose | null {
   const r = ride!;
-  if ((r.boomAt && now > r.boomAt + 2900) || (!r.boomAt && !r.alive && r.lostAt && now > r.lostAt + 900) || now > r.started + 16000) {
+  // (What a great stone hits takes longer to come down than a shell takes to burst.)
+  if ((r.boomAt && now > r.boomAt + (EMP[r.emp].weapon === "trebuchet" ? 4400 : 2900)) || (!r.boomAt && !r.alive && r.lostAt && now > r.lostAt + 900) || now > r.started + 16000) {
     endRide();
     return null;
   }
@@ -1406,7 +1410,7 @@ const knockShots: number[] = ASHWRIGHT_SLOTS.map(() => 0);
 const knocks: ({ at: number; yaw: number; pitch: number; done: number } | null)[] = ASHWRIGHT_SLOTS.map(() => null);
 function startKnock(slot: number, now: number) {
   const e = EMP[slot];
-  if (!e || e.empty) return;
+  if (!e || e.empty || isEngine(e.weapon)) return;
   // A replay of a moment or the film shows your shot again: the gun itself is not fired, so it does not jump or count.
   if (player.playing || film.active) return;
   const shot = knockShots[slot]++;

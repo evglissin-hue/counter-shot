@@ -83,7 +83,7 @@ export const ASHWRIGHT_SLOTS: Emplacement[] = [
   // A second pit beside the first, in front of the keep (M5 audit: behind the keep, its shells hit its own keep).
   { id: 7, weapon: "mortar", empty: true, allowed: ["mortar"], place: "the second mortar pit", x: 3.2, y: 0.9, z: -147.2, baseYaw: 0, yawLimit: 0.9, barrel: BARREL.mortar },
   // Phase 5: the engine's ground, on the meadow before the gate, on its owner's right and clear of the roads. Nothing can be bought for it: a battle has an engine there or it has not (engines.ts).
-  { id: ENGINE_SLOT, weapon: "trebuchet", empty: true, allowed: [], place: "the meadow before the gate", x: -15, y: 1, z: -106, baseYaw: 0, yawLimit: 0.42, barrel: BARREL.trebuchet },
+  { id: ENGINE_SLOT, weapon: "trebuchet", empty: true, allowed: [], place: "the meadow before the gate", x: -15, y: 1, z: -106, baseYaw: 0, yawLimit: 0.56, barrel: BARREL.trebuchet },
 ];
 
 /**

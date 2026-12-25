@@ -7,7 +7,7 @@
 //
 // Deterministic: it reads the match and draws from a stream of its own.
 
-import { castleOfEmp, isEngine, MID_Z, MUSTER, SLOTS_PER_CASTLE, TREBUCHET, CATAPULT, weaponOf, type AiLevel, type Emplacement } from "@keepfall/content";
+import { CASTLE_SHAPE, castleOfEmp, isEngine, MID_Z, MUSTER, SLOTS_PER_CASTLE, TREBUCHET, CATAPULT, weaponOf, type AiLevel, type Emplacement } from "@keepfall/content";
 import { DPI, dcos, dsin, dsqrt, type Rng } from "@keepfall/core";
 import { chargeOver, Spin, stepAim, throwAt, type AimState } from "@keepfall/sim";
 import { firstSlot, type Match, type MatchInput } from "@keepfall/rules";
@@ -20,6 +20,8 @@ export const enum Mark {
   Engine = 2,
   /** Men on the road (a catapult's). */
   Men = 3,
+  /** What is in front of it: his front towers, the wall either side of his gate. */
+  Front = 4,
 }
 
 /** A share of its throws that goes for his engine rather than his keep while there is one to hit. */
@@ -133,6 +135,11 @@ export class Engineer {
     const m = this.m, foe = 1 - this.team;
     if (this.rng.next() < AT_ENGINE + this.L.counter) {
       for (const g of m.emplacements) if (!g.empty && isEngine(g.weapon) && castleOfEmp(g) === foe && m.world.mounts.up(g.id)) return { mark: Mark.Engine, x: g.x, y: m.world.engines!.floor(g.id) + 2, z: g.z, vx: 0, vz: 0 };
+    }
+    if (this.rng.next() > this.L.focus) {
+      // (A gunner with his mind on it goes for the keep; another for whatever sticks up nearest.)
+      const x = this.rng.range(-1, 1) < 0 ? -1 : 1, tower = this.rng.next() < 0.6;
+      return { mark: Mark.Front, x: x * (tower ? CASTLE_SHAPE.half : 7), y: tower ? 6 : 5, z: V.frontFaceZ(foe), vx: 0, vz: 0 };
     }
     void e;
     const b = V.banner(m, foe);

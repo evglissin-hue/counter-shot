@@ -105,7 +105,7 @@ export const BEATS: Record<string, Beat[]> = {
     { id: "b-wall", when: (c) => c.t > 32, prio: 1, say: "Catch them on the bridges, captain. Under the wall a bucket cannot reach them." },
     { id: "b-ladder", when: (c) => c.t > 46, prio: 2, say: "One of Master Rung's best, coming up the middle. Never mind the ladder. Mind who is carrying it." },
     { id: "b-two", when: (c) => c.t > 68, prio: 2, say: "Both flanks now. There is a bucket on each tower, so you need not choose." },
-    { id: "b-many", when: (c) => c.t > 94, prio: 2, say: "Two dozen up the middle, shoulder to shoulder. I could not have asked them nicer." },
+    { id: "b-many", when: (c) => c.t > 94, prio: 2, say: "Twenty up the middle, shoulder to shoulder. I could not have asked them nicer." },
     { id: "bell", when: (c) => !!siege(c) && siege(c)!.need - done(c) <= 30 && siege(c)!.need - done(c) > 0, prio: 2, say: "Half a minute to the bell." },
   ],
   stones: [

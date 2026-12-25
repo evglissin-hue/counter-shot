@@ -59,7 +59,7 @@ export class MortarAim {
   private windLinePos = new Float32Array(12);
   /** Phase 5: a trebuchet's reach: a chalk line across the field, up the walls and over them, where what is in the box throws; what lies behind something shows through it, faintly. */
   private reachGeo = [new THREE.BufferGeometry(), new THREE.BufferGeometry()];
-  private reachPos = [new Float32Array(REACH_POINTS * 2 * 3), new Float32Array(REACH_POINTS * 2 * 3)];
+  private reachPos = [new Float32Array((REACH_POINTS + 2) * 2 * 3), new Float32Array((REACH_POINTS + 2) * 2 * 3)];
   private reach: THREE.Mesh[] = [];
   private reached = { shown: false, x: 0, z: 0, dx: 0, dz: 0, far: 0, wait: 0 };
   private mats: THREE.Material[] = [];
@@ -195,6 +195,7 @@ export class MortarAim {
 
     const ri: number[] = [];
     for (let i = 0; i < REACH_POINTS - 1; i++) ri.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 2, i * 2 + 1, i * 2 + 3);
+    ri.push(REACH_POINTS * 2, REACH_POINTS * 2 + 1, REACH_POINTS * 2 + 2, REACH_POINTS * 2 + 2, REACH_POINTS * 2 + 1, REACH_POINTS * 2 + 3);
     this.reachGeo.forEach((g, i) => {
       g.setIndex(ri);
       g.setAttribute("position", new THREE.BufferAttribute(this.reachPos[i], 3));
@@ -225,13 +226,19 @@ export class MortarAim {
     // Laid again when it moves, and now and then for what has come down since.
     if (L.shown && L.x === r.x && L.z === r.z && Math.abs(L.dx - r.dx) < 1e-4 && Math.abs(L.dz - r.dz) < 1e-4 && Math.abs(L.far - r.far) < 0.1 && --L.wait > 0) return;
     Object.assign(L, { shown: true, x: r.x, z: r.z, dx: r.dx, dz: r.dz, far: r.far, wait: 40 });
-    const [p, q] = this.reachPos, w = 0.16 + r.far * 0.0026, v = w + 0.05 + r.far * 0.0014;
+    // It stands up like a rope on stakes (lying flat it was thinner than a hair from where the gunner stands), about as thick on
+    // the screen however far off, with a taller stake in the middle: that way, that far.
+    const [p, q] = this.reachPos, h = 0.1 + r.far * 0.0052, e = 0.03 + r.far * 0.0017, mid = (REACH_POINTS - 1) / 2;
     for (let i = 0; i < REACH_POINTS; i++) {
       const a = (i / (REACH_POINTS - 1) - 0.5) * 2 * REACH_HALF, c = Math.cos(a), s = Math.sin(a);
       const ux = r.dx * c + r.dz * s, uz = r.dz * c - r.dx * s;
-      const x = r.x + ux * r.far, z = r.z + uz * r.far, y = top(x, z) + 0.16;
-      p.set([x - ux * w, y, z - uz * w, x + ux * w, y, z + uz * w], i * 6);
-      q.set([x - ux * v, y - 0.02, z - uz * v, x + ux * v, y - 0.02, z + uz * v], i * 6);
+      const x = r.x + ux * r.far, z = r.z + uz * r.far, y = top(x, z) + 0.12 + e;
+      p.set([x, y, z, x, y + h, z], i * 6);
+      q.set([x + ux * 0.05, y - e, z + uz * 0.05, x + ux * 0.05, y + h + e, z + uz * 0.05], i * 6);
+      if (i !== mid) continue;
+      const sx = r.dz * h * 0.42, sz = -r.dx * h * 0.42, k = REACH_POINTS * 6, f = 1 + e / h;
+      p.set([x - sx, y, z - sz, x + sx, y, z + sz, x - sx, y + h * 3.4, z - sz, x + sx, y + h * 3.4, z + sz], k);
+      q.set([x - sx * f, y - e, z - sz * f, x + sx * f, y - e, z + sz * f, x - sx * f, y + h * 3.4 + e, z - sz * f, x + sx * f, y + h * 3.4 + e, z + sz * f], k);
     }
     for (const g of this.reachGeo) (g.getAttribute("position") as THREE.BufferAttribute).needsUpdate = true;
   }
