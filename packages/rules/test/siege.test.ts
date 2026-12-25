@@ -11,7 +11,7 @@ const layout = buildLayout(1, GAME_LAYOUT);
 const CENTRE = 1;
 /** A few metres inside the player's gate (its courtyard, local z = -9). */
 const INSIDE_PLAYER_GATE = -150 + 9;
-const wallShot = (yaw: number): MatchInput => ({ kind: "fire", emplacement: 0, yaw, pitch: -0.022, charge: 1, fuse: 0, spin: Spin.None });
+const wallShot = (yaw: number): MatchInput => ({ kind: "fire", emplacement: 0, yaw, pitch: 0.0252, charge: 1, fuse: 0, spin: Spin.None });
 
 test("each courtyard starts with a garrison and each castle with its masons", () => {
   const m = new Match(R, layout, { seed: 3, barracks: false });

@@ -89,7 +89,7 @@ test("on Push a wave goes in through a breach in the wall and leaves the gate al
   const sim = world();
   // Two long gun balls at the foot of the enemy front wall, west of the gate.
   for (const [k, x] of [[0, -8.5], [1, -7.5]] as const) {
-    sim.queue(10 + k * 250, { kind: "fire", emplacement: 0, yaw: Math.atan2(x, 120), pitch: -0.022, charge: 1, fuse: 0, spin: 0 });
+    sim.queue(10 + k * 250, { kind: "fire", emplacement: 0, yaw: Math.atan2(x, 120), pitch: 0.0252, charge: 1, fuse: 0, spin: 0 });
   }
   run(sim, 14);
   sim.army!.setOrder(1, Order.Push);

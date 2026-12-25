@@ -20,7 +20,7 @@ const newMatch = (seed = 3, opts: Record<string, unknown> = {}) => {
   return m;
 };
 /** The long gun's aim at the road the enemy's left-route waves take (the pinned wave match fires the same shot). */
-const ROAD = { kind: "fire", emplacement: 0, yaw: 0.4845, pitch: -0.0573, charge: 1, fuse: 0, spin: Spin.None } as const;
+const ROAD = { kind: "fire", emplacement: 0, yaw: 0.4845, pitch: -0.0186, charge: 1, fuse: 0, spin: Spin.None } as const;
 
 /** Mark ground without a shot: a landing of the emplacement at (x, z), marked at once. */
 function markAt(m: Match, x: number, z: number, emp = 0, team = 1): boolean {

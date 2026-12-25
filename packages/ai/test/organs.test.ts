@@ -81,7 +81,10 @@ test("with two of its waves across the stream, a Knight that looks at organs aim
   assert.equal(m.organUp(FOE, "bell"), false);
   assert.notEqual(organPick(ai)?.t.key, AIM_BELL, "no bell to aim at");
   const before = ai.gunner.byAim[BELL];
-  run(m, ai, 60 * 60);
+  // (A minute of it, or until the masons have it up again.)
+  let t = 0;
+  for (; t < 60 * 60 && !m.organUp(FOE, "bell"); t++) run(m, ai, 1);
+  assert.ok(t > 10 * 60, `the bell was down for ${(t / 60).toFixed(0)} s`);
   assert.equal(ai.gunner.byAim[BELL], before, "no more shots at it");
   m.free();
 });
