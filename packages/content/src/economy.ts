@@ -24,10 +24,10 @@ export const MATCH = {
   timeLimitTick: 25 * 60 * 60,
   /**
    * 3.7: how much truer and faster the guns nobody rides are served in an ordinary match (a siege of the march has its own:
-   * SiegeRules.keen, 1 unless given). A gate somebody holds: at 1 a crowd walked in on a captain busy at his gun, half the
-   * time inside five minutes; and with smoke in the world there is an answer to it.
+   * SiegeRules.keen, 1 unless given). At 1 some six of a wave of eight reach a gate nobody watches, at 1.25 some four, at
+   * 1.5 two, at 2 none: the gunner's own shots are to decide, so it is 1.
    */
-  keen: 1.5,
+  keen: 1,
 } as const;
 
 /**
