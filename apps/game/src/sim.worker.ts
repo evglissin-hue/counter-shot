@@ -5,7 +5,7 @@
 // page sends inputs; the worker tags each with a tick, steps the sim and posts
 // what changed.
 
-import { ASHWRIGHT_EMPLACEMENTS, boxSize, buildLayout, CASTLE_SHAPE, Earn, UNMANNED, GAME_LAYOUT, KEEP_STOREYS, MID_Z, MIX_NAMES, PLOTS, REGISTER, ROUTE_NAMES, shotCost, STORM, UPGRADE_KINDS, WEAPON_KINDS, type CastleLayout, type Emplacement } from "@keepfall/content";
+import { ASHWRIGHT_EMPLACEMENTS, boxSize, buildLayout, CASTLE_SHAPE, Earn, UNMANNED, GAME_LAYOUT, KEEP_STOREYS, MID_Z, MIX_NAMES, PLOTS, REGISTER, ROUTE_NAMES, shotCost, UPGRADE_KINDS, WEAPON_KINDS, type CastleLayout, type Emplacement } from "@keepfall/content";
 import { marchSiege } from "@keepfall/content";
 import { AiPlayer } from "@keepfall/ai";
 import { GUIDED_OPTIONS, Match, Register, siegeOptions, Team, teamOf, TUTOR_TEAM, type MatchInput, type MatchOptions, type RegisterHost } from "@keepfall/rules";
@@ -237,9 +237,11 @@ function matchInfo(): MatchInfo | null {
     gateHits: [hits(0), hits(1)],
     gateOpen: [open(0), open(1)],
     storm: [match.storm[0], match.storm[1]],
-    stormHold: STORM.hold,
+    stormHold: match.stormHold,
     attackers: [army.attackers[0], army.attackers[1]],
     defenders: [army.defenders[0], army.defenders[1]],
+    ranks: [army.ranked[0], army.ranked[1]],
+    beset: [army.beset[0], army.beset[1]],
     garrison: [army.garrisonCount(0), army.garrisonCount(1)],
     suddenDeath: match.suddenDeath,
     repairs: { ...match.repairs[me] },

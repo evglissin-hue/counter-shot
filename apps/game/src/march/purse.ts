@@ -1,0 +1,204 @@
+// The purse: who spends the gold. The captain says one word, men, guns or
+// walls, and the sergeant buys the next thing in that word's list (PURSE in
+// packages/content) as soon as there is gold for it, so nobody has to leave
+// his gun to read a price list. He keeps the powder coming, sets the masons to
+// what the purse can bear, and replaces first the people the word is about.
+// It only sends the inputs a player could send. Pure, so it is tested in Node.
+// (A captain who would rather buy by hand has a switch for it in the settings:
+// then B opens the whole ledger, as before.)
+
+import {
+  allowedOn,
+  BUILDING_KINDS,
+  BUILDING_REBUILD,
+  BUILDINGS,
+  BUTTRESS,
+  BUTTRESS_FACES,
+  PLOT_ORDER,
+  POWDER,
+  PURSE,
+  PURSE_LINES,
+  PURSE_MIX,
+  UPGRADES,
+  WEAPON_COST,
+  WEAPONS,
+  type BuildingKind,
+  type Emplacement,
+  type PurseLine,
+  type RepairKind,
+  type UpgradeKind,
+  type WeaponKind,
+  type Wish,
+} from "@keepfall/content";
+import type { MatchInput } from "@keepfall/rules";
+
+/** Plot states (sim structures.ts PlotState). */
+const EMPTY = 0, RISING = 1, STANDING = 2, RUINED = 3;
+
+/** What it reads of the match, a few times a second. */
+export interface PurseView {
+  gold: number;
+  /** Your plots: kind index (-1: nothing) and state. */
+  plots: ReadonlyArray<{ kind: number; state: number }>;
+  /** Your eight gun places, in order, and which stand on masonry that is down. */
+  guns: ReadonlyArray<Emplacement>;
+  mountDown?: ReadonlyArray<boolean>;
+  foundry: boolean;
+  /** Your store of powder, or null in a match without. */
+  powder: { stock: number; cap: number; magazine: number } | null;
+  /** The four faces of your keep (0: bare), or null where nothing can be put against them. */
+  buttresses: ReadonlyArray<number> | null;
+  /** Your barracks send companies here. */
+  men: boolean;
+  repairs: Readonly<Record<RepairKind, boolean>>;
+}
+
+/** The next thing to buy. */
+export interface Errand {
+  /** As he would say it: "a barracks", "the powder mill again". */
+  what: string;
+  cost: number;
+  input: MatchInput;
+  /** What he says as he buys it ("": he says so when it is up). */
+  said: string;
+}
+
+const THING: Record<BuildingKind, [string, string]> = {
+  barracks: ["a barracks", "the barracks again"],
+  mill: ["a powder mill", "the powder mill again"],
+  foundry: ["a foundry", "the foundry again"],
+  magazine: ["a magazine", "the magazine again"],
+  spotter: ["a spotter's tower", "the spotter's tower again"],
+};
+const GUN: Record<WeaponKind, string> = { longGun: "another long gun", mortar: "a second mortar", chainShot: "another chain shot", swivel: "another swivel" };
+const BETTER: Record<UpgradeKind, string> = {
+  heavyShot: "heavy shot",
+  rifled: "a rifled barrel",
+  heavyShell: "heavy shells",
+  quickLoader: "a quick loader",
+  longChain: "a longer chain",
+  heavyBalls: "heavier balls",
+  canister: "canister",
+  longBarrel: "a longer barrel",
+};
+
+/** A wish the castle does not have yet and could have now, as an errand; "had" if it is there already, or null if nothing can be done about it. */
+function errandFor(w: Wish, v: PurseView): Errand | "had" | null {
+  if ("have" in w) {
+    const k = w.have, kind = BUILDING_KINDS.indexOf(k);
+    if ((k === "barracks" && !v.men) || ((k === "mill" || k === "magazine") && !v.powder)) return "had"; // no use for it here
+    const mine = v.plots.map((p, i) => ({ ...p, i })).filter((p) => p.kind === kind);
+    if (mine.filter((p) => p.state === RISING || p.state === STANDING).length >= w.n) return "had";
+    const ruin = mine.find((p) => p.state === RUINED);
+    if (ruin) return { what: THING[k][1], cost: Math.round(BUILDINGS[k].cost * BUILDING_REBUILD), input: { kind: "build", plot: ruin.i, building: k }, said: "" };
+    const plot = PLOT_ORDER.find((i) => v.plots[i]?.state === EMPTY && allowedOn(k, i));
+    return plot === undefined ? null : { what: THING[k][0], cost: BUILDINGS[k].cost, input: { kind: "build", plot, building: k }, said: "" };
+  }
+  if ("gun" in w) {
+    if (v.guns.filter((e) => !e.empty && e.weapon === w.gun).length >= w.n) return "had";
+    const free = v.guns.filter((e, i) => e.empty === true && (e.allowed ?? []).includes(w.gun) && !v.mountDown?.[i]);
+    // (The last place on the walls looks out from the back tower: that is one for a long gun.)
+    const e = w.gun === "longGun" ? free[free.length - 1] : free[0];
+    if (!e) return null;
+    return { what: GUN[w.gun], cost: WEAPON_COST[w.gun], input: { kind: "buy", emplacement: e.id, weapon: w.gun }, said: w.gun === "mortar" ? "A second mortar, dug in beside the first." : `${cap(GUN[w.gun])}, on ${e.place ?? "the wall"}.` };
+  }
+  if ("better" in w) {
+    const u = UPGRADES[w.better];
+    if (v.guns.some((e) => !e.empty && e.upgrade === w.better)) return "had";
+    const e = v.guns.find((g) => !g.empty && g.weapon === u.weapon && !g.upgrade);
+    if (!e || !v.foundry) return null;
+    return { what: BETTER[w.better], cost: u.cost, input: { kind: "upgrade", emplacement: e.id, upgrade: w.better }, said: `${cap(BETTER[w.better])} for the ${WEAPONS[e.weapon].name.toLowerCase()}, from the foundry.` };
+  }
+  const f = BUTTRESS_FACES.indexOf(w.prop);
+  if (!v.buttresses) return "had";
+  if ((v.buttresses[f] ?? 1) !== 0) return "had";
+  return { what: "a pier for the keep", cost: BUTTRESS.gold, input: { kind: "buttress", face: w.prop }, said: `Stone against the ${w.prop} of the keep.` };
+}
+
+const cap = (t: string) => t[0].toUpperCase() + t.slice(1);
+
+/** The next errand of a line, or null when the castle has everything (or can have no more of it now). */
+export function nextErrand(line: PurseLine, v: PurseView): Errand | null {
+  for (const w of PURSE[line]) {
+    const e = errandFor(w, v);
+    if (e && e !== "had") return e;
+  }
+  return null;
+}
+
+/** Milliseconds he waits after buying, so that the match has said what came of it before he buys again; and between two loads of powder. */
+const AFTER = 2200, AFTER_POWDER = 6000;
+/** Powder is bought when the store falls under this many charges. */
+const LOW = 20;
+/** The masons are kept off what can wait while the purse is this light: walls (on from, off under), towers. */
+const WALLS = [40, 15], TOWERS = [120, 50];
+
+export class Purse {
+  line: PurseLine = "men";
+  /** What he is saving for. */
+  next: Errand | null = null;
+  private wait = -1e9;
+  private powderAt = -1e9;
+  /** Barracks he has told what to send. */
+  private told = new Set<number>();
+
+  reset(line: PurseLine = "men") {
+    this.line = line;
+    this.next = null;
+    this.wait = this.powderAt = -1e9;
+    this.told.clear();
+  }
+
+  /** The lines there are to choose from here: no men where the castle sends none. */
+  lines(men: boolean): readonly PurseLine[] {
+    return men ? PURSE_LINES : PURSE_LINES.filter((l) => l !== "men");
+  }
+
+  /** The next line after this one (one key goes round them). */
+  after(men: boolean): PurseLine {
+    const l = this.lines(men);
+    return l[(l.indexOf(this.line) + 1) % l.length];
+  }
+
+  /** Set the line. The inputs that go with it. */
+  choose(line: PurseLine): MatchInput[] {
+    this.line = line;
+    return [{ kind: "household", first: line === "walls" ? "walls" : "guns" }];
+  }
+
+  /** How far the gold has come towards the next errand (0 to 1). */
+  share(gold: number): number {
+    return this.next ? Math.max(0, Math.min(1, gold / this.next.cost)) : 1;
+  }
+
+  /** `now` in milliseconds of the battle's clock. What to send, and what he says about it. */
+  tick(now: number, v: PurseView): { inputs: MatchInput[]; say: string } {
+    if (!v.men && this.line === "men") this.line = "guns";
+    const inputs: MatchInput[] = [];
+    let say = "";
+    // What each new barracks sends, once it stands.
+    const barracks = BUILDING_KINDS.indexOf("barracks");
+    v.plots.forEach((p, i) => {
+      if (p.kind !== barracks || p.state !== STANDING || this.told.has(i)) return;
+      const mix = PURSE_MIX[Math.min(this.told.size, PURSE_MIX.length - 1)];
+      this.told.add(i);
+      if (mix !== "pikemen") inputs.push({ kind: "barracks", plot: i, mix });
+    });
+    // The masons: everything where the walls come first, else what the purse can bear.
+    const want = (on: boolean, [from, under]: number[]) => (this.line === "walls" ? true : on ? v.gold >= under : v.gold >= from);
+    for (const [k, on] of [["walls", want(v.repairs.walls, WALLS)], ["towers", want(v.repairs.towers, TOWERS)]] as Array<[RepairKind, boolean]>) if (v.repairs[k] !== on) inputs.push({ kind: "repair", repair: k, on });
+    this.next = nextErrand(this.line, v);
+    if (now < this.wait) return { inputs, say };
+    const p = v.powder;
+    if (p && p.magazine >= 0 && p.stock < LOW && p.cap - p.stock >= POWDER.buy.charges && v.gold >= POWDER.buy.gold && now - this.powderAt >= AFTER_POWDER) {
+      this.powderAt = now;
+      this.wait = now + AFTER / 2;
+      inputs.push({ kind: "powder" });
+    } else if (this.next && v.gold >= this.next.cost) {
+      this.wait = now + AFTER;
+      inputs.push(this.next.input);
+      say = this.next.said;
+    }
+    return { inputs, say };
+  }
+}

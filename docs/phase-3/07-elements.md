@@ -134,6 +134,22 @@ Part A (fire) and rule 14 (a ball that skips) are built (December 24; version 33
 - A gun's round is changed with R, not X (X watches the last blow again). Shift+R is the spin; where a battle has no other rounds R still spins.
 - Rule 7: rain halves the heat timber gathers. When it rains is a siege's data (`rain`, the second it begins; Dame Ember's comes at 7:40); an ordinary match has none until 3.8.
 
+**The observatory** (`elements3`, the quick run on version 33, played after it was shipped; the 3.6 column is `household-final`):
+
+| Target | 3.6 | Fire | Pass |
+| --- | --- | --- | --- |
+| T1 Length | median 10.2 min; 75% between 6 and 16 | median 8.9 min; 67%; none by time | FAIL |
+| T2 Endings | felled 67%, floors 8%, storm 25% | felled 17%, floors 25%, storm 58% | FAIL (storms are to be 25% to 50%) |
+| T4 Skill | Warlord beats Knight 83% | 67% | FAIL |
+| T5 Spending | 218.5 s | 145.0 s | FAIL |
+| T7 Targets | keep 41% of 1741 | keep 36% of 1403 (floors 23%, cut 13%) | PASS |
+| T8 Comebacks | 2 of 12 | 2 of 12 | FAIL |
+| T9 Stones moving | p99 498 | p99 495 | PASS |
+
+Of fire itself: pieces that caught a castle, 9 at the median (most 58), one of them burnt away (most 46); 3.1 fire shells and 0.5 hot shots a castle; a magazine blew in 46% of matches (75% in 3.6); a tower or a keep fell in 88%. No keep came down by fire alone, and no gate burnt: in every match one was shot open first (0:17 at the median). Twelve more Knight mirrors (`ab33`, seeds 13 to 24) ended six and six, so 13 of 24 by storm. What part B's hunt for the reason found: below.
+
+**The dead-end hunt** (seeds 21 and 22, Knight against Knight and Warlord against Knight, twelve minutes each, with fire's own hunts: a fire that never goes out, nothing left to burn with an order to burn, every bridge burnt with nobody to relay one): none of fire's hunts fired; the kinds that did are older (gold that piles up late, masons with nothing to do, soldiers standing). The last two were taken up with part B.
+
 ### Part B, smoke
 
 **What was built.**

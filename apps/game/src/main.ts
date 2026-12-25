@@ -35,6 +35,7 @@ import {
   WEAPONS,
   weaponOf,
   type Emplacement,
+  type PurseLine,
   type RepairKind,
   type Round,
   type RouteName,
@@ -147,6 +148,8 @@ import { Beats, muted, pressWords, type Fall } from "./march/beats";
 import { Hints } from "./march/hints";
 import { FireWatch } from "./march/fireWatch";
 import { SmokeWatch } from "./march/smokeWatch";
+import { SallyWatch } from "./march/sallyWatch";
+import { Purse, type PurseView } from "./march/purse";
 import { ChargeArc } from "./march/charge";
 import { inWords, browserStore, loadMarch, nextSiege, record as recordSiege, roadOf, saveMarch, sealsWon, siegeAfter, walked, type News as MarchNews } from "./march/progress";
 import type { MoodId } from "./render/moods";
@@ -289,6 +292,67 @@ const coach = new Coach(
 );
 guide.onMark = (s) => coach.did(s);
 estate.onBuilt = () => noteBuilt();
+/**
+ * The purse: the sergeant spends the gold, and the captain says what it goes to first (march/purse.ts), unless he would
+ * rather buy by hand: a switch in the settings, which brings back the ledger, the masons' orders and the household's.
+ */
+const purse = new Purse();
+const byHandBox = $<HTMLInputElement>("by-hand");
+const BY_HAND_KEY = "keepfall.byHand";
+try {
+  byHandBox.checked = localStorage.getItem(BY_HAND_KEY) === "1";
+} catch {
+  // private browsing: the sergeant spends it
+}
+byHandBox.addEventListener("change", () => {
+  try {
+    localStorage.setItem(BY_HAND_KEY, byHandBox.checked ? "1" : "0");
+  } catch {
+    // kept for the visit
+  }
+  if (estate.wheelOpen) estate.wheel.close();
+  if (purseOn()) purseInputs(purse.choose(purse.line));
+  needsOf();
+});
+/** Is the gold the sergeant's to spend here? */
+const purseOn = (): boolean => (mode === "versus" || mode === "siege" || mode === "online") && !byHandBox.checked && showsNow().build;
+estate.mayOpen = () => !purseOn();
+/** Does our castle send companies here (some sieges have none)? */
+const sendsMen = (): boolean => !siege || siege.rules.barracks[ME];
+const purseInputs = (list: MatchInput[]) => {
+  for (const i of list) send({ t: "input", input: i });
+};
+let purseTick = -1;
+function purseStep(info: MatchInfo) {
+  if (!purseOn() || info.result || player.playing || info.tick === purseTick) return;
+  if (info.tick < purseTick) purseTick = -1;
+  if (info.tick - purseTick < 15) return;
+  purseTick = info.tick;
+  const v: PurseView = {
+    gold: info.gold[ME],
+    plots: estate.ownPlots(),
+    guns: EMP,
+    mountDown: EMP.map((_, i) => (gunOut[gid(i) * 2] ?? 0) === 2),
+    foundry: info.foundry[ME],
+    powder: info.powder?.[ME] ?? null,
+    buttresses: info.buttresses?.[ME] ?? null,
+    men: sendsMen(),
+    repairs: info.repairs,
+  };
+  const { inputs, say } = purse.tick((info.tick * 1000) / 60, v);
+  purseInputs(inputs);
+  if (say) voice.say(say, { prio: 1, key: "purse-buy", again: 0 });
+}
+/** The captain says what the gold goes to first. */
+function choosePurse(line: PurseLine) {
+  if (!purseOn()) return;
+  const same = line === purse.line;
+  purseInputs(purse.choose(line));
+  hints.use("purse");
+  if (same) return;
+  sound.ui("order");
+  voice.say({ men: "Men first, then.", guns: "Guns first, then.", walls: "The walls first, then." }[line], { prio: 1, tone: "info", key: "purse-line", again: 0 });
+}
 /** Sim frames are applied on a render clock a little behind the sim, and shells and stones are drawn between them. */
 const timeline = new Timeline(layout);
 /** Track S1: what happened that was worth showing, and the player's book of feats (see moments.ts, feats.ts). */
@@ -1560,6 +1624,8 @@ function select(i: number) {
   const prev = current;
   const wasSight = view === "sight";
   if (i >= EMP.length) return;
+  // (An empty place is for a captain who buys by hand.)
+  if (purseOn() && EMP[((i % EMP.length) + EMP.length) % EMP.length]?.empty) return;
   current = ((i % EMP.length) + EMP.length) % EMP.length;
   if (current !== prev) sound.ui("switch");
   view = "sight";
@@ -2761,6 +2827,9 @@ function startMode(m: Mode, net?: OnlineStart, replay?: ReplayFile, siegeId?: st
   if (siege?.loaded) rounds[siege.ride] = siege.loaded;
   fires.reset();
   smokes.reset();
+  sallies.reset();
+  purse.reset(!siege || siege.rules.barracks[ME] ? "men" : "guns");
+  purseTick = -1;
   EMP = match ? ALL_EMP.slice(BASE, BASE + SLOTS) : ASHWRIGHT_EMPLACEMENTS;
   if (siege) current = siege.ride;
   if (current >= EMP.length || EMP[current].empty) current = 0;
@@ -3402,7 +3471,7 @@ function momentsOf(prev: MatchInfo, info: MatchInfo) {
   }
   // Storms begun and beaten off.
   if (!prev.storm[FOE] && info.storm[FOE]) {
-    showNote("Storming their courtyard: hold it for 20 s", 5000);
+    showNote(`Storming their courtyard: hold it for ${Math.round(info.stormHold / 60)} s`, 5000);
     logMoment("Your men began to storm the enemy courtyard");
     sound.horn(true);
   } else if (prev.storm[FOE] && !info.storm[FOE]) {
@@ -3416,6 +3485,12 @@ function momentsOf(prev: MatchInfo, info: MatchInfo) {
   } else if (prev.storm[ME] && !info.storm[ME]) {
     showNote("Storm beaten off", 3500, "good");
     logMoment("You beat the enemy's storm off");
+  }
+  purseStep(info);
+  // 3.7: men who form up behind a gate the enemy stands before, and go out together.
+  for (const n of sallies.look(info.tick, ME, info.ranks, info.beset)) {
+    voice.say(n.text, { prio: n.prio, tone: n.tone, key: n.key, again: n.again });
+    if (n.out !== undefined) sound.horn(n.out);
   }
   // The garrisons.
   if (prev.garrison[ME] > 0 && info.garrison[ME] === 0) logMoment("Your garrison fell", true);
@@ -3593,7 +3668,7 @@ function noteBuilt() {
   advice.lastBuild = matchInfo?.tick ?? 0;
 }
 function advise(info: MatchInfo) {
-  if (mode === "watch") return;
+  if (mode === "watch" || purseOn()) return;
   const t = info.tick, gold = info.gold[ME];
   if (gold < 320 || t < 50 * 60 || t - advice.lastBuild < 45 * 60 || t - advice.at < 80 * 60 || advice.count >= 4 || estate.wheelOpen) return;
   // Only when there is something left to build or buy.
@@ -3614,7 +3689,7 @@ buildBtn.addEventListener("click", () => {
 function nudgeBuild(info: MatchInfo) {
   const gold = info.gold[ME];
   const room = estate.emptyPlots() > 0 || EMP.some((e) => e.empty);
-  buildBtn.classList.toggle("nudge", !info.result && !estate.wheelOpen && room && gold >= 160 && (advice.lastBuild === 0 || gold >= 450));
+  buildBtn.classList.toggle("nudge", !purseOn() && !info.result && !estate.wheelOpen && room && gold >= 160 && (advice.lastBuild === 0 || gold >= 450));
 }
 
 /** Paused by the player (P, or the menu): Versus AI and the Practice range only (a friend's match never waits for a menu). */
@@ -3696,7 +3771,7 @@ function showEnd() {
   renderNews($("end-news"), endNews);
   const themName = mode === "online" ? friendName : "Enemy";
   renderTiles($("end-tiles"), tiles({ masonry: mas, fallen: info.fallen, shots: info.shots, stats: st }, ME, FOE), themName);
-  $("end-tip").textContent = adviceFor({ outcome, reason: r.reason, mode: mode ?? "", level: matchLevel, ticks: r.tick, wavesMine: info.waves[ME], wavesTheirs: info.waves[FOE], goldLeft: info.gold[ME], gunsSilenced: st ? st[ME].gunsSilenced : null, gunsLost: st ? st[ME].gunsLost : null });
+  $("end-tip").textContent = adviceFor({ outcome, reason: r.reason, mode: mode ?? "", level: matchLevel, ticks: r.tick, wavesMine: info.waves[ME], wavesTheirs: info.waves[FOE], goldLeft: info.gold[ME], purse: purseOn(), gunsSilenced: st ? st[ME].gunsSilenced : null, gunsLost: st ? st[ME].gunsLost : null });
   const trickCount = (t: number[]) => t.reduce((s, n) => s + (n ?? 0), 0);
   const rows: TableRow[] = [
     ["Masonry lost", mas ? mas[a] : "", mas ? mas[b] : ""],
@@ -3878,6 +3953,8 @@ function underFirePulse(strong: boolean) {
 function showNote(text: string, ms: number, tone: NoteTone = noteTone(text)) {
   // The battle talks through the sergeant, and only while you are in it: not behind a page, in the title's war, a clip or a replay.
   if (mode === null || mode === "show" || mode === "watch" || front.page || photo || player.playing) return;
+  // (An empty purse is how the sergeant's purse looks between two errands.)
+  if (purseOn() && text.startsWith("Your masons are waiting for gold")) return;
   const r = reword(text, tone);
   if (r && !muted(siege?.id ?? null, r.text) && (!r.about || talks(r.about))) voice.say(r.text, { prio: r.prio, tone, key: r.text });
   if (isUnderFireNote(text, tone) && !matchInfo?.result) underFirePulse(false);
@@ -4881,6 +4958,11 @@ function frame(wall: number) {
   void reg;
   countKeyUses(p, blocked, sk.order >= 0);
   if (!showsNow().build && !estate.wheelOpen) p.build = false;
+  if (p.build && purseOn() && !estate.wheelOpen) {
+    // B goes round what the gold goes to.
+    p.build = false;
+    if (!blocked) choosePurse(purse.after(sendsMen()));
+  }
   const wheelKeys = estate.keys(p, isMatch());
   steward.tick(now);
   if (!wheelKeys && p.weapon >= 0) select(p.weapon);
@@ -5087,6 +5169,8 @@ const beats = new Beats();
 const fires = new FireWatch(layout);
 /** And about smoke. */
 const smokes = new SmokeWatch();
+/** And about men who gather behind a gate, and come out of it. */
+const sallies = new SallyWatch();
 const hints = new Hints(marchStore);
 hints.on = keyHintsBox.checked;
 const front = new Front($("app"), (a) => {
@@ -5104,6 +5188,7 @@ const field = new Field($("app"), {
   menu: () => $("menu-btn").click(),
   table: () => toggleOverview(),
   build: () => buildBtn.click(),
+  line: (l) => choosePurse(l),
   volley: () => orderVolley(),
   trigger: (on) => input.trigger(on),
   glass: () => {
@@ -5183,6 +5268,15 @@ function worldShown() {
 let dressed: MarchSiege | null = null;
 /** What the sergeant has to talk about here. */
 let talks = talkOf(null);
+/** Which parts of the page a battle needs. (The masons' orders and the household's are for a captain who buys by hand: the sergeant sees to them with the purse.) */
+function needsOf() {
+  const sh = showsNow();
+  const set = (c: string, on: boolean) => document.body.classList.toggle(c, on);
+  set("has-army", sh.army && isMatch());
+  set("has-works", sh.works && isMatch() && (byHandBox.checked || !sh.build));
+  set("has-build", sh.build && isMatch());
+  set("by-hand", byHandBox.checked);
+}
 /** What a mode looks like: its light, its colours, and which parts of the page it needs. */
 function dress(m: Mode, replay?: ReplayFile) {
   const s = (dressed = siege ?? (replay?.setup.siege ? marchSiege(replay.setup.siege) : null));
@@ -5192,12 +5286,8 @@ function dress(m: Mode, replay?: ReplayFile) {
   renderer.setMood((s ? s.mood : m === "versus" && light !== "day" ? light : "gold") as MoodId, 0);
   moodTurned = false;
   dayAtTick = -1e9;
-  const sh = showsNow();
-  const set = (c: string, on: boolean) => document.body.classList.toggle(c, on);
-  set("has-army", sh.army && isMatch());
-  set("has-works", sh.works && isMatch());
-  set("has-build", sh.build && isMatch());
-  set("at-table", false);
+  needsOf();
+  document.body.classList.remove("at-table");
   tableShown = false;
   mapNames.set([]);
   renderer.setCovered(0, 0);
@@ -5704,7 +5794,7 @@ document.addEventListener("pointerlockchange", () => {
 /** What the fire button of a phone says: the gun's trigger, a charge going in, or how long until it can. */
 function triggerWord(): { word: string; ready: boolean } {
   const e = EMP[current];
-  if (!e || e.empty) return { word: "Buy", ready: true };
+  if (!e || e.empty) return { word: purseOn() ? "" : "Buy", ready: true };
   if (isOut(current)) return { word: "Out", ready: false };
   const left = rl(current);
   if (left > 0) return { word: String(Math.ceil(left / 60)), ready: false };
@@ -5770,7 +5860,7 @@ function stageFrame(now: number, _dt: number, blocked: boolean) {
     }
     const t = (clock() - tookAt) / 1000;
     if (info && !info.result) {
-      const due = beats.due({ t, idle: (clock() - actedAt) / 1000, shots: info.shots[ME], info, me: ME, foe: FOE, gun: e && !e.empty ? e.weapon : null, view, fall, keepHolds: info.structures?.[FOE * 5]?.holds ?? 1, skipped: skips });
+      const due = beats.due({ t, idle: (clock() - actedAt) / 1000, shots: info.shots[ME], info, me: ME, foe: FOE, gun: e && !e.empty ? e.weapon : null, view, fall, keepHolds: info.structures?.[FOE * 5]?.holds ?? 1, skipped: skips, hand: !purseOn() });
       for (const b of due) voice.say(pressWords(b.text, touch), b.o);
     }
     fall = null;
@@ -5811,9 +5901,10 @@ function stageFrame(now: number, _dt: number, blocked: boolean) {
     table: !looking && (view === "overview" || (isMatch() ? sh.army || sh.works : mode === "practice")),
     gold: info && sh.build && !looking ? info.gold[ME] : null,
     income: info ? info.income[ME] : 0,
+    purse: info && purseOn() ? { lines: purse.lines(sendsMen()), line: purse.line, next: purse.next?.what ?? "", cost: purse.next?.cost ?? 0, share: purse.share(info.gold[ME]) } : null,
     volley: !sh.volley || !r || looking ? "none" : r.salvoReady > 0 ? r.salvoReady / 60 : canVolley || r.marks.length > 0 ? "ready" : "none",
     line,
-    hint: on && ready && (atGun || view === "overview") && line?.text.includes("Tab") !== true ? hints.next({ t, view, locked: input.locked || performance.now() - Math.max(unlockedAt, askedAt) < 900 || t < 0.9, keys: performance.now() - keyAimAt < 30000, noMouse: input.clickRefused, touch, pad: input.usedPad, gun: e && !e.empty && !isOut(current) ? e.weapon : null, loaded: rl(current) === 0, shots: info?.shots[ME] ?? falls, guns: EMP.filter((g) => !g.empty).length, shows: sh, round: hasRound(current) && rounds[current] === 0, canVolley, gold: info?.gold[ME] ?? 0, building: estate.wheelOpen, tableDue: siege?.id !== "gate" || wordDue }) : null,
+    hint: on && ready && (atGun || view === "overview") && line?.text.includes("Tab") !== true ? hints.next({ t, view, locked: input.locked || performance.now() - Math.max(unlockedAt, askedAt) < 900 || t < 0.9, keys: performance.now() - keyAimAt < 30000, noMouse: input.clickRefused, touch, pad: input.usedPad, gun: e && !e.empty && !isOut(current) ? e.weapon : null, loaded: rl(current) === 0, shots: info?.shots[ME] ?? falls, guns: EMP.filter((g) => !g.empty).length, shows: sh, round: hasRound(current) && rounds[current] === 0, canVolley, gold: info?.gold[ME] ?? 0, building: estate.wheelOpen, purse: purseOn(), tableDue: siege?.id !== "gate" || wordDue }) : null,
     seals: st ? st.honours : null,
     sealText: dressed?.honours ?? null,
     sealHeld: dressed?.rules.honours.map(honourHeld) ?? null,

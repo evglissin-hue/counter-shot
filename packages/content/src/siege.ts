@@ -278,14 +278,38 @@ export const GARRISON = {
     [1.1, -5.4],
     [3.3, -5.4],
   ] as Array<[number, number]>,
-  /** Where a barracks musters a wave inside when its courtyard is attacked (local): beside the barracks house, two files deep. */
-  muster: { x: -3.0, z: -7.2, file: 2, spacing: 1.2 },
+  /** Where a barracks musters a wave inside when its courtyard is attacked (local): two files deep, and those of a second and a third barracks beside it. */
+  muster: { x: -3.0, z: -7.2, file: 2, spacing: 1.2, beside: [0, 4.8, 2.4] as number[] },
 } as const;
 
 /** Garrison post k of a castle (world x, z). */
 export function garrisonPost(castle: number, k: number): { x: number; z: number } {
   const p = GARRISON.posts[k % GARRISON.posts.length];
   return { x: p[0], z: mirrorZ(castle, p[1]) };
+}
+
+/**
+ * 3.7: a castle pressed at its own gate, and the sally out of it. With so many of the enemy standing where its waves form up
+ * (and a way out that is open) they form up inside instead, and stay behind the gate until there are more of them than of
+ * those before it: then they all go out together. A team on Push does not wait.
+ */
+export const SALLY = {
+  /** So many enemies within `near` m of where a wave forms up outside press the castle (0: none ever do). */
+  press: 8,
+  near: 14,
+  /** The ranks behind the gate (local x, z of the front rank's middle), how many abreast and how far apart (m). */
+  x: 0,
+  z: -11.4,
+  files: 7,
+  spacing: 1.2,
+  ranks: 8,
+} as const;
+
+/** Place k in the ranks behind a castle's gate (world x, z), filled from the front rank's middle outwards. */
+export function sallyPost(castle: number, k: number): { x: number; z: number } {
+  const n = k % (SALLY.files * SALLY.ranks), f = n % SALLY.files;
+  const across = (f & 1 ? -1 : 1) * ((f + 1) >> 1);
+  return { x: SALLY.x + across * SALLY.spacing, z: mirrorZ(castle, SALLY.z + Math.floor(n / SALLY.files) * SALLY.spacing) };
 }
 
 export const STORM = {
@@ -295,6 +319,8 @@ export const STORM = {
   min: 2,
   /** With no attacker inside, the meter drains this many ticks per tick. */
   drain: 2,
+  /** 3.7: while the defenders are the more, it goes back this many ticks per tick (never quite to nothing: the storm is beaten off once no attacker is left inside). */
+  back: 1,
 } as const;
 
 /** Inside a castle's courtyard (world x, z): within the inner faces of its curtain walls. Minions on the walls do not count. */

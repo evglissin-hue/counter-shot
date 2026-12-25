@@ -59,6 +59,8 @@ export interface AdviceInput {
   wavesTheirs: number;
   /** Gold in your chest when it ended. */
   goldLeft: number;
+  /** The sergeant spent the gold (purse.ts), not the captain by hand. */
+  purse?: boolean;
   /** Enemy guns you knocked out, and yours they knocked out (null when unknown). */
   gunsSilenced: number | null;
   gunsLost: number | null;
@@ -74,8 +76,8 @@ const NEXT: Record<Level, string> = { squire: "the Knight", knight: "the Warlord
 /** One line of advice: the first rule that fits, from what the numbers support. */
 export function adviceFor(a: AdviceInput): string {
   if (a.outcome === "lost") {
-    if (a.wavesTheirs >= a.wavesMine + 3 && a.wavesTheirs >= a.wavesMine * 2) return `They sent ${a.wavesTheirs} waves to your ${a.wavesMine}. A second barracks doubles yours.`;
-    if (a.goldLeft >= UNSPENT_GOLD) return `You ended with ${a.goldLeft} gold unspent. Spend it in the build menu (B) while the walls stand.`;
+    if (a.wavesTheirs >= a.wavesMine + 3 && a.wavesTheirs >= a.wavesMine * 2) return `They sent ${a.wavesTheirs} waves to your ${a.wavesMine}. ${a.purse ? "Put the gold into men first." : "A second barracks doubles yours."}`;
+    if (!a.purse && a.goldLeft >= UNSPENT_GOLD) return `You ended with ${a.goldLeft} gold unspent. Spend it in the build menu (B) while the walls stand.`;
     if (a.gunsLost !== null && a.gunsSilenced !== null && a.gunsLost >= a.gunsSilenced + 2) return `Your guns were silenced ${a.gunsLost} times to their ${a.gunsSilenced}. Keep masons on the towers under them.`;
     if (a.reason === "storm") return "They held your courtyard. Hold your waves at midfield (Ctrl+2) to meet theirs before your gate.";
     return "Mark where your shots land (T): guns nobody rides then shoot true on that ground.";

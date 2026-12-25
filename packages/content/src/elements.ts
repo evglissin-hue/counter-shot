@@ -158,7 +158,7 @@ export const ROUNDS: Partial<Record<WeaponKind, readonly RoundDef[]>> = {
   longGun: [{ name: "Hot shot", blurb: "Red from the furnace: it lodges in timber and lights it", needs: "foundry", powder: 2, reload: 120 }],
   mortar: [
     { name: "Fire shell", blurb: "Pitch and tow: it breaks no stone and lights what burns", needs: "mill", powder: 0, reload: 0 },
-    { name: "Smoke shell", blurb: "Wet straw and saltpetre: no gun lays on what it cannot see", needs: "mill", powder: -4, reload: -60 },
+    { name: "Smoke shell", blurb: "Wet straw and saltpetre: no gun lays on what it cannot see", needs: "mill", powder: -4, reload: -5 * 60 },
   ],
 };
 

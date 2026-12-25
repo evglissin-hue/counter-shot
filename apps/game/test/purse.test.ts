@@ -1,0 +1,143 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { BUILDING_KINDS, BUILDINGS, MATCH_EMPLACEMENTS, PLOTS, PURSE, PURSE_LINES, UPGRADES, WEAPON_COST, type Emplacement, type PurseLine } from "@keepfall/content";
+import type { MatchInput } from "@keepfall/rules";
+import { nextErrand, Purse, type PurseView } from "../src/march/purse.ts";
+
+const kind = (k: string) => BUILDING_KINDS.indexOf(k as never);
+
+/** A castle as a skirmish begins: a barracks, a magazine and four guns. */
+function castle(): { plots: Array<{ kind: number; state: number }>; guns: Emplacement[] } & PurseView {
+  const plots = PLOTS.map(() => ({ kind: -1, state: 0 }));
+  plots[0] = { kind: kind("barracks"), state: 2 };
+  plots[5] = { kind: kind("magazine"), state: 2 };
+  return { gold: 150, plots, guns: MATCH_EMPLACEMENTS.slice(0, 8).map((e) => ({ ...e })), foundry: false, powder: { stock: 100, cap: 160, magazine: 5 }, buttresses: [0, 0, 0, 0], men: true, repairs: { gate: true, walls: true, towers: true, keep: true, works: true } };
+}
+
+/** What the match would make of an input: paid for, and there. */
+function apply(v: ReturnType<typeof castle>, i: MatchInput) {
+  if (i.kind === "build") {
+    const ruin = v.plots[i.plot].state === 3;
+    v.gold -= BUILDINGS[i.building].cost * (ruin ? 0.5 : 1);
+    v.plots[i.plot] = { kind: kind(i.building), state: 2 };
+    if (i.building === "foundry") (v as { foundry: boolean }).foundry = true;
+  } else if (i.kind === "buy") {
+    v.gold -= WEAPON_COST[i.weapon];
+    const e = v.guns.find((g) => g.id === i.emplacement)!;
+    e.empty = false;
+    e.weapon = i.weapon;
+  } else if (i.kind === "upgrade") {
+    v.gold -= UPGRADES[i.upgrade].cost;
+    v.guns.find((g) => g.id === i.emplacement)!.upgrade = i.upgrade;
+  } else if (i.kind === "buttress") (v.buttresses as number[])[["front", "back", "left", "right"].indexOf(i.face)] = 2;
+}
+
+/** Let it spend for a long while with gold to spare: what it bought, in order. */
+function spree(line: PurseLine, v = castle()): string[] {
+  const p = new Purse(), out: string[] = [];
+  p.reset(line);
+  for (let t = 0; t < 400_000; t += 500) {
+    v.gold += 100;
+    const { inputs } = p.tick(t, v);
+    for (const i of inputs) {
+      if (i.kind === "build") out.push(i.building);
+      else if (i.kind === "buy") out.push(i.weapon);
+      else if (i.kind === "upgrade") out.push(i.upgrade);
+      else if (i.kind === "buttress") out.push(`pier ${i.face}`);
+      apply(v, i);
+    }
+  }
+  return out;
+}
+
+test("each word buys its own things first, and in the end a castle has everything there is room for", () => {
+  assert.deepEqual(spree("men").slice(0, 3), ["barracks", "mill", "barracks"]);
+  assert.deepEqual(spree("guns").slice(0, 5), ["mill", "swivel", "foundry", "quickLoader", "mortar"]);
+  assert.deepEqual(spree("walls").slice(0, 3), ["mill", "pier front", "barracks"]);
+  const all = PURSE_LINES.map((l) => spree(l).slice().sort());
+  assert.deepEqual(all[0], all[1]);
+  assert.deepEqual(all[1], all[2]);
+  assert.ok(all[0].includes("spotter") && all[0].filter((x) => x === "barracks").length === 2 && all[0].filter((x) => x.startsWith("pier")).length === 4, all[0].join());
+});
+
+test("he buys only what there is gold for, and one thing at a time", () => {
+  const v = castle(), p = new Purse();
+  p.reset("men");
+  assert.deepEqual(p.tick(0, v).inputs, []);
+  assert.equal(p.next?.what, "a barracks");
+  assert.ok(Math.abs(p.share(110) - 0.5) < 1e-9);
+  v.gold = 900;
+  assert.deepEqual(p.tick(100, v).inputs, [{ kind: "build", plot: 4, building: "barracks" }]);
+  // The match has not said yet that it is rising: he waits.
+  assert.deepEqual(p.tick(600, v).inputs, []);
+  v.plots[4] = { kind: kind("barracks"), state: 1 };
+  assert.deepEqual(p.tick(2600, v).inputs, [{ kind: "build", plot: 2, building: "mill" }]);
+});
+
+test("a ruin is put back for half before anything new of its kind, and the magazine before everything", () => {
+  const v = castle();
+  v.plots[0].state = 3;
+  v.plots[5].state = 3;
+  assert.equal(nextErrand("guns", v)!.what, "the magazine again");
+  assert.equal(nextErrand("guns", v)!.cost, BUILDINGS.magazine.cost / 2);
+  v.plots[5].state = 2;
+  const e = nextErrand("men", v)!;
+  assert.deepEqual([e.what, e.input], ["the barracks again", { kind: "build", plot: 0, building: "barracks" }]);
+});
+
+test("powder comes first when the store runs low; without powder in the match nobody builds a mill", () => {
+  const v = castle(), p = new Purse();
+  p.reset("guns");
+  v.gold = 70;
+  (v.powder as { stock: number }).stock = 8;
+  assert.deepEqual(p.tick(0, v).inputs.filter((i) => i.kind === "powder").length, 1);
+  assert.deepEqual(p.tick(500, v).inputs.filter((i) => i.kind === "powder").length, 0);
+  const dry = { ...castle(), powder: null };
+  assert.equal(nextErrand("guns", dry)!.what, "another swivel");
+  for (const line of PURSE_LINES) assert.ok(!spree(line, { ...castle(), powder: null }).some((x) => x === "mill" || x === "magazine"));
+});
+
+test("a castle that sends no companies here is not asked about men, and builds no barracks", () => {
+  const v = { ...castle(), men: false }, p = new Purse();
+  p.reset("men");
+  assert.deepEqual(p.lines(false), ["guns", "walls"]);
+  p.tick(0, v);
+  assert.equal(p.line, "guns");
+  assert.equal(p.after(false), "walls");
+  assert.equal(p.after(true), "walls");
+  for (const line of ["guns", "walls"] as const) assert.ok(!spree(line, { ...castle(), men: false }).includes("barracks"));
+});
+
+test("the second barracks sends sappers with its pikes and the third muskets, once each stands", () => {
+  const v = castle(), p = new Purse();
+  p.reset("men");
+  const mixes = () => p.tick(0, v).inputs.filter((i) => i.kind === "barracks");
+  assert.deepEqual(mixes(), []);
+  v.plots[4] = { kind: kind("barracks"), state: 1 };
+  assert.deepEqual(mixes(), []);
+  v.plots[4].state = 2;
+  assert.deepEqual(mixes(), [{ kind: "barracks", plot: 4, mix: "breach" }]);
+  assert.deepEqual(mixes(), []);
+  v.plots[2] = { kind: kind("barracks"), state: 2 };
+  assert.deepEqual(mixes(), [{ kind: "barracks", plot: 2, mix: "volley" }]);
+});
+
+test("masons are kept off the walls while the purse is light, unless the walls come first", () => {
+  const p = new Purse();
+  p.reset("men");
+  const off = (v: PurseView) => p.tick(0, v).inputs.filter((i) => i.kind === "repair");
+  assert.deepEqual(off({ ...castle(), gold: 10 }), [{ kind: "repair", repair: "walls", on: false }, { kind: "repair", repair: "towers", on: false }]);
+  assert.deepEqual(off({ ...castle(), gold: 60 }), []);
+  p.choose("walls");
+  assert.deepEqual(off({ ...castle(), gold: 0, repairs: { gate: true, walls: false, towers: false, keep: true, works: true } }), [{ kind: "repair", repair: "walls", on: true }, { kind: "repair", repair: "towers", on: true }]);
+  assert.deepEqual(p.choose("walls"), [{ kind: "household", first: "walls" }]);
+});
+
+test("a gun whose place is shot away is not bought, and what cannot be had now does not hold up the rest", () => {
+  const v = { ...castle(), mountDown: [false, false, false, false, true, true, true, false] };
+  v.plots[4] = { kind: kind("mill"), state: 2 };
+  // No place for a swivel: the foundry then.
+  assert.equal(nextErrand("guns", v)!.what, "a foundry");
+  // Every list names only things that exist.
+  for (const l of PURSE_LINES) for (const w of PURSE[l]) assert.ok("have" in w ? w.have in BUILDINGS : "gun" in w ? w.gun in WEAPON_COST : "better" in w ? w.better in UPGRADES : ["front", "back", "left", "right"].includes(w.prop));
+});

@@ -37,7 +37,7 @@ const STEPS: Record<GuideKind, Step[]> = {
 const TITLES: Record<GuideKind, string> = { match: "Your first match", practice: "First shots" };
 
 const GOALS: Record<GuideKind, string> = {
-  match: "Bring down the three floors of the enemy keep, or hold its courtyard for 20 s.",
+  match: "Bring down the three floors of the enemy keep, or hold its courtyard for 30 s.",
   practice: "No clock, no enemy: learn the guns.",
 };
 

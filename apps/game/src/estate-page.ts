@@ -76,6 +76,8 @@ export class Estate {
   private lastPlots: Float32Array | null = null;
   private lastPlotCount = 0;
   private gold = 0;
+  /** May the build menu open now? (Not while the sergeant spends the gold: purse.ts.) */
+  mayOpen: () => boolean = () => true;
   /** The player started a building (or a rebuild) on one of their plots. */
   onBuilt: (() => void) | null = null;
 
@@ -132,21 +134,21 @@ export class Estate {
 
   /** Open the build menu on one of your gun slots (an empty slot's tab or its fire button). */
   openFor(slot: number) {
-    if (!this.inMatch || this.mode === "watch") return; // a replay is looked at, never played
+    if (!this.inMatch || this.mode === "watch" || !this.mayOpen()) return; // a replay is looked at, never played
     document.exitPointerLock?.();
     this.wheel.open(10 + slot);
   }
 
   /** Open the build menu on its list (the Build button). */
   openList() {
-    if (!this.inMatch || this.mode === "watch") return; // a replay is looked at, never played
+    if (!this.inMatch || this.mode === "watch" || !this.mayOpen()) return; // a replay is looked at, never played
     document.exitPointerLock?.();
     this.wheel.open();
   }
 
   /** Open the wheel on one of the player's plots (a click in the overview). */
   openPlot(plot: number) {
-    if (!this.inMatch || this.mode === "watch") return; // a replay is looked at, never played
+    if (!this.inMatch || this.mode === "watch" || !this.mayOpen()) return; // a replay is looked at, never played
     document.exitPointerLock?.();
     this.wheel.open(plot);
   }

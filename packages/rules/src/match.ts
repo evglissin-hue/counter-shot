@@ -326,10 +326,12 @@ export class Match {
   readonly repairs: [Record<RepairKind, boolean>, Record<RepairKind, boolean>] = [allOn(), allOn()];
   /**
    * Per castle: ticks its enemy has held its courtyard, outnumbering its
-   * defenders (STORM.hold storms it). It counts up while they outnumber,
-   * holds while they do not, and drains when none are inside.
+   * defenders (`stormHold` storms it). It counts up while they outnumber,
+   * goes back while the defenders do (3.7), and drains when none are inside.
    */
   readonly storm: [number, number] = [0, 0];
+  /** Ticks that take a courtyard: STORM.hold in a siege of the march, MATCH.hold in any other match. */
+  readonly stormHold: number;
   readonly stormsBegun: [number, number] = [0, 0];
   readonly stormsHeld: [number, number] = [0, 0];
   /** M3: gold coming in (income, bounties, masonry, trick shots) and going out, and what is built and bought. */
@@ -387,6 +389,7 @@ export class Match {
     this.autoFire = Array.isArray(opts.gunnery) ? [opts.gunnery[0], opts.gunnery[1]] : [opts.gunnery !== false, opts.gunnery !== false];
     this.suddenAt = opts.suddenDeathTick ?? MATCH.suddenDeathTick;
     this.timeAt = opts.timeLimitTick ?? MATCH.timeLimitTick;
+    this.stormHold = opts.siege ? STORM.hold : MATCH.hold;
     if (this.garrison) for (const team of [Team.Enemy, Team.Player]) this.army.spawnGarrison(team, opts.siege?.garrison[team] ?? GARRISON.size, true);
     if (opts.orders) for (const team of [Team.Enemy, Team.Player]) this.army.setOrder(team, opts.orders[team]);
     if (opts.routes) {
@@ -562,7 +565,7 @@ export class Match {
         this.economy.payPowder(team, this.powderRate(team));
       }
     }
-    // Storming: attackers inside a courtyard who outnumber its defenders, for STORM.hold ticks.
+    // Storming: attackers inside a courtyard who outnumber its defenders, for stormHold ticks.
     const army = this.army;
     for (const c of [0, 1] as const) {
       const a = army.attackers[c], d = army.defenders[c];
@@ -572,13 +575,14 @@ export class Match {
       } else if (a === 0 && this.storm[c] > 0) {
         this.storm[c] = this.storm[c] > STORM.drain ? this.storm[c] - STORM.drain : 0;
         if (this.storm[c] === 0) this.stormsHeld[c]++;
-      }
+      } else if (d > a && this.storm[c] > 1) this.storm[c] = this.storm[c] > STORM.back + 1 ? this.storm[c] - STORM.back : 1;
     }
     // A keep is toppled when its banner comes down, a courtyard is stormed when it has been held long enough: the other team wins.
     const [down0, down1] = this.world.castle.toppled;
-    const lost0 = down0 || this.storm[0] >= STORM.hold, lost1 = down1 || this.storm[1] >= STORM.hold;
+    const taken0 = this.storm[0] >= this.stormHold, taken1 = this.storm[1] >= this.stormHold;
+    const lost0 = down0 || taken0, lost1 = down1 || taken1;
     if (this.siege) {
-      const end = this.siege.after(tick, { keep: [down0, down1], court: [this.storm[0] >= STORM.hold, this.storm[1] >= STORM.hold] });
+      const end = this.siege.after(tick, { keep: [down0, down1], court: [taken0, taken1] });
       if (end) {
         this.result = end;
         return;
@@ -723,13 +727,15 @@ export class Match {
    */
   private sendWaves(team: Team) {
     const plots = this.estate.workingBarracks(team);
-    const inside = this.army.attackers[team] > 0;
+    const attacked = this.army.attackers[team] > 0;
+    // 3.7: or with the enemy in numbers before its gate, where they would form up.
+    const inside = attacked || this.army.pressed(team);
     let k = 0;
     for (const plot of plots) {
       const route = this.rotate && team === Team.Enemy && plot === 0 ? ENEMY_ROUTES[this.enemyWaves++ % ENEMY_ROUTES.length] : this.estate.barracks[team][plot].route;
       const units = this.estate.waveUnits(team, plot);
       const room = WAVES.maxStanding - this.army.standing(team);
-      let count = inside ? units.length : room < units.length ? room : units.length;
+      let count = attacked ? units.length : room < units.length ? room : units.length;
       this.waves[team]++;
       const n = ++this.plotWaves[team][plot];
       // Side by side: the first in front of the gate, the next to its left and right, then further out.
@@ -741,7 +747,7 @@ export class Match {
       }
       if (count <= 0) continue;
       const ladder = !inside && n >= WAVES.ladderFrom && (n - WAVES.ladderFrom) % WAVES.ladderEvery === 0;
-      this.army.spawnMix(team, ROUTE_NAMES.indexOf(route), units.slice(0, count), offset, undefined, { ladder, inside });
+      this.army.spawnMix(team, ROUTE_NAMES.indexOf(route), units.slice(0, count), offset, undefined, { ladder, inside, nth: k - 1 });
     }
   }
 

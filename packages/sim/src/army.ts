@@ -28,6 +28,8 @@ import {
   inGatePassage,
   MID_Z,
   mirrorZ,
+  SALLY,
+  sallyPost,
   MUSTER,
   ROUTE_HALF,
   ROUTE_NAMES,
@@ -103,6 +105,8 @@ export interface WaveOptions {
   ladder?: boolean;
   /** It musters inside its own courtyard (under attack) and defends it, then marches. */
   inside?: boolean;
+  /** 3.7: which barracks's it is when it musters inside (0 the first): each has a place of its own to form up in. */
+  nth?: number;
   /** 3.7: so many abreast, in place of WAVES.file. */
   file?: number;
 }
@@ -196,6 +200,11 @@ export class Army {
   /** Per castle: its enemy's fighting minions inside its courtyard, and its own, as of this tick (minions on the walls do not count). */
   readonly attackers: [number, number] = [0, 0];
   readonly defenders: [number, number] = [0, 0];
+  /** 3.7: per castle: its enemy's fighting minions on the ground where its waves form up, before its gate; and whether its own wait behind the gate until they are the more (as of this tick). */
+  readonly before: [number, number] = [0, 0];
+  readonly beset: [boolean, boolean] = [false, false];
+  /** 3.7: per castle: its men in the ranks behind its gate as of this tick. */
+  readonly ranked: [number, number] = [0, 0];
   /** Waves sent so far (both teams, with the garrisons' and the masons' own). */
   waves = 0;
   /** Set by the world when it has ladders (matches). */
@@ -394,7 +403,7 @@ export class Army {
       if (inside) {
         const G = GARRISON.muster;
         const rank = Math.floor(k / G.file), file = k % G.file;
-        x = G.x + file * G.spacing + this.rng.range(-0.1, 0.1);
+        x = G.x + G.beside[(opts.nth ?? 0) % G.beside.length] + file * G.spacing + this.rng.range(-0.1, 0.1);
         z = mirrorZ(team, G.z - rank * G.spacing) + this.rng.range(-0.1, 0.1);
       } else {
         const rank = Math.floor(k / W.file), file = k % W.file;
@@ -518,6 +527,7 @@ export class Army {
     this.waveX.fill(0, 0, this.waves);
     this.waveZ.fill(0, 0, this.waves);
     this.attackers[0] = this.attackers[1] = this.defenders[0] = this.defenders[1] = 0;
+    this.before[0] = this.before[1] = 0;
     this.passage[0] = this.passage[1] = 0;
     const counted = new Int32Array(this.waves);
     for (const m of list) {
@@ -525,7 +535,11 @@ export class Army {
       if (!isWorker(m) && !onWall(m)) {
         for (let c = 0; c < 2; c++) {
           if (m.team !== c && inGatePassage(c, m.x, m.z)) this.passage[c]++;
-          if (!inCourtyard(c, m.x, m.z)) continue;
+          if (!inCourtyard(c, m.x, m.z)) {
+            const dx = m.x - MUSTER[c].x, dz = m.z - MUSTER[c].z;
+            if (m.team !== c && dx * dx + dz * dz <= SALLY.near * SALLY.near) this.before[c]++;
+            continue;
+          }
           if (m.team === c) this.defenders[c]++;
           else this.attackers[c]++;
         }
@@ -541,6 +555,8 @@ export class Army {
         this.waveN[m.wave]++;
       }
     }
+    for (const c of [0, 1] as const) this.beset[c] = this.order[c] !== Order.Push && this.pressed(c) && this.before[c] + this.passage[c] + this.attackers[c] >= this.defenders[c];
+    this.ranked[0] = this.ranked[1] = 0;
     if (this.nav.topo !== this.bridgeTopo) this.reroute(counted);
     this.countAims();
     for (const m of list) if (m.state === MinionState.Upright && m.wave >= 0) this.think(m, tick);
@@ -609,6 +625,17 @@ export class Army {
       }
     } else if (m.role === Role.Defend && this.intruded(m.home)) {
       action = Action.Stand; // intruders inside but no way to them
+    } else if (m.role === Role.Defend && this.beset[m.home]) {
+      // 3.7: the enemy is before the gate and there are too few of us yet: into the ranks behind it.
+      const p = sallyPost(m.home, this.ranked[m.home]++);
+      if (this.local.steer(m.home, p.x, p.z, m.x, m.z, this.dir)) {
+        mx = this.dir[0];
+        mz = this.dir[1];
+        speed = m.speed;
+      } else {
+        action = Action.Stand;
+        face = m.home === 0 ? DPI : 0;
+      }
     } else {
       if (m.role === Role.Defend) {
         // The courtyard is clear: the wave marches.
@@ -1173,6 +1200,13 @@ export class Army {
       return c;
     }
     return t;
+  }
+
+  /** 3.7: does the enemy stand in numbers where castle c's waves form up, with a way out of its courtyard open? They form up inside then. */
+  pressed(c: 0 | 1): boolean {
+    if (SALLY.press <= 0 || this.before[c] < SALLY.press) return false;
+    const p = sallyPost(c, 0);
+    return this.flow.at(routeField(c, 1), p.x, p.z) < FLOW_INF;
   }
 
   /** Are enemy fighting men in castle c's courtyard or its gate passage? */

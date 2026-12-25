@@ -105,11 +105,11 @@ Measured against version 31 in software rendering, the same six places: at Low 1
 
 To hear from the owner: is it nicer, and is anything too much? Is the war table calm enough now, and are the red arrows clear? Does the first load feel longer? Does it still run smoothly on the M3 at High, and on the phone?
 
-## The dry year (version 33)
+## The dry year (versions 33 and 34)
 
 The owner's word (December 24): "continue with the further game development". That is the next milestone of phase 3, fire (`docs/phase-3/07-elements.md` has the rules and what differs from the spec), and a way to teach it: a second road.
 
-**Why a second road.** The first eight sieges end where they should, and fire in the middle of them would have meant a ninth thing to learn in a row of eight. So the dry year is a sheet of its own behind the first: four castles, three new things, and a last siege where all of it comes the other way. It opens when the first road is walked. Somebody who knows his guns may ride ahead ("Ride ahead all the same" at its foot); the first road keeps his place.
+**Why a second road.** The first eight sieges end where they should, and fire in the middle of them would have meant a ninth thing to learn in a row of eight. So the dry year is a sheet of its own behind the first: five castles, four new things (smoke came with version 34), and a last siege where all of it comes the other way. It opens when the first road is walked. Somebody who knows his guns may ride ahead ("Ride ahead all the same" at its foot); the first road keeps his place.
 
 | | Siege | Light | New | Order |
 |---|---|---|---|---|
@@ -126,6 +126,8 @@ The owner's word (December 24): "continue with the further game development". Th
 - A count (timbers, men) is a bar under the order that also shows, paler, what is alight now and will count by itself: so you see when to stop shooting and watch.
 - The sergeant points at what is left to burn when the count stands still.
 - Fire is in every other battle too (a shell may set a roof alight; a Knight throws fire at yours), but nothing is said about it until something of yours burns.
+- The Open Meadow gives you one gun, a mortar, and it is loaded with smoke: nothing in that siege is won by hitting anybody. A company walks up the road every 24 s and the only question is whether their three swivels can see it.
+- Smoke is in every other battle too, from every gun and burst. A crew of ours that cannot see for it has a puff across its badge, and the sergeant says once what that means.
 
 **How it looks** (`apps/game/src/render/fire.ts`, `fireLogic.ts`): each burning timber has flames along it by its size and how hard it burns, leaning with the wind; sparks and smoke by the heat of the whole fire, not by the piece; the big fires light the walls round them. Timber blackens from the first minute, glows in its cracks and stays black where it was saved. All of it from the simulation's own state, so a replay burns the same way.
 
@@ -136,9 +138,10 @@ Stand-ins, as above (three to eight seeds each):
 | The Timber Yard | 3 to 5 shots, 0:49 to 1:14 | |
 | Ninepins | 18 to 29 shots, 1:20 to 2:29 | |
 | The Chandlery | 11 to 14 shells, 2:06 to 2:50 | |
-| The Red Dame | | in three fights as she is now or nearly: a Knight won one (6:57), lost one (4:44) and had not finished one at 12:00; between nothing and 85 of our timbers burnt. Too few to call it balanced |
+| The Open Meadow | ten smoke shells and 44 men lost, 2:29 (one seed on the final rules); with nobody at the mortar no company got in by 4:00, 96 men lost | |
+| Rook's Hearth | | in three fights as she is now or nearly: a Knight won one (6:57), lost one (4:44) and had not finished one at 12:00; between nothing and 85 of our timbers burnt. Too few to call it balanced |
 
-To hear from the owner: is a yard on fire worth watching, and is it clear what to shoot at next? Do the two rounds need more than a flame on the badge? Is the Red Dame a fair end?
+To hear from the owner: is a yard on fire worth watching, and is it clear what to shoot at next? Do the two rounds need more than a flame on the badge? Is Rook's Hearth a fair end? Is it clear that the meadow is about hiding your men, and is it satisfying with nothing to hit?
 
 ## Found and fixed on the way
 

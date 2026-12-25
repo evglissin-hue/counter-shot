@@ -259,7 +259,20 @@ body.unlit #scene, body.turning #scene { opacity: 0; }
 .f-purse .coin { width: 40px; height: 40px; color: var(--gilt); grid-row: span 2; filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.6)); }
 .f-purse b { font: 400 30px/1 var(--fell); }
 .f-purse small { font: italic 400 15px/1 var(--fell); opacity: 0.85; }
-.f-build { grid-column: 1 / -1; font: 400 19px/1 var(--display); margin-top: 9px; display: flex; gap: 8px; align-items: center; }
+.field .f-build { grid-column: 1 / -1; font: 400 19px/1 var(--display); margin-top: 9px; display: flex; gap: 8px; align-items: center; }
+/* What the gold goes to first: three words, and under the one he goes by a line that fills as the gold comes in. */
+.f-lines { grid-column: 1 / -1; display: flex; align-items: flex-start; gap: 15px; margin-top: 11px; }
+.field .f-line { font: 400 20px/1 var(--display); display: grid; gap: 4px; opacity: 0.62; transition: opacity 0.18s ease; border: 0; box-shadow: none; }
+.field .f-build[hidden], .field .f-line[hidden], .f-lines[hidden] { display: none; }
+.field .f-line:hover { opacity: 0.9; }
+.f-line i { height: 3px; border-radius: 2px; background: transparent; position: relative; overflow: hidden; }
+.field .f-line[aria-pressed="true"] { opacity: 1; }
+.f-line[aria-pressed="true"] i { background: rgba(251, 244, 226, 0.34); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.6); }
+.f-line i::after { content: ""; position: absolute; inset: 0; background: var(--gilt); transform: scaleX(var(--s, 0)); transform-origin: left; transition: transform 0.35s linear; }
+.f-lines kbd { margin-top: -2px; }
+.f-purse.spent .coin { animation: spent 0.55s ease; }
+@keyframes spent { 0% { transform: none; } 45% { transform: rotateY(90deg) scale(1.12); } 100% { transform: rotateY(180deg); } }
+@media (prefers-reduced-motion: reduce) { .f-purse.spent .coin { animation: none; } }
 .field .f-volley { position: absolute; right: calc(22px + var(--safe-r)); bottom: calc(196px + var(--safe-b)); display: flex; align-items: center; gap: 9px; font: 400 23px/1 var(--display); color: #ffcf6a; animation: say 0.25s ease both; }
 .f-volley b { font-weight: 400; }
 .f-volley.wait { color: rgba(251, 244, 226, 0.6); }
@@ -347,6 +360,9 @@ body.at-table .f-right { display: none; }
 /* (--orders: from the foot of the screen to the top of the orders, as the page measured it; they take one row or several.) */
 .field.at-table .f-foot { bottom: calc(var(--orders, 104px) + 14px); }
 .field.at-table .f-purse { bottom: calc(16px + var(--safe-b)); padding: 8px 14px 10px 10px; background: rgba(243, 234, 212, 0.96); box-shadow: 0 0 0 1px rgba(28, 22, 16, 0.5); text-shadow: none; }
+.field.at-table .f-line[aria-pressed="true"] { color: var(--wax); }
+.field.at-table .f-line[aria-pressed="true"] i { background: rgba(28, 22, 16, 0.2); box-shadow: none; }
+.field.at-table .f-line i::after { background: var(--wax); }
 @media (max-width: 1400px) { .field.at-table .f-purse { bottom: calc(var(--orders, 96px) + 12px); } }
 
 body.at-table .side { left: 0; right: 0; top: auto; bottom: calc(16px + var(--safe-b)); width: auto; display: flex; flex-direction: row; justify-content: center; align-items: flex-end; z-index: 13; pointer-events: none; }
@@ -594,6 +610,10 @@ body.touch .field .f-eye { bottom: calc(88px + var(--safe-b)); }
 body.touch .field .f-volley { right: calc(24px + var(--safe-r)); bottom: calc(132px + var(--safe-b)); }
 body.touch .field kbd, body.touch #command kbd { display: none; }
 body.touch .field .f-hint kbd { display: inline-block; }
+/* A finger is wider than a word. */
+body.touch .field .f-line { padding: 11px 5px 7px; margin: -9px -3px -5px; font-size: 20px; }
+/* (On a phone the glass and the eye stand close by.) */
+@media (max-width: 640px) { body.touch .field:not(.at-table) .f-purse .nx { display: none; } }
 body.touch .f-right { right: calc(20px + var(--safe-r)); bottom: auto; top: calc(62px + var(--safe-t)); }
 body.touch .gt-n { display: none; }
 
@@ -610,6 +630,8 @@ body.touch .gt-n { display: none; }
   .f-purse .coin { width: 32px; height: 32px; }
   .field .f-purse { grid-template-columns: 32px auto; column-gap: 8px; }
   .f-purse b { font-size: 25px; }
+  .f-lines { gap: 13px; margin-top: 8px; }
+  .field .f-line { font-size: 18px; }
   #command.command { gap: 6px 22px; padding: 7px 14px 9px; }
   #command .seg button { font-size: 20px; }
   #command .seg.toggles button { font-size: 17px; }
@@ -756,3 +778,6 @@ body.touch .gt-n { display: none; }
 @media (prefers-reduced-motion: reduce) {
   .front *, .field * { animation: none !important; transition: none !important; }
 }
+
+/* What is said of building depends on who does it: the sergeant with the purse, or the captain by hand. */
+body.by-hand .purse-only, body:not(.by-hand) .hand-only { display: none; }

@@ -182,6 +182,9 @@ export interface MatchInfo extends RegisterInfo {
   stormHold: number;
   attackers: [number, number];
   defenders: [number, number];
+  /** 3.7: per castle: men in the ranks behind its gate, and whether they wait there (the enemy stands before it, and is the more). */
+  ranks: [number, number];
+  beset: [boolean, boolean];
   /** Each courtyard's garrison standing. */
   garrison: [number, number];
   /** 15:00 on: income doubled, reloads faster. */

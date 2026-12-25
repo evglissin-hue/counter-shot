@@ -146,7 +146,7 @@ const BELL_WAVES = 2;
  * (`up`) and of their own pace ahead of them (`on`: it takes a moment to thicken); and lets `rest` ticks go by after a
  * shell, or `pass` after deciding that this wave can do without.
  */
-const VEIL = { men: 6, plan: 74, far: 50, near: 9, wait: 16 * 60, guns: 2, up: 2.5, on: 3, rest: 40 * 60, pass: 30 * 60 };
+const VEIL = { men: 6, plan: 60, far: 50, near: 9, wait: 8 * 60, guns: 2, up: 2.5, on: 3, rest: 40 * 60, pass: 30 * 60 };
 /** A2: this many of its own marching men within REGISTER.aiWallNear of its gate or wall mark: its waves are arriving. */
 const ARRIVE_MEN = 3;
 

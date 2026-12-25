@@ -28,6 +28,11 @@ export const MATCH = {
    * 1.5 two, at 2 none: the gunner's own shots are to decide, so it is 1.
    */
   keen: 1,
+  /**
+   * 3.7: ticks a courtyard must be held to storm it in an ordinary match (a siege of the march: STORM.hold, 20 s). A castle
+   * with no men left still shells its own yard every 12 s: one good shell in 20 s, two or three in 30.
+   */
+  hold: 30 * 60,
 } as const;
 
 /**
