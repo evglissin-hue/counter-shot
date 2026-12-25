@@ -10,8 +10,10 @@ export interface ProjectileDef {
   radius: number;
   /** Material density, kg per cubic metre. */
   density: number;
-  /** Gravity multiplier: lobbed shells fall faster than real so they land in seconds, not ages. */
+  /** Gravity multiplier: lobbed shells fall faster than real so they land in seconds, not ages; round shot falls twice as fast (phase 5), so distance has to be judged. */
   gravity: number;
+  /** How much more the wind has of it than of a ball that size (phase 5; default 1). */
+  wind?: number;
   /** Drag coefficient of the shape (a sphere is about 0.47). */
   cd: number;
   /** How hard a hit on masonry blasts it: 1 is a full cannon blast, 0 none. */
@@ -109,7 +111,7 @@ export const WEAPONS: Record<WeaponKind, WeaponDef> = {
     fine: 0.2,
     keys: { rate: 0.45, spinUp: 0.7, coast: 0.3 },
     reload: 4 * 60,
-    projectile: { radius: 0.22, density: IRON, gravity: 1, cd: 0.47, blast: 1, restitution: 0.1 },
+    projectile: { radius: 0.22, density: IRON, gravity: 2, wind: 2, cd: 0.47, blast: 1, restitution: 0.1 },
     pellets: 1,
     spread: 0,
     fuseMin: 0,

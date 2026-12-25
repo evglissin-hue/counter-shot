@@ -26,6 +26,7 @@ import {
   WORKS_STRIDE,
   type FrameData,
   type TerrainPatch,
+  TORN_TEAM,
 } from "./frame";
 import { Carriers } from "./carriers";
 import { Ladders } from "./ladders";
@@ -47,7 +48,7 @@ import { Gangs } from "./gangs";
 import { Works } from "./works";
 
 /** Bump whenever the same inputs would play out differently. */
-export const RULES_VERSION = 20;
+export const RULES_VERSION = 21;
 
 /** M3: what is known about a shot, for bounties and trick shots: whose gun, fired by hand or not, did it glance off stone first, did it strike a keep. */
 export interface ShotInfo {
@@ -471,7 +472,7 @@ export class SandboxSim {
     const sv = spinVector(yaw, spin, w.spinRate);
     const p = w.projectile;
     const slot = this.castle.fire(mx, my, mz, dx * speed, dy * speed, dz * speed, {
-      radius: p.radius, density: p.density, restitution: p.restitution, blast: p.blast, ricochet: true,
+      radius: p.radius, density: p.density, restitution: p.restitution, blast: p.blast, ricochet: true, gravity: p.gravity,
       angvel: sv ? { x: sv[0], y: sv[1], z: sv[2] } : undefined,
       power: p.power,
       hot: this.firingRound ? FIRE.shot.blast : 0,
@@ -579,6 +580,9 @@ export class SandboxSim {
     const dl = this.minions.downLog;
     for (let k = 0; k + 3 < dl.length; k += 4) this.event(EventKind.Down, dl[k], dl[k + 1], dl[k + 2], dl[k + 3]);
     dl.length = 0;
+    const tl = this.minions.tornLog;
+    for (let k = 0; k + 3 < tl.length; k += 4) this.event(EventKind.Torn, tl[k], tl[k + 1] | (this.minions.list[tl[k]].team ? TORN_TEAM : 0), tl[k + 2], tl[k + 3]);
+    tl.length = 0;
     const ll = this.castle.looseLog;
     if (ll.length) {
       const secs = sectionOf(this.castle.layout);
@@ -627,11 +631,14 @@ export class SandboxSim {
       const mass = ball.body.mass();
       const share = mass / (mass + 70); // momentum shared with a 70 kg body
       const p = ball.body.translation();
-      this.minions.knock({ minion: mid, vx: ball.vx * share, vy: ball.vy * share + 1.5, vz: ball.vz * share, px: p.x, py: p.y, pz: p.z, extra: 1.5, cause: Cause.Ball, shot: this.shotOf(bi) }, this.tick);
+      this.minions.knock({ minion: mid, vx: ball.vx * share, vy: ball.vy * share + 1.5, vz: ball.vz * share, px: p.x, py: p.y, pz: p.z, extra: 1.5, cause: Cause.Ball, shot: this.shotOf(bi), wound: { by: "ball", vx: ball.vx, vy: ball.vy, vz: ball.vz, mass, radius: ball.radius } }, this.tick);
       // 3.7: a round shot goes through a column.
       const on = mass > 100 ? SKIP.throughMan : 1 - share * 0.5;
       ball.body.setLinvel({ x: ball.vx * on, y: ball.vy * on, z: ball.vz * on }, true);
-      this.event(EventKind.Blood, p.x, p.y, p.z, Math.min(1, dsqrt(speed2) / 60));
+      // (Where it went through him: it is up to a metre further on by the end of the step.)
+      const man = this.minions.list[mid], flat2 = ball.vx * ball.vx + ball.vz * ball.vz;
+      const past = flat2 > 1 ? Math.max(0, Math.min(1 / 40, ((p.x - man.x) * ball.vx + (p.z - man.z) * ball.vz) / flat2)) : 0;
+      this.event(EventKind.Blood, p.x - ball.vx * past, p.y - ball.vy * past, p.z - ball.vz * past, Math.min(1, dsqrt(speed2) / 60));
     }
     // Falling stones on minions.
     for (const [stoneId, handle] of castle.foreignStones) {
@@ -654,7 +661,9 @@ export class SandboxSim {
       }
       const p = castle.bodies[stoneId].translation();
       this.minions.knock({ minion: mid, vx: v.x * 0.4, vy: v.y * 0.2, vz: v.z * 0.4, px: p.x, py: p.y, pz: p.z, extra: 0.5, cause: Cause.Masonry, stone: stoneId }, this.tick);
-      this.event(EventKind.Blood, p.x, p.y, p.z, 0.5);
+      // (From him, not from the middle of the stone.)
+      const man = this.minions.list[mid];
+      this.event(EventKind.Blood, man.x, (man.wave >= 0 ? man.y : this.terrain.heightAt(man.x, man.z)) + 1.1, man.z, 0.5);
     }
 
     // After M5: shots through guns, and the chain shot's chain sweeping men, ladders and gun crews.
@@ -798,7 +807,7 @@ export class SandboxSim {
       for (const hit of sweptMen(this.minions, mv, half, swept)) {
         swept.add(hit.id);
         const k = SWEEP.share * keep;
-        this.minions.knock({ minion: hit.id, vx: vx * k, vy: vy * k + SWEEP.lift, vz: vz * k, px: hit.x, py: hit.y, pz: hit.z, extra: 1.2, cause: Cause.Ball, shot: shot.id }, tick);
+        this.minions.knock({ minion: hit.id, vx: vx * k, vy: vy * k + SWEEP.lift, vz: vz * k, px: hit.x, py: hit.y, pz: hit.z, extra: 1.2, cause: Cause.Ball, shot: shot.id, wound: { by: "chain", y: hit.y } }, tick);
         this.event(EventKind.Blood, hit.x, hit.y, hit.z, 0.7);
         this.event(EventKind.Swept, hit.id, hit.x, hit.y, hit.z);
         keep *= SWEEP.keep;
@@ -840,7 +849,7 @@ export class SandboxSim {
       }
       const speed = dsqrt(ball.vx * ball.vx + ball.vy * ball.vy + ball.vz * ball.vz);
       const vn = ball.vx * nx + ball.vy * ny + ball.vz * nz;
-      // sin(12 degrees) is its angle in radians to within a hundredth.
+      // (The sine of so small an angle is the angle, to within a hundredth.)
       if (speed < SKIP.minSpeed || vn >= 0 || -vn > speed * SKIP.angle) continue;
       const tx = ball.vx - vn * nx, ty = ball.vy - vn * ny, tz = ball.vz - vn * nz;
       const tl = dsqrt(tx * tx + ty * ty + tz * tz) + 1e-9;
@@ -885,7 +894,7 @@ export class SandboxSim {
       const d = n.d + 0.3;
       const f = E.knockSpeed * (1 - n.d / E.knock);
       const ex = (n.cx - x) / d, ey = (n.cy - y) / d, ez = (n.cz - z) / d;
-      this.minions.knock({ minion: n.id, vx: ex * f, vy: ey * f + f * 0.6, vz: ez * f, px: x, py: y, pz: z, extra: 0.6, cause: Cause.Burst, shot }, this.tick);
+      this.minions.knock({ minion: n.id, vx: ex * f, vy: ey * f + f * 0.6, vz: ez * f, px: x, py: y, pz: z, extra: 0.6, cause: Cause.Burst, shot, wound: { by: "burst", near: 1 - n.d / E.knock } }, this.tick);
       this.event(EventKind.Blood, n.cx, n.cy, n.cz, 1 - n.d / E.knock);
     }
     const g = this.terrain.heightAt(x, z);

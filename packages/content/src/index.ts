@@ -19,3 +19,4 @@ export * from "./march";
 export * from "./daily";
 export * from "./dry";
 export * from "./purse";
+export * from "./wounds";

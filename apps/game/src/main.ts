@@ -103,7 +103,7 @@ import {
 import { BOY_STRIDE, EARN_STRIDE, type FromWorker, type MasonInfo, type MatchInfo, type MatchSetup, type Mode, type RegisterInfo, type StructureInfo, type ToWorker } from "./protocol";
 import { bearWhy, MarkChips, newestMark, SalvoKeys, salvoLine } from "./marks";
 import { Online, type OnlineStart } from "./online";
-import type { CameraPose, PathHit, QualityTier } from "./render/api";
+import type { CameraPose, Gore, PathHit, QualityTier } from "./render/api";
 import { armsOf } from "./render/armsSheet";
 import { GameRenderer } from "./render/GameRenderer";
 import { LAY_SECONDS } from "./render/works";
@@ -133,6 +133,7 @@ import { loadRecords, saveRecords, recordResult, recordLine, outcomeOf, OnceGuar
 import { tipsFor, shuffled, TipLine } from "./ui/tips";
 import { tiles, adviceFor, fillIcons, renderTiles, renderTable, renderNews, type TableRow } from "./ui/endScreen";
 import { ARC_SHARE, KNOCK_NOTE, KNOCK_SECONDS, KNOCK_TOLD_KEY, knockEase, knockFor, knockScale, marksHold, parseAimHelp, type AimHelp } from "./ui/aimKnock";
+import { EYE, SightMarks, sightOf } from "./ui/sightMarks";
 import { brightnessToSlider, loadPicture, pictureFor, savePicture, sliderToBrightness, parseColour } from "./ui/picture";
 import { Intro, introLines } from "./ui/intro";
 import { WorldLabels } from "./ui/worldLabels";
@@ -146,6 +147,7 @@ import { bestLine, dateWords, dayLine, loadDays, recordDay, saveDays, shareLine,
 import { reword, talkOf, Voice, type Line } from "./march/voice";
 import { Beats, muted, pressWords, type Fall } from "./march/beats";
 import { Hints } from "./march/hints";
+import { BloodWatch, billText } from "./march/bloodWatch";
 import { FireWatch } from "./march/fireWatch";
 import { SmokeWatch } from "./march/smokeWatch";
 import { SallyWatch } from "./march/sallyWatch";
@@ -509,17 +511,20 @@ const openFov = (w: { fov: readonly [number, number] | readonly number[] }) => w
 const fov: number[] = ASHWRIGHT_SLOTS.map((e) => openFov(WEAPONS[e.weapon]));
 let fuseTicks = 0; // mortar: 0 means burst on impact
 /**
- * Aim help: the first part of the flight, your last shot's trail and where it
- * landed for a while (the standard: you learn by correcting), the whole predicted
- * flight with the landing ring (easy, and the gun holds its aim), or none (hard).
+ * Aim help: by eye (the standard: the marks on the sight, and where your last
+ * shot fell), the first part of the flight with your last shot's trail for a
+ * while, or the whole predicted flight with the landing ring (easy, and the gun
+ * holds its aim).
  */
-let aimHelp: AimHelp = "partial";
+let aimHelp: AimHelp = "eye";
+/** The help in force: the guided match teaches with the first part of the flight whatever is chosen, unless that is the whole of it. */
+const helpNow = (): AimHelp => (mode === "guided" && aimHelp === "eye" ? "partial" : aimHelp);
 /** Slow motion when a followed shot lands or a ridden shell bursts (off: the physics plays in real time). */
 let slowMo = false;
 /** Shot camera per emplacement: on for the mortar (ride the shell), off for the others. */
 let shotCam: boolean[] = ASHWRIGHT_SLOTS.map((e) => e.weapon === "mortar");
 try {
-  aimHelp = parseAimHelp(localStorage.getItem("keepfall.aimHelp2"));
+  aimHelp = parseAimHelp(localStorage.getItem("keepfall.aimHelp3"));
   slowMo = localStorage.getItem("keepfall.slowmo") === "1";
   const saved = localStorage.getItem("keepfall.shotCam");
   if (saved && saved.length >= 4) [...saved].slice(0, SLOTS).forEach((c, i) => (shotCam[i] = c === "1"));
@@ -743,6 +748,7 @@ function fireNews(f: FrameData) {
     voice.say(n.text, { prio: n.prio, tone: n.tone, key: n.key });
     if (isMatch() && n.prio === 3) logMoment(n.text, n.tone === "bad", f.tick);
   }
+  for (const n of bloods.frame(f, ME)) if (isMatch() && goreLevel() === 2) voice.say(n.text, { prio: n.prio, tone: n.tone, key: n.key, again: 1e9 });
   if (isMatch()) for (const n of smokes.frame(f, ME, (e) => (ALL_EMP[e]?.z < MID_Z ? 1 : 0), !!matchInfo?.blind)) voice.say(n.text, { prio: n.prio, tone: n.tone, key: n.key, again: n.again });
 }
 
@@ -1371,7 +1377,7 @@ function startKnock(slot: number, now: number) {
   // A replay of a moment or the film shows your shot again: the gun itself is not fired, so it does not jump or count.
   if (player.playing || film.active) return;
   const shot = knockShots[slot]++;
-  if (!knockScale({ mode, aimHelp })) return;
+  if (!knockScale({ mode, aimHelp, learning: !!siege && siege.n > 0 && siege.n <= 2 })) return;
   stepKnock(slot, Infinity); // a jump still coming in lands whole first
   const c = isMatch() ? crewOf(matchInfo?.crews, gid(slot)) : null;
   const k = knockFor({ weapon: e.weapon, level: c?.level ?? 0, crew: c ? c.men : null, seed: knockSeed, slot, shot });
@@ -1524,7 +1530,7 @@ function updateCharge(now: number) {
   const show = mode !== null && view === "sight" && !ride && !follow && !e.empty && e.weapon === "mortar";
   if (!show && charge.root.hidden) return;
   const fired = now < firedAt.until;
-  charge.update({ show, n: needle >= 0 ? needle : fired ? firedAt.needle : -1, last: lastNeedle[current], text: needle >= 0 ? `${Math.round(chargeRange)} m` : fired ? `${Math.round(firedAt.range)} m` : "", ready: !isOut(current) && rl(current) === 0, near: show ? nearestClear(e, aims[current].yaw) : 0, far: show ? rangeTable(e).range[rangeTable(e).range.length - 1] : 1 });
+  charge.update({ show, n: needle >= 0 ? needle : fired ? firedAt.needle : -1, last: lastNeedle[current], text: needle >= 0 ? (helpNow() === "eye" ? "" : `${Math.round(chargeRange)} m`) : fired ? `${Math.round(firedAt.range)} m` : "", ready: !isOut(current) && rl(current) === 0, near: show ? nearestClear(e, aims[current].yaw) : 0, far: show ? rangeTable(e).range[rangeTable(e).range.length - 1] : 1 });
 }
 
 /** Every gun for the minimap: world x, z and its mark (armed, the one you ride, knocked out, an empty slot). */
@@ -1763,7 +1769,7 @@ function cameraPose(now: number, dt: number): CameraPose {
   const e = EMP[current], a = aims[current];
   if (e.weapon === "mortar") return mortarPose(dt);
   const [dx, dy, dz] = aimDir(a.yaw, a.pitch);
-  return { mode: "sight" as const, x: e.x - dx * 3.2, y: e.y + 1.1 - dy * 3.2, z: e.z - dz * 3.2, yaw: a.yaw, pitch: a.pitch - 0.05, fov: fov[current] };
+  return { mode: "sight" as const, x: e.x - dx * EYE.back, y: e.y + EYE.up - dy * EYE.back, z: e.z - dz * EYE.back, yaw: a.yaw, pitch: a.pitch - sightOf(weaponOf(e), e.barrel).down, fov: fov[current] };
 }
 
 /** Smooth 0..1 step. */
@@ -1865,8 +1871,8 @@ function updateAimHelp() {
     const hit = renderer.castPath(path);
     if (hit) path = cutPath(path, hit);
     flightSeconds = hit ? pathTime(path, hit) : 0;
-    if (aimHelp === "none") {
-      // None (hard): no arc at all; the weapon card's read-outs stay.
+    if (helpNow() === "eye") {
+      // By eye: nothing drawn. The marks on the sight say what the ball does; how far off a thing is, the gunner judges.
       renderer.setAimArc(null);
       predicted = null;
     } else if (aimHelp === "full") {
@@ -1885,13 +1891,14 @@ function updateAimHelp() {
       predicted = null;
     }
   }
-  // The standard aim help shows your last shot's trail and landing for a while after it comes down, then not until the
-  // next one lands (the landing data stays, for T); none shows neither; the easy one always.
-  const fresh = aimHelp === "full" || (aimHelp === "partial" && (mode === "guided" || clock() - marksAt[current] < marksHold(w.reload / 60) * 1000));
+  // By eye: where your last shot fell stays marked until the next one comes down, which is what you correct from (no trail: you
+  // saw it go). With the first part of the flight: trail and landing for a while after it comes down. The easy one: always.
+  const help = helpNow();
+  const fresh = help === "full" || (help === "partial" && (mode === "guided" || clock() - marksAt[current] < marksHold(w.reload / 60) * 1000));
   renderer.setGhostTrail(showing && fresh ? trails[current] : null);
-  // Full aim help marks where this shot will land; partial marks where the last one landed (the mortar's charge ring is its own).
+  // Full aim help marks where this shot will land; the others where the last one landed (the mortar's charge ring is its own).
   if (marker) renderer.setLandingMarker(marker, 0);
-  else renderer.setLandingMarker(showing && fresh ? landing[current] : null);
+  else renderer.setLandingMarker(showing && (fresh || help === "eye") ? landing[current] : null);
   const guns = isMatch() ? matchInfo?.guns : undefined;
   for (let i = 0; i < ALL_EMP.length; i++) {
     // The renderer's guns go by match id; yours are your slots from BASE on.
@@ -1905,9 +1912,10 @@ function updateAimHelp() {
 
 /**
  * The mortar's marks (after M5): the bearing along the ground from its nearest
- * range to its farthest, and while the charge goes in the ring where the shell
- * would come down now. With the standard aim help the ring is a soft patch in
- * still air (the wind is the gunner's to read); with the easy one it is the
+ * range to its farthest. By eye (phase 5) that is all: the distances are on
+ * the meter, and how far off the thing is you judge. With the middle aim help,
+ * while the charge goes in, a soft patch shows where the shell would come down
+ * in still air (the wind is the gunner's to read); with the easy one it is the
  * true landing, with the burst's reach and the whole flight.
  */
 function mortarHelp(e: Emplacement, w: ReturnType<typeof weaponOf>, a: AimState) {
@@ -1935,7 +1943,7 @@ function mortarHelp(e: Emplacement, w: ReturnType<typeof weaponOf>, a: AimState)
   if (easy) aimHit = hit;
   // 3.5: with your spotter's tower working, a second, fainter ring shows where the shell would come down in the wind now.
   let windAt: { x: number; y: number; z: number } | null = null;
-  if (live && !easy && spotterWorks()) {
+  if (live && helpNow() === "partial" && spotterWorks()) {
     let wp = toGround(predictPath(muzzle(e, a.yaw, lay.pitch), [d[0] * speed, d[1] * speed, d[2] * speed], null, wind.x, wind.z, coef, Math.min(12, burstAt), 2), coef.gravity);
     const wh = renderer.castPath(wp);
     if (wh) wp = cutPath(wp, wh);
@@ -1943,7 +1951,7 @@ function mortarHelp(e: Emplacement, w: ReturnType<typeof weaponOf>, a: AimState)
     windAt = wh ? { x: wh.x, y: wh.y, z: wh.z } : { x: wp[wn - 3], y: wp[wn - 2], z: wp[wn - 1] };
   }
   windRingAt = windAt;
-  renderer.setMortarAim(bearing, live ? p : null, easy && w.burst ? w.burst.radius : RING_SOFT, !easy, windAt);
+  renderer.setMortarAim(bearing, live && helpNow() !== "eye" ? p : null, easy && w.burst ? w.burst.radius : RING_SOFT, !easy, windAt);
   renderer.setAimArc(live && easy ? path : null);
 }
 
@@ -2639,7 +2647,7 @@ function updateHud(force = false) {
   if (e.weapon === "mortar") {
     // After M5: the range the charge gives now (in still air with the standard aim help), or what to do.
     const flight = aimHelp === "full" && flightSeconds ? `, ${flightSeconds.toFixed(1)} s` : "";
-    setAimStat(hitText ? "Lands on" : "Range", needle >= 0 ? (hitText ? `${hitText}${flight}` : `${Math.round(chargeRange)} m`) : "");
+    setAimStat(hitText ? "Lands on" : "Range", needle >= 0 ? (hitText ? `${hitText}${flight}` : helpNow() === "eye" ? "" : `${Math.round(chargeRange)} m`) : "");
     const air = fuseTicks > 0 && flightSeconds && fuseTicks / 60 <= flightSeconds + 0.02 && !aimHit ? ", airburst" : "";
     extra = `Fuse <b>${fuseTicks === 0 ? "impact" : `${(fuseTicks / 60).toFixed(1)} s${air}`}</b> <kbd>[</kbd><kbd>]</kbd>`;
   } else {
@@ -2660,9 +2668,31 @@ function updateHud(force = false) {
   hud.windSpeed.textContent = `${ws.toFixed(1)} m/s`;
   hud.minions.textContent = isMatch() ? "" : `${stats.down} down, ${stats.standing} standing`;
   hud.perf.textContent = `step ${stats.stepMs.toFixed(1)} ms (peak ${stats.stepPeak.toFixed(1)}), ${stats.awake} moving, tick ${lastFrameTick}, frame ${pacer.frameMs.toFixed(1)} ms, resolution ${Math.round(SCALES[pacer.scaleIdx] * 100)}%`;
-  // After M5 the mortar is aimed by the ring on the ground, not the middle of the view.
-  hud.reticle.hidden = view !== "sight" || !!ride || !!follow || e.weapon === "mortar";
+  // (The mortar has no cross: its marks are the meter's and the bearing's. What the spotter reads off stands in the same place.)
+  hud.reticle.hidden = view !== "sight" || !!ride || !!follow || (e.weapon === "mortar" && !spotterReads);
   setReticleClass(e.weapon);
+}
+
+/** Phase 5: the marks on the sight, and how far off the thing under the cross is while your spotter's tower stands ("134 m"). */
+const sightMarks = new SightMarks(hud.reticle);
+let spotterReads = "";
+let spotterAt = 0;
+function updateSight(shownFov: number) {
+  const e = EMP[current];
+  const on = view === "sight" && !ride && !follow && !e.empty && (mode === "practice" || playing());
+  const now = clock();
+  if (!on || !spotterWorks()) spotterReads = "";
+  else if (now - spotterAt > 220) {
+    spotterAt = now;
+    let d = 0;
+    if (e.weapon === "mortar") d = lookD[current];
+    else {
+      const r = canvas.getBoundingClientRect(), p = renderer.pick(r.left + r.width / 2, r.top + r.height / 2);
+      if (p) d = Math.hypot(p.x - e.x, p.z - e.z);
+    }
+    spotterReads = d > 5 && d < 400 ? `${Math.round(d)} m` : "";
+  }
+  sightMarks.update(on ? sightOf(weaponOf(e), e.barrel) : null, shownFov, canvas.clientHeight, spotterReads);
 }
 
 /** Where the wanted aim is on screen, relative to the barrel, for the lead marker. */
@@ -2697,15 +2727,10 @@ quality.addEventListener("change", () => {
 });
 const aimHelpSel = $<HTMLSelectElement>("aimhelp");
 aimHelpSel.value = aimHelp;
-{
-  // The easy setting keeps the gun on its aim (the knock): say so where the option still reads as before.
-  const easy = aimHelpSel.querySelector<HTMLOptionElement>('option[value="full"]');
-  if (easy && easy.textContent === "Full arc (easy)") easy.textContent = "Full arc (easy, the gun holds its aim)";
-}
 aimHelpSel.addEventListener("change", () => {
   aimHelp = parseAimHelp(aimHelpSel.value);
   try {
-    localStorage.setItem("keepfall.aimHelp2", aimHelp);
+    localStorage.setItem("keepfall.aimHelp3", aimHelp);
   } catch {}
 });
 const slowBox = $<HTMLInputElement>("slowmo");
@@ -2717,8 +2742,20 @@ slowBox.addEventListener("change", () => {
     localStorage.setItem("keepfall.slowmo", slowMo ? "1" : "0");
   } catch {}
 });
-const gore = $<HTMLInputElement>("gore");
-gore.addEventListener("change", () => renderer.setGore(gore.checked));
+// Blood: all of it unless the player has said otherwise. (The page's own affair: what comes off whom is the same in every setting.)
+const gore = $<HTMLSelectElement>("gore");
+const goreLevel = (): Gore => (gore.value === "0" ? 0 : gore.value === "1" ? 1 : 2);
+try {
+  gore.value = localStorage.getItem("keepfall.blood") ?? "2";
+} catch {}
+if (gore.selectedIndex < 0) gore.value = "2";
+gore.addEventListener("change", () => {
+  renderer.setGore(goreLevel());
+  soundscape.gore = goreLevel();
+  try {
+    localStorage.setItem("keepfall.blood", gore.value);
+  } catch {}
+});
 const mouseBox = $<HTMLInputElement>("mousespeed");
 mouseBox.value = String(mouseSpeed);
 mouseBox.addEventListener("input", () => {
@@ -2827,6 +2864,7 @@ function startMode(m: Mode, net?: OnlineStart, replay?: ReplayFile, siegeId?: st
   if (siege?.loaded) rounds[siege.ride] = siege.loaded;
   fires.reset();
   smokes.reset();
+  bloods.reset();
   sallies.reset();
   purse.reset(!siege || siege.rules.barracks[ME] ? "men" : "guns");
   purseTick = -1;
@@ -3784,6 +3822,8 @@ function showEnd() {
     ["Guns silenced", st ? st[a].gunsSilenced : "", st ? st[b].gunsSilenced : ""],
     ["Men lost", info.fallen[a], info.fallen[b]],
     ["Household lost", st ? householdLost(st[a]) : "", st ? householdLost(st[b]) : ""],
+    // Phase 5: the butcher's bill, where the page shows such things.
+    ["Limbs lost", goreLevel() === 2 ? billText(bloods.bill[a]) || "none" : "", goreLevel() === 2 ? billText(bloods.bill[b]) || "none" : "", bloods.limbs(a), bloods.limbs(b)],
     ["Waves sent", info.waves[a], info.waves[b]],
     ["Ladders raised", st ? st[a].laddersRaised : "", st ? st[b].laddersRaised : ""],
     ["Storms begun", st ? st[a].stormsBegun : "", st ? st[b].stormsBegun : ""],
@@ -5085,6 +5125,7 @@ function frame(wall: number) {
     renderer.setInset(ic.pose, placeImpactFrame(ic, canvas), ic.swapped);
   }
   updateAimHelp();
+  updateSight(shownFov);
   updateHud();
   updateCharge(now);
   placeMarkHint();
@@ -5169,6 +5210,8 @@ const beats = new Beats();
 const fires = new FireWatch(layout);
 /** And about smoke. */
 const smokes = new SmokeWatch();
+/** Phase 5: what has come off whom, for the end page, and what he says of it. */
+const bloods = new BloodWatch();
 /** And about men who gather behind a gate, and come out of it. */
 const sallies = new SallyWatch();
 const hints = new Hints(marchStore);
@@ -5578,6 +5621,7 @@ function endCard(info: MatchInfo, r: NonNullable<MatchInfo["result"]>, won: bool
     best: siege && won && marchNews?.first ? "on the clock" : siege && won && marchNews?.faster && !now ? "on the clock, your best" : siege && best > 0 && won ? `on the clock (best ${clockText(best)})` : "on the clock",
     shots: info.shots[ME],
     fallen: [info.fallen[ME], info.fallen[FOE]],
+    bill: goreLevel() === 2 ? billText(bloods.sum()) : "",
     feats: newFeats,
     // (Without the keys in brackets where there is no keyboard.)
     tip: siege ? (won ? "" : LOST_TIPS[siege.id] ?? "") : ($("end-tip").textContent ?? "").replace(touch ? / \([A-Z][^)]*\)/g : /$^/, ""),
@@ -5951,7 +5995,8 @@ async function start() {
   renderer.showEmplacements(ALL_EMP.length);
   renderer.setMarkers(isMatch());
   renderer.setQuality(tier);
-  renderer.setGore(gore.checked);
+  renderer.setGore(goreLevel());
+  soundscape.gore = goreLevel();
   renderer.resize();
   window.addEventListener("resize", () => renderer.resize());
   rendererReady = true;

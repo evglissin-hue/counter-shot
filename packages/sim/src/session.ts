@@ -12,16 +12,16 @@ import { SandboxSim, Spin, type SandboxInput } from "./sandbox";
 export const SESSION_TICKS = 1100;
 
 /** Pinned: change only on purpose, and bump RULES_VERSION when gameplay changes. */
-export const SESSION_HASH = { state: "328ffe26", world: "82536ed6" } as const;
+export const SESSION_HASH = { state: "0a969108", world: "67cf6060" } as const;
 
 export const SESSION_SCRIPT: Array<[number, SandboxInput]> = [
-  [5, { kind: "fire", emplacement: 0, yaw: 0, pitch: 0.035, charge: 1, fuse: 0, spin: Spin.None }],
+  [5, { kind: "fire", emplacement: 0, yaw: 0, pitch: 0.0822, charge: 1, fuse: 0, spin: Spin.None }],
   [30, { kind: "fire", emplacement: 1, yaw: 0.02, pitch: 1.2, charge: 1, fuse: 260, spin: Spin.None }],
   [60, { kind: "fire", emplacement: 2, yaw: -0.08, pitch: 0.0, charge: 1, fuse: 0, spin: Spin.None }],
   [90, { kind: "fire", emplacement: 3, yaw: 0.0, pitch: -0.02, charge: 1, fuse: 0, spin: Spin.None }],
-  [260, { kind: "fire", emplacement: 0, yaw: 0.05, pitch: 0.03, charge: 1, fuse: 0, spin: Spin.Left }],
+  [260, { kind: "fire", emplacement: 0, yaw: 0.05, pitch: 0.0772, charge: 1, fuse: 0, spin: Spin.Left }],
   [760, { kind: "fire", emplacement: 1, yaw: 0.0, pitch: 1.17, charge: 1, fuse: 0, spin: Spin.None }],
-  [500, { kind: "fire", emplacement: 0, yaw: -0.04, pitch: -0.035, charge: 1, fuse: 0, spin: Spin.Top }],
+  [500, { kind: "fire", emplacement: 0, yaw: -0.04, pitch: 0.0055, charge: 1, fuse: 0, spin: Spin.Top }],
   [560, { kind: "fire", emplacement: 2, yaw: 0.1, pitch: 0.01, charge: 1, fuse: 0, spin: Spin.None }],
   // After M5: a chain shot low into the patrol, whose whirling chain sweeps a man down (the first long gun shot already knocks the target's long gun off its wall walk).
   [900, { kind: "fire", emplacement: 2, yaw: 0.14, pitch: -0.025, charge: 1, fuse: 0, spin: Spin.None }],

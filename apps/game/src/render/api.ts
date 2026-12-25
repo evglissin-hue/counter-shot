@@ -3,6 +3,7 @@
 // Coordinates are metres, Y up; see @keepfall/content for the layout and
 // @keepfall/sim (frame.ts) for the flat array formats.
 
+import type { Gore } from "./blood";
 import type { CastleLayout, Emplacement, RouteName } from "@keepfall/content";
 import type { FrameData, TerrainPatch } from "@keepfall/sim";
 import type { PowderInfo } from "../protocol";
@@ -95,8 +96,8 @@ export interface GameRendererApi {
   /** Castle 1 is the Ashwright castle (brick), castle 0 the granite target. */
   setLayout(layout: CastleLayout, emplacements: Emplacement[]): void;
   setQuality(tier: QualityTier): void;
-  /** Gore on or off (blood decals). Cosmetic only. */
-  setGore(on: boolean): void;
+  /** How much blood the page shows: 0 none (dust, bodies drawn whole), 1 a little (bodies drawn whole), 2 all of it. It changes nothing in a match. */
+  setGore(level: Gore): void;
   resize(): void;
 
   /** Fight in another light: at once, or turning over some seconds (moods.ts). */
@@ -220,3 +221,4 @@ export interface GameRendererApi {
   getStats(): RenderStats;
   dispose(): void;
 }
+export type { Gore } from "./blood";

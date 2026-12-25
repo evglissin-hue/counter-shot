@@ -12,13 +12,15 @@
 // of bodies costs nothing per frame. One instanced mesh per part shape,
 // colours per instance (his side's coat, breeches, stockings, skin).
 //
-// Gore (cosmetic only, the sim never knows): a heavy hit can take off an arm
-// or a leg of a ragdoll. The renderer hides that limb's two parts, caps the
-// stump and throws a loose copy of the limb that falls, tumbles and settles
-// with simple kinematics.
+// What a blow takes off a man is physics (sim minions.ts: the joints of his
+// falling body break, and the pieces roll where they roll); here the ends are
+// capped with flesh and bone and his clothes take the blood. With less gore
+// than all of it (the page's setting) a body is drawn whole: each piece is put
+// back where it hung.
 
 import * as THREE from "three/webgpu";
-import { EVENT_STRIDE, EventKind, MINION_PARTS, MINION_STRIDE, PART_STRIDE, type FrameData } from "@keepfall/sim";
+import { EVENT_STRIDE, EventKind, MINION_JOINTS, MINION_PARTS, MINION_POSE, MINION_STRIDE, PART_STRIDE, type FrameData } from "@keepfall/sim";
+import type { Gore } from "./blood";
 import { figureMaterial, kitMaterial, shapeGeometry } from "./figureModel";
 import { axe, bodyShapes, cap, hat, helmet, keg, mallet, musket, pike, ramrod } from "./figureShapes";
 import { markInstances, sharedCapacity } from "./instancing";
@@ -58,8 +60,9 @@ import { TEAM_RGB } from "./teams";
 /** Figures drawn at once: upright, falling and the fallen (the sim keeps at most 240 bodies). */
 const MAX_FIGURES = 640;
 const MAX_PIKES = 400;
-const MAX_LIMBS = 32;
-const CAPACITY = MAX_FIGURES + MAX_LIMBS;
+const CAPACITY = MAX_FIGURES;
+/** Stumps drawn at once (two for every joint broken). */
+const MAX_STUMPS = 1200;
 const MAX_TOOLS = 160;
 const MAX_KIT = 200;
 /** Kit dropped by the fallen (pikes, muskets, axes, mallets, unlit kegs). */
@@ -69,7 +72,6 @@ const HANDOFF = 0.3;
 /** Seconds dropped kit lies on the field before it sinks away (sooner if its owner's body goes). */
 const DROP_LIFE = 150;
 const APRON = 0x5b3f29;
-const STUMP = 0x2b0d0a;
 const DROP_PIKE = 0, DROP_MUSKET = 1, DROP_AXE = 2, DROP_MALLET = 3, DROP_KEG = 4;
 
 /** Linear RGB of an sRGB hex colour (what setColorAt would store). */
@@ -167,21 +169,19 @@ interface Body {
   sc: Float32Array;
 }
 
-/** Fields of a captured drop and limb (Float64 each). */
+/** Fields of a captured drop (Float64 each). */
 const DROP_FIELDS = 20;
-const LIMB_FIELDS = 32;
 
 /** What the figures remember between frames, for a keyframe (see Minions.captureState). */
 export interface MinionsState {
   frozen: Map<number, Float32Array>;
   teamOf: Map<number, number>;
   unitOf: Map<number, number>;
-  severed: Map<number, number[]>;
+  torn: Map<number, number>;
+  soaked: Map<number, number>;
   kegless: number[];
   drops: Float64Array[];
   nextDrop: number;
-  limbs: Float64Array[];
-  nextLimb: number;
   lastParts: Float32Array;
   /** The figures' own clock (seconds): their idle sway, breath and a fallen man's last pose go by it. */
   time: number;
@@ -225,13 +225,15 @@ export class Minions implements FigureSink {
   private nPike = 0;
   private stumps: THREE.InstancedMesh;
   private nStump = 0;
-  /** Severed limb per minion id: which limb (0..3) and the stump end along the upper part's axis. */
-  private severed = new Map<number, { limb: number; sign: number }>();
-  private limbs: Limb[] = [];
-  private nextLimb = 0;
+  /** The joints of each fallen man that are broken (bits, in MINION_JOINTS' order), by minion id. */
+  private torn = new Map<number, number>();
+  /** How much blood each man wears, his own or others' (0 to 1), by minion id. */
+  private soaked = new Map<number, number>();
   private lastParts = new Float32Array(0);
   private lastPartCount = 0;
-  private gore = true;
+  private gore: Gore = 2;
+  /** A man's body has come to rest: who, his parts as they lie (PART_STRIDE each) and what is broken. */
+  onSettled: ((id: number, body: Float32Array, torn: number) => void) | null = null;
   /** The fallen, by minion id: their parts as they froze (PART_STRIDE each). Drawn first, rewritten only when this changes. */
   private frozen = new Map<number, Float32Array>();
   private frozenDirty = false;
@@ -262,10 +264,15 @@ export class Minions implements FigureSink {
 
   constructor() {
     this.root.name = "minions";
-    const cloth = figureMaterial("minion-cloth"), kit = kitMaterial("minion-kit");
-    /** One instanced mesh of a shape; `own`: it takes a colour per instance. */
+    const cloth = figureMaterial("minion-cloth", true), kit = kitMaterial("minion-kit");
+    /** One instanced mesh of a shape; `own`: it takes a colour and an amount of blood per instance. */
     const mk = (name: string, geo: THREE.BufferGeometry, mat: THREE.Material, n: number, own: boolean) => {
       const mesh = new THREE.InstancedMesh(geo, mat, sharedCapacity(n));
+      if (own) {
+        const wet = new THREE.InstancedBufferAttribute(new Float32Array(sharedCapacity(n)), 1);
+        wet.setUsage(THREE.DynamicDrawUsage);
+        geo.setAttribute("iBlood", wet);
+      }
       mesh.name = `minion-${name}`;
       mesh.count = 0;
       mesh.frustumCulled = false;
@@ -276,7 +283,7 @@ export class Minions implements FigureSink {
       this.root.add(mesh);
       return mesh;
     };
-    const shapes = bodyShapes(true).map(shapeGeometry);
+    const shapes = bodyShapes().map(shapeGeometry);
     for (let i = 0; i < NPARTS; i++) this.parts.push(mk(MINION_PARTS[i].name, shapes[i], cloth, CAPACITY, true));
     this.helmet = mk("helmet", shapeGeometry(helmet()), cloth, MAX_FIGURES, true);
     this.hat = mk("hat", shapeGeometry(hat()), cloth, MAX_FIGURES, true);
@@ -289,13 +296,13 @@ export class Minions implements FigureSink {
     this.musket = mk("musket", shapeGeometry(musket()), kit, MAX_KIT, false);
     this.rod = mk("ramrod", shapeGeometry(ramrod()), kit, MAX_KIT, false);
     this.rod.castShadow = false;
-    // Stump caps: dark, wet discs where a limb came off.
+    // Stump caps where something came off: raw flesh round a knob of bone.
     const sm = new THREE.MeshStandardNodeMaterial();
     applyCloudShadow(sm);
     sm.name = "minion-stump";
-    sm.color = new THREE.Color(STUMP);
-    sm.roughness = 0.4;
-    this.stumps = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 8, 6), sm, MAX_LIMBS * 2 + MAX_FIGURES);
+    sm.vertexColors = true;
+    sm.roughness = 0.35;
+    this.stumps = new THREE.InstancedMesh(stumpGeometry(), sm, MAX_STUMPS);
     this.stumps.name = "minion-stumps";
     this.stumps.count = 0;
     this.stumps.frustumCulled = false;
@@ -332,87 +339,48 @@ export class Minions implements FigureSink {
     }
   }
 
-  setGore(on: boolean) {
-    this.gore = on;
-    this.frozenDirty = true;
+  setGore(g: Gore) {
+    this.gore = g;
+    // (At once: the setting is changed while the match stands still.)
+    this.drawFrozen();
   }
 
-  private putStump(pos: THREE.Vector3, q: THREE.Quaternion, r: number) {
-    if (this.nStump >= MAX_LIMBS * 2 + MAX_FIGURES) return;
-    _s.set(r * 1.08, r * 0.5, r * 1.08);
-    _m.compose(pos, q, _s);
-    this.stumps.setMatrixAt(this.nStump++, _m);
+  /** What a blow broke (EventKind.Torn): the joints of a man's body, as bits. */
+  tear(id: number, joints: number) {
+    this.torn.set(id, (this.torn.get(id) ?? 0) | joints);
+    if (this.frozen.has(id)) this.frozenDirty = true;
+  }
+
+  /** Blood thrown at (x, y, z): whoever stands within reach wears some of it. */
+  spatter(x: number, z: number, reach: number, amount: number) {
+    const r = this.rig;
+    for (const s of r.live()) {
+      const dx = r.px[s] - x, dz = r.pz[s] - z, d2 = dx * dx + dz * dz;
+      if (d2 > reach * reach) continue;
+      const id = r.id[s];
+      // (Never so much that his side cannot be told by his coat.)
+      this.soaked.set(id, Math.min(0.6, (this.soaked.get(id) ?? 0) + amount * (1 - Math.sqrt(d2) / reach)));
+    }
   }
 
   /**
-   * A heavy hit at (x, y, z): take a limb off the nearest ragdoll within
-   * reach (once per minion; which limb is stable per minion id).
+   * Where the stump at one of a man's broken joints is, and which way it points: out[0..2] and out[3..5]. `side` 0: the end
+   * nearer the middle of him, 1: the end of what came off. False: his body has gone.
    */
-  sever(x: number, y: number, z: number): boolean {
-    const P = this.lastParts;
-    let best = -1;
-    let bestD = 2.5 * 2.5;
-    for (let i = 0; i < this.lastPartCount; i++) {
-      const o = i * PART_STRIDE;
-      if ((P[o + 1] | 0) !== PELVIS) continue;
-      const id = P[o] | 0;
-      if (this.severed.has(id)) continue;
-      const d = (P[o + 2] - x) ** 2 + (P[o + 3] - y) ** 2 + (P[o + 4] - z) ** 2;
-      if (d < bestD) {
-        bestD = d;
-        best = id;
-      }
-    }
-    if (best < 0) return false;
-    const limb = (Math.imul(best + 17, 2654435761) >>> 0) % 4;
-    const upper = UARM_L + limb * 2;
-    // Find the limb's parts and the body part it hangs from.
-    let iu = -1, il = -1, ib = -1;
-    const anchor = limb < 2 ? TORSO : PELVIS;
-    for (let i = 0; i < this.lastPartCount; i++) {
-      const o = i * PART_STRIDE;
-      if ((P[o] | 0) !== best) continue;
-      const part = P[o + 1] | 0;
-      if (part === upper) iu = o;
-      else if (part === upper + 1) il = o;
-      else if (part === anchor) ib = o;
-    }
-    if (iu < 0 || il < 0) return false;
-    const half = MINION_PARTS[upper].half;
-    _q.set(P[iu + 5], P[iu + 6], P[iu + 7], P[iu + 8]);
-    _d.set(0, half, 0).applyQuaternion(_q);
-    let sign = 1;
-    if (ib >= 0) {
-      const dp = (P[iu + 2] + _d.x - P[ib + 2]) ** 2 + (P[iu + 3] + _d.y - P[ib + 3]) ** 2 + (P[iu + 4] + _d.z - P[ib + 4]) ** 2;
-      const dm = (P[iu + 2] - _d.x - P[ib + 2]) ** 2 + (P[iu + 3] - _d.y - P[ib + 3]) ** 2 + (P[iu + 4] - _d.z - P[ib + 4]) ** 2;
-      sign = dp <= dm ? 1 : -1;
-    }
-    this.severed.set(best, { limb, sign });
-    // The loose limb: both parts as one rigid piece, thrown away from the hit.
-    const c = new THREE.Vector3((P[iu + 2] + P[il + 2]) / 2, (P[iu + 3] + P[il + 3]) / 2, (P[iu + 4] + P[il + 4]) / 2);
-    const L: Limb = {
-      team: this.teamOf.get(best) ?? 0,
-      upper,
-      pos: c,
-      q: new THREE.Quaternion(),
-      offU: new THREE.Vector3(P[iu + 2], P[iu + 3], P[iu + 4]).sub(c),
-      offL: new THREE.Vector3(P[il + 2], P[il + 3], P[il + 4]).sub(c),
-      qU: new THREE.Quaternion(P[iu + 5], P[iu + 6], P[iu + 7], P[iu + 8]),
-      qL: new THREE.Quaternion(P[il + 5], P[il + 6], P[il + 7], P[il + 8]),
-      sign,
-      vel: new THREE.Vector3(),
-      spin: new THREE.Vector3(),
-      age: 0,
-      settled: false,
-    };
-    const away = new THREE.Vector3(c.x - x, 0, c.z - z);
-    if (away.lengthSq() < 1e-4) away.set(Math.cos(best), 0, Math.sin(best));
-    away.normalize();
-    const j = ((best * 7919) % 100) / 100;
-    L.vel.set(away.x * (1.5 + j * 2), 2.5 + j * 1.5, away.z * (1.5 + j * 2));
-    L.spin.set(away.z * (5 + j * 4), (j - 0.5) * 4, -away.x * (5 + j * 4));
-    this.limbs[this.nextLimb] = L;
-    this.nextLimb = (this.nextLimb + 1) % MAX_LIMBS;
+  stumpAt(id: number, joint: number, side: 0 | 1, out: Float32Array): boolean {
+    const J = MINION_JOINTS[joint], part = side ? J.child : J.parent, S = STUMPS[joint][side];
+    const b = this.bodies.get(id), f = b ? null : this.frozen.get(id);
+    const from = b ? b.cur : f, o = b ? part * 7 : part * PART_STRIDE + 2;
+    if (!from || from[o] !== from[o]) return false;
+    _q.set(from[o + 3], from[o + 4], from[o + 5], from[o + 6]);
+    _a.set(S[0], S[1], S[2]).applyQuaternion(_q);
+    out[0] = from[o] + _a.x;
+    out[1] = from[o + 1] + _a.y;
+    out[2] = from[o + 2] + _a.z;
+    _a.set(S[3], S[4], 0).applyQuaternion(_q);
+    out[3] = _a.x;
+    out[4] = _a.y;
+    out[5] = _a.z;
     return true;
   }
 
@@ -429,7 +397,8 @@ export class Minions implements FigureSink {
       if (this.frozen.delete(id)) this.frozenDirty = true;
       this.teamOf.delete(id);
       this.unitOf.delete(id);
-      this.severed.delete(id);
+      this.torn.delete(id);
+      this.soaked.delete(id);
       for (const d of this.drops) if (d.on && d.owner === id && d.sinkAt < 0) d.sinkAt = rig.time;
     }
     const np = Math.max(0, partCount | 0);
@@ -437,6 +406,7 @@ export class Minions implements FigureSink {
       const id = parts[i * PART_STRIDE] | 0;
       if (this.frozen.delete(id)) this.frozenDirty = true;
     }
+    let rested: number[] | null = null;
     for (let i = 0; i < (settledCount | 0); i++) {
       const o = i * PART_STRIDE;
       const id = settled[o] | 0, part = settled[o + 1] | 0;
@@ -445,10 +415,12 @@ export class Minions implements FigureSink {
       if (!body) {
         body = new Float32Array(NPARTS * PART_STRIDE).fill(NaN);
         this.frozen.set(id, body);
+        (rested ??= []).push(id);
       }
       body.set(settled.subarray(o, o + PART_STRIDE), part * PART_STRIDE);
       this.frozenDirty = true;
     }
+    if (rested && this.onSettled) for (const id of rested) this.onSettled(id, this.frozen.get(id)!, this.torn.get(id) ?? 0);
     // Upright figures into the rig.
     rig.begin(f.tick ?? 0);
     const n = Math.min(minionCount | 0, MAX_FIGURES);
@@ -614,7 +586,7 @@ export class Minions implements FigureSink {
 
   // --- per rendered frame ---------------------------------------------------------------
 
-  /** Advance the figures, the falling bodies, dropped kit and loose limbs, and draw them (every rendered frame). */
+  /** Advance the figures, the falling bodies and dropped kit, and draw them (every rendered frame). */
   step(dt: number, height: (x: number, z: number) => number, camera?: THREE.PerspectiveCamera) {
     const t0 = performance.now();
     this.counts.set(this.frozenCounts);
@@ -631,15 +603,14 @@ export class Minions implements FigureSink {
     this.drawBodies();
     // Dropped kit.
     this.stepDrops(dt, height);
-    // Loose limbs.
-    this.stepLimbs(dt, height);
     this.flush();
     this.cost = this.cost * 0.9 + (performance.now() - t0) * 0.1;
   }
 
   /** The rig's output for one upright figure: its parts, headgear and kit. */
-  figure(s: number, _id: number, team: number, unit: number, shows: number, X: Float32Array, o: number) {
+  figure(s: number, id: number, team: number, unit: number, shows: number, X: Float32Array, o: number) {
     const dress = dressOf(unit);
+    const wears = this.gore && this.soaked.size ? (this.soaked.get(id) ?? 0) : 0;
     const tint = this.rig.tint(s), skin = this.rig.skin(s);
     for (let p = 0; p < NPARTS; p++) {
       const k = this.counts[p];
@@ -647,9 +618,9 @@ export class Minions implements FigureSink {
       this.counts[p] = k + 1;
       const mesh = this.parts[p];
       writeXf(mesh.instanceMatrix.array as Float32Array, k, X, o + p * XF_STRIDE);
-      this.paint(mesh, k, p, team, dress, tint, skin);
+      this.paint(mesh, k, p, team, dress, tint, skin, wears ? wears * WEARS[p] * (0.45 + 0.55 * hash01(id, 60 + p)) : 0);
     }
-    const g = this.gear(dress, unit, team);
+    const g = this.gear(dress, unit, team, wears * 0.6);
     if (g) writeXf(g.mesh.instanceMatrix.array as Float32Array, g.k, X, o + XF_HEAD_GEAR);
     if (shows & SHOW_KIT) {
       if (unit === PIKEMAN) {
@@ -665,7 +636,7 @@ export class Minions implements FigureSink {
   }
 
   /** The next free place for what goes on a man's head (a soldier's morion, a musketeer's hat, a workman's cap), painted in his side's colour; null when there is no room. */
-  private gear(dress: number, unit: number | undefined, team: number): { mesh: THREE.InstancedMesh; k: number } | null {
+  private gear(dress: number, unit: number | undefined, team: number, blood: number): { mesh: THREE.InstancedMesh; k: number } | null {
     const g = this.gearAt;
     if (dress) {
       g.mesh = this.cap;
@@ -682,12 +653,13 @@ export class Minions implements FigureSink {
     a[g.k * 3] = c[0] * f;
     a[g.k * 3 + 1] = c[1] * f;
     a[g.k * 3 + 2] = c[2] * f;
+    bloodOf(g.mesh)[g.k] = blood;
     return g;
   }
   private readonly gearAt = { mesh: null as unknown as THREE.InstancedMesh, k: 0 };
 
-  /** Colour of a part at instance k, a little lighter or darker from man to man. */
-  private paint(mesh: THREE.InstancedMesh, k: number, part: number, team: number, dress: number, tint: number, look: number) {
+  /** Colour of a part at instance k, a little lighter or darker from man to man; `blood`: how much of it is on this part (0 to 1). */
+  private paint(mesh: THREE.InstancedMesh, k: number, part: number, team: number, dress: number, tint: number, look: number, blood = 0) {
     const c = partColour(part, team, dress, look);
     // His side's colour hardly varies: it is what tells friend from foe.
     const f = part === HEAD ? 1 : part >= THIGH_L ? tint : 1 + (tint - 1) * 0.4;
@@ -695,6 +667,7 @@ export class Minions implements FigureSink {
     a[k * 3] = c[0] * f;
     a[k * 3 + 1] = c[1] * f;
     a[k * 3 + 2] = c[2] * f;
+    bloodOf(mesh)[k] = blood > 1 ? 1 : blood;
   }
 
   /** Falling bodies, carried on along their motion between sim frames; for a man just knocked down, eased out of his last pose. */
@@ -712,6 +685,7 @@ export class Minions implements FigureSink {
         if (k >= 1) b.hand = -1;
         else w = 1 - (k <= 0 ? 0 : k * k * (3 - 2 * k));
       }
+      _body.fill(NaN);
       for (let p = 0; p < NPARTS; p++) {
         const c = p * 7, C = b.cur;
         if (C[c] !== C[c]) continue;
@@ -777,35 +751,68 @@ export class Minions implements FigureSink {
           sy = 1 + (b.sc[p * 3 + 1] - 1) * w;
           sz = 1 + (b.sc[p * 3 + 2] - 1) * w;
         }
-        this.drawPart(b.id, p, px, py, pz, qx, qy, qz, qw, sx, sy, sz, team, dress);
+        const o = p * 10;
+        _body[o] = px;
+        _body[o + 1] = py;
+        _body[o + 2] = pz;
+        _body[o + 3] = qx;
+        _body[o + 4] = qy;
+        _body[o + 5] = qz;
+        _body[o + 6] = qw;
+        _body[o + 7] = sx;
+        _body[o + 8] = sy;
+        _body[o + 9] = sz;
+      }
+      this.drawBody(b.id, team, dress);
+    }
+  }
+
+  /** A fallen or falling body from _body: its parts, and the stumps where it is broken (with less gore, put together again). */
+  private drawBody(id: number, team: number, dress: number) {
+    const torn = this.torn.get(id) ?? 0, B = _body;
+    if (torn && this.gore !== 2) mend(B);
+    const wears = this.gore ? (this.soaked.get(id) ?? 0) : 0;
+    for (let p = 0; p < NPARTS; p++) {
+      const o = p * 10;
+      if (B[o] !== B[o]) continue;
+      // A dead man wears his own: most round what he lost.
+      let blood = 0;
+      if (this.gore) {
+        blood = (0.3 + 0.35 * hash01(id, 60 + p)) * WEARS[p] + wears * 0.3;
+        if (torn && this.gore === 2) for (let j = 0; j < MINION_JOINTS.length; j++) if (torn & (1 << j) && (MINION_JOINTS[j].parent === p || MINION_JOINTS[j].child === p)) blood = Math.max(blood, 0.44 + 0.24 * hash01(id, 80 + j));
+      }
+      this.drawPart(id, p, B[o], B[o + 1], B[o + 2], B[o + 3], B[o + 4], B[o + 5], B[o + 6], B[o + 7], B[o + 8], B[o + 9], team, dress, blood);
+    }
+    if (!torn || this.gore !== 2) return;
+    for (let j = 0; j < MINION_JOINTS.length; j++) {
+      if (!(torn & (1 << j))) continue;
+      const J = MINION_JOINTS[j];
+      for (let side = 0; side < 2; side++) {
+        const part = side ? J.child : J.parent, o = part * 10, S = STUMPS[j][side];
+        if (B[o] !== B[o] || this.nStump >= MAX_STUMPS) continue;
+        _q.set(B[o + 3], B[o + 4], B[o + 5], B[o + 6]);
+        _a.set(S[0], S[1], S[2]).applyQuaternion(_q);
+        _d.set(S[3], S[4], 0).applyQuaternion(_q);
+        _q2.setFromUnitVectors(_yAxis, _d);
+        const r = S[5];
+        writeMat(this.stumps.instanceMatrix.array as Float32Array, this.nStump++, B[o] + _a.x, B[o + 1] + _a.y, B[o + 2] + _a.z, _q2.x, _q2.y, _q2.z, _q2.w, r, r, j ? r : r * 0.8);
       }
     }
   }
 
-  /** One part of a fallen or falling body (with gore, a severed limb is left out and its stump capped). */
-  private drawPart(id: number, part: number, px: number, py: number, pz: number, qx: number, qy: number, qz: number, qw: number, sx: number, sy: number, sz: number, team: number, dress: number) {
-    const cut = this.gore ? this.severed.get(id) : undefined;
-    if (cut && (part === UARM_L + cut.limb * 2 || part === UARM_L + cut.limb * 2 + 1)) {
-      if (part === UARM_L + cut.limb * 2) {
-        // Stump cap where the limb joined the body.
-        _p.set(px, py, pz);
-        _q.set(qx, qy, qz, qw);
-        _a.set(0, cut.sign * MINION_PARTS[part].half, 0).applyQuaternion(_q).add(_p);
-        this.putStump(_a, _q, MINION_PARTS[part].radius);
-      }
-      return;
-    }
+  /** One part of a fallen or falling body. */
+  private drawPart(id: number, part: number, px: number, py: number, pz: number, qx: number, qy: number, qz: number, qw: number, sx: number, sy: number, sz: number, team: number, dress: number, blood: number) {
     const k = this.counts[part];
     if (k >= CAPACITY) return;
     this.counts[part] = k + 1;
     const mesh = this.parts[part];
     writeMat(mesh.instanceMatrix.array as Float32Array, k, px, py, pz, qx, qy, qz, qw, sx, sy, sz);
-    this.paint(mesh, k, part, team, dress, tintOf(id), lookOf(id));
+    this.paint(mesh, k, part, team, dress, tintOf(id), lookOf(id), blood);
     if (part !== HEAD) return;
     // Headgear rides on the head, along the head's own up.
     _q.set(qx, qy, qz, qw);
     _a.set(0, 0.05 * sy, 0).applyQuaternion(_q);
-    const g = this.gear(dress, this.unitOf.get(id), team);
+    const g = this.gear(dress, this.unitOf.get(id), team, blood * 0.6);
     if (g) writeMat(g.mesh.instanceMatrix.array as Float32Array, g.k, px + _a.x, py + _a.y, pz + _a.z, qx, qy, qz, qw, sx, sy, sz);
   }
 
@@ -820,10 +827,11 @@ export class Minions implements FigureSink {
       const team = this.teamOf.get(id) ?? 0;
       const dress = dressOf(this.unitOf.get(id));
       for (let k = 0; k < NPARTS; k++) {
-        const o = k * PART_STRIDE;
-        if (body[o + 2] !== body[o + 2]) continue;
-        this.drawPart(id, k, body[o + 2], body[o + 3], body[o + 4], body[o + 5], body[o + 6], body[o + 7], body[o + 8], 1, 1, 1, team, dress);
+        const o = k * PART_STRIDE + 2, t = k * 10;
+        for (let n = 0; n < 7; n++) _body[t + n] = body[o + n];
+        _body[t + 7] = _body[t + 8] = _body[t + 9] = 1;
       }
+      this.drawBody(id, team, dress);
     }
     this.frozenCounts.set(this.counts);
     this.frozenStumps = this.nStump;
@@ -909,62 +917,6 @@ export class Minions implements FigureSink {
     this.nMallet = Math.min(this.nMallet, MAX_TOOLS);
   }
 
-  /** Advance the loose limbs and draw them. */
-  private stepLimbs(dt: number, height: (x: number, z: number) => number) {
-    const pu = _limbU, pl = _limbL;
-    for (const L of this.limbs) {
-      if (!L || L.settled) continue;
-      L.age += dt;
-      L.vel.y -= 9.81 * dt;
-      L.pos.addScaledVector(L.vel, dt);
-      const w = L.spin.length();
-      if (w > 1e-4) {
-        _q2.setFromAxisAngle(_a.copy(L.spin).multiplyScalar(1 / w), w * dt);
-        L.q.premultiply(_q2);
-      }
-      pu.copy(L.offU).applyQuaternion(L.q).add(L.pos);
-      pl.copy(L.offL).applyQuaternion(L.q).add(L.pos);
-      const r = MINION_PARTS[L.upper].radius;
-      const g = height(L.pos.x, L.pos.z);
-      const low = Math.min(pu.y, pl.y) - r;
-      if (low < g) {
-        L.pos.y += g - low;
-        if (L.vel.y < 0) L.vel.y *= -0.25;
-        L.vel.x *= 0.55;
-        L.vel.z *= 0.55;
-        L.spin.multiplyScalar(0.4);
-        // Topple flat: turn the limb's axis towards the horizontal.
-        _d.copy(pu).sub(pl).normalize();
-        _b.set(_d.x, 0, _d.z);
-        if (_b.lengthSq() < 1e-4) _b.set(1, 0, 0);
-        _b.normalize();
-        _q2.setFromUnitVectors(_d, _b);
-        _q.identity().slerp(_q2, 1 - Math.exp(-dt * 8));
-        L.q.premultiply(_q);
-        if ((L.vel.lengthSq() < 0.2 && Math.abs(_d.y) < 0.15) || L.age > 5) L.settled = true;
-      }
-    }
-    if (!this.gore) return;
-    for (const L of this.limbs) {
-      if (!L) continue;
-      for (let k = 0; k < 2; k++) {
-        const part = L.upper + k;
-        _p.copy(k === 0 ? L.offU : L.offL).applyQuaternion(L.q).add(L.pos);
-        _q.copy(L.q).multiply(k === 0 ? L.qU : L.qL);
-        const n = this.counts[part];
-        if (n >= CAPACITY) continue;
-        this.counts[part] = n + 1;
-        writeMat(this.parts[part].instanceMatrix.array as Float32Array, n, _p.x, _p.y, _p.z, _q.x, _q.y, _q.z, _q.w, 1, 1, 1);
-        this.paint(this.parts[part], n, part, L.team, 0, 1, 0);
-        if (k === 0) {
-          // Cap on the cut end of the loose limb.
-          _a.set(0, L.sign * MINION_PARTS[part].half, 0).applyQuaternion(_q).add(_p);
-          this.putStump(_a, _q, MINION_PARTS[part].radius);
-        }
-      }
-    }
-  }
-
   /** Counts and uploads for every mesh. */
   private flush() {
     for (let i = 0; i < NPARTS; i++) {
@@ -987,14 +939,12 @@ export class Minions implements FigureSink {
 
   /**
    * Keyframe (S3): what the figures remember between frames: the fallen as they froze, whose side and
-   * trade each man was, severed limbs, kegs set down, dropped kit, loose limbs. Moving bodies and
+   * trade each man was, what is broken and who wears blood, kegs set down, dropped kit. Moving bodies and
    * upright figures are not kept: they come back with the frame applied after a restore.
    */
   captureState(): MinionsState {
     const frozen = new Map<number, Float32Array>();
     for (const [id, body] of this.frozen) frozen.set(id, body.slice());
-    const severed = new Map<number, number[]>();
-    for (const [id, c] of this.severed) severed.set(id, [c.limb, c.sign]);
     const time = this.rig.time;
     const drops: Float64Array[] = [];
     this.drops.forEach((d, slot) => {
@@ -1008,35 +958,15 @@ export class Minions implements FigureSink {
       r[19] = d.sinkAt < 0 ? -1 : time - d.sinkAt;
       drops.push(r);
     });
-    const limbs: Float64Array[] = [];
-    for (const L of this.limbs) {
-      if (!L) continue;
-      const r = new Float64Array(LIMB_FIELDS);
-      r[0] = L.team;
-      r[1] = L.upper;
-      L.pos.toArray(r, 2);
-      L.q.toArray(r, 5);
-      L.offU.toArray(r, 9);
-      L.offL.toArray(r, 12);
-      L.qU.toArray(r, 15);
-      L.qL.toArray(r, 19);
-      r[23] = L.sign;
-      L.vel.toArray(r, 24);
-      L.spin.toArray(r, 27);
-      r[30] = L.age;
-      r[31] = L.settled ? 1 : 0;
-      limbs.push(r);
-    }
     return {
       frozen,
       teamOf: new Map(this.teamOf),
       unitOf: new Map(this.unitOf),
-      severed,
+      torn: new Map(this.torn),
+      soaked: new Map(this.soaked),
       kegless: [...this.rig.kegless],
       drops,
       nextDrop: this.nextDrop,
-      limbs,
-      nextLimb: this.nextLimb,
       lastParts: this.lastParts.slice(0, this.lastPartCount * PART_STRIDE),
       time,
     };
@@ -1048,7 +978,8 @@ export class Minions implements FigureSink {
     for (const [id, body] of st.frozen) this.frozen.set(id, body.slice());
     for (const [id, t] of st.teamOf) this.teamOf.set(id, t);
     for (const [id, u] of st.unitOf) this.unitOf.set(id, u);
-    for (const [id, [limb, sign]] of st.severed) this.severed.set(id, { limb, sign });
+    for (const [id, t] of st.torn) this.torn.set(id, t);
+    for (const [id, w] of st.soaked) this.soaked.set(id, w);
     for (const id of st.kegless) this.rig.kegless.add(id);
     // The figures' clock goes back too, so a man knocked down after a restore leaves the same pose each time (S4).
     this.rig.time = st.time;
@@ -1071,22 +1002,6 @@ export class Minions implements FigureSink {
       d.sinkAt = r[19] < 0 ? -1 : time - r[19];
     }
     this.nextDrop = st.nextDrop;
-    this.limbs = st.limbs.map((r) => ({
-      team: r[0],
-      upper: r[1],
-      pos: new THREE.Vector3().fromArray(r, 2),
-      q: new THREE.Quaternion().fromArray(r, 5),
-      offU: new THREE.Vector3().fromArray(r, 9),
-      offL: new THREE.Vector3().fromArray(r, 12),
-      qU: new THREE.Quaternion().fromArray(r, 15),
-      qL: new THREE.Quaternion().fromArray(r, 19),
-      sign: r[23],
-      vel: new THREE.Vector3().fromArray(r, 24),
-      spin: new THREE.Vector3().fromArray(r, 27),
-      age: r[30],
-      settled: r[31] > 0.5,
-    }));
-    this.nextLimb = st.nextLimb;
     this.lastParts = st.lastParts.slice();
     this.lastPartCount = st.lastParts.length / PART_STRIDE;
     this.drawFrozen();
@@ -1096,7 +1011,8 @@ export class Minions implements FigureSink {
   clear() {
     this.teamOf.clear();
     this.unitOf.clear();
-    this.severed.clear();
+    this.torn.clear();
+    this.soaked.clear();
     this.frozen.clear();
     this.frozenCounts.fill(0);
     this.frozenStumps = 0;
@@ -1104,8 +1020,6 @@ export class Minions implements FigureSink {
     this.frozenCaps = 0;
     this.frozenHats = 0;
     this.frozenDirty = false;
-    this.limbs = [];
-    this.nextLimb = 0;
     this.lastPartCount = 0;
     this.stumps.count = 0;
     for (const m of this.parts) m.count = 0;
@@ -1166,8 +1080,89 @@ function ground(e: Float32Array, r: number, h: number, height: (x: number, z: nu
 const _xAxis = new THREE.Vector3(1, 0, 0);
 const _yAxis = new THREE.Vector3(0, 1, 0);
 const _zAxis = new THREE.Vector3(0, 0, 1);
-const _limbU = new THREE.Vector3();
-const _limbL = new THREE.Vector3();
+/** The body being drawn: per part x, y, z, qx, qy, qz, qw and its scale. */
+const _body = new Float32Array(NPARTS * 10);
+/**
+ * The stumps at each joint, on the end nearer the middle of him and on what came off: where in that part's own frame (x, y,
+ * z), which way it looks (x, y), and how wide it is (m; a little more than life, so it is seen from a gun).
+ */
+type Stump = readonly [number, number, number, number, number, number];
+const ELBOW: readonly [Stump, Stump] = [[0, -0.156, 0, 0, -1, 0.056], [0, 0.144, 0, 0, 1, 0.056]];
+const KNEE: readonly [Stump, Stump] = [[0, -0.215, 0, 0, -1, 0.067], [0, 0.196, 0, 0, 1, 0.06]];
+const STUMPS: ReadonlyArray<readonly [Stump, Stump]> = [
+  [[0, 0.19, 0, 0, 1, 0.145], [0, -0.312, 0, 0, -1, 0.145]],
+  [[0, 0.338, 0.01, 0, 1, 0.06], [0, -0.118, 0.02, 0, -1, 0.058]],
+  [[0.168, 0.186, 0, 0.954, 0.3, 0.078], [0, 0.164, 0, 0, 1, 0.068]],
+  ELBOW,
+  [[-0.168, 0.186, 0, -0.954, 0.3, 0.078], [0, 0.164, 0, 0, 1, 0.068]],
+  ELBOW,
+  [[0.1, -0.195, 0, 0, -1, 0.1], [0, 0.218, 0, 0, 1, 0.09]],
+  KNEE,
+  [[-0.1, -0.195, 0, 0, -1, 0.1], [0, 0.218, 0, 0, 1, 0.09]],
+  KNEE,
+];
+/** The amounts of blood on a mesh's instances. */
+function bloodOf(mesh: THREE.InstancedMesh): Float32Array {
+  return (mesh.geometry.getAttribute("iBlood") as THREE.InstancedBufferAttribute).array as Float32Array;
+}
+/** How readily each part takes blood: the chest and the arms most. */
+const WEARS = [0.7, 1, 0.55, 0.9, 1, 0.9, 1, 0.6, 0.45, 0.6, 0.45];
+
+/** Put a broken body together: from the chest out, every part back where its joint held it, turned as it is. */
+function mend(B: Float32Array) {
+  for (let j = 0; j < MINION_JOINTS.length; j++) {
+    const J = MINION_JOINTS[j];
+    // (The waist is the one joint walked from its child: the chest is where a body is.)
+    const from = j === 0 ? J.child : J.parent, to = j === 0 ? J.parent : J.child;
+    const a = from * 10, b = to * 10;
+    if (B[a] !== B[a] || B[b] !== B[b]) continue;
+    _q.set(B[a + 3], B[a + 4], B[a + 5], B[a + 6]);
+    _a.set(J.at[0] - MINION_POSE[from][0], J.at[1] - MINION_POSE[from][1], J.at[2] - MINION_POSE[from][2]).applyQuaternion(_q);
+    _q.set(B[b + 3], B[b + 4], B[b + 5], B[b + 6]);
+    _b.set(J.at[0] - MINION_POSE[to][0], J.at[1] - MINION_POSE[to][1], J.at[2] - MINION_POSE[to][2]).applyQuaternion(_q);
+    B[b] = B[a] + _a.x - _b.x;
+    B[b + 1] = B[a + 1] + _a.y - _b.y;
+    B[b + 2] = B[a + 2] + _a.z - _b.z;
+  }
+}
+
+/** A stump: a ragged cap of flesh, +y out of it, with the end of a bone in the middle. Radius 1. */
+function stumpGeometry(): THREE.BufferGeometry {
+  const pos: number[] = [], col: number[] = [], idx: number[] = [];
+  const flesh = lin(0x7a0f0c), dark = lin(0x3a0606), bone = lin(0xd9c7a4);
+  const N = 9;
+  const ring = (r: number, y: number, c: Rgb, rough: number) => {
+    const at = pos.length / 3;
+    for (let i = 0; i < N; i++) {
+      const a = (i / N) * Math.PI * 2, k = r * (1 + rough * (((i * 7) % 5) / 4 - 0.5));
+      pos.push(Math.cos(a) * k, y + rough * (((i * 3) % 4) / 3 - 0.4), Math.sin(a) * k);
+      col.push(...c);
+    }
+    return at;
+  };
+  const join = (a: number, b: number) => {
+    for (let i = 0; i < N; i++) {
+      const n = (i + 1) % N;
+      idx.push(a + i, b + i, a + n, a + n, b + i, b + n);
+    }
+  };
+  const r0 = ring(1, -0.25, dark, 0), r1 = ring(1.04, 0.05, flesh, 0.22), r2 = ring(0.55, 0.2, flesh, 0.25), r3 = ring(0.3, 0.16, dark, 0.05);
+  join(r0, r1);
+  join(r1, r2);
+  join(r2, r3);
+  const b0 = ring(0.27, 0.16, bone, 0), b1 = ring(0.24, 0.52, bone, 0.12);
+  join(b0, b1);
+  const top = pos.length / 3;
+  pos.push(0, 0.5, 0);
+  col.push(...bone);
+  for (let i = 0; i < N; i++) idx.push(b1 + i, top, b1 + ((i + 1) % N));
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  return g;
+}
 
 function newBody(): Body {
   return {
@@ -1183,21 +1178,4 @@ function newBody(): Body {
     dq: new Float32Array(NPARTS * 4),
     sc: new Float32Array(NPARTS * 3),
   };
-}
-
-interface Limb {
-  team: number;
-  /** Part index of the upper segment (the lower one is upper + 1). */
-  upper: number;
-  pos: THREE.Vector3;
-  q: THREE.Quaternion;
-  offU: THREE.Vector3;
-  offL: THREE.Vector3;
-  qU: THREE.Quaternion;
-  qL: THREE.Quaternion;
-  sign: number;
-  vel: THREE.Vector3;
-  spin: THREE.Vector3;
-  age: number;
-  settled: boolean;
 }

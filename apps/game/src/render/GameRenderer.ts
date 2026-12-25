@@ -9,7 +9,7 @@
 import * as THREE from "three/webgpu";
 import { float, uniform } from "three/tsl";
 import type { CastleLayout, Emplacement, RouteName, WeaponKind } from "@keepfall/content";
-import { EVENT_STRIDE, EventKind, TERRAIN_GRID, type FrameData, type TerrainPatch } from "@keepfall/sim";
+import { EVENT_STRIDE, EventKind, PART_STRIDE, PROJECTILE_STRIDE, TERRAIN_GRID, TORN_TEAM, type FrameData, type TerrainPatch } from "@keepfall/sim";
 import { BRIDGES, CASTLE_SHAPE, STREAM } from "@keepfall/content";
 import type { CameraPose, GameRendererApi, InsetPose, InsetRect, Listener, PathHit, Picture, QualityTier, RenderStats } from "./api";
 import { Burst, type FlashLight } from "./bursts";
@@ -21,6 +21,7 @@ import { Collapse } from "./collapse";
 import type { StructureInfo } from "../protocol";
 import { GroundMarks } from "./groundMarks";
 import { ClearView } from "./clearview";
+import { Blood, Dice, type Gore } from "./blood";
 import { Decals, type DecalState } from "./decals";
 import { Effects } from "./effects";
 import { EstateView, type EstateState } from "./estate";
@@ -79,6 +80,10 @@ export type { KeyframePart, RenderKeyframe } from "./keyframe";
 
 const STYLE = PAINTED;
 
+/** Scratch: the way a blow went, two vectors, a stump. */
+const _way = new THREE.Vector3(), _v1 = new THREE.Vector3(), _v2 = new THREE.Vector3();
+const _stump = new Float32Array(6);
+
 export class GameRenderer implements GameRendererApi {
   private canvas: HTMLCanvasElement;
   private renderer!: THREE.WebGPURenderer;
@@ -128,6 +133,8 @@ export class GameRenderer implements GameRendererApi {
   /** The ring on a courtyard being stormed (M4). */
   private storm = new Storm();
   private decals: Decals;
+  /** Phase 5: drops, spurts and pools (what they leave is `decals`). */
+  private blood: Blood;
   private bursts: Record<"flash" | "fire" | "fireball" | "smoke" | "column" | "plume" | "skirt" | "muzzleSmoke" | "bank" | "ring" | "dust" | "spray" | "trickle" | "chimney" | "spark" | "brazier" | "pyre" | "steam" | "cinder" | "water" | "pitch" | "pot", Burst>;
   /** M3: the plots' stakes, scaffolds and trades, set kegs; pieces rising into place (stone id -> when it started). */
   private estate = new EstateView();
@@ -213,7 +220,7 @@ export class GameRenderer implements GameRendererApi {
   /** Called once per haze when it starts (x, y, z at the ground, radius, dust amount 0..1): the page wires it to the stone wear's dustAround. */
   onHazeSettle: ((x: number, y: number, z: number, radius: number, amount: number) => void) | null = null;
   private now = 0;
-  private gore = true;
+  private gore: Gore = 2;
   private tier: QualityTier = "high";
   private pixelRatio = 1;
   private gpuMs: number | null = null;
@@ -302,6 +309,7 @@ export class GameRenderer implements GameRendererApi {
     this.blink = new Blink(this.time);
     this.scene.add(this.blink.mesh);
     this.minions = new Minions();
+    this.minions.onSettled = this.settledBody;
     this.scene.add(this.minions.root);
     this.guns = new Guns(this.noise);
     this.scene.add(this.guns.root);
@@ -309,6 +317,11 @@ export class GameRenderer implements GameRendererApi {
     this.scene.add(this.crews.root);
     this.decals = new Decals(this.time, this.noise);
     this.scene.add(this.decals.mesh);
+    this.blood = new Blood(this.time, this.noise, this.decals);
+    this.scene.add(this.blood.root);
+    this.decals.ground = this.blood.ground = groundAt;
+    this.blood.soak = (x, z, r, a) => this.groundMarks.blood(x, z, r, a);
+    this.decals.faded = (x, z, size) => this.groundMarks.blood(x, z, 0.8 + size, 0.07 + size * 0.2);
     const mk = (cfg: ConstructorParameters<typeof Burst>[0]) => {
       const b = new Burst(cfg, this.time, this.wind, this.sky.sunDir, this.noise, this.clear, glow);
       b.ground = groundAt;
@@ -333,7 +346,8 @@ export class GameRenderer implements GameRendererApi {
       ring: mk({ name: "ring", slots: 64, per: 6, life: [1.0, 1.9], color: 0xaa9e8a, colorEnd: 0x948a78, additive: false, glow: 1, speed: [1.4, 3.4], size: [0.25, 0.95], grow: 2.2, gravity: 1.6, rise: 0.15, drag: 2.6, windScale: 0.5, spread: 0.5, opacity: 0.5, floor: true, floorAtSpawn: true, lighting: 0.8, clearAim: true }),
       dust: mk({ name: "dust", slots: 16, per: 8, life: [1.2, 2.2], color: 0x7a6e5f, additive: false, glow: 1, speed: [0.5, 2], size: [0.2, 0.8], grow: 2, gravity: 0, rise: 0.3, drag: 3, windScale: 0.4, spread: 1, opacity: 0.55, floor: true, clearAim: true }),
       trickle: mk({ name: "trickle", slots: 32, per: 6, life: [1.2, 2.2], color: 0x8a8174, additive: false, glow: 1, speed: [0.1, 0.4], size: [0.06, 0.3], grow: 1.5, gravity: 0, rise: -1.6, drag: 2, windScale: 0.3, spread: 0.6, opacity: 0.5, floor: true, clearAim: true }),
-      spray: mk({ name: "spray", slots: 24, per: 14, life: [0.5, 0.9], color: 0x2c0d0a, additive: false, drops: true, glow: 0.6, speed: [1.5, 4.5], size: [0.06, 0.12], grow: 3, gravity: 9.8, rise: 0, drag: 1, windScale: 0, spread: 0.9, opacity: 0.95, floor: true }),
+      // The red that hangs where a man was struck (the drops themselves are blood.ts).
+      spray: mk({ name: "spray", slots: 24, per: 10, life: [0.25, 0.7], color: 0xa01812, colorEnd: 0x6a1a14, additive: false, glow: 1.15, speed: [1, 7], size: [0.16, 0.62], grow: 2.4, gravity: 2.5, rise: 0, drag: 7, windScale: 0.3, spread: 0.55, opacity: 0.85, floor: true, lighting: 0.35 }),
       // M3: a Foundry's chimney smoke, and the sparks off a burning fuse.
       chimney: mk({ name: "chimney", slots: 40, per: 3, life: [3.5, 6], color: 0x2a2826, colorEnd: 0x56524c, additive: false, glow: 1, speed: [0.2, 0.6], size: [0.35, 1.8], grow: 0.7, gravity: 0, rise: 1.4, drag: 1.2, windScale: 0.9, spread: 0.5, opacity: 0.55, floor: true, lighting: 0.4, clearAim: true }),
       spark: mk({ name: "spark", slots: 32, per: 4, life: [0.12, 0.32], color: 0xffd28a, colorEnd: 0xff6a20, additive: true, glow: 3, speed: [0.8, 2.2], size: [0.03, 0.07], grow: 1, gravity: 4, rise: 0, drag: 2, windScale: 0, spread: 1.2, opacity: 1, floor: true }),
@@ -519,7 +533,10 @@ export class GameRenderer implements GameRendererApi {
       "decals",
       part<DecalState>({
         capture: (now) => this.decals.captureState(now),
-        apply: (st, now) => this.decals.restoreState(st, now, this.gore),
+        apply: (st, now) => {
+          this.blood.clear();
+          this.decals.restoreState(st, now, this.gore > 0);
+        },
         bytes: (st) => roughBytes(st),
       }),
     );
@@ -968,10 +985,11 @@ export class GameRenderer implements GameRendererApi {
     this.moodDirty = true;
   }
 
-  setGore(on: boolean): void {
-    this.gore = on;
-    this.minions.setGore(on);
-    this.decals.mesh.visible = on && (this.decals.mesh.geometry as THREE.InstancedBufferGeometry).instanceCount > 0;
+  setGore(level: Gore): void {
+    this.gore = level;
+    this.minions.setGore(level);
+    this.blood.setGore(level);
+    this.decals.shown.value = level ? 1 : 0;
   }
 
   // --- per frame data ---------------------------------------------------------
@@ -1012,7 +1030,8 @@ export class GameRenderer implements GameRendererApi {
       if (kind === EventKind.Impact) this.spawnImpact(x, y, z, v);
       else if (kind === EventKind.Explosion) this.spawnExplosion(x, y, z, v);
       else if (kind === EventKind.Muzzle) this.spawnMuzzle(x | 0);
-      else if (kind === EventKind.Blood) this.spawnBlood(x, y, z, v);
+      else if (kind === EventKind.Blood) this.spawnBlood(frame, x, y, z, v);
+      else if (kind === EventKind.Torn) this.spawnTorn(x | 0, y & (TORN_TEAM - 1), z, v);
       else if (kind === EventKind.Laid) this.works?.laid(x | 0, this.now, y, z, v);
       else if (kind === EventKind.Cleared) this.works?.cleared(y, z, v);
       // M3: building pieces rising, rubble carried off a plot, musket shots, kegs set, buildings finished.
@@ -1191,6 +1210,7 @@ export class GameRenderer implements GameRendererApi {
     this.regrow();
     this.haze.clear();
     this.decals.clear();
+    this.blood.clear();
     this.minions.clear();
     this.splashes.clear();
     this.marks.clear();
@@ -1372,58 +1392,113 @@ export class GameRenderer implements GameRendererApi {
     }
   }
 
-  private spawnBlood(x: number, y: number, z: number, strength: number) {
+  private readonly stumpOf = (id: number, joint: number, side: 0 | 1, out: Float32Array) => this.minions.stumpAt(id, joint, side, out);
+
+  /** The way the shot went that passes nearest (x, y, z) this frame, into _way (zero: none within 3 m). */
+  private wayOf(frame: FrameData, x: number, y: number, z: number) {
+    let best = 9;
+    _way.set(0, 0, 0);
+    for (let i = 0; i < frame.projectileCount; i++) {
+      const o = i * PROJECTILE_STRIDE, P = frame.projectiles;
+      // (It has gone on since: measured to the line it came along.)
+      _v1.set(P[o + 6], P[o + 7], P[o + 8]);
+      const v = _v1.length();
+      if (v < 5) continue;
+      _v1.multiplyScalar(1 / v);
+      _v2.set(x - P[o + 2], y - P[o + 3], z - P[o + 4]);
+      const along = Math.max(-v / 12, Math.min(1, _v2.dot(_v1)));
+      const d = _v2.addScaledVector(_v1, -along).lengthSq();
+      if (d < best) {
+        best = d;
+        _way.copy(_v1);
+      }
+    }
+  }
+
+  /** A man is struck: `strength` 0 to 1. */
+  private spawnBlood(frame: FrameData, x: number, y: number, z: number, strength: number) {
     const s = Math.max(0.1, Math.min(1, strength || 0.5));
     if (!this.gore) {
-      // Gore off: blood becomes dust.
+      // No blood: a puff of dust.
       this.bursts.dust.spawn(this.now, x, y, z, 0.6 + s * 0.6, 0, 0.5, 0);
       return;
     }
-    this.bursts.spray.spawn(this.now, x, y, z, 0.6 + s * 0.8, 0, 0.6, 0);
-    // Chance from the event's own tick and place, so a replay lays the same splat as the match did.
+    // Chance from the event's own tick and place, so a replay bleeds as the match did.
     const r = eventChance(this.frameTick, x, y, z);
-    // Heavy hits on a ragdoll can take a limb off (cosmetic only).
-    if (strength >= 0.8) this.minions.sever(x, y, z);
-    // Masonry within reach takes a spray: the nearest stone face around the hit.
-    if (this.stones && this.splashStone(x, y, z, s, r)) return;
-    const gx = x + (r - 0.5) * 1.4, gz = z + (((r * 7.13) % 1) - 0.5) * 1.4;
-    this.decals.add(this.now, gx, this.terrain.heightAt(gx, gz), gz, s, r);
-    this.decals.mesh.visible = true;
+    this.wayOf(frame, x, y, z);
+    // A fine red mist hangs where a heavy blow landed; the drops do the rest.
+    if (s > 0.3) this.bursts.spray.spawn(this.now, x, y, z, 0.55 + s * 0.65, _way.x * 0.85, _way.y * 0.6 + 0.25, _way.z * 0.85);
+    this.blood.spray(this.now, x, y, z, s, _way.x, _way.y, _way.z, r);
+    this.minions.spatter(x + _way.x, z + _way.z, 2.2, 0.16 + 0.26 * s);
+    // Masonry within reach takes a splash: the nearest stone face round the blow.
+    if (this.stones) this.splashStone(x, y, z, s, r);
   }
 
-  /** Rays out from the hit (four sideways, one down, one up a little); a stone within 1.6 m gets the decal. */
+  /** Phase 5: a blow broke joints of a man's body (bits): both ends of each bleed, and the blow carries it off. */
+  private spawnTorn(id: number, joints: number, vx: number, vz: number) {
+    this.minions.tear(id, joints);
+    if (this.gore !== 2) return;
+    const v = Math.hypot(vx, vz) || 1, o = _stump;
+    for (let j = 0; j < 10; j++) {
+      if (!(joints & (1 << j)) || !this.minions.stumpAt(id, j, 0, o)) continue;
+      const r = eventChance(this.frameTick, id, j, 7);
+      this.blood.spray(this.now, o[0], o[1], o[2], j < 2 ? 0.9 : 0.5, vx / v, 0.2, vz / v, r, true);
+      // The great vessels are in the neck and the waist.
+      this.blood.bleed(this.now, id, j, j < 2 ? 4.5 : 3 + r, r);
+    }
+  }
+  /** A body has come to rest: a pool under it, the bigger the more of it is broken. */
+  private readonly settledBody = (id: number, body: Float32Array, torn: number) => {
+    const o = PART_STRIDE + 2; // the chest
+    if (body[o] !== body[o]) return;
+    const r = eventChance(id, 3, 5, 9);
+    let n = 0;
+    for (let j = 0; j < 10; j++) if (torn & (1 << j)) n++;
+    this.blood.pool(this.now, body[o] + (r - 0.5) * 0.3, body[o + 2] + (((r * 7) % 1) - 0.5) * 0.3, 0.3 + r * 0.2 + Math.min(4, n) * 0.09, r);
+  };
+
+  /**
+   * Blood on masonry: rays out from the blow, most of them on along the way it went, and a splash on the first stone each of
+   * them meets, as wide as fits on the stones there. True if any was laid.
+   */
   private splashStone(x: number, y: number, z: number, s: number, r: number): boolean {
     const stones = this.stones!;
-    const reach = 1.6;
-    const ground = y - this.terrain.heightAt(x, z);
-    let best = reach, bid = -1, bdx = 0, bdy = 0, bdz = 0;
-    const a0 = r * Math.PI * 2;
-    const dirs: [number, number, number][] = [
-      [Math.cos(a0), 0, Math.sin(a0)],
-      [-Math.sin(a0), 0, Math.cos(a0)],
-      [-Math.cos(a0), 0, -Math.sin(a0)],
-      [Math.sin(a0), 0, -Math.cos(a0)],
-      [0, -1, 0],
-    ];
-    for (const [dx, dy, dz] of dirs) {
-      for (const c of [0, 1] as const) {
-        const t = stones.raycast(x - dx * 0.05, y - dy * 0.05, z - dz * 0.05, dx, dy, dz, c);
-        // Straight down, the ground wins if it is nearer.
-        if (t >= 0 && t < best && !(dy < 0 && t > ground)) {
-          best = t;
-          bid = stones.lastHitId;
-          bdx = dx;
-          bdy = dy;
-          bdz = dz;
-        }
-      }
+    const reach = 1.5 + s * 3;
+    // Few stones are ever near a man in the open: one pass finds them, and the rays are short work.
+    const near = stones.near(x, y, z, reach);
+    if (!near.length) return false;
+    const dice = new Dice(r * 0.83 + 0.07), led = _way.lengthSq() > 0.1;
+    const rays = this.gore === 2 ? 4 + Math.round(s * 8) : 3;
+    let laid = false;
+    for (let i = 0; i < rays; i++) {
+      // Along the blow in a cone; one in four any way round him.
+      const wide = !led || i % 4 === 3;
+      const a = dice.next() * Math.PI * 2;
+      _v1.set(wide ? Math.cos(a) : _way.x + dice.bell() * 0.5, wide ? dice.bell() * 0.5 : _way.y * 0.6 + dice.bell() * 0.35, wide ? Math.sin(a) : _way.z + dice.bell() * 0.5).normalize();
+      const t = stones.raycastAmong(near, x, y, z, _v1.x, _v1.y, _v1.z, wide ? 1.6 : reach);
+      if (t < 0.03) continue; // (nothing there, or he is under it)
+      const bid = stones.lastHitId, hx = x + _v1.x * t, hy = y + _v1.y * t, hz = z + _v1.z * t;
+      stones.faceNormal(bid, hx, hy, hz, _v1.x, _v1.y, _v1.z, this.normal);
+      const [nx, ny, nz] = this.normal;
+      // The nearer the wall and the harder the blow, the bigger; never wider than the stones it lies on.
+      let size = (0.16 + dice.next() * dice.next() * 0.55 * s) * (1.15 - 0.6 * (t / reach));
+      for (let k = 0; k < 3 && !this.lies(near, hx, hy, hz, nx, ny, nz, size * 0.75); k++) size *= 0.62;
+      this.decals.wall(this.now, hx, hy, hz, size, s, dice.next(), nx, ny, nz, bid, stones);
+      laid = true;
     }
-    if (bid < 0) return false;
-    const hx = x + bdx * (best - 0.05), hy = y + bdy * (best - 0.05), hz = z + bdz * (best - 0.05);
-    stones.faceNormal(bid, hx, hy, hz, bdx, bdy, bdz, this.normal);
-    const [nx, ny, nz] = this.normal;
-    this.decals.add(this.now, hx, hy, hz, s, r, nx, ny, nz, bid, stones);
-    this.decals.mesh.visible = true;
+    return laid;
+  }
+
+  /** Whether there is stone under all four corners of a square laid on a face at (x, y, z). */
+  private lies(near: number[], x: number, y: number, z: number, nx: number, ny: number, nz: number, half: number): boolean {
+    // Two directions in the face.
+    if (Math.abs(ny) > 0.7) _v2.set(1, 0, 0);
+    else _v2.set(nz, 0, -nx).normalize();
+    const ux = _v2.x, uy = _v2.y, uz = _v2.z, wx = ny * uz - nz * uy, wy = nz * ux - nx * uz, wz = nx * uy - ny * ux;
+    for (let k = 0; k < 4; k++) {
+      const a = k & 1 ? half : -half, b = k & 2 ? half : -half;
+      if (this.stones!.raycastAmong(near, x + ux * a + wx * b + nx * 0.12, y + uy * a + wy * b + ny * 0.12, z + uz * a + wz * b + nz * 0.12, -nx, -ny, -nz, 0.3) < 0) return false;
+    }
     return true;
   }
 
@@ -1864,6 +1939,7 @@ export class GameRenderer implements GameRendererApi {
     this.mortarAim.update(cam);
     this.chalk.face(cam);
     this.minions.step(dt, (x, z) => this.terrain.heightAt(x, z), cam);
+    this.blood.step(this.now, this.stumpOf);
     this.decals.follow(this.stones, this.now);
     this.sky.follow(cam);
     // M3: plots' trades at work, and building pieces easing into place.
@@ -1938,6 +2014,7 @@ export class GameRenderer implements GameRendererApi {
       this.fire.prime(true);
       this.trails.prime(true);
       this.decals.prime(true);
+      this.blood.prime(true);
       this.minions.prime(true);
       this.ladders.prime(true);
       this.works?.prime(true);
@@ -1970,6 +2047,7 @@ export class GameRenderer implements GameRendererApi {
       this.fire.prime(false);
       this.trails.prime(false);
       this.decals.prime(false);
+      this.blood.prime(false);
       this.minions.prime(false);
       this.ladders.prime(false);
       this.works?.prime(false);
@@ -2096,6 +2174,7 @@ export class GameRenderer implements GameRendererApi {
     this.pennants.dispose();
     this.fall.dispose();
     this.decals.dispose();
+    this.blood.dispose();
     for (const b of Object.values(this.bursts)) b.dispose();
     this.shock.dispose();
     this.splashes.dispose();

@@ -53,7 +53,7 @@ r.onDeviceLost = (m) => (state.lost = m);
 const tiers: QualityTier[] = ["low", "medium", "high", "ultra"];
 let quality = (params.get("quality") as QualityTier) || "low";
 let camMode = params.get("cam") || "overview";
-let gore = true;
+let gore: 0 | 1 | 2 = 2;
 const fixedDt = params.has("dt") ? Number(params.get("dt")) : 0;
 const anim = params.get("scene") === "anim" ? new AnimScene(Number(params.get("crowd") ?? 0)) : null;
 const G = 9.81;
@@ -107,18 +107,10 @@ function layRagdoll(at: number, id: number, x: number, z: number, heading: numbe
     parts[o + 2] = x + ax * along + az * across;
     parts[o + 3] = MINION_PARTS[p].radius;
     parts[o + 4] = z + az * along - ax * across;
-    if (p === 0) {
-      // Pelvis lies across the body.
-      parts[o + 5] = 0;
-      parts[o + 6] = 0;
-      parts[o + 7] = s;
-      parts[o + 8] = s;
-    } else {
-      parts[o + 5] = az * s;
-      parts[o + 6] = 0;
-      parts[o + 7] = -ax * s;
-      parts[o + 8] = s;
-    }
+    parts[o + 5] = az * s;
+    parts[o + 6] = 0;
+    parts[o + 7] = -ax * s;
+    parts[o + 8] = s;
   }
 }
 layRagdoll(0, 100, -4, -26, 0.4);
@@ -467,7 +459,7 @@ window.addEventListener("keydown", (e) => {
     quality = tiers[(tiers.indexOf(quality) + 1) % tiers.length];
     r.setQuality(quality);
   } else if (e.key === "g") {
-    gore = !gore;
+    gore = gore === 2 ? 1 : gore === 1 ? 0 : 2;
     r.setGore(gore);
   } else if (e.key === "r") r.resetWorld();
 });

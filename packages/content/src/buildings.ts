@@ -48,7 +48,7 @@ export const BUILDINGS: Record<BuildingKind, BuildingDef> = {
   foundry: { kind: "foundry", name: "Foundry", cost: 250, buildTicks: 15 * 60, income: 0, blurb: "Makes good guns better", plots: [0, 1, 2, 3, 4, 5] },
   magazine: { kind: "magazine", name: "Magazine", cost: 140, buildTicks: 12 * 60, income: 0, blurb: "Holds 120 charges, and goes up with them if it is hit", plots: [2, 3, 4, 5, 6, 7] },
   // 3.5 rule 6: a timber watch platform taller than the walls, at the back of the courtyard.
-  spotter: { kind: "spotter", name: "Spotter's Tower", cost: 180, buildTicks: 15 * 60, income: 0, blurb: "A longer line to aim by, marks that last, and the mason's eye", plots: [4, 5, 6, 7] },
+  spotter: { kind: "spotter", name: "Spotter's Tower", cost: 180, buildTicks: 15 * 60, income: 0, blurb: "Reads off how far away things are, keeps your marks longer, and gives you the mason's eye", plots: [4, 5, 6, 7] },
 };
 
 /** May a building of this kind stand on this plot (3.5 rule 5)? */

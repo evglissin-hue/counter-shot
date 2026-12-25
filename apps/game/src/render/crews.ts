@@ -140,7 +140,7 @@ export class Crews {
       this.root.add(m);
       return m;
     };
-    const shapes = bodyShapes(false).map(shapeGeometry);
+    const shapes = bodyShapes().map(shapeGeometry);
     for (let i = 0; i < NP; i++) this.parts.push(mk(`crew-${MINION_PARTS[i].name}`, shapes[i], cloth, MAX_MEN, true));
     // A soft cap in the team's colour, and a leather apron (a hanging sheet).
     this.cap = mk("crew-cap", shapeGeometry(cap()), cloth, MAX_MEN, true);

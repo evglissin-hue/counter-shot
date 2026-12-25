@@ -8,7 +8,7 @@
 // buildings rising and falling, masons' ropes, and your castle's alarms.
 
 import { BRIDGES, CRANE, MID_Z, ORGAN_KINDS, STREAM, plotCentre, streamOffset, streamWidth, valleyHeight, type CastleLayout, type WeaponKind } from "@keepfall/content";
-import { EVENT_STRIDE, EventKind, FIRE_STRIDE, KEG_STRIDE, MINION_STRIDE, PLOT_STRIDE, WORKS_STRIDE, type FrameData } from "@keepfall/sim";
+import { EVENT_STRIDE, EventKind, FIRE_STRIDE, KEG_STRIDE, MINION_STRIDE, PART_STRIDE, PLOT_STRIDE, WORKS_STRIDE, type FrameData } from "@keepfall/sim";
 import type { Listener } from "./render/api";
 import { organWatch } from "./organWatch";
 import type { Sound } from "./sound";
@@ -42,6 +42,8 @@ interface MatchView {
 }
 
 export class Soundscape {
+  /** How much blood the page shows (render/blood.ts): what comes off a man is heard only where it is seen. */
+  gore: 0 | 1 | 2 = 2;
   /** Each fighting minion's ticks since its last blow, as last seen (a drop means a new blow). */
   private lastAct = new Map<number, number>();
   private walk = { w: 0, x: 0, y: 0, z: 0 };
@@ -303,6 +305,16 @@ export class Soundscape {
         if (dist < 90) {
           if (this.every("cry", 1 / 3)) this.sound.cry(a, b, c);
           if (this.every("fall", 0.25)) this.sound.bodyFall(a, b - 0.9, c);
+        }
+      } else if (kind === EventKind.Torn) {
+        // Where the most of him is.
+        if (this.gore === 2 && this.every("rend", 0.09)) {
+          for (let i = 0; i < f.partCount; i++) {
+            const p = i * PART_STRIDE;
+            if ((f.parts[p] | 0) !== (a | 0) || (f.parts[p + 1] | 0) !== 1) continue;
+            this.sound.rend(f.parts[p + 2], f.parts[p + 3], f.parts[p + 4], 0.5 + Math.min(0.5, Math.hypot(c, d) / 60));
+            break;
+          }
         }
       } else if (kind === EventKind.Swept) {
         if (this.every("swish", 0.3)) this.sound.swish(b, c, d);

@@ -415,6 +415,10 @@ export class Rig {
   slot(id: number): number {
     return this.slotOf.get(id) ?? -1;
   }
+  /** The slots of every upright minion. */
+  live(): IterableIterator<number> {
+    return this.slotOf.values();
+  }
 
   /** Per-figure variety for the renderer: skin tone (0..2) and cloth tint. */
   skin(s: number): number {
@@ -1404,11 +1408,11 @@ export class Rig {
       this.rot(side * 0.15, 0, 1);
       this.ik(h, h + 6, THIGH, SHIN, this.rx, this.ry, this.rz, h + 3);
     }
-    // Pelvis: its capsule lies across the hips.
-    this.put(X, xo + PELVIS * XF_STRIDE, P[o + P_PEL], P[o + P_PEL + 1], P[o + P_PEL + 2], pqx, pqy, pqz, pqw, true, sc, sc * build, sc * build, sc * build, x, y, z, hs, hc, ys, yc);
+    // Pelvis: upright, as the ragdoll's stands.
+    this.put(X, xo + PELVIS * XF_STRIDE, P[o + P_PEL], P[o + P_PEL + 1], P[o + P_PEL + 2], pqx, pqy, pqz, pqw, sc, sc * build, sc * build, sc * build, x, y, z, hs, hc, ys, yc);
     euler(P[o + P_TOR_A], P[o + P_TOR_A + 1], P[o + P_TOR_A + 2], this);
     const tqx = this.qx, tqy = this.qy, tqz = this.qz, tqw = this.qw;
-    this.put(X, xo + TORSO * XF_STRIDE, P[o + P_TOR], P[o + P_TOR + 1], P[o + P_TOR + 2], tqx, tqy, tqz, tqw, false, sc, sc * build, sc, sc * build, x, y, z, hs, hc, ys, yc);
+    this.put(X, xo + TORSO * XF_STRIDE, P[o + P_TOR], P[o + P_TOR + 1], P[o + P_TOR + 2], tqx, tqy, tqz, tqw, sc, sc * build, sc, sc * build, x, y, z, hs, hc, ys, yc);
     for (let side = 1; side >= -1; side -= 2) {
       const h = side > 0 ? 18 : 27;
       this.qx = tqx;
@@ -1436,9 +1440,9 @@ export class Rig {
     const hqx = this.qx, hqy = this.qy, hqz = this.qz, hqw = this.qw;
     this.rot(0, 0.1, 0.02);
     const hx = nx + this.rx, hy = ny + this.ry, hz = nz + this.rz;
-    this.put(X, xo + HEAD * XF_STRIDE, hx, hy, hz, hqx, hqy, hqz, hqw, false, sc, sc, sc, sc, x, y, z, hs, hc, ys, yc);
+    this.put(X, xo + HEAD * XF_STRIDE, hx, hy, hz, hqx, hqy, hqz, hqw, sc, sc, sc, sc, x, y, z, hs, hc, ys, yc);
     this.rot(0, 0.05, 0);
-    this.put(X, xo + XF_HEAD_GEAR, hx + this.rx, hy + this.ry, hz + this.rz, hqx, hqy, hqz, hqw, false, sc, sc, sc, sc, x, y, z, hs, hc, ys, yc);
+    this.put(X, xo + XF_HEAD_GEAR, hx + this.rx, hy + this.ry, hz + this.rz, hqx, hqy, hqz, hqw, sc, sc, sc, sc, x, y, z, hs, hc, ys, yc);
     // Limbs as segments.
     this.seg(X, xo + THIGH_L * XF_STRIDE, 0, 3, sc, 1, x, y, z, hs, hc, ys, yc);
     this.seg(X, xo + SHIN_L * XF_STRIDE, 3, 6, sc, SHIN_STRETCH, x, y, z, hs, hc, ys, yc);
@@ -1454,7 +1458,7 @@ export class Rig {
     if (mode === KM_FREE) {
       // The pike's axis is +Y, the musket's +Z.
       this.toward(u === MUSKETEER ? 2 : 1, P[o + P_KIT_D], P[o + P_KIT_D + 1], P[o + P_KIT_D + 2]);
-      this.put(X, xo + XF_KIT, P[o + P_KIT], P[o + P_KIT + 1], P[o + P_KIT + 2], this.qx, this.qy, this.qz, this.qw, false, sc, 1, 1, 1, x, y, z, hs, hc, ys, yc);
+      this.put(X, xo + XF_KIT, P[o + P_KIT], P[o + P_KIT + 1], P[o + P_KIT + 2], this.qx, this.qy, this.qz, this.qw, sc, 1, 1, 1, x, y, z, hs, hc, ys, yc);
       shows |= SHOW_KIT;
     } else if (mode === KM_HAND) {
       // Along the forearm from the hand, turned down at the wrist by the tilt.
@@ -1466,7 +1470,7 @@ export class Rig {
       this.toward(1, dx, dy, dz);
       const t = P[o + P_KIT_T];
       if (t) mulX(this, t);
-      this.put(X, xo + XF_KIT, J[33], J[34], J[35], this.qx, this.qy, this.qz, this.qw, false, sc, 1, 1, 1, x, y, z, hs, hc, ys, yc);
+      this.put(X, xo + XF_KIT, J[33], J[34], J[35], this.qx, this.qy, this.qz, this.qw, sc, 1, 1, 1, x, y, z, hs, hc, ys, yc);
       shows |= SHOW_KIT;
     } else if (mode === KM_BELT && u !== PIKEMAN && u !== MUSKETEER) {
       // Hanging at the right hip, head up, following the hips.
@@ -1478,7 +1482,7 @@ export class Rig {
       const bx = P[o + P_PEL] + this.rx, by = P[o + P_PEL + 1] + this.ry, bz = P[o + P_PEL + 2] + this.rz;
       this.rot(0.08, 1, 0.1);
       this.toward(1, this.rx, this.ry, this.rz);
-      this.put(X, xo + XF_KIT, bx, by, bz, this.qx, this.qy, this.qz, this.qw, false, sc, 1, 1, 1, x, y, z, hs, hc, ys, yc);
+      this.put(X, xo + XF_KIT, bx, by, bz, this.qx, this.qy, this.qz, this.qw, sc, 1, 1, 1, x, y, z, hs, hc, ys, yc);
       shows |= SHOW_KIT;
     } else if (mode === KM_BACK && (u === PIKEMAN || u === MUSKETEER)) {
       // Slung across his back: butt low on the right, point (or muzzle) up past the left shoulder.
@@ -1491,17 +1495,17 @@ export class Rig {
       const bx = P[o + P_TOR] + this.rx, by = P[o + P_TOR + 1] + this.ry, bz = P[o + P_TOR + 2] + this.rz;
       this.rot(0.32, 0.94, -0.08);
       this.toward(musket ? 2 : 1, this.rx, this.ry, this.rz);
-      this.put(X, xo + XF_KIT, bx, by, bz, this.qx, this.qy, this.qz, this.qw, false, sc, 1, 1, 1, x, y, z, hs, hc, ys, yc);
+      this.put(X, xo + XF_KIT, bx, by, bz, this.qx, this.qy, this.qz, this.qw, sc, 1, 1, 1, x, y, z, hs, hc, ys, yc);
       shows |= SHOW_KIT;
     }
     if (P[o + P_KEG_ON] > 0.5 && (u === POWDER_BOY || u === MASON || (u === SAPPER && !this.kegless.has(this.id[s])))) {
       euler(P[o + P_KEG_A], P[o + P_KEG_A + 1], P[o + P_KEG_A + 2], this);
-      this.put(X, xo + XF_KEG, P[o + P_KEG], P[o + P_KEG + 1], P[o + P_KEG + 2], this.qx, this.qy, this.qz, this.qw, false, sc, 1, 1, 1, x, y, z, hs, hc, ys, yc);
+      this.put(X, xo + XF_KEG, P[o + P_KEG], P[o + P_KEG + 1], P[o + P_KEG + 2], this.qx, this.qy, this.qz, this.qw, sc, 1, 1, 1, x, y, z, hs, hc, ys, yc);
       shows |= SHOW_KEG;
     }
     if (P[o + P_ROD_ON] > 0.5 && u === MUSKETEER) {
       this.toward(1, P[o + P_ROD_D], P[o + P_ROD_D + 1], P[o + P_ROD_D + 2]);
-      this.put(X, xo + XF_ROD, P[o + P_ROD], P[o + P_ROD + 1], P[o + P_ROD + 2], this.qx, this.qy, this.qz, this.qw, false, sc, 1, 1, 1, x, y, z, hs, hc, ys, yc);
+      this.put(X, xo + XF_ROD, P[o + P_ROD], P[o + P_ROD + 1], P[o + P_ROD + 2], this.qx, this.qy, this.qz, this.qw, sc, 1, 1, 1, x, y, z, hs, hc, ys, yc);
       shows |= SHOW_ROD;
     }
     this.shows[s] = shows;
@@ -1551,15 +1555,15 @@ export class Rig {
     const dx = J[a] - J[b], dy = J[a + 1] - J[b + 1], dz = J[a + 2] - J[b + 2];
     const l = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1;
     this.toward(1, dx / l, dy / l, dz / l);
-    this.put(X, xo, (J[a] + J[b]) * 0.5, (J[a + 1] + J[b + 1]) * 0.5, (J[a + 2] + J[b + 2]) * 0.5, this.qx, this.qy, this.qz, this.qw, false, sc, sc, sc * stretch, sc, x, y, z, hs, hc, ys, yc);
+    this.put(X, xo, (J[a] + J[b]) * 0.5, (J[a + 1] + J[b + 1]) * 0.5, (J[a + 2] + J[b + 2]) * 0.5, this.qx, this.qy, this.qz, this.qw, sc, sc, sc * stretch, sc, x, y, z, hs, hc, ys, yc);
   }
 
   /**
    * One transform into xf: a local position (scaled by `ps`, the figure's
    * size) and rotation, turned by the yaw and placed at the figure, with the
-   * instance's scale. `across` turns the capsule to lie along x (the pelvis).
+   * instance's scale.
    */
-  private put(X: Float32Array, o: number, lx: number, ly: number, lz: number, qx: number, qy: number, qz: number, qw: number, across: boolean, ps: number, sx: number, sy: number, sz: number, x: number, y: number, z: number, hs: number, hc: number, ys: number, yc: number) {
+  private put(X: Float32Array, o: number, lx: number, ly: number, lz: number, qx: number, qy: number, qz: number, qw: number, ps: number, sx: number, sy: number, sz: number, x: number, y: number, z: number, hs: number, hc: number, ys: number, yc: number) {
     lx *= ps;
     ly *= ps;
     lz *= ps;
@@ -1567,20 +1571,10 @@ export class Rig {
     X[o + 1] = y + ly;
     X[o + 2] = z - lx * ys + lz * yc;
     // Yaw first: (0, hs, 0, hc) * q.
-    let ax = hc * qx + hs * qz, ay = hc * qy + hs * qw, az = hc * qz - hs * qx, aw = hc * qw - hs * qy;
-    if (across) {
-      // Times a quarter turn about z: (0, 0, s, s) with s = sqrt(1/2).
-      const r = Math.SQRT1_2;
-      const bx = (ax + ay) * r, by = (ay - ax) * r, bz = (az + aw) * r, bw = (aw - az) * r;
-      ax = bx;
-      ay = by;
-      az = bz;
-      aw = bw;
-    }
-    X[o + 3] = ax;
-    X[o + 4] = ay;
-    X[o + 5] = az;
-    X[o + 6] = aw;
+    X[o + 3] = hc * qx + hs * qz;
+    X[o + 4] = hc * qy + hs * qw;
+    X[o + 5] = hc * qz - hs * qx;
+    X[o + 6] = hc * qw - hs * qy;
     X[o + 7] = sx;
     X[o + 8] = sy;
     X[o + 9] = sz;

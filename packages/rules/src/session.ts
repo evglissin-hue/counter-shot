@@ -25,7 +25,7 @@ import { Match, Team, type MatchInput, type MatchOptions, type MatchResult } fro
 export const MATCH_TICKS = 4300;
 
 /** Pinned: change only on purpose, and bump RULES_VERSION or MATCH_RULES_VERSION when play changes. */
-export const MATCH_HASH = { state: "4e0d7ae9", world: "17ec0c8c" } as const;
+export const MATCH_HASH = { state: "6b80b2fd", world: "028c0cf3" } as const;
 
 const fire = (emplacement: number, yaw: number, pitch: number, charge = 1): MatchInput => ({ kind: "fire", emplacement, yaw, pitch, charge, fuse: 0, spin: Spin.None });
 
@@ -34,33 +34,26 @@ export const MATCH_OPTIONS: Partial<MatchOptions> = { masons: false, barracks: f
 
 export const MATCH_SCRIPT: Array<[number, Team, MatchInput]> = [
   [30, Team.Player, fire(1, 0, 0.9078)],
-  [45, Team.Player, fire(0, -0.0196, 0.1198)],
-  [285, Team.Player, fire(0, 0, 0.1198)],
-  [525, Team.Player, fire(0, 0.0196, 0.1198)],
+  [45, Team.Player, fire(0, -0.0196, 0.1744)],
+  [285, Team.Player, fire(0, 0, 0.1744)],
+  [525, Team.Player, fire(0, 0.0196, 0.1744)],
   [750, Team.Player, fire(1, 0, 0.9078)],
-  [765, Team.Player, fire(0, -0.0196, 0.1198)],
-  [1005, Team.Player, fire(0, 0, 0.1198)],
-  [1245, Team.Player, fire(0, 0.0196, 0.1198)],
+  [765, Team.Player, fire(0, -0.0196, 0.1744)],
+  [1005, Team.Player, fire(0, 0, 0.1744)],
+  [1245, Team.Player, fire(0, 0.0196, 0.1744)],
   [1470, Team.Player, fire(1, 0, 0.9078)],
-  [1485, Team.Player, fire(0, -0.0196, 0.1198)],
-  [1725, Team.Player, fire(0, 0, 0.0707)],
-  [1965, Team.Player, fire(0, 0.0196, 0.0594)],
-  [2190, Team.Player, fire(1, 0.0108, 1.0044)],
-  [2205, Team.Player, fire(0, -0.0196, 0.0594)],
-  [2445, Team.Player, fire(0, 0, 0.0594)],
-  [2685, Team.Player, fire(0, 0.0196, 0.0594)],
-  [2910, Team.Player, fire(1, 0.0108, 1.0044)],
-  [2925, Team.Player, fire(0, -0.0196, 0.0594)],
-  [3165, Team.Player, fire(0, 0, 0.0594)],
-  [3405, Team.Player, fire(0, 0.0196, 0.0594)],
-  [3630, Team.Player, fire(1, 0.0111, 1.0058)],
-  [3645, Team.Player, fire(0, -0.0196, 0.0594)],
-  [3885, Team.Player, fire(0, 0, 0.0594)],
+  [1485, Team.Player, fire(0, -0.0196, 0.1744)],
+  [1725, Team.Player, fire(0, 0, 0.1744)],
+  [1965, Team.Player, fire(0, 0.0196, 0.1744)],
+  [2190, Team.Player, fire(1, 0, 0.9077)],
+  [2205, Team.Player, fire(0, -0.0196, 0.1744)],
+  [2445, Team.Player, fire(0, 0, 0.1248)],
+  [2685, Team.Player, fire(0, 0.0196, 0.1134)],
   // The keep has fallen by now: these are refused.
-  [4200, Team.Player, fire(1, -0.0039, 0.9958)],
-  [4230, Team.Player, fire(0, 0.02, 0.03)],
+  [3000, Team.Player, fire(1, -0.0039, 0.9958)],
+  [3030, Team.Player, fire(0, 0.02, 0.0837)],
   // Not the enemy's emplacement: refused.
-  [100, Team.Enemy, fire(0, 0, 0.03)],
+  [100, Team.Enemy, fire(0, 0, 0.0837)],
 ];
 
 export interface MatchSessionResult {
@@ -91,10 +84,10 @@ export function runMatchSession(R: Rapier, ticks = MATCH_TICKS, script = MATCH_S
 export const WAVE_MATCH_TICKS = 4800;
 
 /** Pinned: change only on purpose, and bump RULES_VERSION or MATCH_RULES_VERSION when play changes. */
-export const WAVE_MATCH_HASH = { state: "19c32b3f", world: "201830d7" } as const;
+export const WAVE_MATCH_HASH = { state: "3cbcff0a", world: "f7d1c6e6" } as const;
 
 /** The long gun at the foot of the enemy front wall, west of the gate (yaw towards x = -8.5 and -7.5 at the wall). */
-const wall = (yaw: number): MatchInput => ({ kind: "fire", emplacement: 0, yaw, pitch: -0.022, charge: 1, fuse: 0, spin: Spin.None });
+const wall = (yaw: number): MatchInput => ({ kind: "fire", emplacement: 0, yaw, pitch: 0.0252, charge: 1, fuse: 0, spin: Spin.None });
 
 export const WAVE_MATCH_SCRIPT: Array<[number, Team, MatchInput]> = [
   [0, Team.Player, { kind: "man", emplacement: 0 }],
@@ -103,15 +96,15 @@ export const WAVE_MATCH_SCRIPT: Array<[number, Team, MatchInput]> = [
   [900, Team.Player, { kind: "repair", repair: "towers", on: false }],
   [4200, Team.Player, { kind: "repair", repair: "towers", on: true }],
   [1500, Team.Player, { kind: "order", order: Order.Hold }],
-  [2350, Team.Player, fire(0, 0, -0.035)],
+  [2350, Team.Player, fire(0, 0, 0.0055)],
   [2700, Team.Player, { kind: "order", order: Order.Advance }],
   [3000, Team.Player, wall(-0.0707)],
   [3300, Team.Player, wall(-0.0624)],
   [3600, Team.Player, { kind: "order", order: Order.Push }],
   // 3.2: a shot by hand onto the road the enemy's next wave takes, marked within the window; then guns nobody mans lay on the men on it (a quarter of their error, 2x reload), and one salvo at the mark.
-  [3640, Team.Player, fire(0, 0.4845, -0.0573)],
+  [3640, Team.Player, fire(0, 0.4845, -0.0186)],
   [3700, Team.Player, { kind: "mark", emplacement: 0 }],
-  [4000, Team.Player, { kind: "man", emplacement: -1, left: { emplacement: 0, yaw: -0.06, pitch: -0.022 } }],
+  [4000, Team.Player, { kind: "man", emplacement: -1, left: { emplacement: 0, yaw: -0.06, pitch: 0.0252 } }],
   [4520, Team.Player, { kind: "salvo", mark: 1, mortar: true }],
 ];
 
@@ -133,18 +126,18 @@ export const ESTATE_MATCH_TICKS = 6900;
 export const ESTATE_MATCH_EXTRA_GOLD = 250;
 
 /** Pinned: change only on purpose, and bump RULES_VERSION or MATCH_RULES_VERSION when play changes. */
-export const ESTATE_MATCH_HASH = { state: "a0b9307e", world: "9a803281" } as const;
+export const ESTATE_MATCH_HASH = { state: "a0437255", world: "9a77fc7f" } as const;
 
 export const ESTATE_MATCH_SCRIPT: Array<[number, Team, MatchInput]> = [
   [0, Team.Player, { kind: "man", emplacement: 0 }],
   [130, Team.Player, { kind: "build", plot: 1, building: "mill" }],
   [200, Team.Player, { kind: "barracks", plot: 0, mix: "mixed", route: "right" }],
-  [900, Team.Player, fire(0, 0, 0.03)],
+  [900, Team.Player, fire(0, 0, 0.0837)],
   [1700, Team.Player, { kind: "buy", emplacement: 4, weapon: "swivel" }],
   [3300, Team.Player, { kind: "build", plot: 3, building: "foundry" }],
   [4800, Team.Player, { kind: "upgrade", emplacement: 0, upgrade: "heavyShot" }],
   [5000, Team.Player, wall(-0.0707)],
-  [5600, Team.Player, { kind: "man", emplacement: -1, left: { emplacement: 0, yaw: -0.06, pitch: -0.022 } }],
+  [5600, Team.Player, { kind: "man", emplacement: -1, left: { emplacement: 0, yaw: -0.06, pitch: 0.0252 } }],
   [6300, Team.Player, { kind: "build", plot: 2, building: "barracks" }],
   [6310, Team.Player, { kind: "barracks", plot: 2, mix: "volley", route: "left" }],
 ];

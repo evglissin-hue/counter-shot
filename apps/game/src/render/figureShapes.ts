@@ -221,9 +221,10 @@ function box(x: number, y: number, z: number, p: Paint): Shape {
 
 // --- the body ----------------------------------------------------------------------
 
-/** The coat's body: half widths at a height above the torso's middle. */
+/** The coat's body: half widths at a height above the torso's middle. (Rounded off below his belt, for a man bent double.) */
 const COAT: Array<[number, number, number, number]> = [
   // y, x, z, forward
+  [-0.335, 0.075, 0.055, 0.0],
   [-0.29, 0.15, 0.112, 0.0],
   [-0.2, 0.15, 0.113, 0.002],
   [-0.06, 0.172, 0.128, 0.008],
@@ -285,8 +286,22 @@ function pelvis(): Shape {
       { y: -0.1, x: 0.05, z: 0.05, p: DARK_LEATHER },
     ],
     8,
+    undefined,
+    { low: true },
   );
-  return skirt;
+  // His belly, inside the coat's body while he stands: it fills the bend when he lies folded at the waist.
+  const belly = loft(
+    [
+      { y: 0.06, x: 0.151, z: 0.114, p: OWN },
+      { y: 0.15, x: 0.14, z: 0.106, p: OWN },
+      { y: 0.215, x: 0.104, z: 0.08, p: OWN },
+      { y: 0.25, x: 0.05, z: 0.04, p: OWN },
+    ],
+    8,
+    undefined,
+    { low: true },
+  );
+  return join(skirt, belly);
 }
 
 function head(): Shape {
@@ -408,19 +423,9 @@ function shin(): Shape {
   return join(leg, foot);
 }
 
-/** The eleven parts, in MINION_PARTS' order. `across`: the pelvis turned to lie along x, as the sim's lies (its own +y along his right). */
-export function bodyShapes(across: boolean): Shape[] {
-  const pel = pelvis();
-  if (across) {
-    for (const v of [pel.pos, pel.nor]) {
-      for (let i = 0; i < v.length; i += 3) {
-        const x = v[i], y = v[i + 1];
-        v[i] = y;
-        v[i + 1] = -x;
-      }
-    }
-  }
-  return [pel, torso(), head(), upperArm(), lowerArm(true), upperArm(), lowerArm(false), thigh(), shin(), thigh(), shin()];
+/** The eleven parts, in MINION_PARTS' order, each upright as he stands (and as the sim's ragdoll starts). */
+export function bodyShapes(): Shape[] {
+  return [pelvis(), torso(), head(), upperArm(), lowerArm(true), upperArm(), lowerArm(false), thigh(), shin(), thigh(), shin()];
 }
 
 /** Joint to joint, in each part's own length (what a limb is stretched against when it is laid between two joints). */

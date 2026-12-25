@@ -41,6 +41,7 @@ import {
 import { DIST, MID_Z, STREAM, valleyGrid, valleyHeight } from "@keepfall/content";
 import { Rng } from "@keepfall/core";
 import { TERRAIN_GRID, type TerrainPatch } from "@keepfall/sim";
+import { GORE } from "./blood";
 import { applyCloudShadow } from "./clouds";
 import { bladeEdge, groundNoise, meadowColor, turfAt } from "./groundPaint";
 import type { Sky } from "./sky";
@@ -315,7 +316,7 @@ function buildField(): TerrainGeometry {
   g.setAttribute("position", pa);
   g.setAttribute("normal", na);
   g.setAttribute("aCrater", ca);
-  // L2/L3 ground marks: (scorch, dust, trodden, spare) per vertex, written by groundMarks.ts.
+  // L2/L3 ground marks: (scorch, dust, trodden, blood) per vertex, written by groundMarks.ts.
   const ma = new THREE.BufferAttribute(new Float32Array(total * 4), 4);
   ma.setUsage(THREE.DynamicDrawUsage);
   g.setAttribute("aMarks", ma);
@@ -526,6 +527,9 @@ export function makeTerrainMaterial({ style, noise, sky, wind }: TerrainCtx): TH
       const ash: N = smoothstep(0.55, 0.95, mk.x.add(mid.r.sub(0.5).mul(0.5)));
       const burnt: N = mix(color(0x1d1712), color(0x6a655d), ash.mul(0.7)).mul(grain.mul(0.35).add(0.8));
       c.assign(mix(c, burnt, char.mul(0.92)));
+      // Phase 5: where men have bled the turf is dark with it, in ragged patches.
+      const soaked: N = bladeEdge(smoothstep(0.02, 0.9, mk.w), blade, 0.16).mul(smoothstep(0.03, 0.12, mk.w)).mul(GORE);
+      c.assign(mix(c, mix(c.mul(vec3(0.42, 0.16, 0.13)), mix(color(0x2a0503), color(0x560d09), grain), 0.62), soaked.mul(0.88)));
     }
     // L3 wind and clouds: the game's wind bends the grass (a pale sheen in streaks) and a gust's front crosses the land.
     if (wind) {
@@ -597,7 +601,7 @@ export class Terrain {
   private pos: THREE.BufferAttribute;
   private nor: THREE.BufferAttribute;
   private crater: THREE.BufferAttribute;
-  /** L2/L3: the field's per-vertex ground marks (scorch, dust, trodden, spare), shared with groundMarks.ts. */
+  /** L2/L3: the field's per-vertex ground marks (scorch, dust, trodden, blood), shared with groundMarks.ts. */
   readonly marks: THREE.BufferAttribute;
   /** Current heights of the physics grid (render copy), and the original ones. */
   readonly heights = new Float32Array(TG.nx * TG.nz);

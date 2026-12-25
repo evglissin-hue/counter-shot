@@ -7,7 +7,7 @@
 // creation order, Rng streams, and every decision from + - * / and
 // comparisons.
 
-import { BODY_CAP } from "@keepfall/content";
+import { BODY_CAP, WOUND } from "@keepfall/content";
 import { dcos, dsin, dsqrt, quatY, type Rng } from "@keepfall/core";
 import type { Rapier } from "./castleSim";
 import { MINION_HEIGHT, MINION_PARTS, MINION_STRIDE, PART_STRIDE } from "./frame";
@@ -39,7 +39,7 @@ const POSE: Array<[number, number, number]> = [
   [-0.1, 0.72, 0], // thigh R
   [-0.1, 0.3, 0], // shin R
 ];
-/** Joints: [parent, child, joint point in minion space, revolute (knee/elbow)]. */
+/** Joints: [parent, child, joint point in minion space, revolute (knee/elbow)]. A wound is a set of these broken (a bit for each, in this order). */
 const JOINTS: Array<[number, number, [number, number, number], boolean]> = [
   [0, 1, [0, 1.08, 0], false],
   [1, 2, [0, 1.52, 0], false],
@@ -52,6 +52,52 @@ const JOINTS: Array<[number, number, [number, number, number], boolean]> = [
   [0, 9, [-0.1, 0.92, 0], false],
   [9, 10, [-0.1, 0.51, 0], true],
 ];
+
+/** The body's joints, in the order of a wound's bits (Minion.torn, EventKind.Torn). */
+export const enum Joint {
+  Waist = 0,
+  Neck = 1,
+  ShoulderL = 2,
+  ElbowL = 3,
+  ShoulderR = 4,
+  ElbowR = 5,
+  HipL = 6,
+  KneeL = 7,
+  HipR = 8,
+  KneeR = 9,
+}
+/** The same for the page: which two parts each joint holds (MINION_PARTS), and where it is on a man standing with his feet at 0. */
+export const MINION_JOINTS: ReadonlyArray<{ parent: number; child: number; at: readonly [number, number, number] }> = JOINTS.map(([parent, child, at]) => ({ parent, child, at }));
+/** Where each part is on a man standing with his feet at 0. */
+export const MINION_POSE: ReadonlyArray<readonly [number, number, number]> = POSE;
+const PELVIS = 0, TORSO = 1;
+/** The joint a part hangs by (the pelvis hangs by none: the waist stands for it). */
+const HANGS: readonly number[] = [Joint.Waist, Joint.Waist, Joint.Neck, Joint.ShoulderL, Joint.ElbowL, Joint.ShoulderR, Joint.ElbowR, Joint.HipL, Joint.KneeL, Joint.HipR, Joint.KneeR];
+const ALL_JOINTS = (1 << JOINTS.length) - 1;
+
+/** A whole number from a man and a number, the same every time (no draw from any stream). */
+function mix(id: number, n: number): number {
+  let h = Math.imul(id + 1, 0x9e3779b1) ^ Math.imul(n + 7, 0x85ebca6b);
+  h = Math.imul(h ^ (h >>> 15), 0xc2b2ae35);
+  return (h ^ (h >>> 13)) >>> 0;
+}
+
+/** Which parts still hang together with a part once these joints are broken (a bit for each part). */
+export function partsWith(part: number, torn: number): number {
+  let got = 1 << part;
+  for (let grew = true; grew; ) {
+    grew = false;
+    for (let j = 0; j < JOINTS.length; j++) {
+      if (torn & (1 << j)) continue;
+      const a = 1 << JOINTS[j][0], b = 1 << JOINTS[j][1];
+      if ((got & a) !== 0 !== ((got & b) !== 0)) {
+        got |= a | b;
+        grew = true;
+      }
+    }
+  }
+  return got;
+}
 
 export const enum MinionState {
   Upright = 0,
@@ -117,6 +163,8 @@ export interface Minion {
   act: number;
   /** Ticks spent sinking. */
   sunk: number;
+  /** Phase 5: the joints of his body that are broken (a bit each, Joint). */
+  torn: number;
   /** What it is (content's Unit: pikeman, mason, ladder crew) and its part in the army (Role). */
   unit: number;
   role: number;
@@ -188,7 +236,12 @@ export interface Knock {
   cause?: number;
   shot?: number;
   stone?: number;
+  /** Phase 5: what may take a part of him off. */
+  wound?: Wound;
 }
+
+/** A ball through him (its own velocity, mass and radius), a chain at a height, or a burst (1 beside it, 0 at the end of its reach). */
+export type Wound = { by: "ball"; vx: number; vy: number; vz: number; mass: number; radius: number } | { by: "chain"; y: number } | { by: "burst"; near: number };
 
 export class Minions {
   list: Minion[] = [];
@@ -213,6 +266,10 @@ export class Minions {
   downs: number[] = [];
   /** Page events only (not state): every knockdown as [minion, cause, shot, speed], drained by the world into Down events. */
   downLog: number[] = [];
+  /** Page events only (not state): every wound as [minion, joints broken by it (bits), the blow along x, along z (m/s)], drained into Torn events. */
+  tornLog: number[] = [];
+  /** The joints of each falling body, for as long as it has any (by minion id, in the order of JOINTS; null: broken). */
+  private joints = new Map<number, Array<ReturnType<World["createImpulseJoint"]> | null>>();
 
   constructor(private R: Rapier, private world: World, private terrain: Terrain) {}
 
@@ -238,7 +295,7 @@ export class Minions {
       body,
     );
     const m: Minion = {
-      id: this.list.length, team, state: MinionState.Upright, x, z, yaw: 0, phase: 0, ax, az, bx, bz, toB, capsule: body, parts: [], rest: 0, fellAt: -1,
+      id: this.list.length, team, state: MinionState.Upright, x, z, yaw: 0, phase: 0, ax, az, bx, bz, toB, capsule: body, parts: [], rest: 0, fellAt: -1, torn: 0,
       y, wave: -1, route: 1, speed: WALK, vx: 0, vz: 0, target: -1, cool: 0, calmUntil: 0, action: 0, act: 0, sunk: 0,
       unit: 0, role: Role.March, task: 0, tx: x, tz: z, aux: -1, home: -1, post: -1, climb: 0,
     };
@@ -336,12 +393,15 @@ export class Minions {
         best = i;
       }
     }
-    for (let i = 0; i < m.parts.length; i++) {
-      const b = m.parts[i];
-      const s = i === best ? 1 + k.extra : 1;
-      const v = b.linvel();
-      b.setLinvel({ x: v.x + k.vx * s, y: v.y + k.vy * s, z: v.z + k.vz * s }, true);
-    }
+    const cut = k.wound ? this.wound(m, k, k.wound, best) : -1;
+    if (cut < 0) {
+      for (let i = 0; i < m.parts.length; i++) {
+        const b = m.parts[i];
+        const s = i === best ? 1 + k.extra : 1;
+        const v = b.linvel();
+        b.setLinvel({ x: v.x + k.vx * s, y: v.y + k.vy * s, z: v.z + k.vz * s }, true);
+      }
+    } else if (cut > 0) this.tornLog.push(m.id, cut, k.vx, k.vz);
     if (fresh) {
       let top2 = 0;
       for (const b of m.parts) {
@@ -351,6 +411,99 @@ export class Minions {
       }
       this.downLog.push(m.id, m.downCause ?? Cause.Unknown, m.downShot ?? -1, dsqrt(top2));
     }
+  }
+
+  /**
+   * Phase 5: what a blow takes off him: his joints are broken and every part gets its own share of the blow. The joints broken
+   * now (bits; 0: he had none of them left), or -1 when this blow takes nothing off (he is then pushed whole).
+   */
+  private wound(m: Minion, k: Knock, w: Wound, best: number): number {
+    const W = WOUND;
+    let cut = 0;
+    if (w.by === "ball") {
+      const B = W.ball, speed = dsqrt(w.vx * w.vx + w.vy * w.vy + w.vz * w.vz);
+      if (speed < B.speed || w.mass < B.mass) return -1;
+      const great = w.radius >= B.great;
+      if (great) cut = ALL_JOINTS;
+      else {
+        cut = 1 << HANGS[best];
+        // The other leg stands close beside the one it struck.
+        const other = best >= 9 ? best - 2 : best >= 7 ? best + 2 : -1;
+        if (other >= 0) {
+          const p = m.parts[other].translation();
+          if ((p.x - k.px) * (p.x - k.px) + (p.y - k.py) * (p.y - k.py) + (p.z - k.pz) * (p.z - k.pz) < (w.radius + B.both) * (w.radius + B.both)) cut |= 1 << HANGS[other];
+        }
+        // Through the middle of him it takes the nearer arm as well.
+        if (best <= TORSO) {
+          const l = m.parts[3].translation(), r = m.parts[5].translation();
+          const dl = (l.x - k.px) * (l.x - k.px) + (l.z - k.pz) * (l.z - k.pz), dr = (r.x - k.px) * (r.x - k.px) + (r.z - k.pz) * (r.z - k.pz);
+          cut |= 1 << (dl <= dr ? Joint.ShoulderL : Joint.ShoulderR);
+        }
+      }
+      cut = this.tear(m, cut);
+      const body = partsWith(TORSO, m.torn), trunk = body | partsWith(PELVIS, m.torn);
+      const ux = w.vx / speed, uy = w.vy / speed, uz = w.vz / speed;
+      const least = (a: number, b: number) => (a < b ? a : b);
+      for (let i = 0; i < m.parts.length; i++) {
+        const bit = 1 << i, b = m.parts[i], v = b.linvel(), h = mix(m.id, i);
+        // Which piece of him this part is on: a limb or his head that came off, his upper half when it went through the middle, the rest.
+        const took = great || !(trunk & bit);
+        const s = took ? least(speed * B.carry, B.most) * (0.7 + (h % 7) * 0.05) : best <= TORSO && (body & bit) !== 0 ? least(speed * B.middle, B.half) : least(speed * B.shove, B.push);
+        const up = B.lift * (took ? 1.6 : 1), side = took ? ((h >>> 5) % 9 - 4) * 0.5 : 0;
+        // It brings each piece up to that speed and no further: a ball is on him for several steps together.
+        const has = v.x * ux + v.z * uz, more = has < s ? s - has : 0, new_ = more / s;
+        const rise = v.y < up ? up - (v.y > 0 ? v.y : 0) : 0;
+        b.setLinvel({ x: v.x + ux * more - uz * side * new_, y: v.y + uy * more * 0.5 + rise, z: v.z + uz * more + ux * side * new_ }, true);
+      }
+      return cut;
+    }
+    if (w.by === "chain") {
+      const C = W.chain, h = w.y - (m.wave >= 0 ? m.y : this.terrain.heightAt(m.x, m.z));
+      let near = 0;
+      for (let j = 0; j < JOINTS.length; j++) {
+        const d = JOINTS[j][2][1] - h, e = JOINTS[near][2][1] - h;
+        if (d <= C.near && d >= -C.near) cut |= 1 << j;
+        if ((d < 0 ? -d : d) < (e < 0 ? -e : e)) near = j;
+      }
+      cut = this.tear(m, cut || 1 << near);
+      for (let i = 0; i < m.parts.length; i++) {
+        const b = m.parts[i], v = b.linvel(), s = POSE[i][1] >= h ? C.over : C.under;
+        b.setLinvel({ x: v.x + k.vx * s, y: v.y + k.vy * s, z: v.z + k.vz * s }, true);
+      }
+      return cut;
+    }
+    const X = W.burst;
+    if (w.near < X.within) return -1;
+    const n = 1 + Math.floor(((w.near - X.within) / (1 - X.within)) * (X.most - 0.001));
+    const from = mix(m.id, 31) % JOINTS.length;
+    for (let i = 0; i < n; i++) cut |= 1 << ((from + i * 3) % JOINTS.length);
+    cut = this.tear(m, cut);
+    for (let i = 0; i < m.parts.length; i++) {
+      // Each piece goes its own way: the one it hangs from is named by its lowest part.
+      const piece = partsWith(i, m.torn);
+      let low = 0;
+      while (!(piece & (1 << low))) low++;
+      const h = mix(m.id, 40 + low), b = m.parts[i], v = b.linvel();
+      const sx = ((h % 17) / 8 - 1) * X.spread, sy = (((h >>> 6) % 9) / 8) * X.spread, sz = (((h >>> 11) % 17) / 8 - 1) * X.spread;
+      b.setLinvel({ x: v.x + k.vx + sx, y: v.y + k.vy + sy, z: v.z + k.vz + sz }, true);
+    }
+    return cut;
+  }
+
+  /** Break these joints of a falling body, those that still hold: which they were. */
+  private tear(m: Minion, bits: number): number {
+    const js = this.joints.get(m.id);
+    let cut = 0;
+    if (!js) return 0;
+    for (let j = 0; j < js.length; j++) {
+      const joint = js[j];
+      if (!(bits & (1 << j)) || !joint) continue;
+      this.world.removeImpulseJoint(joint, true);
+      js[j] = null;
+      cut |= 1 << j;
+    }
+    m.torn |= cut;
+    return cut;
   }
 
   private toRagdoll(m: Minion, tick: number) {
@@ -394,12 +547,14 @@ export class Minions {
       this.partHandle.set(col.handle, m.id);
       m.parts.push(body);
     }
+    const js: Array<ReturnType<World["createImpulseJoint"]> | null> = [];
+    this.joints.set(m.id, js);
     for (const [a, b, p, hinge] of JOINTS) {
       const pa = POSE[a], pb = POSE[b];
       const a1 = { x: p[0] - pa[0], y: p[1] - pa[1], z: p[2] - pa[2] };
       const a2 = { x: p[0] - pb[0], y: p[1] - pb[1], z: p[2] - pb[2] };
       const data = hinge ? R.JointData.revolute(a1, a2, { x: 1, y: 0, z: 0 }) : R.JointData.spherical(a1, a2);
-      this.world.createImpulseJoint(data, m.parts[a], m.parts[b], true);
+      js.push(this.world.createImpulseJoint(data, m.parts[a], m.parts[b], true));
     }
   }
 
@@ -448,11 +603,13 @@ export class Minions {
     this.sink();
   }
 
-  /** A frozen body raises the floor where it lies (its parts' bounds). */
+  /** A frozen body raises the floor where it lies (its parts' bounds; what came off him and lies elsewhere raises nothing). */
   private registerBody(m: Minion) {
     if (!this.nav) return;
+    const own = m.torn ? partsWith(TORSO, m.torn) : -1;
     let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity;
     for (let i = 0; i < m.parts.length; i++) {
+      if (!(own & (1 << i))) continue;
       const t = m.parts[i].translation();
       const e = MINION_PARTS[i].half + MINION_PARTS[i].radius;
       const r = MINION_PARTS[i].radius;
@@ -489,6 +646,7 @@ export class Minions {
       if (++m.sunk >= SINK_TICKS) {
         for (const b of m.parts) this.world.removeRigidBody(b);
         m.parts = [];
+        this.joints.delete(m.id);
         m.state = MinionState.Gone;
         this.goneSince.push(m.id);
         continue;
@@ -620,7 +778,7 @@ export class Minions {
   /** Positions of every body, for the state hash. */
   hashInto(out: number[]) {
     for (const m of this.list) {
-      out.push(m.state, m.x, m.z, m.yaw);
+      out.push(m.state, m.x, m.z, m.yaw, m.torn);
       if (m.wave >= 0) out.push(m.y, m.target, m.cool, m.action, m.speed, m.vx, m.vz, m.unit, m.role, m.task, m.tx, m.tz, m.aux, m.post, m.climb);
       for (const b of m.parts) {
         const t = b.translation();

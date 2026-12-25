@@ -31,12 +31,12 @@ export type DailyKind = "towers" | "magazine" | "guns" | "keep";
 /** The four sorts of day, in turn. */
 export const DAILY_KINDS: readonly DailyKind[] = ["magazine", "towers", "guns", "keep"];
 
-/** Shots for the first seal and for the second, and seconds for the third. */
+/** Shots for the first seal and for the second, and seconds for the third (phase 5: a few more shots, since the guns are laid by eye). */
 export const DAILY_PAR: Record<DailyKind, { good: number; fine: number; time: number }> = {
-  magazine: { good: 6, fine: 3, time: 120 },
-  towers: { good: 10, fine: 6, time: 150 },
-  guns: { good: 8, fine: 5, time: 150 },
-  keep: { good: 18, fine: 12, time: 180 },
+  magazine: { good: 8, fine: 4, time: 120 },
+  towers: { good: 13, fine: 8, time: 150 },
+  guns: { good: 11, fine: 7, time: 150 },
+  keep: { good: 20, fine: 14, time: 180 },
 };
 
 const NUMBER = ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen", "twenty", "twenty-one", "twenty-two", "twenty-three", "twenty-four", "twenty-five"];

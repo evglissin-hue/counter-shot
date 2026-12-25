@@ -469,7 +469,25 @@ export class StoneSet {
    * No allocations.
    */
   raycast(ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, castle: 0 | 1 | 2, maxT = Infinity): number {
-    const ids = this.castleIds[castle];
+    return this.raycastAmong(this.castleIds[castle], ox, oy, oz, dx, dy, dz, maxT);
+  }
+
+  /** The stones with a part of them within `r` m of a point, for several short rays from about there. */
+  near(x: number, y: number, z: number, r: number): number[] {
+    const out: number[] = [], half = this.half;
+    for (const ids of this.castleIds) {
+      for (let k = 0; k < ids.length; k++) {
+        const id = ids[k], a = this.groups[this.groupOf[id]].dynArray, o = this.slotOf[id] * 8;
+        const dx = a[o] - x, dy = a[o + 1] - y, dz = a[o + 2] - z, hx = half[id * 3];
+        const e = r + (hx < 0 ? 0.9 : Math.hypot(hx, half[id * 3 + 1], half[id * 3 + 2]));
+        if (dx * dx + dy * dy + dz * dz < e * e) out.push(id);
+      }
+    }
+    return out;
+  }
+
+  /** The same as `raycast`, against these stones only. */
+  raycastAmong(ids: ArrayLike<number>, ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, maxT = Infinity): number {
     const half = this.half;
     const P = this.wedgePlanes;
     const wedgeR2 = 0.9 * 0.9;
