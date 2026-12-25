@@ -324,7 +324,7 @@ const purseInputs = (list: MatchInput[]) => {
 };
 let purseTick = -1;
 function purseStep(info: MatchInfo) {
-  if (!purseOn() || info.result || player.playing || info.tick === purseTick) return;
+  if (!purseOn() || info.result || player.playing || info.tick === purseTick || !estate.known) return;
   if (info.tick < purseTick) purseTick = -1;
   if (info.tick - purseTick < 15) return;
   purseTick = info.tick;

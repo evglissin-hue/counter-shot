@@ -11,7 +11,7 @@ import { AiPlayer } from "./ai";
 export const AI_MATCH_TICKS = 3 * 60 * 60;
 
 /** Pinned: change only on purpose (and bump RULES_VERSION or MATCH_RULES_VERSION when play changes). */
-export const AI_MATCH_HASH = { state: "3574325d", world: "d5f55028" } as const;
+export const AI_MATCH_HASH = { state: "8c328dce", world: "59f900bc" } as const;
 
 export interface AiMatchResult {
   hash: { state: string; world: string };

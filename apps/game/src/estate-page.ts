@@ -117,6 +117,11 @@ export class Estate {
     this.feedSum.clear();
   }
 
+  /** Has a frame said what stands on the plots of this match yet? */
+  get known(): boolean {
+    return this.plotsSeen;
+  }
+
   /** Every plot as the last frame with plots had it (PLOT_STRIDE each), for the minimap. */
   get plotFrame(): { data: Float32Array | null; count: number } {
     return { data: this.lastPlots, count: this.lastPlotCount };

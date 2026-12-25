@@ -131,6 +131,8 @@ You spend it on buildings, weapons, upgrades, repairs, powder and abilities. The
 
 **Powder** (3.3) is made by the keep's cellar (0.4 charges a second, always, so no castle is ever without some coming in) and by each working Powder Mill (0.5 a second), doubled in sudden death, and stored in the **magazine** (up to 120; every castle starts with one on a back plot and 40 charges in it; 140 gold and 12 s to build another) or, with no working magazine, in the keep's cellar (up to 30). Powder made with nowhere to go is lost ("Magazine full"). It can be bought at a working magazine, 20 charges for 60 gold, when there is room for all of it. The stock and its rate sit beside the gold ("86 +1.4/s"), and kegs stack under the magazine's lean-to, one for every 10 charges, where the enemy can see them. **The magazine blows** when a shell or a keg bursts inside it, or when it is wrecked with powder in it: everything in it goes up as one burst at its middle, reaching 3 m plus a metre for every 20 charges (9 m at 120), thrown half again as hard as a shell. Its stone vault is hard masonry, so it takes a shell on it, not one that falls near it. A Powder Mill wrecked while it works bursts like a keg.
 
+**The purse** (December 25, the owner: "building aspects are a bit overwhelming"): the sergeant spends the gold, and the player says one word, men, guns or walls, for what it goes to first (B goes round them; see "Three words for the gold" in `docs/phase-4.md`). What follows is for a player who has "Buy by hand" switched on.
+
 **Building**: press B for the build wheel, pick a plot, pick a building. Build times are short (10 to 20 seconds), so you are never stuck waiting. Most buildings have two or three upgrade levels, and upgrades are trade-offs rather than pure power.
 
 **Kinds of building**:
@@ -153,7 +155,8 @@ You spend it on buildings, weapons, upgrades, repairs, powder and abilities. The
 ## 9. Winning
 
 - **Topple the keep**: the banner on the enemy keep hits the ground: bring its floors down two shells a floor, or (3.4) cut its foot until it crushes or topples, which takes every floor with it.
-- **Storm the courtyard**: your minions hold the enemy courtyard for 20 seconds, outnumbering the defenders inside.
+- **Storm the courtyard**: your minions hold the enemy courtyard for 30 seconds (20 in a siege of the march), outnumbering the defenders inside. While the defenders are the more the count goes back; it is over once nobody of yours is left inside.
+- **The sally** (3.7): with eight or more of the enemy standing where a castle's waves form up, and a way out open, its waves form up inside, in ranks behind the gate, and wait there until they are the more; then all of them go out together. On Push they do not wait.
 - **Sudden death** at 15 minutes, so matches end: income doubles and reloads speed up.
 - You can also surrender.
 
@@ -297,7 +300,7 @@ Waves are built from the roster by a deterministic director (seeded Rng, so both
 | Switch weapon | 1 to 8, Q and E | 1 to 8, Q and E | Bumpers |
 | The gun's other rounds, one after another (3.7: hot shot; the fire shell, the smoke shell); Shift with it, the spin on a ball | R, Shift+R | R, Shift+R | X |
 | Overview | Tab | Tab | View button |
-| Build wheel | B | B | Y |
+| What the gold goes to first: men, guns, walls (bought by hand: the build wheel) | B | B | Y |
 | Mark where your shot landed; fire for effect at a mark | T; F then the mark's number | T; F then the number | (not bound yet) |
 | The mason's eye (3.4): how near the keep or tower under your sight is to falling, and which way (in the overview: every structure of yours, and the enemy's under the mouse; the enemy's only while your spotter's tower stands, 3.5) | Hold C | Hold C | (not bound yet) |
 | Masons on or off by kind: gate, walls, towers, keep, works | Alt+1 to 5 | Alt+1 to 5 | (not bound yet) |

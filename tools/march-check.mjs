@@ -197,8 +197,21 @@ if (only.includes("skirmish")) {
   await page.waitForFunction(() => window.__sandbox.mode === "versus" && window.__sandbox.match?.tick > 30 && !document.body.classList.contains("unlit"), null, { timeout: 240000 });
   ok("it is fought in the light that was asked for", (await S(page, () => window.__sandbox.renderer.moodNow)) === "winter");
   ok("two keeps, a clock and a purse", await matchIs(page, () => [".f-keeps", ".f-purse"].every((q) => document.querySelector(q).getClientRects().length > 0)));
+  // The sergeant spends the gold: three words by the purse, and B goes round them.
+  const word = () => S(page, () => document.querySelector('.f-line[aria-pressed="true"] span')?.textContent ?? "");
+  ok("three words by the purse, men first, and no price list", (await word()) === "Men" && (await S(page, () => [...document.querySelectorAll(".f-line")].filter((n) => n.getClientRects().length).length)) === 3 && (await S(page, () => document.querySelector(".f-build").getClientRects().length)) === 0);
   await page.keyboard.press("KeyB");
-  ok("B opens the ledger, a short list", await matchIs(page, () => { const n = document.querySelectorAll("#build .choice2").length; return !document.getElementById("build").hidden && n >= 4 && n <= 10; }));
+  ok("B says guns", await matchIs(page, () => document.querySelector('.f-line[aria-pressed="true"] span').textContent === "Guns" && document.getElementById("build").hidden));
+  await page.keyboard.press("KeyB");
+  ok("and then walls: the household follows", await matchIs(page, () => document.querySelector('.f-line[aria-pressed="true"] span').textContent === "Walls"));
+  await S(page, () => document.querySelector('.f-line').click());
+  ok("a click says men again", (await word()) === "Men");
+  ok("and something is built with nobody asking for it", await matchIs(page, () => window.__sandbox.ownPlots.filter((p) => p.state === 1 || p.state === 2).length > 2));
+  await shot(page, "purse");
+  // (From here on a captain who would rather do it all himself.)
+  await S(page, () => { const b = document.getElementById("by-hand"); b.checked = true; b.dispatchEvent(new Event("change")); });
+  await page.keyboard.press("KeyB");
+  ok("bought by hand, B opens the ledger, a short list", await matchIs(page, () => { const n = document.querySelectorAll("#build .choice2").length; return !document.getElementById("build").hidden && n >= 4 && n <= 10; }));
   await shot(page, "build");
   // (Quickly, one on top of the other: the mouse is on its way back to the gun when the table wants it.)
   await page.keyboard.press("KeyB");
@@ -207,6 +220,7 @@ if (only.includes("skirmish")) {
   await sleep(1500);
   ok("and nothing else", (await at(page)) === "");
   ok("it is a map, with both castles named on it", await matchIs(page, () => window.__sandbox.renderer.inkSet.map === 1 && [...document.querySelectorAll(".map-name")].filter((n) => n.style.opacity === "1").length === 2), await S(page, () => [...document.querySelectorAll(".map-name")].map((n) => n.textContent).join(", ")));
+  ok("the masons and the household are his to order by hand", await matchIs(page, () => document.querySelector('#command [data-repair="walls"]').getClientRects().length > 0 && document.getElementById("household-btn").getClientRects().length > 0));
   for (const [name, n] of [["Charge", 2], ["Hold", 1], ["Advance", 0]]) {
     await S(page, (n) => document.querySelector(`#command [data-order="${n}"]`).click(), n);
     ok(`${name} is an order`, await matchIs(page, (n) => window.__sandbox.match.order === n, n));
