@@ -101,7 +101,9 @@ Heat shot and burn the enemy's gate open. Lay smoke on your own breach and watch
 
 ## Status
 
-Part A (fire) and rule 14 (a ball that skips) are built (December 24) on `claude/keepfall-elements`, from `main` at version 32, with a second road of four sieges that teach them. Part B (smoke), rule 15 (mud) and part D (water) are not started: each can ship on its own, as the spec says.
+Part A (fire) and rule 14 (a ball that skips) are built (December 24; version 33, on `main`), with a second road of sieges that teach them. Part B (smoke) is built (December 25) on `claude/keepfall-smoke`, from `main` at version 33, with a siege of its own on that road. Rule 15 (mud) and part D (water) are not started: each can ship on its own, as the spec says.
+
+### Part A, fire
 
 **What was built.**
 
@@ -110,7 +112,7 @@ Part A (fire) and rule 14 (a ball that skips) are built (December 24) on `claude
 - Rules: the fire input carries the round (0 its own, 1 the other), and anything else is refused. Hot shot needs a working foundry and takes two charges and two seconds more; a box that cannot pay for the heat fires cold iron. A fire shell needs a working powder mill and costs what a shell costs. Goals "burn" and "kills", honours "unburnt" and "ball".
 - Masons leave their work and carry water while anything of theirs burns, each to the hottest piece it can reach; the magazine before anything else; to a keep's floors the buckets go up by hand from its door.
 - A burning piece that falls goes on burning, and fallen timber catches from what burns beside it: a heap goes the way of the house. (So a siege of burning cannot be shot into a dead end: what is knocked down still counts once it is lit.)
-- The AI: from a Knight up it loads hot shot for a standing gate and a keep's upper floors once it has a foundry, and fire shells for its raids on buildings, and holds its own waves back from a burning gate. A level may also have a habit of `arson` (0 for all of them; the Red Dame's is 0.8): a fire shell on a house of yours before anything else, the same house until it is burnt.
+- The AI: from a Knight up it loads hot shot for a keep's upper floors once the wall before them is open and it has a foundry, and fire shells for its raids on buildings and masons (the spec also has hot shot at a standing gate: left out, see the observatory below), and holds its own waves back from a burning gate. A level may also have a habit of `arson` (0 for all of them; Dame Ember's is 0.8): a fire shell on a house of yours before anything else, the same house until it is burnt.
 - The page: flames, embers, smoke and light by how hard each piece burns, char that stays and glows (`render/fire.ts`, `fireLogic.ts`); a flame on a gun's badge that has another round to hand, R to change it (on a phone a tap on the gun you are at); a gauge for what has burnt and what is alight; fire on the map; fire's roar, a hiss, a ball's skip; feats Bonfire and Beacon.
 
 **The second road, the dry year** (`packages/content/src/dry.ts`; it opens once the first is walked, on a sheet of its own):
@@ -120,7 +122,8 @@ Part A (fire) and rule 14 (a ball that skips) are built (December 24) on `claude
 | IX | The Timber Yard | harvest | hot shot | Burn forty-five of his timbers |
 | X | Ninepins | high summer | the ball that skips | Knock down seventy of his men |
 | XI | The Chandlery | moonlight | the fire shell | Burn seventy timbers in her yard |
-| XII | The Red Dame | red dusk, then rain | fire, coming the other way | Topple her keep or storm her courtyard |
+| XII | The Open Meadow | dawn | the smoke shell (part B) | Get your men into her courtyard |
+| XIII | Rook's Hearth (in version 33: The Red Dame) | red dusk, then rain | fire, coming the other way | Topple her keep or storm her courtyard |
 
 **Where it differs from the spec.**
 
@@ -129,5 +132,77 @@ Part A (fire) and rule 14 (a ball that skips) are built (December 24) on `claude
 - Rule 6: no cistern yet. Masons with buckets hold a small fire and lose to a large one without it; it is worth building when smoke and water come.
 - Rule 14: a ball leaves at about half the angle it came in at and keeps 70% of its speed (the spec has the same angle and 60%), up to three times, so that it stays at the height of a man; once on water at half its speed. It keeps 74% of its speed through a man, so a low ball goes through a file.
 - A gun's round is changed with R, not X (X watches the last blow again). Shift+R is the spin; where a battle has no other rounds R still spins.
-- Rule 7: rain halves the heat timber gathers. When it rains is a siege's data (`rain`, the second it begins; the Red Dame's comes at 7:40); an ordinary match has none until 3.8.
+- Rule 7: rain halves the heat timber gathers. When it rains is a siege's data (`rain`, the second it begins; Dame Ember's comes at 7:40); an ordinary match has none until 3.8.
 
+**The observatory** (`elements3`, the quick run on version 33, played after it was shipped; the 3.6 column is `household-final`):
+
+| Target | 3.6 | Fire | Pass |
+| --- | --- | --- | --- |
+| T1 Length | median 10.2 min; 75% between 6 and 16 | median 8.9 min; 67%; none by time | FAIL |
+| T2 Endings | felled 67%, floors 8%, storm 25% | felled 17%, floors 25%, storm 58% | FAIL (storms are to be 25% to 50%) |
+| T4 Skill | Warlord beats Knight 83% | 67% | FAIL |
+| T5 Spending | 218.5 s | 145.0 s | FAIL |
+| T7 Targets | keep 41% of 1741 | keep 36% of 1403 (floors 23%, cut 13%) | PASS |
+| T8 Comebacks | 2 of 12 | 2 of 12 | FAIL |
+| T9 Stones moving | p99 498 | p99 495 | PASS |
+
+Of fire itself: pieces that caught a castle, 9 at the median (most 58), one of them burnt away (most 46); 3.1 fire shells and 0.5 hot shots a castle; a magazine blew in 46% of matches (75% in 3.6); a tower or a keep fell in 88%. No keep came down by fire alone, and no gate burnt: in every match one was shot open first (0:17 at the median). Twelve more Knight mirrors (`ab33`, seeds 13 to 24) ended six and six, so 13 of 24 by storm. What part B's hunt for the reason found: below.
+
+**The dead-end hunt** (seeds 21 and 22, Knight against Knight and Warlord against Knight, twelve minutes each, with fire's own hunts: a fire that never goes out, nothing left to burn with an order to burn, every bridge burnt with nobody to relay one): none of fire's hunts fired; the kinds that did are older (gold that piles up late, masons with nothing to do, soldiers standing). The last two were taken up with part B.
+
+### Part B, smoke
+
+**What was built.**
+
+- Content: `SMOKE_GRID` and `SMOKE` in `elements.ts` (what makes it, how it drifts, spreads and thins, what it takes to hide a man, the shell); a mortar's third round (`ROUNDS`); the siege "The Open Meadow" (`dry.ts`), the dry year's fourth of five.
+- Sim: `smoke.ts` (class `Smoke`: 48 by 67 cells of 4 m, whole numbers, stepped six times a second in a fixed order; the wind carries a share of each cell to its lee neighbours, so none is made or lost on the way; half of it is gone in 11 s). It comes from every muzzle and burst, from what burns lower than 14 m, from a smoke shell's pot for 28 s, and from the stones of a tower or a keep that go to dust as it comes down. Along with how thick a cell is goes how much of that is soot. Hashed; in the frame, two bytes a cell.
+- Rules: a gun nobody rides does not lay on a man it cannot see (`Smoke.hides`), and neither does a musketeer; the fire input's round goes to 2, and anything else is refused. A smoke shell costs four charges less than a shell and five seconds less to load, and needs a working powder mill.
+- The AI: from a Knight up (a Knight one wave in three, a Warlord two in three) it makes up its mind when its wave is 60 m from your gate, keeps its mortar loaded for it for 8 s at most (a mortar that waited longer cost it more shells than the smoke was worth), and lays the shell a little up the wind of its men once they come under your guns. A Warlord also covers his gate while it is hung again with you before it. A shot that comes down in smoke teaches its hand nothing, and it does not shell a crowd it cannot see unless the ground is marked.
+- The page: the same cells drawn as one volume (`render/smokeField.ts`: a ray walked through them in 14 to 40 steps by tier, the same thickness at every one), with billows, the light of the hour, its own shade, a shadow on the ground and firelight from below; the fall of a tower raises a bank of dust the colour of its stone. A puff on the mortar's badge; a puff across the badge of a gun of ours whose crew cannot see; smoke on the map; the sergeant says when it hides our men, theirs, or the field from our crews; a pot's hiss.
+- The Open Meadow (XII): Lady Pryce's gate has been off its hinges for years and nobody has got near enough to mention it. Three swivels that miss little (`keen` 2) look over open grass, a company goes in every 24 s, and there is one gun of ours: a mortar loaded with smoke.
+
+**Where it differs from the spec.**
+
+- Rule 11: not "8 m of thick smoke" but what lies along the whole line of sight, thin smoke counting next to nothing (`smokeVeil`): a wisp hides nobody, and a bank seen end on hides sooner than across.
+- Rule 12: the landing marker and the last shot's trail go behind it. The mortar's own aiming line stays: with it hidden there was nothing left to aim by after the first shell.
+- R goes round a gun's rounds (the mortar has three).
+- Two sources the spec does not have: dust, and fires only as high as their smoke comes down to the field.
+
+**How the battles ended, and three rules that came of it.** With smoke in the world the first quick runs ended nearly every Knight mirror in the courtyard, and most of the keeps that used to topple stood. The hunt for the reason, in the order it went:
+
+- Not the smoke. With both castles' smoke and fire shells switched off, four mirrors of five still ended by storm; and without smoke shells the smoke of guns and bursts never once hid a man from a gun in half an hour of play (the same matches, stone for stone, with `SMOKE.blind` out of reach).
+- Not the stones. A perfect gunner fells the same keep in the same time as before smoke (`siege.ts cut`, seeds 1 to 3), and as many shots a minute land on a keep's foot and its top as on version 32.
+- The armies. Until now a good part of every winning army stood about: on stones that had settled under it, before a heap it could not get over, behind bridges nobody relaid. Mending that (below) sent it all to the enemy's gate, and it got through before the keep could fall.
+
+So an ordinary match asks for **30 s in the courtyard** (`MATCH.hold`; a siege of the march still asks for 20): a castle with no men left still shells its own yard every 12 s, which is one good shell in 20 s and two or three in 30. The count **goes back while the defenders are the more** (`STORM.back`), where it used to stand still. And there is **the sally** (`SALLY`): with eight of the enemy or more standing where a castle's waves form up, and its gate open, its waves form up inside, in ranks behind the gate, and go out together once there are more of them than of those before it (at once on Push). Eight men at a time walking out of a gate into sixty was no fight. The sergeant says when ours form up and when they go out, and tells you when theirs are standing in their yard, where a shell would find them all at home (`apps/game/src/march/sallyWatch.ts`).
+
+**The observatory** (`smoke5`: twelve Knight mirrors and eight of the twelve uneven pairs on the final rules; put together from three part runs, on two cores):
+
+| Target | Fire (version 33) | Smoke, before the three rules | Smoke, final | Pass |
+| --- | --- | --- | --- | --- |
+| T1 Length | median 8.9 min; 67% between 6 and 16 | 8.0 min; 58% | 9.6 min; 58%; none by time | FAIL |
+| T2 Endings | felled 17%, floors 25%, storm 58% | felled 0%, floors 17%, storm 83% | **felled 42%, floors 17%, storm 42%** | PASS, for the first time |
+| T4 Skill | Warlord beats Knight 67% | 58% | 75% (of 8) | PASS |
+| T5 Spending | 145.0 s | 223.0 s | 260.0 s | FAIL |
+| T7 Targets | keep 36% of 1403 | keep 39% of 1617 | keep 46% of 1541 (floors 29%, cut 17%) | PASS |
+| T8 Comebacks | 2 of 12 | 4 of 12 | 2 of 12 | FAIL |
+| T9 Stones moving | p99 495 | p99 443 | p99 486 | PASS |
+
+For scale: version 32's rules on seeds 1 to 18 ended 6 of 18 mirrors by storm, version 33's on seeds 1 to 24 13 of 24. Of smoke itself: about one shell in a hundred is laid to cover a wave; pieces that caught a castle, 11 at the median; no fire at a gate that was not open already. A step costs what it did (5.94 ms at the mean against 6.02 on version 33, the same match in both).
+
+**The dead-end hunt** (seed 21, Knight against Knight, and seed 22, Warlord against Knight, twelve minutes each, before the last three rules): none of smoke's hunts fired (a road hidden for two minutes on end, a crew blind for one); roads were hidden 0 to 1% of the time; no man stood stuck. What did fire is older: gold that piles up late, towers near falling, guns waiting for their masonry. A third on the final rules (seed 23, Knight against Knight, to 12:00) flagged a signal mast nobody had put back in two minutes, and behind that stood a mason who walked on the spot: see below. The hunt watches for that now.
+
+**Found on the way, all of it older than smoke, and mended:**
+
+- Masons spent 11 to 22% of their time standing: walled into a tower they had built up round themselves, on the roof of a house put up under them, or sent to a place inside a wall. They keep a ladder now (14 m, in their own castle), work from beside a ruin, and take another job where nobody can get near one: 0%.
+- And some of them walked without getting anywhere, which no count of idle men had shown: on the edge of a heap the cells beside a man, a step he cannot take away, pulled his way back over the edge, his own cell's way took him off it again, and he rocked there for as long as the heap stood (one of a Knight's four masons from 2:40 to the end of the look, 15% of that castle's mason time). A way in a castle never points against a man's own cell's any more (`LocalFields.steer`): 0% in the same two matches. The boys had a rule of their own against it since 3.3; now it holds for masons, defenders and ranks as well.
+- With every mason at work a keep cut at its foot was whole again before it fell: one of its stones takes a mason twice as long as any other (`REPAIR.layKeep`).
+- A man on a stone that settled deeper than a step stood there for good. He lets himself down (2.2 m).
+- A bridge gang walked straight, stuck at the first heap, and waited for an enemy marooned on a stump of the bridge; at the cap on men no new wave made another. Two armies of 96 looked at each other for fourteen minutes in one match. Gangs find their way and carry planks, give a bridge up after 90 s, and are called from the men who stand waiting.
+- The AI drew its fire and smoke from the same numbers in every match; it draws them from the match's seed now.
+
+**Versions and pins.** Sim `RULES_VERSION` 20, `MATCH_RULES_VERSION` 16, `NET_VERSION` 13, game version 34. Every pinned hash was taken again but the lab's.
+
+**Checks.** The suites (sim 167, rules 104, AI 52, the page 467, the rest unchanged and green), Chromium equal to Node on every pin, two pages playing each other in step with both sergeants spending gold, and the page walked from the title to a phone's screen (`march-check.mjs`, its new smoke and purse parts with it). By software only: smoke through WebGPU at Medium. Not checked: a real graphics card, a real phone, WebGPU at High.
+
+**To hear from the owner:** can you follow your men into the smoke and still know what happens to them? Is a smoke shell worth a shell? Is 30 s in the courtyard long enough to be saved, and not too long to win?

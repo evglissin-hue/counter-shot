@@ -78,6 +78,16 @@ export function marchers(m: Match, team: number, x = 0, z = 0, r = 1e9): number 
   return n;
 }
 
+/** 3.7: a castle's flat guns that stand with a crew at them: the ones that see what comes up to its gate. */
+export function watching(m: Match, castle: number): number {
+  let n = 0;
+  for (const e of m.emplacements) {
+    if ((e.z < MID_Z ? 1 : 0) !== castle || e.empty || e.weapon === "mortar" || !m.world.mounts.up(e.id)) continue;
+    if (crewOf(m, e.id)[0] > 0) n++;
+  }
+  return n;
+}
+
 /** Is one of a team's own men (anyone upright, masons and garrison too) within r of a point? */
 export function ownNear(m: Match, team: number, x: number, z: number, r: number): boolean {
   const r2 = r * r;

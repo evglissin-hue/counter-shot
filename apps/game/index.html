@@ -1155,8 +1155,9 @@ body.title-screen #menu-title { font-size: 76px; line-height: 0.95; }
         <section class="keygroup by-touch">
           <h3 class="cap-label">At the war table</h3>
           <dl class="keys">
-            <dt>War table</dt><dd>The whole valley, your companies' orders and your masons' work. The same button goes back to the guns</dd>
-            <dt>The purse</dt><dd>Build, and buy guns</dd>
+            <dt>War table</dt><dd>The whole valley, and your companies' orders. The same button goes back to the guns</dd>
+            <dt class="purse-only">Men, Guns, Walls</dt><dd class="purse-only">What the gold goes to first. The sergeant spends it as it comes</dd>
+            <dt class="hand-only">The purse</dt><dd class="hand-only">Build, and buy guns</dd>
           </dl>
         </section>
         <section class="keygroup">
@@ -1174,11 +1175,12 @@ body.title-screen #menu-title { font-size: 76px; line-height: 0.95; }
           <h3 class="cap-label">At the war table</h3>
           <dl class="keys">
             <dt>Tab</dt><dd>The war table, and back to the guns</dd>
-            <dt>B</dt><dd>Build, and buy guns</dd>
-            <dt>J</dt><dd>The household: who mans what</dd>
+            <dt class="purse-only">B</dt><dd class="purse-only">What the gold goes to first: men, guns or walls</dd>
+            <dt class="hand-only">B</dt><dd class="hand-only">Build, and buy guns</dd>
+            <dt class="hand-only">J</dt><dd class="hand-only">The household: who mans what</dd>
             <dt>L</dt><dd>The road your companies take</dd>
             <dt>Ctrl 1, 2, 3</dt><dd>Advance, hold, charge</dd>
-            <dt>Alt 1 to 5</dt><dd>What the masons mend: gate, walls, towers, keep, works</dd>
+            <dt class="hand-only">Alt 1 to 5</dt><dd class="hand-only">What the masons mend: gate, walls, towers, keep, works</dd>
             <dt>Enter</dt><dd>Tell the sergeant in plain words: “mill, then waves left”</dd>
             <dt id="steward-voice-dt" hidden>Y (hold)</dt><dd id="steward-voice-dd" hidden>Say it to him aloud</dd>
           </dl>
@@ -1218,6 +1220,11 @@ body.title-screen #menu-title { font-size: 76px; line-height: 0.95; }
           <div class="srow"><label for="aimhelp">Aim help</label><select id="aimhelp"><option value="partial">Where the shot begins</option><option value="full">The whole flight (easy)</option><option value="none">None (hard)</option></select></div>
           <div class="srow"><label for="mousespeed">Mouse speed</label><span class="sctl"><input type="range" id="mousespeed" min="0.4" max="2.5" step="0.1" value="1"><output class="readout" for="mousespeed" data-readout="speed">1.0x</output></span></div>
           <label class="check srow"><span>Show which key to press</span><input type="checkbox" id="keyhints-box" checked></label>
+        </section>
+        <section class="sgroup">
+          <h3 class="cap-label">The castle</h3>
+          <label class="check srow"><span>Buy by hand</span><input type="checkbox" id="by-hand"></label>
+          <p class="shint">B opens the whole ledger, and the masons and the household are yours to order. Off: the sergeant spends the gold on what you say comes first</p>
         </section>
         <section class="sgroup">
           <h3 class="cap-label">Picture</h3>

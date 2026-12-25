@@ -22,6 +22,7 @@ import { Order } from "./army";
 import type { LocalFields } from "./local";
 import { Cause, MinionState, Role, isWorker, yawOf, type Minion, type Minions } from "./minions";
 import { NavKind, navCell, type NavGrid } from "./nav";
+import type { Smoke } from "./smoke";
 import type { Terrain } from "./terrain";
 
 /** What a sapper is doing (Minion.task). */
@@ -82,6 +83,8 @@ export class Specialists {
   orderOf: ((m: Minion) => number) | null = null;
   /** The castles' local fields: a sapper steers by them on his way to his spot where they cover him. */
   local: LocalFields | null = null;
+  /** 3.7: the smoke over the field: a musketeer does not fire at a man he cannot see through it. */
+  smoke: Smoke | null = null;
   private dir: [number, number] = [0, 0];
 
   constructor(
@@ -225,7 +228,7 @@ export class Specialists {
     }
     if ((tick + m.id) % 10 === 0) {
       // At a look: a mark he could not walk to is dropped, and a worker gives way to an armed man.
-      if (t === null || !this.fair(m, t, hold)) t = this.mark(m, hold);
+      if (t === null || !this.fair(m, t, hold) || this.smoke?.hides(m.x, m.y + MUSKET.eye, m.z, t.x, t.y + 1.2, t.z)) t = this.mark(m, hold);
       else if (isWorker(t)) {
         const n = this.mark(m, hold);
         if (n !== null && !isWorker(n)) t = n;
@@ -299,6 +302,7 @@ export class Specialists {
       const w = isWorker(n);
       if (d2 >= (w ? wd : bd)) continue;
       if (!this.sees(m.x, m.y + MUSKET.eye, m.z, n.x, n.y + 1.2, n.z)) continue;
+      if (this.smoke?.hides(m.x, m.y + MUSKET.eye, m.z, n.x, n.y + 1.2, n.z)) continue;
       if (!this.fair(m, n, hold)) continue;
       if (w) {
         wd = d2;

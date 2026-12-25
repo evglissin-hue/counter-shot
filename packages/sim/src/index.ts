@@ -9,6 +9,7 @@ export * from "./terrain";
 export * from "./minions";
 export * from "./nav";
 export * from "./fire";
+export * from "./smoke";
 export * from "./flow";
 export * from "./army";
 export * from "./local";

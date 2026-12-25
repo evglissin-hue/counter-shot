@@ -209,7 +209,7 @@ export function structureWords(s: Pick<StructureInfo, "kind" | "name">, mine: bo
   };
 }
 
-export type PuffKind = "skirt" | "ring" | "bank" | "column" | "smoke";
+export type PuffKind = "skirt" | "ring" | "bank" | "plume";
 
 /** One puff of a great cloud: seconds after the fall's release, its kind, and its size. */
 export interface Puff {
@@ -232,12 +232,12 @@ export function cloudPlan(k: number): Puff[] {
     p(0, "skirt", 3.2, 0, 0),
     p(0, "bank", 3, 0, 0),
     p(0.1, "ring", 2.2, 0.5, 0),
-    p(0.25, "column", 2.4, 0, 0),
+    p(0.25, "plume", 2.4, 0, 0),
     p(0.5, "skirt", 2.4, 0.6, 0.5),
-    p(0.8, "smoke", 1.6, 0.2, -0.4),
+    p(0.8, "plume", 1.5, 0.2, -0.4),
     p(1.2, "bank", 2.6, -0.4, 0.3),
     p(1.6, "skirt", 1.8, 0.3, -0.6),
-    p(2.2, "column", 1.8, 0, 0),
+    p(2.2, "plume", 1.8, 0, 0),
   ];
 }
 

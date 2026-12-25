@@ -34,6 +34,8 @@ export interface BeatCtx {
   keepHolds: number;
   /** 3.7: balls of yours that have skipped off the ground so far. */
   skipped: number;
+  /** The captain buys by hand (else the sergeant spends the gold: purse.ts). */
+  hand: boolean;
   /** Seconds since a beat was said (-1: not yet). */
   since: (id: string) => number;
 }
@@ -117,10 +119,12 @@ export const BEATS: Record<string, Beat[]> = {
     { id: "pit", when: (c) => c.t > 40 && done(c) < 4, prio: 1, say: "One of them is down in a pit behind the wall. That is mortar work." },
   ],
   winter: [
-    { id: "hello", when: (c) => c.t > 0.6, prio: 2, say: "Nothing in this yard but snow, captain. Press {build} and put up a second barracks." },
+    { id: "hello", when: (c) => c.t > 0.6 && !c.hand, prio: 2, say: "Nothing in this yard but snow, captain. The gold goes on men first, unless you say guns or walls." },
+    { id: "hello-hand", when: (c) => c.t > 0.6 && c.hand, prio: 2, say: "Nothing in this yard but snow, captain. Press {build} and put up a second barracks." },
     { id: "gold", when: (c) => c.t > 40, prio: 1, say: "Every man of theirs you knock down is gold in the chest." },
     { id: "wave", when: (c) => c.t > 70 && c.info.order === 0, prio: 1, say: "A company leaves by the gate every half minute. The war table tells them where to go." },
-    { id: "foundry", when: (c) => c.t > 150, prio: 1, say: "A foundry makes a good gun better. So does a second mortar." },
+    { id: "foundry", when: (c) => c.t > 150 && c.hand, prio: 1, say: "A foundry makes a good gun better. So does a second mortar." },
+    { id: "guns", when: (c) => c.t > 150 && !c.hand, prio: 1, say: "More guns would shorten this, captain. Say so, and the gold goes there." },
   ],
   quoin: [
     { id: "hello", when: (c) => c.t > 0.6, prio: 2, say: "Look at the foot of that keep. Hold {eye} and you will see what is carrying the weight." },
@@ -159,9 +163,18 @@ export const BEATS: Record<string, Beat[]> = {
     { id: "half", when: (c) => done(c) >= (siege(c)?.need ?? 1e9) / 2, prio: 2, tone: "good", say: "Half the yard. I can smell the lavender ones from here." },
     { id: "last", when: (c) => done(c) >= (siege(c)?.need ?? 1e9) - 10, prio: 2, tone: "good", say: "Nearly all of it. Somebody over there is going to have a dark winter." },
   ],
+  meadow: [
+    { id: "hello", when: (c) => c.t > 0.6, prio: 2, say: "There goes our first company, captain, straight up the middle. She can count their buttons from there." },
+    { id: "lay", when: (c) => c.t > 9 && c.shots === 0, prio: 2, say: "She is loaded with smoke. Lay it on the road before her gate, and let them walk into it." },
+    { id: "wind", when: (c) => c.t > 22, prio: 1, say: "It goes where the wind goes. A little to windward, captain." },
+    { id: "again", when: (c) => c.shots >= 1 && c.t > 56, prio: 1, say: "Half a minute is all you get from one. Have the next in the air before it thins." },
+    { id: "lost", when: (c) => c.info.fallen[c.me] >= 11 && c.info.attackers[c.foe] === 0, prio: 2, tone: "bad", say: "That was a whole company. Sooner, and nearer the wall: she sees over the top of it from up there." },
+    { id: "through", when: (c) => c.info.attackers[c.foe] >= 2, prio: 3, tone: "good", say: "They are in the yard! Keep it thick behind them." },
+    { id: "nearly", when: (c) => c.info.stormHold > 0 && c.info.storm[c.foe] / c.info.stormHold > 0.5, prio: 2, tone: "good", say: "Hold on to it, lads. She is looking for her spectacles." },
+  ],
   ember: [
     { id: "hello", when: (c) => c.t > 0.6, prio: 2, say: "Dame Ember, captain. If it comes over the wall glowing, it is hers." },
-    { id: "water", when: (c) => c.t > 15, prio: 2, say: "Keep masons about, and paid. When they are not building they carry water." },
+    { id: "water", when: (c) => c.t > 15, prio: 2, say: "Look after the masons. When they are not building they carry water." },
     { id: "ours", when: (c) => c.t > 34, prio: 1, say: "Our furnace is as hot as hers. {round} changes what a gun is loaded with." },
     { id: "mill", when: (c) => c.t > 62 && herMill(c), prio: 1, say: "Her fire shells come out of that powder mill, captain. No mill, no fire shells." },
     { id: "millgone", when: (c) => c.t > 20 && !herMill(c), prio: 2, tone: "good", say: "There goes her mill. She will have to throw iron now, like honest people." },
@@ -170,14 +183,15 @@ export const BEATS: Record<string, Beat[]> = {
   // A skirmish, by who holds the other castle, and a match against a friend.
   squire: [
     { id: "hello", when: (c) => c.t > 0.6, prio: 2, say: "A squire has the other castle. Go easy on him, captain. Not very easy." },
-    { id: "barracks", when: (c) => c.t > 26 && c.info.gold[c.me] >= 220, prio: 1, say: "Press {build}. A second barracks now is worth more than anything later." },
+    { id: "barracks", when: (c) => c.t > 26 && c.hand && c.info.gold[c.me] >= 220, prio: 1, say: "Press {build}. A second barracks now is worth more than anything later." },
+    { id: "purse", when: (c) => c.t > 12 && !c.hand, prio: 1, say: "I am putting the gold into men. Say guns, or walls, and it goes there." },
   ],
   knight: [{ id: "hello", when: (c) => c.t > 0.6, prio: 2, say: "A knight has the other castle. He corrects every shot, so do not sit still." }],
-  warlord: [{ id: "hello", when: (c) => c.t > 0.6, prio: 2, say: "That is a warlord's banner. Quick, sharp and rude. Keep the masons paid." }],
+  warlord: [{ id: "hello", when: (c) => c.t > 0.6, prio: 2, say: "That is a warlord's banner. Quick, sharp and rude." }],
   friend: [{ id: "hello", when: (c) => c.t > 0.6, prio: 2, say: "Somebody you know has the other castle. No mercy, captain." }],
   keepfall: [
     { id: "hello", when: (c) => c.t > 0.6, prio: 2, say: "That is him. Everything we have learned, captain, and all at once." },
-    { id: "first", when: (c) => c.t > 20, prio: 1, say: "He shells first and asks nothing. Get the masons paid." },
+    { id: "first", when: (c) => c.t > 20, prio: 1, say: "He shells first and asks nothing. Mind the walls." },
     { id: "dawn", when: (c) => c.t > 470, prio: 2, say: "First light. Let us have this finished by breakfast." },
   ],
 };

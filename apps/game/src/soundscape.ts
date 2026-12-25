@@ -312,6 +312,8 @@ export class Soundscape {
         if (this.every("catch", 0.4)) this.sound.whoomp(b, c, d, Math.min(0.6, 0.15 + v * 0.2));
       } else if (kind === EventKind.Flare) {
         this.sound.whoomp(a, b, c, 1);
+      } else if (kind === EventKind.Smoke) {
+        this.sound.smokeShell(a, b, c);
       } else if (kind === EventKind.Ash) {
         if (this.every("ash", 0.3)) this.sound.woodHit(b, c, d, 0.55);
       } else if (kind === EventKind.Bucket) {

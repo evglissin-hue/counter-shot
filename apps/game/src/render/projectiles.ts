@@ -84,7 +84,7 @@ export class Projectiles {
     const hot: N = fireColour(float(0.62).sub(scale.mul(0.3))).mul(3.2);
     const pitch: N = fireColour(float(0.55)).mul(smoothstep(0.6, 0.8, scale)).mul(3.0);
     const was = bm as unknown as { emissiveNode: N | null };
-    const glow: N = select(vKind.greaterThan(3.5).and(vKind.lessThan(4.5)), hot, select(vKind.greaterThan(4.5), pitch, vec3(0)));
+    const glow: N = select(vKind.greaterThan(3.5).and(vKind.lessThan(4.5)), hot, select(vKind.greaterThan(4.5).and(vKind.lessThan(5.5)), pitch, vec3(0)));
     was.emissiveNode = was.emissiveNode ? was.emissiveNode.add(glow) : glow;
     this.balls = new THREE.Mesh(g, bm);
     this.balls.name = "projectile-balls";

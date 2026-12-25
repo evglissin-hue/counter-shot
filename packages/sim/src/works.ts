@@ -13,7 +13,7 @@
 // Deterministic: crews and masons in a fixed order, Rapier's deterministic
 // queries sorted, + - * / and comparisons.
 
-import { CRANE, FIRE, keepDoor, masonRefuge, masonYard, ORGAN_KINDS, REPAIR, REPAIR_ORDER, repairCost, repairSections, sectionOf, StationKind, STRUCTURE, Unit, workSpot, type RepairKind, type RepairSection } from "@keepfall/content";
+import { CRANE, FIRE, keepDoor, MARCH, masonRefuge, masonYard, ORGAN_KINDS, REPAIR, REPAIR_ORDER, repairCost, repairSections, sectionOf, StationKind, STRUCTURE, Unit, workSpot, type RepairKind, type RepairSection } from "@keepfall/content";
 import { DPI, dcos, dsin, dsqrt } from "@keepfall/core";
 import { Action, type Army, type Emit } from "./army";
 import type { CastleSim } from "./castleSim";
@@ -117,6 +117,8 @@ export class Works {
   fire: Fire | null = null;
   /** Burning pieces nobody could get near, passed over until the crews look afresh. */
   private hopeless = new Set<number>();
+  /** Sections nobody can get near at the moment (looked at again as often). */
+  private noWay = new Set<number>();
   private sections: RepairSection[];
   private sectionOf: Int16Array;
   /** Per castle, per organ (ORGAN_KINDS order): its Works section (index into sections), or -1. */
@@ -178,7 +180,10 @@ export class Works {
 
   /** Every crew plans and every mason moves and works (after the army's step, before physics). */
   step(tick: number) {
-    if (tick % 120 === 0) this.hopeless.clear();
+    if (tick % 120 === 0) {
+      this.hopeless.clear();
+      this.noWay.clear();
+    }
     for (const crew of this.crews) {
       if (crew.wave < 0) continue;
       for (let k = 0; k < crew.masons.length; k++) {
@@ -339,7 +344,7 @@ export class Works {
     // that saves it is work they can do (3.5: low work, with the crane down). 3.5: then, with the crane down, the crane
     // (its own pieces are low work) before anything else: without it nothing above CRANE.low goes back.
     let cf = this.craneFirst(crew);
-    if (cf === avoid) cf = -1;
+    if (cf === avoid || this.noWay.has(cf)) cf = -1;
     const cur = crew.job >= 0 ? this.sections[crew.job] : null;
     if (!(cur && this.statics && this.urgent(cur) && this.savable(cur))) {
       const u = this.statics ? this.pickUrgent(crew) : -1;
@@ -432,7 +437,43 @@ export class Works {
       crew.spotZ = w.z;
       crew.spotJob = crew.job;
     }
+    const at = this.standing(crew, crew.spotX, crew.spotZ);
+    if (!at) {
+      // Rubble or a ruin all round it: something else until that has changed.
+      this.noWay.add(sec.index);
+      crew.job = crew.next = crew.spotJob = -1;
+      crew.hold = WorksHold.Blocked;
+      return;
+    }
+    crew.spotX = at.x;
+    crew.spotZ = at.z;
     crew.hold = found < 0 ? WorksHold.Blocked : this.army.enemyNear(team, w.x, w.z, unsafe(sec)) ? WorksHold.Danger : crew.hold === WorksHold.Gold ? WorksHold.Gold : WorksHold.None;
+  }
+
+  /**
+   * Where the crew stands to work from (x, z): there, if somebody out of the keep's door or one of the masons can walk to it;
+   * else the nearest place round it that can be walked to and from which they still reach. Null: nowhere.
+   */
+  private standing(crew: Crew, x: number, z: number): { x: number; z: number } | null {
+    const L = this.army.local, c = crew.castle, d = keepDoor(c);
+    const from = [{ x: d.x, z: d.z }];
+    for (const id of crew.masons) if (id >= 0 && this.minions.list[id].state === MinionState.Upright) from.push({ x: this.minions.list[id].x, z: this.minions.list[id].z });
+    for (const p of from) if (L.cost(c, x, z, p.x, p.z) < LOCAL_INF) return { x, z };
+    for (const p of from) {
+      for (let r = 1; r <= REACH; r++) {
+        let best: { x: number; z: number } | null = null, bc = LOCAL_INF;
+        for (let k = 0; k < 12; k++) {
+          const a = (k * DPI) / 6, px = x + r * dcos(a), pz = z + r * dsin(a);
+          const cost = L.cost(c, p.x, p.z, px, pz);
+          if (cost < bc) {
+            bc = cost;
+            best = { x: px, z: pz };
+          }
+        }
+        if (best) return best;
+      }
+    }
+    return null;
   }
 
   /**
@@ -450,7 +491,7 @@ export class Works {
       const kind = REPAIR_ORDER[k];
       if (!this.allowed(crew.castle, kind)) continue;
       for (const sec of this.sections) {
-        if (sec.castle !== crew.castle || sec.kind !== kind || sec.index === skip) continue;
+        if (sec.castle !== crew.castle || sec.kind !== kind || sec.index === skip || this.noWay.has(sec.index)) continue;
         let n = 0, low = 1000, first = -1;
         for (const id of sec.stones) {
           if (!this.castle.dynamic[id] || !this.may(id)) continue;
@@ -485,7 +526,7 @@ export class Works {
   private pickUrgent(crew: Crew, skip = -1): number {
     let best = -1, bestHolds = Infinity;
     for (const sec of this.sections) {
-      if (sec.castle !== crew.castle || sec.index === skip || !this.allowed(crew.castle, sec.kind) || !this.urgent(sec) || !this.savable(sec)) continue;
+      if (sec.castle !== crew.castle || sec.index === skip || this.noWay.has(sec.index) || !this.allowed(crew.castle, sec.kind) || !this.urgent(sec) || !this.savable(sec)) continue;
       let first = -1;
       for (const id of sec.stones) {
         if (this.castle.dynamic[id] && this.may(id) && this.supported(id)) {
@@ -508,6 +549,13 @@ export class Works {
   private think(crew: Crew, m: Minion, slot: number, tick: number) {
     const team = crew.castle;
     const army = this.army;
+    // Something went up or fell across where he stands: he steps off it to open ground close by.
+    const off = army.stepOff(m.x, m.z, MARCH.cutOffSearch);
+    if (off) {
+      m.x = off.x;
+      m.z = off.z;
+      m.y = army.surface(off.x, off.z, navCell(off.x, off.z));
+    }
     // On the lookout: run from enemy minions close by, back once it has been calm for a while.
     if ((tick + m.id) % 6 === 0) {
       if (army.enemyNear(team, m.x, m.z, REPAIR.flee)) {
@@ -541,9 +589,14 @@ export class Works {
       tz = y.z + (Math.floor(slot / 2) - 0.5) * 1.2;
     }
     // A mason at work stays at it when he is nudged a little off his place; one on his way stops close to it.
-    const dx = tx - m.x, dz = tz - m.z;
     const near = m.task === MasonTask.Work && working ? 0.9 : 0.4;
-    if (dx * dx + dz * dz > near * near) {
+    const far = (x: number, z: number) => (x - m.x) * (x - m.x) + (z - m.z) * (z - m.z) > near * near;
+    if (working && far(tx, tz) && army.local.cost(team, tx, tz, m.x, m.z) >= LOCAL_INF) {
+      // His place along the face is inside a wall, or shut off by rubble: he joins the others at the spot itself.
+      tx = crew.spotX;
+      tz = crew.spotZ;
+    }
+    if (far(tx, tz)) {
       m.task = MasonTask.Walk;
       if (!this.walkTo(m, tx, tz, m.speed)) army.move(m, 0, 0, 0, NaN, Action.Stand);
       return;
@@ -650,10 +703,14 @@ export class Works {
     return best;
   }
 
-  /** Walk a mason towards a point in its castle; false if there is no way. */
+  /** Walk a mason towards a point in its castle, by the ladder if he is cut off from it; false if there is no way. */
   private walkTo(m: Minion, x: number, z: number, speed: number): boolean {
-    if (!this.army.local.steer(m.home, x, z, m.x, m.z, this.dir)) return false;
-    this.army.move(m, this.dir[0], this.dir[1], speed, NaN, Action.Walk);
+    const army = this.army;
+    if (army.climbOut(m, m.home, x, z)) return true;
+    // When his last step went nowhere (the blended way pushes him at a step he cannot take) he follows his own cell's way down, as the boys do.
+    const L = army.local, stalled = m.vx * m.vx + m.vz * m.vz < 0.01;
+    if (!(stalled && L.downhill(m.home, x, z, m.x, m.z, this.dir)) && !L.steer(m.home, x, z, m.x, m.z, this.dir)) return false;
+    army.move(m, this.dir[0], this.dir[1], speed, NaN, Action.Walk);
     return true;
   }
 
@@ -717,7 +774,7 @@ export class Works {
     crew.laid++;
     crew.spent += cost;
     if (crew.hold === WorksHold.Gold) crew.hold = WorksHold.None;
-    m.cool = s.part === "gate" ? REPAIR.hang : REPAIR.lay;
+    m.cool = s.part === "gate" ? REPAIR.hang : s.part === "keep" ? REPAIR.layKeep : REPAIR.lay;
     m.act = 0;
     return true;
   }

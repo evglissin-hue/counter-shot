@@ -297,6 +297,9 @@ export class Statics {
   /** For the measures: how far each part had tipped when it was let go, and why (1 the tip angle, 2 a probe met masonry or the ground, 3 the time). */
   readonly lastRelease: Array<{ theta: number; why: number } | undefined> = [];
 
+  /** 3.7: a brittle stone has gone to dust here, so many cubic metres of it. */
+  dust: ((x: number, y: number, z: number, volume: number) => void) | null = null;
+
   constructor(
     private castle: CastleSim,
     private terrain: Terrain,
@@ -1065,8 +1068,10 @@ export class Statics {
         h.qz = nqz / l;
         h.qw = nqw / l;
       }
-      if (this.ghostDone(h)) this.castle.dustGhost(h.id);
-      else keep.push(h);
+      if (this.ghostDone(h)) {
+        this.castle.dustGhost(h.id);
+        this.dust?.(h.x, h.y, h.z, this.lh[h.id * 3] * this.lh[h.id * 3 + 1] * this.lh[h.id * 3 + 2] * 8);
+      } else keep.push(h);
     }
     this.ghosts = keep;
   }

@@ -11,7 +11,7 @@ export interface Tip {
 
 export const TIPS: Tip[] = [
   { text: "Bring down the three floors of the enemy keep and the match is yours.", where: "both" },
-  { text: "Hold the enemy courtyard for 20 seconds with more men inside than its defenders to storm it.", where: "both" },
+  { text: "Hold the enemy courtyard for 30 seconds with more men inside than its defenders to storm it.", where: "both" },
   { text: "Bring down the masonry under an enemy gun and it is out until their masons rebuild it.", where: "both" },
   { text: "Chain shot sweeps a gun's crew away. With no crew it no longer fires on its own.", where: "both" },
   { text: "Press T when your shot lands to mark the spot. Guns nobody rides shoot true on marked ground.", where: "menu" },
@@ -23,7 +23,7 @@ export const TIPS: Tip[] = [
   { text: "A powder boy knocked down with a keg on his shoulder sets it off where he falls.", where: "loading" },
   { text: "Hold C to see how near a keep or tower is to falling, and which way it would go.", where: "menu" },
   { text: "Cut a tower's foot on one side and it topples towards the cut.", where: "both" },
-  { text: "Buttress the keep from the build menu: a stone buttress widens its footing on that side.", where: "both" },
+  { text: "A stone pier against the keep widens its footing on that side. Put the walls first and the masons raise them.", where: "both" },
   { text: "Knock down their bell and their guns see your men late.", where: "both" },
   { text: "Without their crane, enemy masons can only rebuild the lowest courses.", where: "loading" },
   { text: "Bring down their signal mast and new orders reach only the waves that muster after it.", where: "both" },

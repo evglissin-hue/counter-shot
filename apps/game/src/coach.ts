@@ -167,7 +167,7 @@ const STEPS: Step[] = [
   },
   {
     title: "Win",
-    how: "Hold their courtyard 20 s, bring down their keep's last floor, or fell it.",
+    how: "Hold their courtyard 30 s, bring down their keep's last floor, or fell it.",
     test: (c) => !!c.info.result && c.info.result.winner === c.me,
     highlights: (c) => [c.info.storm[c.foe] > 0 ? "#storm" : "#keep-theirs"],
   },

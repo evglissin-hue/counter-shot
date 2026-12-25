@@ -5,8 +5,8 @@
 // something changed. The old panels (orders, repairs, the build menu, the
 // minimap) live on the war table; this file moves the ones it needs.
 
-import type { WeaponKind } from "@keepfall/content";
-import { BANNER, COIN, FLAME, GUN_ART } from "./art";
+import { PURSE_LINES, type PurseLine, type Round, type WeaponKind } from "@keepfall/content";
+import { BANNER, COIN, FLAME, GUN_ART, PUFF } from "./art";
 import type { Line } from "./voice";
 
 export interface GunToken {
@@ -17,8 +17,21 @@ export interface GunToken {
   state: "ready" | "loading" | "out" | "dry" | "nocrew" | "empty";
   /** Shots left in its box, of how many (powder only). */
   pips: [number, number] | null;
-  /** 3.7: the round it is loaded with: its own (0) or its other one (1); null where it has no other to hand. */
-  round: 0 | 1 | null;
+  /** 3.7: the round it is loaded with: its own (0), one that burns (1) or one that smokes (2); null where it has no other to hand. */
+  round: Round | null;
+  /** 3.7: its crew would fire, but sees nobody for the smoke. */
+  blind: boolean;
+}
+
+/** The purse in the sergeant's hands (purse.ts): what the gold goes to first, and what it is being put by for. */
+export interface PurseShown {
+  lines: ReadonlyArray<PurseLine>;
+  line: PurseLine;
+  /** "a barracks" ("": the castle has everything). */
+  next: string;
+  cost: number;
+  /** How far the gold has come towards it (0 to 1). */
+  share: number;
 }
 
 export interface FieldState {
@@ -38,6 +51,8 @@ export interface FieldState {
   table: boolean;
   gold: number | null;
   income: number;
+  /** null: the captain buys by hand (a setting), and the purse opens the ledger. */
+  purse: PurseShown | null;
   /** The volley: none to order, ready, or seconds until it is. */
   volley: "none" | "ready" | number;
   line: Line | null;
@@ -65,12 +80,20 @@ export interface FieldActions {
   menu(): void;
   table(): void;
   build(): void;
+  /** What the gold goes to first. */
+  line(line: PurseLine): void;
   volley(): void;
   /** A phone's trigger went down or came up; its glass was tapped; its eye was pressed or let go. */
   trigger(on: boolean): void;
   glass(): void;
   eye(on: boolean): void;
 }
+
+const LINE_NAME: Record<PurseLine, [string, string]> = {
+  men: ["Men", "Barracks first: more companies"],
+  guns: ["Guns", "Guns first: more of them, and better"],
+  walls: ["Walls", "Walls first: masons on everything, and piers for the keep"],
+};
 
 const GLASS = '<svg class="art" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="10" cy="10" r="6.2"/><path d="m14.8 14.8 6 6"/></svg>';
 const EYE = '<svg class="art" viewBox="0 0 28 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="M2 10C6 4 10 2.4 14 2.4S22 4 26 10c-4 6-8 7.600-12 7.600S6 16 2 10z"/><circle cx="14" cy="10" r="3.600" fill="currentColor" stroke="none"/></svg>';
@@ -90,9 +113,13 @@ export class Field {
   private voice = el("p", "f-voice");
   private hint = el("div", "f-hint");
   private rack = el("div", "f-rack");
-  private purse = el("button", "f-purse");
+  private purse = el("div", "f-purse");
   private gold = el("b", "");
   private rate = el("small", "");
+  private build = el("button", "f-build", "Build <kbd>B</kbd>");
+  private lines = el("div", "f-lines");
+  private lineBtns = new Map<PurseLine, HTMLButtonElement>();
+  private hadGold = 0;
   private volley = el("button", "f-volley");
   private menu = el("button", "f-menu", '<i></i><i></i><i></i>');
   private table = el("button", "f-table");
@@ -109,10 +136,18 @@ export class Field {
     this.keeps.append(this.mine, this.clock, this.theirs);
     this.top.append(this.keeps, this.order, this.seals);
     this.foot.append(this.voice, this.hint, this.rack);
-    this.purse.append(this.rate);
     this.purse.innerHTML = COIN;
-    this.purse.append(this.gold, this.rate, el("span", "f-build", "Build <kbd>B</kbd>"));
-    this.purse.title = "Your gold. Build, buy guns and upgrades (B)";
+    this.lines.setAttribute("role", "group");
+    this.lines.setAttribute("aria-label", "What the gold goes to first (B)");
+    for (const l of PURSE_LINES) {
+      const b = el("button", "f-line", `<span>${LINE_NAME[l][0]}</span><i></i>`);
+      b.title = `${LINE_NAME[l][1]} (B goes round the three)`;
+      this.lineBtns.set(l, b);
+      this.lines.append(b);
+    }
+    this.lines.append(el("kbd", "", "B"));
+    this.build.title = "Build, buy guns and upgrades (B)";
+    this.purse.append(this.gold, this.rate, this.lines, this.build);
     this.volley.innerHTML = "<b>Volley</b><kbd>F</kbd>";
     this.volley.title = "Every gun that can reach it fires where your last shot fell (F)";
     this.menu.title = "Pause (Esc or P)";
@@ -131,7 +166,8 @@ export class Field {
       });
     press(this.menu, () => this.act.menu());
     press(this.table, () => this.act.table());
-    press(this.purse, () => this.act.build());
+    press(this.build, () => this.act.build());
+    for (const [l, b] of this.lineBtns) press(b, () => this.act.line(l));
     press(this.volley, () => this.act.volley());
     press(this.glass, () => this.act.glass());
     // Held buttons: the trigger (a mortar charges while it is down) and the eye.
@@ -216,8 +252,26 @@ export class Field {
     if (sight) this.guns(s);
     this.show(this.purse, s.gold !== null);
     if (s.gold !== null) {
+      const p = s.purse;
       this.set(this.gold, String(s.gold));
-      this.set(this.rate, s.income > 0 ? `+${s.income.toFixed(1)} a second` : "");
+      this.set(this.rate, p ? (p.next ? `<span class="nx">next, </span>${p.next} at ${p.cost}` : "the castle has everything") : s.income > 0 ? `+${s.income.toFixed(1)} a second` : "");
+      this.show(this.build, !p);
+      this.show(this.lines, !!p);
+      if (p)
+        for (const [l, b] of this.lineBtns) {
+          this.show(b, p.lines.includes(l));
+          const on = l === p.line;
+          if (b.getAttribute("aria-pressed") !== String(on)) b.setAttribute("aria-pressed", String(on));
+          const share = on ? String(Math.round(p.share * 100) / 100) : "0";
+          if (b.style.getPropertyValue("--s") !== share) b.style.setProperty("--s", share);
+        }
+      // Gold laid out: the coin turns over.
+      if (p && this.hadGold - s.gold >= 50) {
+        this.purse.classList.remove("spent");
+        void this.purse.offsetWidth;
+        this.purse.classList.add("spent");
+      }
+      this.hadGold = s.gold;
     }
     this.show(this.volley, s.volley !== "none" && sight);
     if (s.volley !== "none") {
@@ -268,7 +322,7 @@ export class Field {
       this.seen.clear();
     }
     // Where guns can be bought, one empty place shows: the next.
-    const next = s.gold !== null ? s.guns.findIndex((t) => t.weapon === null) : -1;
+    const next = s.gold !== null && !s.purse ? s.guns.findIndex((t) => t.weapon === null) : -1;
     s.guns.forEach((t, i) => {
       const b = this.tokens[i];
       this.show(b, t.weapon !== null || i === next || i === s.current);
@@ -278,10 +332,11 @@ export class Field {
       if (b.style.getPropertyValue("--load") !== load) b.style.setProperty("--load", load);
       let pips = "";
       if (t.pips && t.pips[1] > 0) for (let k = 0; k < t.pips[1]; k++) pips += `<i class="${k < t.pips[0] ? "on" : ""}"></i>`;
-      // 3.7: a flame by a gun that has another round to hand, burning when that is what it is loaded with.
-      const flame = t.round !== null && t.weapon ? `<span class="gt-round${t.round ? " lit" : ""}">${FLAME}</span>` : "";
-      this.set(b, `<span class="gt-ring"></span>${t.weapon ? GUN_ART[t.weapon] : '<span class="gt-plus">+</span>'}<span class="gt-n">${i + 1}</span>${pips ? `<span class="gt-pips">${pips}</span>` : ""}${flame}<span class="gt-name">${t.name}</span>`);
-      const title = t.weapon ? t.name : "Empty: buy a gun for this place";
+      // 3.7: a flame by a gun that has another round to hand, burning when that is what it is loaded with (a puff of smoke for a smoke shell).
+      const flame = t.round !== null && t.weapon ? `<span class="gt-round${t.round === 2 ? " puff" : t.round ? " lit" : ""}">${t.round === 2 ? PUFF : FLAME}</span>` : "";
+      const blind = t.blind && t.weapon ? `<span class="gt-blind">${PUFF}</span>` : "";
+      this.set(b, `<span class="gt-ring"></span>${t.weapon ? GUN_ART[t.weapon] : '<span class="gt-plus">+</span>'}<span class="gt-n">${i + 1}</span>${pips ? `<span class="gt-pips">${pips}</span>` : ""}${flame}${blind}<span class="gt-name">${t.name}</span>`);
+      const title = t.weapon ? (t.blind ? `${t.name}: its crew cannot see for smoke` : t.name) : "Empty: buy a gun for this place";
       if (b.title !== title) {
         b.title = title;
         b.setAttribute("aria-label", title);

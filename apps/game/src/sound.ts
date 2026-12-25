@@ -1282,6 +1282,17 @@ export class Sound {
     if (out) this.burstNoise(c.input, c.t0 + 0.1, this.white, "bandpass", 5200, 0.8, 0.2, 1.0, 0.12);
   }
 
+  /** A smoke shell breaks open: a dull thump, and it lies there hissing until it has made up its mind. */
+  smokeShell(x: number, y: number, z: number) {
+    if (!this.ctx) return;
+    const c = this.out(this.place(x, y, z, 32), 0.35, 7);
+    this.tone(c.input, c.t0, 92, 44, 0.16, 0.002, 0.24, 0.7);
+    this.burstNoise(c.input, c.t0, this.brown, "lowpass", 380, 0.7, 0.002, 0.3, 0.75);
+    this.burstNoise(c.input, c.t0 + 0.02, this.white, "bandpass", 900, 0.8, 0.002, 0.12, 0.3);
+    this.burstNoise(c.input, c.t0 + 0.12, this.white, "bandpass", 3400, 0.7, 0.35, 5.6, 0.16);
+    this.burstNoise(c.input, c.t0 + 0.3, this.brown, "bandpass", 620, 0.9, 0.5, 4.6, 0.2);
+  }
+
   /** A round shot skips off hard ground: a crack at the turf, and the ball away again, humming. */
   skip(x: number, y: number, z: number, strength: number) {
     if (!this.ctx) return;

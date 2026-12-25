@@ -1,15 +1,15 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { allowedOn, bucketAt, buildLayout, DAILY_KINDS, DAILY_PAR, dailyDay, dailyId, dailySiege, dayNumber, DRY, EVERY_SIEGE, FIRE, fuelOf, GAME_LAYOUT, marchSiege, PLOTS, ROADS, ROUNDS, ruinPieces, SIEGES, MATCH_EMPLACEMENTS, structureList, tinder } from "@keepfall/content";
+import { allowedOn, bucketAt, buildLayout, DAILY_KINDS, DAILY_PAR, dailyDay, dailyId, dailySiege, dayNumber, DRY, EVERY_SIEGE, FIRE, fuelOf, GAME_LAYOUT, marchSiege, PLOTS, ROADS, ROUNDS, ruinPieces, SIEGES, MATCH_EMPLACEMENTS, OUR_CLOTH, structureList, tinder } from "@keepfall/content";
 
 const layout = buildLayout(1, GAME_LAYOUT);
 
-test("two roads, eight sieges and four, in order, each with an order, a lord and three honours", () => {
-  assert.deepEqual([SIEGES.length, DRY.length], [8, 4]);
+test("two roads, eight sieges and five, in order, each with an order, a lord and three honours", () => {
+  assert.deepEqual([SIEGES.length, DRY.length], [8, 5]);
   assert.deepEqual(ROADS, [SIEGES, DRY]);
-  assert.deepEqual(EVERY_SIEGE.map((s) => s.n), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
-  assert.equal(new Set(EVERY_SIEGE.map((s) => s.id)).size, 12);
-  assert.equal(new Set(EVERY_SIEGE.map((s) => s.lord.name)).size, 12);
+  assert.deepEqual(EVERY_SIEGE.map((s) => s.n), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]);
+  assert.equal(new Set(EVERY_SIEGE.map((s) => s.id)).size, 13);
+  assert.equal(new Set(EVERY_SIEGE.map((s) => s.lord.name)).size, 13);
   for (const s of EVERY_SIEGE) assert.equal(marchSiege(s.id), s);
   for (const s of EVERY_SIEGE) {
     assert.equal(s.honours.length, 3, s.id);
@@ -20,6 +20,25 @@ test("two roads, eight sieges and four, in order, each with an order, a lord and
       assert.ok(!/[\u2013\u2014]/.test(t), `${s.id}: a dash in "${t}"`);
     }
     assert.ok(s.brief.length < 260 && s.order.length < 48, `${s.id}: too long to read before a battle`);
+  }
+});
+
+/** How far apart two colours look (CIE L*a*b*, D65): 10 is a shade of the same, 40 cannot be mistaken. */
+function apart(a: number, b: number): number {
+  const lab = (h: number) => {
+    const [r, g, u] = [16, 8, 0].map((s) => ((h >> s) & 255) / 255).map((c) => (c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4)));
+    const [x, y, z] = [(0.4124 * r + 0.3576 * g + 0.1805 * u) / 0.95047, 0.2126 * r + 0.7152 * g + 0.0722 * u, (0.0193 * r + 0.1192 * g + 0.9505 * u) / 1.08883].map((v) => (v > 0.008856 ? Math.cbrt(v) : 7.787 * v + 16 / 116));
+    return [116 * y - 16, 500 * (x - y), 200 * (y - z)];
+  };
+  const p = lab(a), q = lab(b);
+  return Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]);
+}
+
+test("nobody dresses his men in anything you could take for ours", () => {
+  for (const s of EVERY_SIEGE) assert.ok(apart(s.lord.cloth, OUR_CLOTH) > 40, `${s.lord.name}: ${apart(s.lord.cloth, OUR_CLOTH).toFixed(0)}`);
+  for (let d = 20000; d < 20400; d++) {
+    const { lord } = dailySiege(d);
+    assert.ok(apart(lord.cloth, OUR_CLOTH) > 40, `${lord.name} on day ${d}: ${apart(lord.cloth, OUR_CLOTH).toFixed(0)}`);
   }
 });
 
@@ -44,7 +63,7 @@ test("every siege's castle can be built: a gun you ride, guns its slots take, bu
     for (const w of r.waves) assert.ok(w.units.length > 0 && w.units.length <= 14, s.id);
     // A gun that starts with its other round in it has the building that round comes from.
     if (s.loaded) {
-      const def = ROUNDS[r.guns[1][s.ride]!]!;
+      const def = ROUNDS[r.guns[1][s.ride]!]![s.loaded - 1];
       assert.ok(def && r.buildings[1].some((b) => b.kind === def.needs), `${s.id}: nothing to heat it with`);
     }
     if (r.goal.kind === "kills") assert.ok(r.waves.reduce((n, w) => n + w.units.length, 0) >= r.goal.count * 1.5, `${s.id}: enough men, and some to spare`);

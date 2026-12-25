@@ -139,7 +139,7 @@ export class Collapse {
       const x = e.x + e.dx * e.puff.along * w + -e.dz * e.puff.across * w;
       const z = e.z + e.dz * e.puff.along * w + e.dx * e.puff.across * w;
       const y = Math.max(e.y, ground(x, z)) + 0.3;
-      this.spawn(e.puff.kind, x, y, z, e.puff.scale, 0, e.puff.kind === "column" ? 1 : 0.3, 0);
+      this.spawn(e.puff.kind, x, y, z, e.puff.scale, 0, e.puff.kind === "plume" ? 1 : 0.3, 0);
       this.spawned++;
     }
   }

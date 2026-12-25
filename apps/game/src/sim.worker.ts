@@ -5,7 +5,7 @@
 // page sends inputs; the worker tags each with a tick, steps the sim and posts
 // what changed.
 
-import { ASHWRIGHT_EMPLACEMENTS, boxSize, buildLayout, CASTLE_SHAPE, Earn, UNMANNED, GAME_LAYOUT, KEEP_STOREYS, MIX_NAMES, PLOTS, REGISTER, ROUTE_NAMES, shotCost, STORM, UPGRADE_KINDS, WEAPON_KINDS, type CastleLayout, type Emplacement } from "@keepfall/content";
+import { ASHWRIGHT_EMPLACEMENTS, boxSize, buildLayout, CASTLE_SHAPE, Earn, UNMANNED, GAME_LAYOUT, KEEP_STOREYS, MID_Z, MIX_NAMES, PLOTS, REGISTER, ROUTE_NAMES, shotCost, UPGRADE_KINDS, WEAPON_KINDS, type CastleLayout, type Emplacement } from "@keepfall/content";
 import { marchSiege } from "@keepfall/content";
 import { AiPlayer } from "@keepfall/ai";
 import { GUIDED_OPTIONS, Match, Register, siegeOptions, Team, teamOf, TUTOR_TEAM, type MatchInput, type MatchOptions, type RegisterHost } from "@keepfall/rules";
@@ -237,9 +237,11 @@ function matchInfo(): MatchInfo | null {
     gateHits: [hits(0), hits(1)],
     gateOpen: [open(0), open(1)],
     storm: [match.storm[0], match.storm[1]],
-    stormHold: STORM.hold,
+    stormHold: match.stormHold,
     attackers: [army.attackers[0], army.attackers[1]],
     defenders: [army.defenders[0], army.defenders[1]],
+    ranks: [army.ranked[0], army.ranked[1]],
+    beset: [army.beset[0], army.beset[1]],
     garrison: [army.garrisonCount(0), army.garrisonCount(1)],
     suddenDeath: match.suddenDeath,
     repairs: { ...match.repairs[me] },
@@ -260,6 +262,8 @@ function matchInfo(): MatchInfo | null {
     spotter: [match.spotter(0), match.spotter(1)],
     // 3.6: every crew each frame (men at its posts, skill, replacements on the way), and this page's roster now and then.
     crews: crewReport(match),
+    // 3.7: which of its guns would fire, but for the smoke.
+    blind: match.guns.reduce((n, g, i) => (g.blind && (match!.emplacements[i].z < MID_Z ? 1 : 0) === me ? n | (1 << i) : n), 0),
     household: householdRoster(match, ended),
     stationKinds: stationKinds(match),
     siege: match.siege ? match.siege.status() : null,
@@ -545,7 +549,8 @@ function tick(advanceMs = -1) {
   // After M5: which guns are knocked out, and for how long yet.
   const out = new Int16Array(sim.emplacements.length * 2);
   sim.mounts.report(sim.tick, out);
-  const transfer: Transferable[] = [out.buffer, frame.stones.buffer, frame.projectiles.buffer, frame.chains.buffer, frame.minions.buffer, frame.parts.buffer, frame.settled.buffer, frame.gone.buffer, frame.events.buffer, frame.ladders.buffer, frame.works.buffer, frame.plots.buffer, frame.kegs.buffer];
+  const transfer: Transferable[] = [out.buffer, frame.stones.buffer, frame.projectiles.buffer, frame.chains.buffer, frame.minions.buffer, frame.parts.buffer, frame.settled.buffer, frame.gone.buffer, frame.events.buffer, frame.ladders.buffer, frame.works.buffer, frame.plots.buffer, frame.kegs.buffer, frame.fires.buffer];
+  if (frame.smoke) transfer.push(frame.smoke.buffer);
   const info = matchInfo();
   if (info) transfer.push(info.guns.buffer, info.earned.buffer, info.barracks.buffer, info.arms.buffer);
   if (info?.boxes && info.boys) transfer.push(info.boxes.buffer, info.boys.buffer);

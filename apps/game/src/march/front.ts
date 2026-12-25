@@ -8,7 +8,7 @@ import { AI_LEVELS, DIFFICULTIES, EVERY_SIEGE, ROADS, type Difficulty, type Marc
 import { MOOD_IDS, MOODS } from "../render/moods";
 import { armsHtml } from "./arms";
 import { castleArt, sealArt } from "./art";
-import { numeral, nextSiege, roadOf, roadOpen, sealsWon, unlocked, walked, type March, type News } from "./progress";
+import { capital, inWords, numeral, nextSiege, roadOf, roadOpen, sealsWon, unlocked, walked, type March, type News } from "./progress";
 
 export type Page = "title" | "road" | "brief" | "end" | "skirmish" | "pause" | "gone";
 
@@ -81,9 +81,9 @@ const SHEETS: Sheet[] = [
   },
   {
     name: "The dry year",
-    begin: "It has not rained since the Baron fell. Four castles, all of them kindling, and the ground like a skittle alley.",
+    begin: "It has not rained since the Baron fell. Five castles, most of them kindling, and the ground like a skittle alley.",
     over: "Every castle on this road is ash, or damp. Fight any of them again for the seals you missed.",
-    stops: [[13, 40], [38, 70], [62, 36], [87, 62]],
+    stops: [[10, 42], [29, 70], [48.5, 34], [69, 68], [89, 38]],
     seed: 977,
     river: "M250 -30C268 70 196 120 214 200s96 84 88 170-40 70-30 130",
     woods: 0.2,
@@ -196,9 +196,9 @@ export class Front {
       "title",
       `<div class="fp-sheet">
         <h1 class="fp-mark">Keepfall</h1>
-        <p class="fp-sub">Twelve castles, two roads, and a great deal of powder</p>
+        <p class="fp-sub">${capital(inWords(EVERY_SIEGE.length))} castles, two roads, and a great deal of powder</p>
         <nav class="fp-nav">
-          <button data-do="road" data-first><b>${begun ? on : "Begin the march"}</b><span>${over ? `Both roads, with ${sealsWon(m)} of ${EVERY_SIEGE.length * 3} seals` : begun ? `Next: ${next.name}` : "A campaign in twelve short sieges"}</span></button>
+          <button data-do="road" data-first><b>${begun ? on : "Begin the march"}</b><span>${over ? `Both roads, with ${sealsWon(m)} of ${EVERY_SIEGE.length * 3} seals` : begun ? `Next: ${next.name}` : `A campaign in ${inWords(EVERY_SIEGE.length)} short sieges`}</span></button>
           <button data-do="today"><b>Today's siege</b><span>${o.today.done ? o.today.best : o.today.line}</span></button>
           <button data-do="skirmish"><b>Skirmish</b><span>A full match against a castle of your choosing</span></button>
           <button data-do="online"><b>Against a friend</b><span>The same match, two screens</span></button>

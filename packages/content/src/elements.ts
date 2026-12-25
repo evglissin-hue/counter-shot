@@ -94,10 +94,50 @@ export function bucketAt(y: number): number {
 }
 
 // ---------------------------------------------------------------------------
+// Smoke
+
+/** The cells smoke lies in: the valley and both castles, 4 m a side (VALLEY_GRID's ground, rounded up). */
+export const SMOKE_GRID = { x0: -96, z0: -208, cell: 4, nx: 48, nz: 67 } as const;
+
+/**
+ * Smoke lies over the field in cells: how thick it is in each, 0 to 255. Every gun that fires and every burst leaves a
+ * little, whatever burns near the ground feeds it as long as it burns, a tower that comes down raises a bank of dust, and
+ * a smoke shell makes a wall of it. The wind carries it, it spreads, it thins. The rules and the page read the same numbers: what is hidden from you is hidden from
+ * a crew, and a tier of quality changes only how it looks.
+ */
+export const SMOKE = {
+  /** Ticks between its steps: six a second. */
+  every: 10,
+  /** The share of it that is gone each step (half of it in 11 s; twice as fast in the rain), and the share of the wind's speed it goes at. */
+  thin: 0.0105,
+  drift: 0.7,
+  /** The share of a cell's smoke that goes to its neighbours along each axis every step, wind or no wind. */
+  spread: 0.012,
+  /** It lies whole up to the first of these heights (m over the ground) and is gone at the second. */
+  top: [4.5, 9] as [number, number],
+  /** Thin smoke hides next to nothing: of a thickness t it is t * t / (t + this) that counts. */
+  veil: 40,
+  /** What counts of it, times the metres of it a look goes through, from which nothing is seen: about 8 m at 150. */
+  blind: 950,
+  /** What a gun leaves before its muzzle, and what a burst leaves (a shell's: a wider one more, by its radius, `most` at the most), once. */
+  muzzle: { longGun: 34, mortar: 38, chainShot: 30, swivel: 14 } as Record<WeaponKind, number>,
+  burst: 60,
+  most: 200,
+  /** Stone that comes down with a tower or a keep and goes to dust: so much a cubic metre, and how dark it is (0 pale, 1 soot). */
+  dust: 24,
+  dusk: 0.22,
+  /** What a piece at full blaze gives a step, if it burns lower than `low` m over the ground (none from twice that). */
+  fire: 1.7,
+  low: 7,
+  /** A smoke shell: how long its pot burns, how far round it (m) it makes smoke, how much a step at the middle, and how long it takes to die down. */
+  shell: { seconds: 28, reach: 11, give: 45, dying: 6 },
+} as const;
+
+// ---------------------------------------------------------------------------
 // Rounds
 
-/** Which of its rounds a gun fires (the fire input's `round`): 0 its ordinary one, 1 the other, if it has one. */
-export type Round = 0 | 1;
+/** Which of its rounds a gun fires (the fire input's `round`): 0 its ordinary one, 1 or 2 the others it has (ROUNDS, in order). */
+export type Round = 0 | 1 | 2;
 
 export interface RoundDef {
   name: string;
@@ -105,16 +145,27 @@ export interface RoundDef {
   blurb: string;
   /** The building of the castle's that must be working for it. */
   needs: BuildingKind;
-  /** Charges and ticks of reload it takes on top of the ordinary round's. */
+  /** Charges and ticks of reload it takes on top of the ordinary round's (less than nothing: it takes fewer). */
   powder: number;
   reload: number;
 }
 
-/** The other round of the guns that have one: the long gun's shot heated in a Foundry's furnace, the mortar's shell filled with pitch at a Powder Mill. */
-export const ROUNDS: Partial<Record<WeaponKind, RoundDef>> = {
-  longGun: { name: "Hot shot", blurb: "Red from the furnace: it lodges in timber and lights it", needs: "foundry", powder: 2, reload: 120 },
-  mortar: { name: "Fire shell", blurb: "Pitch and tow: it breaks no stone and lights what burns", needs: "mill", powder: 0, reload: 0 },
+/**
+ * The other rounds of the guns that have any: the long gun's shot heated in a Foundry's furnace; the mortar's shell filled
+ * with pitch at a Powder Mill, and one filled with wet straw and saltpetre.
+ */
+export const ROUNDS: Partial<Record<WeaponKind, readonly RoundDef[]>> = {
+  longGun: [{ name: "Hot shot", blurb: "Red from the furnace: it lodges in timber and lights it", needs: "foundry", powder: 2, reload: 120 }],
+  mortar: [
+    { name: "Fire shell", blurb: "Pitch and tow: it breaks no stone and lights what burns", needs: "mill", powder: 0, reload: 0 },
+    { name: "Smoke shell", blurb: "Wet straw and saltpetre: no gun lays on what it cannot see", needs: "mill", powder: -4, reload: -5 * 60 },
+  ],
 };
+
+/** A gun's other round by its number (1 or 2), or undefined: its ordinary one, or one it does not have. */
+export function roundDef(weapon: WeaponKind, round: number): RoundDef | undefined {
+  return round > 0 ? ROUNDS[weapon]?.[round - 1] : undefined;
+}
 
 // ---------------------------------------------------------------------------
 // Hard ground

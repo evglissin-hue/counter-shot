@@ -26,6 +26,8 @@ export interface HintCtx {
   canVolley: boolean;
   gold: number;
   building: boolean;
+  /** The sergeant spends the gold here, on what you say comes first (not: you buy by hand). */
+  purse: boolean;
   /** There is something to do at the war table now. */
   tableDue: boolean;
 }
@@ -53,7 +55,8 @@ const HINTS: Hint[] = [
   { id: "round", keys: ["R"], touchKeys: ["Tap"], touchText: "the gun you are at for its other round", text: "the other round", uses: 2, when: (c) => c.view === "sight" && c.round && c.t > 6 },
   { id: "volley", keys: ["F"], text: "a volley where that fell", uses: 2, when: (c) => c.view === "sight" && c.shows.volley && c.canVolley && !c.touch },
   { id: "eye", keys: ["C"], text: "hold for the mason's eye", uses: 2, when: (c) => c.view === "sight" && c.shows.eye && c.t > 3 && !c.touch },
-  { id: "build", keys: ["B"], text: "build", uses: 1, when: (c) => c.shows.build && c.gold >= 160 && !c.building && c.t > 5 && !c.touch },
+  { id: "build", keys: ["B"], text: "build", uses: 1, when: (c) => c.shows.build && !c.purse && c.gold >= 160 && !c.building && c.t > 5 && !c.touch },
+  { id: "purse", keys: ["B"], touchKeys: ["Tap"], touchText: "men, guns or walls: what the gold goes to", text: "what the gold goes to first", uses: 2, when: (c) => c.shows.build && c.purse && c.t > 24 },
   { id: "table", keys: ["Tab"], text: "the war table", uses: 1, when: (c) => c.view === "sight" && c.shows.army && c.tableDue && c.t > 14 && !c.touch },
   { id: "zoom", keys: ["Right mouse"], text: "look closer", uses: 2, when: (c) => c.view === "sight" && c.shots >= 2 && c.gun !== "mortar" && c.locked },
 ];

@@ -26,6 +26,11 @@ export const REGISTER = {
   gangClear: 20,
   gangTicks: 40 * 60,
   gangCost: 60,
+  /** They carry planks: a gang on its way gets over a step of this much, up or down (m); one that has not come to its bridge after this many ticks gives it up, for others to try. */
+  gangPlanks: 2.4,
+  gangLost: 90 * 60,
+  /** With every bridge down, how often (ticks) two of the men who stand waiting take one up, if nobody of their side has. */
+  gangCall: 4 * 60,
   /** The AI (from a Knight up): a salvo when this many enemy men stand on a mark, or on its wall mark when its own waves are within `wallNear` m of it. */
   aiSalvoMen: 6,
   aiWallNear: 30,

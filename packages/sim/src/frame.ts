@@ -13,6 +13,7 @@ export const enum ProjectileKind {
   Grape = 3, // grapeshot pellet
   Hot = 4, // 3.7: long gun shot, red from the furnace
   Fire = 5, // 3.7: mortar shell full of pitch
+  Smoke = 6, // 3.7: mortar shell full of wet straw
 }
 
 /** Projectiles: [kind, shot id, x, y, z, radius, vx, vy, vz]. A shot id matches its Muzzle event. */
@@ -158,6 +159,8 @@ export const enum EventKind {
   Flare = 40,
   /** 3.7: [kind, x, y, z, speed (m/s; negative off water)]: a round shot skipped. */
   Skip = 41,
+  /** 3.7: [kind, x, y, z, reach]: a smoke shell burst, and lies there smoking. */
+  Smoke = 42,
 }
 export const EVENT_STRIDE = 5;
 
@@ -218,6 +221,8 @@ export interface FrameData {
   /** 3.7: what burns (FIRE_STRIDE each). */
   fires: Float32Array;
   fireCount: number;
+  /** 3.7: the smoke, when it changed (null: as it was): two bytes for each cell of SMOKE_GRID, row by row (x inner): how thick it is, and how much of that is soot (0 to 255 each). */
+  smoke: Uint8Array | null;
 }
 
 /** Ragdoll body parts: capsule half-length (between sphere centres) and radius, in metres. */

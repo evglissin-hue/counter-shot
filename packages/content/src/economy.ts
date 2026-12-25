@@ -22,6 +22,17 @@ export const MATCH = {
   suddenReload: 0.6,
   /** Time is called here (25:00): the keep with more floors under its banner wins (see Match). */
   timeLimitTick: 25 * 60 * 60,
+  /**
+   * 3.7: how much truer and faster the guns nobody rides are served in an ordinary match (a siege of the march has its own:
+   * SiegeRules.keen, 1 unless given). At 1 some six of a wave of eight reach a gate nobody watches, at 1.25 some four, at
+   * 1.5 two, at 2 none: the gunner's own shots are to decide, so it is 1.
+   */
+  keen: 1,
+  /**
+   * 3.7: ticks a courtyard must be held to storm it in an ordinary match (a siege of the march: STORM.hold, 20 s). A castle
+   * with no men left still shells its own yard every 12 s: one good shell in 20 s, two or three in 30.
+   */
+  hold: 30 * 60,
 } as const;
 
 /**

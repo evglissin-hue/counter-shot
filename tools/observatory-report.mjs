@@ -448,6 +448,41 @@ function householdLines(f) {
   return out;
 }
 
+/**
+ * 3.7: fire. From the lines that carry totals.fire: over every castle of every match, the pieces that caught, burnt and were put
+ * out, the seconds it was alight, what of it burnt away, the shots with the other round, and how its gate first came open.
+ */
+function fireStats(all) {
+  const ms = all.filter((m) => m.totals?.fire);
+  if (!ms.length) return null;
+  const cs = ms.flatMap((m) => m.totals.fire);
+  const spread = (a) => ({ median: median(a), p25: quantile(a, 0.25), p75: quantile(a, 0.75), max: Math.max(...a) });
+  const mean = (f) => sum(cs.map(f)) / cs.length;
+  const open = cs.filter((f) => f.gateOpenAt !== null);
+  return {
+    n: ms.length,
+    castles: cs.length,
+    lit: spread(cs.map((f) => f.lit)),
+    ash: spread(cs.map((f) => f.ash)),
+    doused: spread(cs.map((f) => f.doused)),
+    alightSecs: spread(cs.map((f) => f.alightSecs)),
+    ashOf: { gate: mean((f) => f.ashOf.gate), storey: mean((f) => f.ashOf.storey), houses: mean((f) => f.ashOf.houses), machines: mean((f) => f.ashOf.machines) },
+    rounds: [mean((f) => f.rounds[0]), mean((f) => f.rounds[1])],
+    gates: { open: open.length, burnt: open.filter((f) => f.gateBurnt).length, at: open.length ? median(open.map((f) => f.gateOpenAt)) : NaN },
+  };
+}
+
+function fireLines(f) {
+  if (!f) return ["No line carries fire (a run from before 3.7's balance pass)."];
+  const sp = (x) => `${num(x.median, 0)} [${num(x.p25, 0)} to ${num(x.p75, 0)}] (most ${num(x.max, 0)})`;
+  return [
+    `Over ${f.castles} castles of ${f.n} matches, medians with the quartiles and the most: pieces that caught ${sp(f.lit)}, burnt away ${sp(f.ash)}, put out ${sp(f.doused)}; alight for ${sp(f.alightSecs)} s of the match.`,
+    `Burnt away a castle, mean: houses ${num(f.ashOf.houses, 1)}, keep floors ${num(f.ashOf.storey, 1)}, gate leaves ${num(f.ashOf.gate, 1)}, machines ${num(f.ashOf.machines, 1)}.`,
+    `Shots with the other round a castle, mean: hot shot ${num(f.rounds[0], 1)}, fire shells ${num(f.rounds[1], 1)}.`,
+    `Gates: ${f.gates.open} of ${f.castles} came open (median at ${Number.isFinite(f.gates.at) ? mmss(f.gates.at) : "n/a"}), ${f.gates.burnt} of them with fire at the leaves.`,
+  ];
+}
+
 function halfSample(m) {
   const half = m.result.tick / 120;
   let best = null;
@@ -582,7 +617,8 @@ function analyse(dir) {
   const falls = fallStats(all);
   const machines = machineStats(all);
   const household = householdStats(all);
-  return { run, all, decided, mirror, levels, header, targets, pairings, openings, prices, noResult, powder, falls, machines, household };
+  const fire = fireStats(all);
+  return { run, all, decided, mirror, levels, header, targets, pairings, openings, prices, noResult, powder, falls, machines, household, fire };
 }
 
 // ---------------------------------------------------------------- charts
@@ -968,6 +1004,7 @@ ${failedList}
 <section><h2>Falls</h2><ul>${fallLines(a.falls).map((l) => `<li>${esc(l)}</li>`).join("")}</ul><div class="small">Every structure that toppled or crushed (from the Topple and Crush events), over both castles; endings split as keep (felled) and keep (floors); hand shots by where they landed on the enemy keep. Lines from before 3.4 carry none of it.</div></section>
 <section><h2>Machines</h2><ul>${machineLines(a.machines).map((l) => `<li>${esc(l)}</li>`).join("")}</ul><div class="small">Each organ (bell, crane, signal mast) per castle: how long it was down, and the win rate of the side whose organ was down at 5:00 against the side whose was up; and the Spotter's Tower. Lines from before 3.5 carry none of it.</div></section>
 <section><h2>Household</h2><ul>${householdLines(a.household).map((l) => `<li>${esc(l)}</li>`).join("")}</ul><div class="small">Each castle's household (gun crews, masons, powder boys, keepers) per level pairing: people lost, seconds with the reserve at 0 and with a gun uncrewed, the crews' levels at the end and how often "who is replaced first" changed. Lines from before 3.6 carry none of it.</div></section>
+<section><h2>Fire</h2><ul>${fireLines(a.fire).map((l) => `<li>${esc(l)}</li>`).join("")}</ul><div class="small">What fire did to each castle's timber. Lines from before this block carry none of it.</div></section>
 <section><h2>Charts</h2>
 <figure><h3>Match length (T1)</h3>${length}<figcaption>Mirror matches with a result: ${mirrorDecided.length}. The shaded band is the median target.</figcaption></figure>
 <figure><h3>Endings by pairing (T2)</h3>${endings}<figcaption>All matches with a result, by who commanded castle 0 and castle 1.</figcaption></figure>
@@ -1009,6 +1046,7 @@ function buildSummary(a) {
     falls: a.falls,
     machines: a.machines,
     household: a.household,
+    fire: a.fire,
   };
 }
 
@@ -1034,6 +1072,9 @@ function buildMarkdown(a) {
   lines.push("");
   lines.push("Household", "");
   for (const l of householdLines(a.household)) lines.push(`- ${l}`);
+  lines.push("");
+  lines.push("Fire", "");
+  for (const l of fireLines(a.fire)) lines.push(`- ${l}`);
   lines.push("");
   return lines.join("\n");
 }

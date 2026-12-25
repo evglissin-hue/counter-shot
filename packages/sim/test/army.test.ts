@@ -130,3 +130,31 @@ test("the fallen stay as floor to walk on, and past the cap the oldest sink and 
   assert.ok(f.gone.length >= 8, "the frame reports who left");
   sim.free();
 });
+
+test("a man left on a stone that settled under him lets himself down and marches on; off a height nobody could, he does not", () => {
+  const sim = world();
+  const nav = sim.nav as unknown as { kind: Uint8Array; floor: Float32Array; topo: number };
+  // Three cells by three of a block's top, `up` m over the road, and him in the middle of it.
+  const heap = (x: number, z: number, up: number): Minion => {
+    sim.army!.spawnWave(1, CENTRE, 1, { x, z });
+    const m = upright(sim, 1).at(-1)!;
+    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
+      const c = navCell(m.x + i * 0.5, m.z + j * 0.5);
+      nav.kind[c] = NavKind.Rubble;
+      nav.floor[c] = m.y + up;
+    }
+    nav.topo++;
+    m.y += up;
+    return m;
+  };
+  const low = heap(-3, -100, 1.3), high = heap(4, -100, 3.4);
+  const from = [low.z, high.z], top = high.y;
+  let fell = 0;
+  run(sim, 6, () => {
+    if (low.state !== MinionState.Upright) fell++;
+  });
+  assert.equal(fell, 0, "he got down on his feet");
+  assert.ok(low.y < 0.6 && low.z > from[0] + 3, `he is down and on his way (y ${low.y.toFixed(2)}, ${(low.z - from[0]).toFixed(1)} m on)`);
+  assert.ok(high.state === MinionState.Upright && Math.abs(high.y - top) < 0.05 && Math.abs(high.z - from[1]) < 0.8, `the other stays where he is (y ${high.y.toFixed(2)})`);
+  sim.free();
+});

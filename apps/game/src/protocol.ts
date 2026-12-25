@@ -182,6 +182,9 @@ export interface MatchInfo extends RegisterInfo {
   stormHold: number;
   attackers: [number, number];
   defenders: [number, number];
+  /** 3.7: per castle: men in the ranks behind its gate, and whether they wait there (the enemy stands before it, and is the more). */
+  ranks: [number, number];
+  beset: [boolean, boolean];
   /** Each courtyard's garrison standing. */
   garrison: [number, number];
   /** 15:00 on: income doubled, reloads faster. */
@@ -242,6 +245,8 @@ export interface MatchInfo extends RegisterInfo {
    * Null without a household (the Practice range: every gun fires as a trained crew of two).
    */
   crews: Int8Array | null;
+  /** 3.7: which guns of this page's team would fire if their crews could see through the smoke: a bit for each emplacement (match order). */
+  blind: number;
   /**
    * 3.6: this page's castle's household (each station with its people, the reserve, who is replaced first), refreshed
    * every HOUSEHOLD_REPORT ticks; null on frames between (the page keeps the last) and without a household. The enemy's

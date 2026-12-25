@@ -28,6 +28,8 @@ import {
   inGatePassage,
   MID_Z,
   mirrorZ,
+  SALLY,
+  sallyPost,
   MUSTER,
   ROUTE_HALF,
   ROUTE_NAMES,
@@ -49,7 +51,7 @@ import { FLOW_INF, FLOW_REGION, FlowFields, type FieldSpec } from "./flow";
 import type { Fire } from "./fire";
 import type { Ladders } from "./ladders";
 import type { Gangs } from "./gangs";
-import { LocalFields } from "./local";
+import { LOCAL_INF, LocalFields } from "./local";
 import { Cause, MinionState, Role, isWorker, yawOf, type Minion, type Minions } from "./minions";
 import type { Specialists, Steer } from "./specialists";
 import { NAV_GRID, NavKind, navCell, navWalkable, type NavGrid } from "./nav";
@@ -103,6 +105,8 @@ export interface WaveOptions {
   ladder?: boolean;
   /** It musters inside its own courtyard (under attack) and defends it, then marches. */
   inside?: boolean;
+  /** 3.7: which barracks's it is when it musters inside (0 the first): each has a place of its own to form up in. */
+  nth?: number;
   /** 3.7: so many abreast, in place of WAVES.file. */
   file?: number;
 }
@@ -118,6 +122,8 @@ const BUCKET = 5;
 const CLIMB = 0.04;
 /** A floor this far below a minion's feet has dropped out from under it (m): it falls. */
 const DROP = 1.1;
+/** A worker so far (m) above or below the floor is still on his ladder: he goes no further until he is off it. */
+const ON_LADDER = 1.1;
 /** Ticks between looks for an enemy, staggered by id. */
 const LOOK_EVERY = 6;
 /** Facing turns by at most this much a tick (rad). */
@@ -194,6 +200,11 @@ export class Army {
   /** Per castle: its enemy's fighting minions inside its courtyard, and its own, as of this tick (minions on the walls do not count). */
   readonly attackers: [number, number] = [0, 0];
   readonly defenders: [number, number] = [0, 0];
+  /** 3.7: per castle: its enemy's fighting minions on the ground where its waves form up, before its gate; and whether its own wait behind the gate until they are the more (as of this tick). */
+  readonly before: [number, number] = [0, 0];
+  readonly beset: [boolean, boolean] = [false, false];
+  /** 3.7: per castle: its men in the ranks behind its gate as of this tick. */
+  readonly ranked: [number, number] = [0, 0];
   /** Waves sent so far (both teams, with the garrisons' and the masons' own). */
   waves = 0;
   /** Set by the world when it has ladders (matches). */
@@ -392,7 +403,7 @@ export class Army {
       if (inside) {
         const G = GARRISON.muster;
         const rank = Math.floor(k / G.file), file = k % G.file;
-        x = G.x + file * G.spacing + this.rng.range(-0.1, 0.1);
+        x = G.x + G.beside[(opts.nth ?? 0) % G.beside.length] + file * G.spacing + this.rng.range(-0.1, 0.1);
         z = mirrorZ(team, G.z - rank * G.spacing) + this.rng.range(-0.1, 0.1);
       } else {
         const rank = Math.floor(k / W.file), file = k % W.file;
@@ -516,6 +527,7 @@ export class Army {
     this.waveX.fill(0, 0, this.waves);
     this.waveZ.fill(0, 0, this.waves);
     this.attackers[0] = this.attackers[1] = this.defenders[0] = this.defenders[1] = 0;
+    this.before[0] = this.before[1] = 0;
     this.passage[0] = this.passage[1] = 0;
     const counted = new Int32Array(this.waves);
     for (const m of list) {
@@ -523,7 +535,11 @@ export class Army {
       if (!isWorker(m) && !onWall(m)) {
         for (let c = 0; c < 2; c++) {
           if (m.team !== c && inGatePassage(c, m.x, m.z)) this.passage[c]++;
-          if (!inCourtyard(c, m.x, m.z)) continue;
+          if (!inCourtyard(c, m.x, m.z)) {
+            const dx = m.x - MUSTER[c].x, dz = m.z - MUSTER[c].z;
+            if (m.team !== c && dx * dx + dz * dz <= SALLY.near * SALLY.near) this.before[c]++;
+            continue;
+          }
           if (m.team === c) this.defenders[c]++;
           else this.attackers[c]++;
         }
@@ -539,6 +555,8 @@ export class Army {
         this.waveN[m.wave]++;
       }
     }
+    for (const c of [0, 1] as const) this.beset[c] = this.order[c] !== Order.Push && this.pressed(c) && this.before[c] + this.passage[c] + this.attackers[c] >= this.defenders[c];
+    this.ranked[0] = this.ranked[1] = 0;
     if (this.nav.topo !== this.bridgeTopo) this.reroute(counted);
     this.countAims();
     for (const m of list) if (m.state === MinionState.Upright && m.wave >= 0) this.think(m, tick);
@@ -601,11 +619,23 @@ export class Army {
         mz = this.dir[1];
         speed = m.speed;
       } else {
+        if (this.climbOut(m, m.home, p.x, p.z)) return;
         action = Action.Stand;
         face = m.home === 0 ? DPI : 0;
       }
     } else if (m.role === Role.Defend && this.intruded(m.home)) {
       action = Action.Stand; // intruders inside but no way to them
+    } else if (m.role === Role.Defend && this.beset[m.home]) {
+      // 3.7: the enemy is before the gate and there are too few of us yet: into the ranks behind it.
+      const p = sallyPost(m.home, this.ranked[m.home]++);
+      if (this.local.steer(m.home, p.x, p.z, m.x, m.z, this.dir)) {
+        mx = this.dir[0];
+        mz = this.dir[1];
+        speed = m.speed;
+      } else {
+        action = Action.Stand;
+        face = m.home === 0 ? DPI : 0;
+      }
     } else {
       if (m.role === Role.Defend) {
         // The courtyard is clear: the wave marches.
@@ -668,11 +698,15 @@ export class Army {
         mx = this.dir[0];
         mz = this.dir[1];
         speed = m.speed * unit.charge;
-      } else if (this.backToField(m, f)) {
-        mx = this.dir[0];
-        mz = this.dir[1];
-        speed = m.speed;
-      } else action = Action.Stand;
+      } else {
+        const D = this.flow.dist[f], on = (c: number) => D[c] < FLOW_INF;
+        if (this.wayBack(m, on)) {
+          mx = this.dir[0];
+          mz = this.dir[1];
+          speed = m.speed;
+        } else if (this.clamber(m, on, MARCH.letDown, 0)) return; // left on a stone that settled under him
+        else action = Action.Stand;
+      }
     } else if (f >= 0 && this.flow.dir(f, m.x, m.z, this.dir)) {
       const ux = this.dir[0], uz = this.dir[1];
       const own = f < 6 && fieldTeam(f) === m.team;
@@ -714,7 +748,8 @@ export class Army {
         mx = this.dir[0];
         mz = this.dir[1];
         speed = m.speed;
-      } else action = Action.Stand;
+      } else if (this.climbOut(m, m.team, p.x, rz)) return;
+      else action = Action.Stand;
     } else action = Action.Stand;
     this.move(m, mx, mz, speed, face, action, speed > 0 ? f : -1);
   }
@@ -737,16 +772,43 @@ export class Army {
   }
 
   /**
-   * A man on a cell his march field cannot reach the goal from: the way (into
-   * this.dir) to the middle of the nearest cell within MARCH.cutOffSearch m
-   * that it can, and that he can walk to in a straight line (cells scanned in
-   * a fixed order, the first of the nearest wins). False when there is none.
+   * A man boxed in by heaps, every way on deeper or higher than a step: he lets himself down, or pulls himself up, no more
+   * than so far at a time, to the nearest cell that leads on (`on`). False when there is none, or his own does.
    */
-  private backToField(m: Minion, f: number): boolean {
+  clamber(m: Minion, on: (cell: number, x: number, z: number) => boolean, down: number, up: number): boolean {
+    const c = navCell(m.x, m.z);
+    if (c < 0 || on(c, m.x, m.z) || !this.wayBack(m, on, down, up)) return false;
+    this.move(m, this.dir[0], this.dir[1], m.speed * 0.5, NaN, Action.Walk, -1, down, up);
+    return true;
+  }
+
+  /**
+   * A man on his way to a point of his own castle that his cell is cut off from: walled in by a tower that was built up
+   * round him, on the roof of a house that was put up under him, between two heaps. He takes the ladder: over whatever it is,
+   * to the nearest cell that leads on. A worker goes up or down first, and on when he is there. False: he is not cut off, or
+   * no ladder is long enough.
+   */
+  climbOut(m: Minion, castle: number, gx: number, gz: number): boolean {
+    const L = this.local, dy = m.y - this.surface(m.x, m.z, navCell(m.x, m.z));
+    if (isWorker(m) && (dy > ON_LADDER || dy < -ON_LADDER)) {
+      this.move(m, 0, 0, 0, NaN, Action.Walk);
+      return true;
+    }
+    if (!L.covers(castle, m.x, m.z) || L.cost(castle, gx, gz, gx, gz) >= LOCAL_INF) return false;
+    return this.clamber(m, (_c, x, z) => L.cost(castle, gx, gz, x, z) < LOCAL_INF, MARCH.ladder, MARCH.ladder);
+  }
+
+  /**
+   * A man on a cell that does not lead on: the way (into this.dir) to the
+   * middle of the nearest cell within MARCH.cutOffSearch m that does (`on`),
+   * and that he can walk to in a straight line (cells scanned in a fixed
+   * order, the first of the nearest wins). False when there is none. With
+   * `down` and `up`, a line that asks that much of him at a step will do.
+   */
+  private wayBack(m: Minion, on: (cell: number, x: number, z: number) => boolean, down = 0, up = 0): boolean {
     const G = NAV_GRID;
     const c = navCell(m.x, m.z);
     if (c < 0) return false;
-    const D = this.flow.dist[f];
     const ci = c % G.nx, cj = (c - ci) / G.nx;
     const k = Math.floor(MARCH.cutOffSearch / G.cell);
     const r2 = (MARCH.cutOffSearch / G.cell) * (MARCH.cutOffSearch / G.cell);
@@ -757,9 +819,8 @@ export class Army {
         if (d2 > r2 || d2 >= bd) continue;
         const i = ci + di, j = cj + dj;
         if (i < 0 || j < 0 || i >= G.nx || j >= G.nz) continue;
-        const n = j * G.nx + i;
-        if (D[n] >= FLOW_INF) continue;
-        if (!this.walkLine(m.x, m.z, G.x0 + (i + 0.5) * G.cell, G.z0 + (j + 0.5) * G.cell)) continue;
+        const n = j * G.nx + i, x = G.x0 + (i + 0.5) * G.cell, z = G.z0 + (j + 0.5) * G.cell;
+        if (!on(n, x, z) || !this.walkLine(m.x, m.z, x, z, down, up)) continue;
         bd = d2;
         best = n;
       }
@@ -833,9 +894,10 @@ export class Army {
    * goes (or `face`), and keep its feet on the floor. Masons and ladder crews
    * walk with it too. A marching man passes his march field: refused on both
    * axes, he steps instead towards the neighbouring cell he can step to that
-   * is cheapest on it.
+   * is cheapest on it. With `down` and `up` he may let himself down or pull
+   * himself up as far as that.
    */
-  move(m: Minion, mx: number, mz: number, speed: number, face: number, action: Action, field = -1) {
+  move(m: Minion, mx: number, mz: number, speed: number, face: number, action: Action, field = -1, down = 0, up = 0) {
     const c = navCell(m.x, m.z);
     let sx = 0, sz = 0;
     const bi = this.bucketI(m.x), bj = this.bucketJ(m.z);
@@ -874,12 +936,12 @@ export class Army {
     const x0 = m.x, z0 = m.z;
     const nx = x0 + vx / 60, nz = z0 + vz / 60;
     if (c >= 0) {
-      if (this.canStep(c, nx, nz)) {
+      if (this.canStep(c, nx, nz, down, up)) {
         m.x = nx;
         m.z = nz;
       } else {
-        if (this.canStep(c, nx, z0)) m.x = nx;
-        else if (this.canStep(c, x0, nz)) m.z = nz;
+        if (this.canStep(c, nx, z0, down, up)) m.x = nx;
+        else if (this.canStep(c, x0, nz, down, up)) m.z = nz;
         // A slide along an axis he hardly moves on (a way straight at a refused cell, no sideways part) is no way on: he steps instead.
         const sdx = m.x - x0, sdz = m.z - z0, want = speed / 60;
         if (field >= 0 && want > 0 && sdx * sdx + sdz * sdz < want * want * 0.0625) this.sidestep(m, c, field, want);
@@ -897,6 +959,8 @@ export class Army {
     // Feet on the floor: ease over steps up onto a deck or a heap.
     const nc = navCell(m.x, m.z);
     const want = this.surface(m.x, m.z, nc);
+    // (Let down by his hands, he drops the last of it. A worker has his ladder: see climbOut.)
+    if (down > 0 && m.y > want + DROP && !isWorker(m)) m.y = want + DROP * 0.95;
     const dy = want - m.y;
     m.y = dy > CLIMB ? m.y + CLIMB : dy < -CLIMB ? m.y - CLIMB : want;
     m.action = action;
@@ -1138,6 +1202,13 @@ export class Army {
     return t;
   }
 
+  /** 3.7: does the enemy stand in numbers where castle c's waves form up, with a way out of its courtyard open? They form up inside then. */
+  pressed(c: 0 | 1): boolean {
+    if (SALLY.press <= 0 || this.before[c] < SALLY.press) return false;
+    const p = sallyPost(c, 0);
+    return this.flow.at(routeField(c, 1), p.x, p.z) < FLOW_INF;
+  }
+
   /** Are enemy fighting men in castle c's courtyard or its gate passage? */
   private intruded(c: number): boolean {
     return this.attackers[c] > 0 || this.passage[c] > 0;
@@ -1289,8 +1360,8 @@ export class Army {
     return null;
   }
 
-  /** Can you walk in a straight line from a to b on the nav grid (half-metre samples)? */
-  walkLine(ax: number, az: number, bx: number, bz: number): boolean {
+  /** Can you walk in a straight line from a to b on the nav grid (half-metre samples)? With `down` and `up`, letting yourself down or pulling yourself up as far as that at a step. */
+  walkLine(ax: number, az: number, bx: number, bz: number, down = 0, up = 0): boolean {
     const dx = bx - ax, dz = bz - az;
     const len = dsqrt(dx * dx + dz * dz);
     const steps = Math.ceil(len / 0.5);
@@ -1298,7 +1369,7 @@ export class Army {
     for (let s = 1; s <= steps; s++) {
       const c = navCell(ax + (dx * s) / steps, az + (dz * s) / steps);
       if (c === prev) continue;
-      if (c < 0 || !this.nav.passable(prev, c)) return false;
+      if (c < 0 || !this.nav.passable(prev, c, down, up)) return false;
       prev = c;
     }
     return true;
@@ -1340,7 +1411,7 @@ export class Army {
   }
 
   /** May a minion standing in cell c step to (x, z)? Corners are passed only round an open side. */
-  canStep(c: number, x: number, z: number): boolean {
+  canStep(c: number, x: number, z: number, down = 0, up = 0): boolean {
     const d = navCell(x, z);
     if (d === c) return true;
     if (d < 0) return false;
@@ -1350,9 +1421,9 @@ export class Army {
     if (ci !== di && (c - ci) / nx !== (d - di) / nx) {
       // Diagonal: through one of the two cells beside both.
       const a = c - ci + di, b = d - di + ci;
-      return (nav.passable(c, a) && nav.passable(a, d)) || (nav.passable(c, b) && nav.passable(b, d));
+      return (nav.passable(c, a, down, up) && nav.passable(a, d, down, up)) || (nav.passable(c, b, down, up) && nav.passable(b, d, down, up));
     }
-    return nav.passable(c, d);
+    return nav.passable(c, d, down, up);
   }
 
   /** The nearest upright enemy minion (any kind) within r of a point, or null: for masons on the lookout. */

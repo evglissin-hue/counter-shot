@@ -149,7 +149,7 @@ const WORDS: Array<[RegExp, string | ((m: RegExpExecArray) => string) | null, (0
   [/^The enemy gate is repaired/, "They have hung a new gate.", 1, "gate"],
   [/^Enemy ladder on your wall/, "Ladder on the wall!", 3, "foes"],
   [/^Your ladder is up/, "Our ladder is up.", 1],
-  [/^Storming their courtyard/, "We are in their yard. Hold it twenty seconds and it is ours.", 3],
+  [/^Storming their courtyard(?:: hold it for (\d+) s)?/, (m) => `We are in their yard. Hold it ${{ "20": "twenty", "30": "thirty" }[m[1]] ?? m[1] ?? "some"} seconds and it is ours.`, 3],
   [/^Your storm was beaten off/, "They threw us out. We will go again.", 2],
   [/^Your courtyard is being stormed/, "They are in the courtyard!", 3],
   [/^Storm beaten off/, "That is them out. Shut the door.", 2],

@@ -43,7 +43,7 @@ Its seals (first, second, and the time for the third): magazine 6 and 3 shells, 
 
 - `front.ts`: the pages (title, road, brief, end, skirmish, pause). `field.ts`: all the page shows at the guns. `voice.ts` and `beats.ts`: what the sergeant says, and when; `reword()` turns the match's old notes into his words or drops them. `hints.ts`: one key at a time, gone once used. `charge.ts`: the mortar's charge as an arc round the sight. `progress.ts` and `today.ts`: what is kept in the browser. `march.css`: paper, ink and one red. The faces are IM Fell English and Barlow Semi Condensed, served from the build (no outside font host).
 - F is the volley in one press: a mark where your last shot fell and every gun that bears on it. T still only marks.
-- The build menu is a page of the ledger by your purse, with the battle in view. It lists only what can be had: one row for the next empty place on the wall, one for the second mortar, upgrades once there is a foundry.
+- The sergeant spends the gold (version 34; "Three words for the gold" below). Bought by hand (a switch in the settings), the build menu is a page of the ledger by your purse, with the battle in view. It lists only what can be had: one row for the next empty place on the wall, one for the second mortar, upgrades once there is a foundry.
 - The war table is the overview drawn as a hand coloured map; orders, roads and repairs lie on it, and the household is a muster roll at its side.
 - The three seals lie under the order while you fight: wax while it is still yours to keep, a dotted ring for one still to be done, faint once lost.
 - The title turns slow plates of two AI castles at war.
@@ -105,18 +105,19 @@ Measured against version 31 in software rendering, the same six places: at Low 1
 
 To hear from the owner: is it nicer, and is anything too much? Is the war table calm enough now, and are the red arrows clear? Does the first load feel longer? Does it still run smoothly on the M3 at High, and on the phone?
 
-## The dry year (version 33)
+## The dry year (versions 33 and 34)
 
 The owner's word (December 24): "continue with the further game development". That is the next milestone of phase 3, fire (`docs/phase-3/07-elements.md` has the rules and what differs from the spec), and a way to teach it: a second road.
 
-**Why a second road.** The first eight sieges end where they should, and fire in the middle of them would have meant a ninth thing to learn in a row of eight. So the dry year is a sheet of its own behind the first: four castles, three new things, and a last siege where all of it comes the other way. It opens when the first road is walked. Somebody who knows his guns may ride ahead ("Ride ahead all the same" at its foot); the first road keeps his place.
+**Why a second road.** The first eight sieges end where they should, and fire in the middle of them would have meant a ninth thing to learn in a row of eight. So the dry year is a sheet of its own behind the first: five castles, four new things (smoke came with version 34), and a last siege where all of it comes the other way. It opens when the first road is walked. Somebody who knows his guns may ride ahead ("Ride ahead all the same" at its foot); the first road keeps his place.
 
 | | Siege | Light | New | Order |
 |---|---|---|---|---|
 | IX | The Timber Yard | harvest | hot shot | Burn forty-five of his timbers |
 | X | Ninepins | high summer | the ball that skips | Knock down seventy of his men |
 | XI | The Chandlery | moonlight | the fire shell | Burn seventy timbers in her yard |
-| XII | The Red Dame | red dusk, then rain | fire, coming the other way | Topple her keep or storm her courtyard |
+| XII | The Open Meadow (version 34) | dawn | the smoke shell | Get your men into her courtyard |
+| XIII | Rook's Hearth (in version 33: The Red Dame) | red dusk, then rain | fire, coming the other way | Topple her keep or storm her courtyard |
 
 **How it is kept simple.**
 
@@ -125,6 +126,8 @@ The owner's word (December 24): "continue with the further game development". Th
 - A count (timbers, men) is a bar under the order that also shows, paler, what is alight now and will count by itself: so you see when to stop shooting and watch.
 - The sergeant points at what is left to burn when the count stands still.
 - Fire is in every other battle too (a shell may set a roof alight; a Knight throws fire at yours), but nothing is said about it until something of yours burns.
+- The Open Meadow gives you one gun, a mortar, and it is loaded with smoke: nothing in that siege is won by hitting anybody. A company walks up the road every 24 s and the only question is whether their three swivels can see it.
+- Smoke is in every other battle too, from every gun and burst. A crew of ours that cannot see for it has a puff across its badge, and the sergeant says once what that means.
 
 **How it looks** (`apps/game/src/render/fire.ts`, `fireLogic.ts`): each burning timber has flames along it by its size and how hard it burns, leaning with the wind; sparks and smoke by the heat of the whole fire, not by the piece; the big fires light the walls round them. Timber blackens from the first minute, glows in its cracks and stays black where it was saved. All of it from the simulation's own state, so a replay burns the same way.
 
@@ -135,9 +138,24 @@ Stand-ins, as above (three to eight seeds each):
 | The Timber Yard | 3 to 5 shots, 0:49 to 1:14 | |
 | Ninepins | 18 to 29 shots, 1:20 to 2:29 | |
 | The Chandlery | 11 to 14 shells, 2:06 to 2:50 | |
-| The Red Dame | | in three fights as she is now or nearly: a Knight won one (6:57), lost one (4:44) and had not finished one at 12:00; between nothing and 85 of our timbers burnt. Too few to call it balanced |
+| The Open Meadow | ten smoke shells and 44 men lost, 2:29 (one seed on the final rules); with nobody at the mortar no company got in by 4:00, 96 men lost | |
+| Rook's Hearth | | in three fights as she is now or nearly: a Knight won one (6:57), lost one (4:44) and had not finished one at 12:00; between nothing and 85 of our timbers burnt. Too few to call it balanced |
 
-To hear from the owner: is a yard on fire worth watching, and is it clear what to shoot at next? Do the two rounds need more than a flame on the badge? Is the Red Dame a fair end?
+To hear from the owner: is a yard on fire worth watching, and is it clear what to shoot at next? Do the two rounds need more than a flame on the badge? Is Rook's Hearth a fair end? Is it clear that the meadow is about hiding your men, and is it satisfying with nothing to hit?
+
+## Three words for the gold (version 34)
+
+The owner, December 25: "i think building aspects are a bit overwhelming right now". What was asked of a player with a purse, all of it while somebody shot at him: five kinds of building on eight places, each with its own places it may stand on, three kinds of gun for three places and a second mortar, eight upgrades, four sides of a keep, powder by the keg, five kinds of repairs to switch on and off, and who is replaced first in a household of twenty.
+
+What is asked of him now is one word: **men, guns or walls**. It stands by the purse, at the guns and at the war table alike; B goes round the three, or a click or a tap says it. The sergeant spends the gold as it comes on the next thing that word stands for, and says what he is saving for ("next, a powder mill at 160"), with a line under the word that fills as the gold comes in. He puts a ruin back before he builds a new one of its kind, keeps the powder coming, tells each new barracks what to send (sappers from the second, muskets from the third), keeps the masons off what can wait while the purse is light (never, if the walls come first), and replaces first the people the word is about. Every list ends with everything, so the gold never lies about and nobody can choose wrongly, only differently.
+
+- The lists: `packages/content/src/purse.ts` (`PURSE`, data). Who carries them out: `apps/game/src/march/purse.ts` (pure, `purse.test.ts`). He sends nothing a player could not send, so a replay and a match against a friend know nothing of him.
+- The war table is down to two questions, what they do and which way they go. The masons' five switches, the muster roll and the empty places in the rack are gone from it.
+- Men come first unless he is told otherwise: a second barracks is worth more than anything later. A siege in which our castle sends nobody (The Mason Lord) asks only guns or walls.
+- The Long Winter, where gold comes in, teaches the word and not the price list; its seal for building five things (which now happens by itself) is one for a hundred of his men knocked down.
+- A captain who would rather do it all himself has "Buy by hand" in the settings: the ledger on B, the masons, the household and the empty places are back as they were.
+
+To hear from the owner: is one word enough to feel that the castle is yours? Is it clear what each word brings? Should the sergeant also change the word by himself when the castle is in trouble?
 
 ## Found and fixed on the way
 
