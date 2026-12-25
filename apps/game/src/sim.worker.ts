@@ -549,7 +549,7 @@ function tick(advanceMs = -1) {
   // After M5: which guns are knocked out, and for how long yet.
   const out = new Int16Array(sim.emplacements.length * 2);
   sim.mounts.report(sim.tick, out);
-  const transfer: Transferable[] = [out.buffer, frame.stones.buffer, frame.projectiles.buffer, frame.chains.buffer, frame.minions.buffer, frame.parts.buffer, frame.settled.buffer, frame.gone.buffer, frame.events.buffer, frame.ladders.buffer, frame.works.buffer, frame.plots.buffer, frame.kegs.buffer, frame.fires.buffer];
+  const transfer: Transferable[] = [out.buffer, frame.stones.buffer, frame.projectiles.buffer, frame.chains.buffer, frame.minions.buffer, frame.parts.buffer, frame.settled.buffer, frame.gone.buffer, frame.events.buffer, frame.ladders.buffer, frame.works.buffer, frame.plots.buffer, frame.kegs.buffer, frame.fires.buffer, frame.engines.buffer];
   if (frame.smoke) transfer.push(frame.smoke.buffer);
   const info = matchInfo();
   if (info) transfer.push(info.guns.buffer, info.earned.buffer, info.barracks.buffer, info.arms.buffer);
@@ -659,7 +659,7 @@ async function handle(msg: ToWorker) {
           if (input.kind === "mark") practiceReg.makeMark(Team.Player, input.emplacement, sim.tick);
           else if (input.kind === "salvo") practiceReg.salvo(Team.Player, input.mark, input.mortar === true, sim.tick);
           else practiceManned = input.emplacement >= 0 && input.emplacement < ASHWRIGHT_EMPLACEMENTS.length ? input.emplacement : -1;
-        } else if (sim && (input.kind === "fire" || input.kind === "minions")) sim.queue(sim.tick, input);
+        } else if (sim && (input.kind === "fire" || input.kind === "loose" || input.kind === "minions")) sim.queue(sim.tick, input);
         break;
       }
       case "net":

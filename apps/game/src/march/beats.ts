@@ -16,6 +16,8 @@ export interface Fall {
   y: number;
   /** How many shots have come down. */
   n: number;
+  /** Phase 5: how the stone was going when a trebuchet's sling was let go (degrees above the level); NaN: nobody did. */
+  let?: number;
 }
 
 export interface BeatCtx {
@@ -36,6 +38,11 @@ export interface BeatCtx {
   skipped: number;
   /** The captain buys by hand (else the sergeant spends the gold: purse.ts). */
   hand: boolean;
+  /**
+   * Phase 5, where great stones are counted: how many lie beside your engine, how many of theirs have come to you, and what
+   * was fetched since the last look (once): one of theirs for you, one of yours for them, one the stream keeps, one dug up.
+   */
+  heap?: { mine: number; gave: number; just: "ours" | "theirs" | "stream" | "dug" | null };
   /** Seconds since a beat was said (-1: not yet). */
   since: (id: string) => number;
 }
@@ -70,7 +77,47 @@ const MORTAR: Beat[] = [
   { id: "m-right", often: true, prio: 1, again: 1500, when: (c) => !!c.fall && c.fall.weapon === "mortar" && c.fall.right > 7 && Math.abs(c.fall.over) <= 9, say: ["Good distance. Come left.", "Left a little more."] },
 ];
 
+/** Phase 5: a trebuchet: first the moment, which is the harder half, then the weight. */
+const slung = (c: BeatCtx) => (c.fall && c.fall.weapon === "trebuchet" ? c.fall : null);
+const TREB: Beat[] = [
+  { id: "t-none", often: true, times: 3, prio: 2, again: 4000, when: (c) => !!slung(c) && Number.isNaN(slung(c)!.let), say: ["Nobody let go of the sling. Press again while the arm is coming over.", "It slipped off by itself. The second press is yours, captain."] },
+  { id: "t-soon", often: true, prio: 1, again: 1500, when: (c) => (slung(c)?.let ?? 0) > 62, say: ["Too soon. That went up, not out.", "Up, and nearly down on our own heads. Wait for the green.", "Early. Let it come over the top."] },
+  { id: "t-late", often: true, prio: 1, again: 1500, when: (c) => !!slung(c) && slung(c)!.let! < 22 && slung(c)!.over < -6, say: ["Late. That went in flat and short.", "You held on to that one."] },
+  { id: "t-short", often: true, prio: 1, again: 1500, when: (c) => !!slung(c) && slung(c)!.let! >= 22 && slung(c)!.let! <= 62 && slung(c)!.over < -7, say: ["Well slung, and short. More in the box.", "Short. Another ton of stones."] },
+  { id: "t-over", often: true, prio: 1, again: 1500, when: (c) => !!slung(c) && slung(c)!.over > 7, say: ["Over the top. Less in the box.", "Long. Take a few out."] },
+  { id: "t-left", often: true, prio: 1, again: 1500, when: (c) => !!slung(c) && slung(c)!.right < -5 && Math.abs(slung(c)!.over) <= 7, say: ["Good distance. Lever her right.", "A hand to the right."] },
+  { id: "t-right", often: true, prio: 1, again: 1500, when: (c) => !!slung(c) && slung(c)!.right > 5 && Math.abs(slung(c)!.over) <= 7, say: ["Good distance. Lever her left.", "A hand to the left."] },
+];
+
 export const BEATS: Record<string, Beat[]> = {
+  // The lean year: no powder, and grandmother's engines.
+  patience: [
+    { id: "hello", when: (c) => c.t > 0.6, prio: 2, ms: 6500, say: "Hold fire and we fill the box. The heavier it is, the farther she throws." },
+    { id: "t-line", when: (c) => c.t > 8.5 && c.shots === 0, prio: 2, ms: 6500, say: "The line across the grass is where that weight throws. Put it on a tower, and let go." },
+    { id: "t-press", when: (c) => c.t > 16 && c.shots === 0, prio: 1, say: "Then watch the stone. Press again as it comes up over, and she lets it go." },
+    { id: "one", when: (c) => done(c) === 1, prio: 3, tone: "good", say: "My grandmother did that for a living, captain. The other one, if you please." },
+    { id: "t-wait", when: (c) => c.shots === 1 && c.idle > 6, prio: 0, say: "They are winding her down again. It takes as long as it takes." },
+    ...TREB,
+  ],
+  bucket: [
+    { id: "hello", when: (c) => c.t > 0.6, prio: 2, ms: 6500, say: "Hold to wind it, let go to loose. The farther back it goes, the farther they fly." },
+    { id: "b-lead", when: (c) => c.t > 12, prio: 1, say: "They are three seconds in the air. Throw at where the men will be by then." },
+    { id: "b-wall", when: (c) => c.t > 32, prio: 1, say: "Catch them on the bridges, captain. Under the wall a bucket cannot reach them." },
+    { id: "b-ladder", when: (c) => c.t > 46, prio: 2, say: "One of Master Rung's best, coming up the middle. Never mind the ladder. Mind who is carrying it." },
+    { id: "b-two", when: (c) => c.t > 68, prio: 2, say: "Both flanks now. There is a bucket on each tower, so you need not choose." },
+    { id: "b-many", when: (c) => c.t > 94, prio: 2, say: "Two dozen up the middle, shoulder to shoulder. I could not have asked them nicer." },
+    { id: "bell", when: (c) => !!siege(c) && siege(c)!.need - done(c) <= 30 && siege(c)!.need - done(c) > 0, prio: 2, say: "Half a minute to the bell." },
+  ],
+  stones: [
+    { id: "hello", when: (c) => c.t > 0.6, prio: 2, ms: 6500, say: "She has eight good stones and we have two. What lands on our grass is ours, captain." },
+    { id: "s-first", when: (c) => c.t > 10 && c.shots === 0, prio: 1, say: "Her engine is down by the stream, and her keep is behind it. Either would do." },
+    { id: "s-ours", when: (c) => c.heap?.just === "ours", often: true, times: 4, prio: 2, tone: "good", say: ["That one is ours now. Very good of her.", "Another for the heap. She is too kind.", "Roll it over here, lads. Same address.", "We shall run out of places to put them."] },
+    { id: "s-last", when: (c) => c.heap?.mine === 0, prio: 2, say: "That was the last of them. Now we wait for the post." },
+    { id: "s-stream", when: (c) => c.heap?.just === "stream", prio: 1, say: "In the stream. Nobody is going in after that." },
+    { id: "s-dug", when: (c) => c.heap?.just === "dug", prio: 1, say: "They have dug one up out of the field. It is not her best work, but it will fly." },
+    { id: "one", when: (c) => siege(c)?.honours[0] === 1, prio: 2, tone: "good", say: "Her engine is on its side! Half a minute before they have it up again." },
+    ...TREB.filter((b) => b.id !== "t-none"),
+  ],
   daily: [
     // One of these each day, in turn.
     { id: "hello", when: (c) => c.t > 0.6, prio: 2, say: ["One castle, captain, and nobody counting but the whole valley.", "Fewest shots wins. It is our powder, so I would be obliged.", "Everybody in the valley gets this one today. Let us not be last.", "The same castle for everyone, and the same wind. No excuses.", "A short day's work, if you aim it right."] },
@@ -218,6 +265,7 @@ const MUTED: Record<string, readonly string[]> = {
   daily: ["That is their "],
   chandler: ["That was their "],
   ember: ["That was their powder mill."],
+  stones: ["That is their "],
 };
 export const muted = (id: string | null, text: string): boolean => !!id && !!MUTED[id.split(":")[0]]?.some((m) => text.startsWith(m));
 

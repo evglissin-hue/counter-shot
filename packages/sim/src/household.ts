@@ -85,8 +85,10 @@ import {
   GUN_HITS,
   HOUSEHOLD,
   HOUSEHOLD_NAMES,
+  isEngine,
   keepDoor,
   keeperPost,
+  MUSTER,
   personName,
   PLOTS,
   POWDER,
@@ -737,7 +739,8 @@ export class Household {
       this.emit(EventKind.HouseholdUp, team, si, k, person);
       return true;
     }
-    const door = keepDoor(team);
+    // (Phase 5: an engine's come out by the gate, as the companies do.)
+    const door = st.kind === StationKind.Gun && isEngine(this.emplacements[st.index].weapon) ? MUSTER[team] : keepDoor(team);
     const m = this.spawn(team, door.x, d.terrain.heightAt(door.x, door.z), door.z, team === 0 ? 3.141592653589793 : 0, Action.Walk, si, k);
     seat.minion = m.id;
     seat.state = SeatState.Walking;

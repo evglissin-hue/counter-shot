@@ -17,6 +17,9 @@ const EVERY = 5;
 const MAX_DASHES = 48;
 /** The wind mark's radius (m). */
 const WIND_RING = 1.3;
+/** Phase 5: points along the line where a weight throws, and how far to either side of the bearing it runs (rad). */
+const REACH_POINTS = 41;
+const REACH_HALF = 0.13;
 
 function flatMaterial(hex: number, opacity: number, order: number): THREE.MeshBasicNodeMaterial {
   const m = new THREE.MeshBasicNodeMaterial();
@@ -54,6 +57,11 @@ export class MortarAim {
   private windRing = new THREE.Group();
   private windLine!: THREE.Mesh;
   private windLinePos = new Float32Array(12);
+  /** Phase 5: a trebuchet's reach: a chalk line across the field, up the walls and over them, where what is in the box throws; what lies behind something shows through it, faintly. */
+  private reachGeo = [new THREE.BufferGeometry(), new THREE.BufferGeometry()];
+  private reachPos = [new Float32Array(REACH_POINTS * 2 * 3), new Float32Array(REACH_POINTS * 2 * 3)];
+  private reach: THREE.Mesh[] = [];
+  private reached = { shown: false, x: 0, z: 0, dx: 0, dz: 0, far: 0, wait: 0 };
   private mats: THREE.Material[] = [];
   private geos: THREE.BufferGeometry[] = [];
 
@@ -184,6 +192,48 @@ export class MortarAim {
     this.windLine.frustumCulled = false;
     this.windLine.visible = false;
     this.root.add(this.windLine);
+
+    const ri: number[] = [];
+    for (let i = 0; i < REACH_POINTS - 1; i++) ri.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 2, i * 2 + 1, i * 2 + 3);
+    this.reachGeo.forEach((g, i) => {
+      g.setIndex(ri);
+      g.setAttribute("position", new THREE.BufferAttribute(this.reachPos[i], 3));
+      this.geos.push(g);
+    });
+    // Chalk over a dark edge; behind a wall the same, fainter.
+    const edge = flatMaterial(0x07090b, 0.5, 21), seen = flatMaterial(0xfff3cf, 1, 22), hidEdge = flatMaterial(0x07090b, 0.28, 20), hid = flatMaterial(0xfff3cf, 0.5, 20);
+    hid.depthTest = hidEdge.depthTest = false;
+    this.mats.push(edge, seen, hidEdge, hid);
+    for (const [m, order, wide] of [[hidEdge, 20, 1], [hid, 21, 0], [edge, 22, 1], [seen, 23, 0]] as const) {
+      const mesh = new THREE.Mesh(this.reachGeo[wide], m);
+      mesh.renderOrder = order;
+      mesh.frustumCulled = false;
+      mesh.visible = false;
+      this.reach.push(mesh);
+      this.root.add(mesh);
+    }
+  }
+
+  /** Phase 5: the line `far` metres out from (x, z) about the unit direction (dx, dz), lying on whatever stands there (`top`). Null hides it. */
+  setReach(r: { x: number; z: number; dx: number; dz: number; far: number } | null, top: (x: number, z: number) => number) {
+    const L = this.reached;
+    for (const m of this.reach) m.visible = !!r;
+    if (!r) {
+      L.shown = false;
+      return;
+    }
+    // Laid again when it moves, and now and then for what has come down since.
+    if (L.shown && L.x === r.x && L.z === r.z && Math.abs(L.dx - r.dx) < 1e-4 && Math.abs(L.dz - r.dz) < 1e-4 && Math.abs(L.far - r.far) < 0.1 && --L.wait > 0) return;
+    Object.assign(L, { shown: true, x: r.x, z: r.z, dx: r.dx, dz: r.dz, far: r.far, wait: 40 });
+    const [p, q] = this.reachPos, w = 0.16 + r.far * 0.0026, v = w + 0.05 + r.far * 0.0014;
+    for (let i = 0; i < REACH_POINTS; i++) {
+      const a = (i / (REACH_POINTS - 1) - 0.5) * 2 * REACH_HALF, c = Math.cos(a), s = Math.sin(a);
+      const ux = r.dx * c + r.dz * s, uz = r.dz * c - r.dx * s;
+      const x = r.x + ux * r.far, z = r.z + uz * r.far, y = top(x, z) + 0.16;
+      p.set([x - ux * w, y, z - uz * w, x + ux * w, y, z + uz * w], i * 6);
+      q.set([x - ux * v, y - 0.02, z - uz * v, x + ux * v, y - 0.02, z + uz * v], i * 6);
+    }
+    for (const g of this.reachGeo) (g.getAttribute("position") as THREE.BufferAttribute).needsUpdate = true;
   }
 
   /**

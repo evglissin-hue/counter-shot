@@ -21,7 +21,7 @@ import { CASTLE_SHAPE } from "./castle";
 import { PLOTS } from "./buildings";
 import { keepDoor, powderFoot } from "./powder";
 import { mirrorZ } from "./siege";
-import type { Emplacement, WeaponKind } from "./weapons";
+import { isEngine, type Emplacement, type WeaponKind } from "./weapons";
 
 /** The kinds of station, in their fixed order (StationKind numbers them everywhere: the sim, the page, hashes). */
 export type StationName = "gun" | "mason" | "boy" | "bell" | "mast" | "spotter";
@@ -138,6 +138,9 @@ export const CREW_POSTS: Record<WeaponKind, [[number, number], [number, number]]
   chainShot: [[-1.1, -1.7], [1.7, -1.7]],
   mortar: [[-1.2, -0.2], [1.4, -0.5]],
   swivel: [[-0.7, -1.5], [0.7, -1.5]],
+  // (At the winch either side of a trebuchet's frame, clear of the arm, the box and the stone; behind a catapult's.)
+  trebuchet: [[-3.0, -5.1], [3.0, -5.1]],
+  catapult: [[-1.6, -1.7], [1.6, -1.7]],
 };
 
 /** A gun's post for a seat, in the world (x, z): its frame turned by the emplacement's base yaw. The height is the gun's floor (sim: mountFloor). */
@@ -179,7 +182,12 @@ export function keeperPost(castle: number, kind: StationKind.Bell | StationKind.
 /** Where a replacement is hoisted up to a post from (world x, z): a gun's powder foot, the bell tower's courtyard side, the keep's door, the spotter's tower's courtyard side. */
 export function postFoot(castle: number, kind: StationKind, e: Emplacement | null, plot = 0): { x: number; z: number } {
   const T = CASTLE_SHAPE.half;
-  if (kind === StationKind.Gun && e) return powderFoot(e);
+  if (kind === StationKind.Gun && e) {
+    if (!isEngine(e.weapon)) return powderFoot(e);
+    // Phase 5: beside its winch, on the side of the road.
+    const a = crewPostXZ(e, 0), b = crewPostXZ(e, 1), p = Math.abs(a.x) < Math.abs(b.x) ? a : b;
+    return { x: p.x + (p.x > e.x ? 0.8 : -0.8), z: p.z };
+  }
   if (kind === StationKind.Bell) return { x: castle === 0 ? T - 3.54 : -T + 3.54, z: mirrorZ(castle, T - 3.54) };
   if (kind === StationKind.Spotter) {
     const p = PLOTS[plot];
@@ -213,7 +221,7 @@ export function personName(first: number, last: number): string {
 
 /** What a seat is called in a note ("layer of the long gun", "mason", "bell ringer"). `weapon` names a gun's weapon. */
 export function seatTitle(kind: StationKind, seat: number, weapon?: WeaponKind): string {
-  const gun: Record<WeaponKind, string> = { longGun: "the long gun", mortar: "the mortar", chainShot: "the chain shot", swivel: "the swivel" };
+  const gun: Record<WeaponKind, string> = { longGun: "the long gun", mortar: "the mortar", chainShot: "the chain shot", swivel: "the swivel", trebuchet: "the trebuchet", catapult: "the catapult" };
   switch (kind) {
     case StationKind.Gun:
       return `${seat === 0 ? "layer" : "loader"} of ${weapon ? gun[weapon] : "a gun"}`;

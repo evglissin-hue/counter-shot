@@ -18,6 +18,8 @@ export interface HintCtx {
   /** The gun you are at (null: an empty place, or a gun off its wheels). */
   gun: WeaponKind | null;
   loaded: boolean;
+  /** Phase 5: a trebuchet's arm is coming over, its stone still in the sling. */
+  swinging?: boolean;
   shots: number;
   guns: number;
   shows: SiegeShows;
@@ -50,7 +52,10 @@ const HINTS: Hint[] = [
   { id: "take", keys: ["Click"], text: "take the gun", uses: Infinity, must: true, when: (c) => c.view === "sight" && !c.locked && !c.touch && !c.pad && !c.keys && !c.noMouse },
   { id: "nomouse", keys: ["W A S D", "Space"], text: "aim, and fire: the mouse is not to be had here", uses: 4, must: true, when: (c) => c.view === "sight" && !c.locked && !c.touch && !c.pad && c.noMouse && c.loaded },
   { id: "charge", keys: ["Hold", "let go"], touchKeys: ["Hold"], touchText: "the red button to charge, let go to fire", text: "charge, and fire", uses: 3, must: true, when: (c) => c.view === "sight" && c.gun === "mortar" && c.loaded && (c.locked || c.touch || c.keys) },
-  { id: "fire", keys: ["Mouse", "Click"], touchKeys: ["Drag"], touchText: "to aim", text: "aim, and fire", uses: 3, must: true, when: (c) => c.view === "sight" && c.gun !== null && c.gun !== "mortar" && c.loaded && (c.locked || c.touch || c.keys) },
+  { id: "fill", keys: ["Hold", "let go"], touchKeys: ["Hold"], touchText: "the red button to fill the box, let go to pull the pin", text: "fill the box, and pull the pin", uses: 2, must: true, when: (c) => c.view === "sight" && c.gun === "trebuchet" && c.loaded && (c.locked || c.touch || c.keys) },
+  { id: "sling", keys: ["Press"], touchKeys: ["Tap"], touchText: "again as the stone comes over", text: "again as the stone comes over: that lets it go", uses: 3, must: true, when: (c) => c.view === "sight" && c.gun === "trebuchet" && c.swinging === true },
+  { id: "wind", keys: ["Hold", "let go"], touchKeys: ["Hold"], touchText: "the red button to wind it, let go to loose", text: "wind the rope, and loose", uses: 2, must: true, when: (c) => c.view === "sight" && c.gun === "catapult" && c.loaded && (c.locked || c.touch || c.keys) },
+  { id: "fire", keys: ["Mouse", "Click"], touchKeys: ["Drag"], touchText: "to aim", text: "aim, and fire", uses: 3, must: true, when: (c) => c.view === "sight" && c.gun !== null && c.gun !== "mortar" && c.gun !== "trebuchet" && c.gun !== "catapult" && c.loaded && (c.locked || c.touch || c.keys) },
   { id: "guns", keys: ["1", "2", "3"], text: "change guns", uses: 2, when: (c) => c.view === "sight" && c.shows.rack && c.guns > 1 && c.t > 8 && !c.touch },
   { id: "round", keys: ["R"], touchKeys: ["Tap"], touchText: "the gun you are at for its other round", text: "the other round", uses: 2, when: (c) => c.view === "sight" && c.round && c.t > 6 },
   { id: "volley", keys: ["F"], text: "a volley where that fell", uses: 2, when: (c) => c.view === "sight" && c.shows.volley && c.canVolley && !c.touch },
@@ -58,7 +63,7 @@ const HINTS: Hint[] = [
   { id: "build", keys: ["B"], text: "build", uses: 1, when: (c) => c.shows.build && !c.purse && c.gold >= 160 && !c.building && c.t > 5 && !c.touch },
   { id: "purse", keys: ["B"], touchKeys: ["Tap"], touchText: "men, guns or walls: what the gold goes to", text: "what the gold goes to first", uses: 2, when: (c) => c.shows.build && c.purse && c.t > 24 },
   { id: "table", keys: ["Tab"], text: "the war table", uses: 1, when: (c) => c.view === "sight" && c.shows.army && c.tableDue && c.t > 14 && !c.touch },
-  { id: "zoom", keys: ["Right mouse"], text: "look closer", uses: 2, when: (c) => c.view === "sight" && c.shots >= 2 && c.gun !== "mortar" && c.locked },
+  { id: "zoom", keys: ["Right mouse"], text: "look closer", uses: 2, when: (c) => c.view === "sight" && c.shots >= 2 && c.gun !== "mortar" && c.gun !== "catapult" && c.locked },
 ];
 
 const KEY = "keepfall.known";

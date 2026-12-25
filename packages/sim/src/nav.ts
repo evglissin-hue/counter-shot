@@ -21,7 +21,7 @@
 // comparisons, and a fixed order everywhere.
 
 import { MID_Z, STREAM, stoneBounds, streamOffset, streamSlope, streamWidth, type BridgeSite, type CastleLayout } from "@keepfall/content";
-import { dsqrt } from "@keepfall/core";
+import { dcos, dsin, dsqrt } from "@keepfall/core";
 import type { CastleSim } from "./castleSim";
 import { TERRAIN_GRID } from "./frame";
 import type { Terrain } from "./terrain";
@@ -229,6 +229,8 @@ export class NavGrid {
   /** 3.7: 1 for cells something burns in: shut until it is out. */
   private burns: Uint8Array;
   private burning: number[] = [];
+  /** Phase 5: 1 for cells an engine stands on: shut for good. */
+  private shut: Uint8Array | null = null;
 
   constructor(castle: CastleSim, terrain: Terrain) {
     this.castle = castle;
@@ -451,6 +453,23 @@ export class NavGrid {
     this.settled.delete(id);
   }
 
+  /** Phase 5: a machine stands here (its middle, the way it faces, half its width, how far it goes before and behind): men go round it. The next update sees it. */
+  close(x: number, z: number, yaw: number, half: number, front: number, back: number) {
+    const shut = (this.shut ??= new Uint8Array(this.nx * this.nz));
+    const s = dsin(yaw), c = dcos(yaw), g = NAV_GRID, reach = half + (front > back ? front : back);
+    const i0 = Math.floor((x - reach - g.x0) / g.cell), i1 = Math.floor((x + reach - g.x0) / g.cell);
+    const j0 = Math.floor((z - reach - g.z0) / g.cell), j1 = Math.floor((z + reach - g.z0) / g.cell);
+    for (let j = j0 < 0 ? 0 : j0; j <= j1 && j < this.nz; j++)
+      for (let i = i0 < 0 ? 0 : i0; i <= i1 && i < this.nx; i++) {
+        const dx = g.x0 + (i + 0.5) * g.cell - x, dz = g.z0 + (j + 0.5) * g.cell - z;
+        const along = dx * s + dz * c, across = dx * c - dz * s;
+        if (along > front || along < -back || across > half || across < -half) continue;
+        const k = j * this.nx + i;
+        shut[k] = 1;
+        this.mark(k);
+      }
+  }
+
   /** 3.7: the cells something burns in now (in order, each once): nobody walks there until it is out. The next update looks at what changed. */
   setFire(cells: readonly number[]) {
     if (!cells.length && !this.burning.length) return;
@@ -573,7 +592,7 @@ export class NavGrid {
         blocked = true;
       }
     }
-    if (this.burns[c]) blocked = true;
+    if (this.burns[c] || (this.shut && this.shut[c])) blocked = true;
     const kind = blocked ? NavKind.Blocked : water ? NavKind.Water : steep ? NavKind.Steep : raised ? (rubble ? NavKind.Rubble : NavKind.Raised) : NavKind.Ground;
     if (this.kind[c] !== kind || this.floor[c] !== floor) {
       this.kind[c] = kind;

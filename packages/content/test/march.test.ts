@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { allowedOn, bucketAt, buildLayout, DAILY_KINDS, DAILY_PAR, dailyDay, dailyId, dailySiege, dayNumber, DRY, EVERY_SIEGE, FIRE, fuelOf, GAME_LAYOUT, marchSiege, PLOTS, ROADS, ROUNDS, ruinPieces, SIEGES, MATCH_EMPLACEMENTS, OUR_CLOTH, structureList, tinder } from "@keepfall/content";
+import { allowedOn, bucketAt, buildLayout, DAILY_KINDS, DAILY_PAR, dailyDay, dailyId, dailySiege, dayNumber, DRY, ENGINE_SLOT, EVERY_SIEGE, FIRE, fuelOf, GAME_LAYOUT, isEngine, marchSiege, MATCH_EMPLACEMENTS, OUR_CLOTH, PLOTS, ROADS, ROUNDS, ruinPieces, SIEGES, SLOTS_PER_CASTLE, structureList, tinder } from "@keepfall/content";
 
 const layout = buildLayout(1, GAME_LAYOUT);
 
@@ -47,10 +47,12 @@ test("every siege's castle can be built: a gun you ride, guns its slots take, bu
     const r = s.rules;
     assert.ok(r.guns[1][s.ride], `${s.id}: you start at an empty place`);
     for (const c of [0, 1] as const) {
-      assert.equal(r.guns[c].length, 8, s.id);
+      assert.ok(r.guns[c].length === 8 || r.guns[c].length === SLOTS_PER_CASTLE, s.id);
       r.guns[c].forEach((w, slot) => {
-        const e = MATCH_EMPLACEMENTS.find((x) => x.id === (c === 1 ? slot : 8 + slot))!;
-        if (w && e.empty) assert.ok(e.allowed?.includes(w), `${s.id}: ${w} on slot ${slot}`);
+        const e = MATCH_EMPLACEMENTS.find((x) => x.id === (c === 1 ? slot : SLOTS_PER_CASTLE + slot))!;
+        // (An engine cannot be bought: a siege puts one on its own ground, or a catapult on a tower's top.)
+        if (w && isEngine(w)) assert.ok(slot === ENGINE_SLOT || (w === "catapult" && [2, 3, 6].includes(slot)), `${s.id}: ${w} on slot ${slot}`);
+        else if (w && e.empty) assert.ok(e.allowed?.includes(w), `${s.id}: ${w} on slot ${slot}`);
       });
       const plots = new Set<number>();
       for (const b of r.buildings[c]) {
@@ -143,7 +145,7 @@ test("four years of days: each can be built, has its goal in it, and is not the 
     const s = dailySiege(d), r = s.rules;
     assert.ok(r.guns[1][s.ride], `${d}: an empty place to start at`);
     for (const c of [0, 1] as const) r.guns[c].forEach((w, slot) => {
-      const e = MATCH_EMPLACEMENTS.find((x) => x.id === (c === 1 ? slot : 8 + slot))!;
+      const e = MATCH_EMPLACEMENTS.find((x) => x.id === (c === 1 ? slot : SLOTS_PER_CASTLE + slot))!;
       if (w) assert.ok(e.empty ? e.allowed?.includes(w) : e.weapon === w, `${d}: ${w} on ${slot}`);
     });
     for (const c of [0, 1] as const) {

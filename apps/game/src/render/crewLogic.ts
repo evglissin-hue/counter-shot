@@ -8,7 +8,7 @@
 // on the platform's strip each side of the carriage (level 1), the rest stand on the floor (level 0). The gun's props
 // (powder box, garland, shell crate) stand in the gun's rest frame, so a gun that has turned moves the places men fetch from.
 
-import { CREW_POSTS, type WeaponKind } from "@keepfall/content";
+import { CREW_POSTS, isEngine, type WeaponKind } from "@keepfall/content";
 import { smooth01 } from "./recoilLogic";
 
 // --- the table: splits and places ---------------------------------------------------------------------------
@@ -103,7 +103,43 @@ export const PLACES: Record<WeaponKind, Places> = {
     gunnerReady: post("swivel", 0),
     pushZ: 0,
   },
+  // The engines (phase 5): `box` is where the winch is, `ammo` where the stones lie, `boxAt` behind the winch and `ammoAt` by the stones.
+  trebuchet: {
+    box: [2.34, -5.3],
+    ammo: [4.3, -4.6],
+    boxAt: [2.34, -6.8],
+    ammoAt: [3.6, -5.6],
+    frontR: [-4.2, -6.9, 0],
+    frontL: [4.2, -6.9, 0],
+    rest: [post("trebuchet", 0), post("trebuchet", 1)],
+    gunnerReady: post("trebuchet", 0),
+    pushZ: 0,
+  },
+  catapult: {
+    box: [1.06, -2.65],
+    ammo: [1.95, -1.1],
+    boxAt: [1.62, -2.6],
+    ammoAt: [1.5, -1.5],
+    frontR: [-1.9, -1.6, 0],
+    frontL: [1.9, -1.6, 0],
+    rest: [post("catapult", 0), post("catapult", 1)],
+    gunnerReady: post("catapult", 0),
+    pushZ: 0,
+  },
 };
+
+/** The engines' reload: they watch it swing, wind it down again, load it, stand clear. The page turns the winch and lays the arm by the same table (engines.ts). */
+export const ENGINE_SPLITS = {
+  trebuchet: { swing: [0, 0.25], wind: [0.25, 0.84], load: [0.84, 0.95], ready: [0.95, 1] },
+  catapult: { swing: [0, 0.14], wind: [0.14, 0.62], load: [0.62, 0.94], ready: [0.94, 1] },
+} as const;
+/** Turns of the winch from an arm at rest to one drawn down. */
+export const WINCH_TURNS = { trebuchet: 7, catapult: 6 } as const;
+/** How far down the arm has been wound at a stage of the reload, 0 (as it came to rest) to 1 (drawn down and held). */
+export function wound(kind: "trebuchet" | "catapult", stage: number): number {
+  const [a, b] = ENGINE_SPLITS[kind].wind;
+  return smooth01((stage - a) / (b - a)) * 0.35 + clamp01((stage - a) / (b - a)) * 0.65;
+}
 
 /** The sight camera: behind the pivot and above it (metres), and the cone round its view's centre, with the band below the crosshair, that nobody may stand in (radians). */
 export const SIGHT = { back: 3.2, up: 1.1, azimuth: 0.11, below: 0.3, above: 0.08 };
@@ -767,6 +803,57 @@ function swivelCrew(g: CrewGun, out: Figure[], men: number) {
 }
 
 /**
+ * An engine's two men: while it swings they stand back and look up; they wind it down again, each at his end of the winch
+ * (a trebuchet's stand behind its wheels and haul the handles down, hand over hand; a catapult's turn a crank); the loader
+ * brings the stones; then both go back to their posts. With one man he winds, and then loads.
+ */
+function engineCrew(g: CrewGun, out: Figure[], men: number) {
+  const kind = g.kind === "trebuchet" ? "trebuchet" : "catapult", big = kind === "trebuchet";
+  const P = PLACES[kind], S = ENGINE_SPLITS[kind], s = g.stage;
+  for (let i = 0; i < men; i++) {
+    const f = out[i], side = i === 0 ? -1 : 1, mine = (p: readonly [number, number]): Place => [p[0] * side, p[1], 0];
+    reset(f, i);
+    const rest = P.rest[i], back = i === 0 ? P.frontR : P.frontL, work = mine(P.boxAt), loads = i === men - 1;
+    const facing = big ? 0 : faceTo(work[0], work[1], 0, work[1]), up = faceTo(back[0], back[1], 0, 0);
+    track([key(0, rest, up), key(S.swing[1] * 0.35, back, up, -0.16), key(S.swing[1], back, up, -0.16), key(S.wind[0] + 0.03, work, facing, 0.12), key(S.wind[1], work, facing, 0.12), ...(loads ? [key(S.load[0] + (S.load[1] - S.load[0]) * 0.45, mine(P.ammoAt), faceTo(P.ammoAt[0] * side, P.ammoAt[1], P.ammo[0] * side, P.ammo[1]), 0.5)] : []), key(S.load[1], rest, 0), key(1, rest, 0)], s, f, 0);
+    if (inWin(s, S.wind[0] + 0.03, S.wind[1])) {
+      const a = wound(kind, s) * WINCH_TURNS[kind] * Math.PI * 2, x = P.box[0] * side;
+      if (big) {
+        // Eight handles to a wheel: one hand hauls its own down while the other reaches up for the next.
+        const grip = (u: number, o: V3) => {
+          const k = u - Math.floor(u), down = k < 0.7 ? k / 0.7 : 1 - (k - 0.7) / 0.3, t = lerp(2.05, 3.35, sm(down));
+          set3(o, x, 1.9 + Math.sin(t) * 1.22, P.box[1] + Math.cos(t) * 1.22);
+        };
+        const u = (a * 8) / (Math.PI * 2) / 2;
+        grip(u, f.hl);
+        grip(u + 0.5, f.hr);
+        f.hl[0] += 0.1;
+        f.hr[0] -= 0.1;
+        f.lean = 0.14 + 0.14 * strokes(u * 2 - Math.floor(u * 2), 1);
+        f.crouch = 0.05 + 0.1 * strokes(u * 2 - Math.floor(u * 2), 1);
+      } else {
+        const t = a * side + (side > 0 ? 0.6 : 0);
+        set3(f.hl, x, 0.95 + Math.sin(t) * 0.5, P.box[1] + Math.cos(t) * 0.5);
+        set3(f.hr, x, 0.95 + Math.sin(t) * 0.42, P.box[1] + Math.cos(t) * 0.42);
+        f.lean = 0.24 + Math.cos(t) * 0.12;
+        f.crouch = 0.08 - Math.sin(t) * 0.06;
+      }
+      f.hw = 1;
+    } else if (loads && inWin(s, S.load[0], S.load[1])) {
+      const u = win(s, S.load);
+      if (u > 0.3 && u < 0.92) {
+        chest(f, 0.42, lerp(0.75, 1.05, sm((u - 0.3) / 0.3)), _v);
+        bothHands(f, _v[0], _v[1], _v[2], 0.14);
+        if (!big) {
+          f.carry = BALL;
+          set3(f.cp, _v[0], _v[1] + 0.06, _v[2]);
+        }
+      }
+    }
+  }
+}
+
+/**
  * Pose a gun's crew: fills `out` (at least two figures) with `g.men` men (0 to 2) and returns how many there are. With two,
  * the layer is the figure 0 and the loader the figure 1; with one he does the work of both. `out` positions are in the
  * gun's frame, y from its floor.
@@ -776,6 +863,7 @@ export function poseCrew(g: CrewGun, out: Figure[]): number {
   if (men === 0) return 0;
   posing = g;
   if (g.kind === "longGun" || g.kind === "chainShot") (men === 2 ? longTwo : longOne)(g, out);
+  else if (isEngine(g.kind)) engineCrew(g, out, men);
   else if (g.kind === "mortar") mortarCrew(g, out, men);
   else swivelCrew(g, out, men);
   posing = null;

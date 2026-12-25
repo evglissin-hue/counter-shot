@@ -44,6 +44,8 @@ const LORDS: Record<string, number> = {
   "Goodwife Taper": ARMS.star,
   "Lady Honor Pryce": ARMS.eye,
   "Dame Ember Rook": ARMS.crescent,
+  // The lean year: a man who builds upwards.
+  "Squire Tobias Loft": ARMS.chevron,
 };
 const OTHERS = [ARMS.saltire, ARMS.cross, ARMS.star, ARMS.crescent, ARMS.pale, ARMS.eye, ARMS.key, ARMS.coins, ARMS.chevron, ARMS.waves];
 

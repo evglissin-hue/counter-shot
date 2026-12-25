@@ -4,7 +4,7 @@
 // world enters as an input tagged with its tick, so a session is just its
 // inputs and replays the same on every machine.
 
-import { BUDGET, BUILDING_KINDS, castleOfEmp, FIRE, MID_Z, PLOTS, roundDef, sectionOf, GUN_HITS, HOUSEHOLD, isKeepPiece, MATCH_EMPLACEMENTS, PRACTICE_BUILDINGS, SKIP, SMOKE, STREAM, WEAPONS, weaponOf, type BuildingKind, type BurstDef, type CastleLayout, type Emplacement, type Round, type WeaponDef } from "@keepfall/content";
+import { BUDGET, BUILDING_KINDS, castleOfEmp, FIRE, HEAP, isEngine, MID_Z, PLOTS, roundDef, sectionOf, GUN_HITS, HOUSEHOLD, isKeepPiece, MATCH_EMPLACEMENTS, PRACTICE_BUILDINGS, SKIP, SMOKE, STREAM, WEAPONS, weaponOf, type BuildingKind, type BurstDef, type CastleLayout, type Emplacement, type Round, type WeaponDef } from "@keepfall/content";
 import { dsqrt, hashBytes, hashString, hex8, Rng } from "@keepfall/core";
 import { aimDir, clampAim, muzzle } from "./aim";
 import { Army } from "./army";
@@ -14,6 +14,7 @@ import {
   CHAIN_STRIDE,
   EVENT_STRIDE,
   EventKind,
+  ENGINE_STRIDE,
   FIRE_STRIDE,
   KEG_STRIDE,
   LADDER_STRIDE,
@@ -29,6 +30,7 @@ import {
   TORN_TEAM,
 } from "./frame";
 import { Carriers } from "./carriers";
+import { Engines, type Thrown } from "./engines";
 import { Ladders } from "./ladders";
 import { Cause, isWorker, Minions, MinionState } from "./minions";
 import { Mounts } from "./mounts";
@@ -87,6 +89,8 @@ export type SandboxInput =
       /** 3.7: 1 or 2 for another of the gun's rounds (ROUNDS: hot shot; a fire shell, a smoke shell). It fires its ordinary one if the castle cannot make the other now, or the box cannot pay for it. */
       round?: Round;
     }
+  /** Phase 5: the second press of a trebuchet: let go of the sling, at the way its stone was going when the gunner pressed (rad above the level). */
+  | { kind: "loose"; emplacement: number; at: number }
   | { kind: "minions"; count: number };
 
 interface Shot {
@@ -109,6 +113,8 @@ interface Shot {
   skips: number;
   dips: number;
   rested: boolean;
+  /** Phase 5: ticks a great stone has lain still. */
+  still: number;
 }
 
 export interface SandboxOptions {
@@ -131,6 +137,8 @@ export interface SandboxOptions {
   sound?: boolean;
   /** 3.7: the tick it begins to rain (never, unless given). */
   rain?: number;
+  /** Phase 5: the great stones beside each castle's trebuchet, where they are counted (HEAP; else it never wants for one). */
+  stones?: [number, number];
 }
 
 const MAX_STONES = 12000;
@@ -178,6 +186,9 @@ export class SandboxSim {
   readonly household: Household | null;
   /** After M5: the masonry each gun stands on, and which guns are knocked out. */
   readonly mounts: Mounts;
+  /** Phase 5: the trebuchets and catapults of a battle that has any; and are its great stones counted? */
+  readonly engines: Engines | null;
+  private counted: boolean;
   /** Where each ball slot was before the last step (a shot's path through a gun, a chain's sweep). */
   private prevPos = new Float64Array(64 * 3);
   /** M3: which shot each ball slot carries now, what is known about each shot, and keep hits ([shot, castle] pairs) for the match to read. */
@@ -214,6 +225,7 @@ export class SandboxSim {
     plots: new Float32Array(16 * PLOT_STRIDE),
     kegs: new Float32Array(32 * KEG_STRIDE),
     fires: new Float32Array(640 * FIRE_STRIDE),
+    engines: new Float32Array(4 * ENGINE_STRIDE),
   };
   /** Whether the shot being fired now is an unmanned one, and its round (its Shot records them). */
   private firingAuto = false;
@@ -257,6 +269,14 @@ export class SandboxSim {
     this.minions.nav = this.nav;
     const emit = (k: EventKind, a: number, b: number, c: number, d: number) => this.event(k, a, b, c, d);
     this.mounts = new Mounts(this.castle, this.emplacements, emit);
+    this.counted = opts.stones !== undefined;
+    this.engines = this.emplacements.some((e) => isEngine(e.weapon) && !e.empty) ? new Engines(R, layout, this.emplacements, this.terrain, emit, opts.stones) : null;
+    if (this.engines) {
+      const en = this.engines;
+      this.mounts.floor = (emp) => en.floor(emp);
+      for (const f of en.footprints()) this.nav.close(f.x, f.z, f.yaw, f.half, f.front, f.back);
+      this.nav.update();
+    }
     this.army = opts.army ? new Army(this.minions, this.nav, this.castle, this.terrain, (hashString("army") ^ opts.seed) >>> 0, emit) : null;
     this.ladders = this.army ? new Ladders(R, this.castle.world, this.castle, this.terrain, this.minions, emit) : null;
     this.works = this.army ? new Works(this.minions, this.castle, this.terrain, this.army, this.nav, emit) : null;
@@ -326,6 +346,7 @@ export class SandboxSim {
   }
 
   free() {
+    this.engines?.free();
     this.castle.free();
   }
 
@@ -361,6 +382,11 @@ export class SandboxSim {
     this.household?.step(tick);
     this.structures?.step(tick);
     this.buttresses?.step(tick);
+    // Phase 5: the engines' own small worlds, and what leaves them this tick.
+    if (this.engines) {
+      for (const t of this.engines.step()) this.thrown(t);
+      if (this.counted) this.gather();
+    }
     this.terrain.rebuild();
     this.notePositions();
     this.castle.step();
@@ -388,10 +414,16 @@ export class SandboxSim {
       this.minions.spawnPatrol(this.rng.fork(`patrol${this.tick}`), input.count);
       return;
     }
+    if (input.kind === "loose") {
+      this.engines?.loose(input.emplacement, input.at);
+      return;
+    }
     const e = this.emplacements[input.emplacement];
     if (!e || e.empty || this.reload[e.id] > 0) return;
     // After M5: a knocked-out gun cannot fire until its crew has it back on its mount.
     if (!this.mounts.up(e.id)) return;
+    // Phase 5: nor an engine with nothing to throw.
+    if (this.engines?.stones(e.id) === 0) return;
     // 3.3: every shot burns powder from its gun's box: a box that cannot pay refuses the fire (no shot, no reload, no event).
     // 3.7: another round costs more, or less; a box that cannot pay for it fires the ordinary one.
     let round = this.roundFor(e, input.round);
@@ -419,6 +451,11 @@ export class SandboxSim {
     const own = input.reload !== undefined && input.reload > 0 ? input.reload : 1;
     this.reload[e.id] = (own !== 1 || rs !== 1 ? Math.round(w.reload * own * rs) : w.reload) + (other ? other.reload : 0);
     hh?.fired(e.id);
+    if (this.engines && isEngine(e.weapon)) {
+      // Phase 5: the pin is out; what it throws comes when the machine lets go of it (thrown).
+      this.engines.pull(e.id, a.yaw, charge * kick, input.auto === true);
+      return;
+    }
     const id = this.nextShot++;
     this.firingAuto = input.auto === true;
     this.firingRound = round;
@@ -444,6 +481,47 @@ export class SandboxSim {
         this.fireGrape(id, e, w, a.yaw, a.pitch, speed);
         break;
     }
+  }
+
+  /** Phase 5: what an engine let go of this tick comes into the match's world, where it was and as it went. */
+  private thrown(t: Thrown) {
+    const e = this.emplacements[t.emplacement], w = weaponOf(e), p = w.projectile;
+    const id = this.nextShot++;
+    this.firingAuto = t.auto;
+    this.firingRound = 0;
+    this.shotInfo.set(id, { emplacement: e.id, auto: t.auto, glanced: false, skips: 0, ended: -1 });
+    this.event(EventKind.Muzzle, e.id, id, t.auto ? 1 : 0, 0);
+    const one = e.weapon === "trebuchet";
+    const slots: number[] = [];
+    for (const b of t.bits) {
+      // (A catapult's stones do not leave the cup in step.)
+      const side = one ? 0 : w.spread * (this.pelletRng.next() * 2 - 1);
+      const slot = this.castle.fire(b.x, b.y, b.z, b.vx + b.vz * side, b.vy, b.vz - b.vx * side, { radius: p.radius, density: p.density, restitution: p.restitution, blast: p.blast, ricochet: true, gravity: p.gravity, power: p.power, life: one ? 60 * 40 : 60 * 8, groups: one ? undefined : PELLET_GROUPS, heavy: one });
+      if (slot >= 0) slots.push(slot);
+    }
+    if (slots.length) this.addShot({ id, emplacement: e.id, kind: one ? ProjectileKind.Boulder : ProjectileKind.Stones, slots, coef: flightCoef(p), spin: false, fuseAt: -1, landed: false, joint: null, auto: t.auto, ...this.fresh() });
+  }
+
+  /** Phase 5: where great stones are counted, one that lies still belongs to whoever's bank it lies on: they come and roll it to their engine. */
+  private gather() {
+    const E = this.engines!;
+    let flying = false;
+    for (const shot of this.shots) {
+      if (shot.kind !== ProjectileKind.Boulder) continue;
+      flying = true;
+      const ball = this.castle.balls[shot.slots[0]];
+      if (!ball.alive) continue;
+      const v = ball.body.linvel();
+      if (v.x * v.x + v.y * v.y + v.z * v.z > 0.09) shot.still = 0;
+      else if (++shot.still >= HEAP.roll) {
+        const p = ball.body.translation();
+        if (this.terrain.heightAt(p.x, p.z) < STREAM.level - 0.2 && p.z > MID_Z - 16 && p.z < MID_Z + 16) this.event(EventKind.Heap, -1, 0, p.x, p.z);
+        else E.give(p.z < MID_Z ? 1 : 0, p.x, p.z);
+        this.castle.removeBall(shot.slots[0]);
+      }
+    }
+    for (const e of this.emplacements) if (E.swinging(e.id)) flying = true;
+    E.dig(flying);
   }
 
   /** 3.7: the round a gun fires if asked for this one: another than its ordinary one only if it has it and its castle's furnace (or powder mill) works. */
@@ -481,8 +559,8 @@ export class SandboxSim {
   }
 
   /** 3.7: what every shot starts with. */
-  private fresh(): Pick<Shot, "round" | "skips" | "dips" | "rested"> {
-    return { round: this.firingRound, skips: 0, dips: 0, rested: false };
+  private fresh(): Pick<Shot, "round" | "skips" | "dips" | "rested" | "still"> {
+    return { round: this.firingRound, skips: 0, dips: 0, rested: false, still: 0 };
   }
 
   /** M3: a new shot, with the ball slots it carries noted for whatever they hit. */
@@ -697,11 +775,12 @@ export class SandboxSim {
             const s = castle.layout.stones[ball.struck];
             if (s && isKeepPiece(s)) this.keepHits.push(shot.id, s.castle);
           }
-          // A heavy, fast ball into the ground digs a small crater.
-          if (shot.kind === ProjectileKind.Ball && !skipped.has(slot)) {
+          // A heavy, fast ball into the ground digs a small crater (two tonnes of stone: a hole).
+          const great = shot.kind === ProjectileKind.Boulder;
+          if ((shot.kind === ProjectileKind.Ball || great) && !skipped.has(slot)) {
             const speed2 = ball.vx * ball.vx + ball.vy * ball.vy + ball.vz * ball.vz;
-            if (speed2 > 900 && p.y - this.terrain.heightAt(p.x, p.z) < ball.radius + 0.4) {
-              if (this.terrain.crater(p.x, p.z, 1.3, 0.45)) castle.thawAt(p.x, p.y, p.z, 2.5);
+            if (speed2 > (great ? 400 : 900) && p.y - this.terrain.heightAt(p.x, p.z) < ball.radius + 0.4) {
+              if (this.terrain.crater(p.x, p.z, great ? 2.3 : 1.3, great ? 0.75 : 0.45)) castle.thawAt(p.x, p.y, p.z, great ? 3.5 : 2.5);
             }
           }
         }
@@ -742,6 +821,7 @@ export class SandboxSim {
     // After M5: guns whose masonry gave way fall with it; guns whose crews have them back are loaded afresh.
     const M = this.mounts;
     M.step(this.tick);
+    if (this.engines) for (let k = 0; k + 2 < M.outs.length; k += 3) this.engines.knocked(M.outs[k]);
     for (let k = 0; k + 1 < M.backs.length; k += 2) {
       const e = this.emplacements[M.backs[k]];
       if (e && !e.empty) this.reload[e.id] = weaponOf(e).reload;
@@ -752,7 +832,7 @@ export class SandboxSim {
   private notePositions() {
     const prev = this.prevPos;
     for (const shot of this.shots) {
-      if (shot.kind !== ProjectileKind.Ball && shot.kind !== ProjectileKind.Chain) continue;
+      if (shot.kind !== ProjectileKind.Ball && shot.kind !== ProjectileKind.Chain && shot.kind !== ProjectileKind.Boulder) continue;
       for (const slot of shot.slots) {
         const ball = this.castle.balls[slot];
         if (!ball || !ball.alive || slot * 3 + 2 >= prev.length) continue;
@@ -775,7 +855,7 @@ export class SandboxSim {
     const castle = this.castle, prev = this.prevPos, tick = this.tick;
     const min2 = GUN_HITS.minSpeed * GUN_HITS.minSpeed;
     for (const shot of this.shots) {
-      if (shot.kind !== ProjectileKind.Ball && shot.kind !== ProjectileKind.Chain) continue;
+      if (shot.kind !== ProjectileKind.Ball && shot.kind !== ProjectileKind.Chain && shot.kind !== ProjectileKind.Boulder) continue;
       const chain = shot.kind === ProjectileKind.Chain;
       for (const slot of shot.slots) {
         const ball = castle.balls[slot];
@@ -949,6 +1029,7 @@ export class SandboxSim {
     const plotCount = this.structures ? this.structures.collect(b.plots) : 0;
     const kegCount = this.specialists ? this.specialists.collect(b.kegs, this.tick) : 0;
     const fireCount = this.fire ? this.fire.collect(b.fires) : 0;
+    const engineCount = this.engines ? this.engines.collect(b.engines) : 0;
     const smoke = this.smoke && this.smoke.version !== this.smokeSent ? this.smoke.collect() : null;
     if (smoke) this.smokeSent = this.smoke!.version;
     return {
@@ -958,6 +1039,8 @@ export class SandboxSim {
       kegCount,
       fires: b.fires.slice(0, fireCount * FIRE_STRIDE),
       fireCount,
+      engines: b.engines.slice(0, engineCount * ENGINE_STRIDE),
+      engineCount,
       smoke,
       tick: this.tick,
       stones: b.stones.slice(0, stoneCount * STONE_STRIDE),
@@ -1011,11 +1094,12 @@ export class SandboxSim {
     this.statics?.hashInto(extra);
     this.organs?.hashInto(extra);
     this.mounts.hashInto(extra);
+    this.engines?.hashInto(extra);
     this.household?.hashInto(extra);
     this.fire?.hashInto(extra);
     this.smoke?.hashInto(extra);
     for (const s of this.shots) {
-      extra.push(s.id, s.kind, s.fuseAt, s.landed ? 1 : 0, s.round, s.skips, s.dips, s.rested ? 1 : 0);
+      extra.push(s.id, s.kind, s.fuseAt, s.landed ? 1 : 0, s.round, s.skips, s.dips, s.rested ? 1 : 0, s.still);
       for (const slot of s.slots) {
         const ball = this.castle.balls[slot];
         if (!ball.alive) continue;

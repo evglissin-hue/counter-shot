@@ -70,7 +70,7 @@ const THING: Record<BuildingKind, [string, string]> = {
   magazine: ["a magazine", "the magazine again"],
   spotter: ["a spotter's tower", "the spotter's tower again"],
 };
-const GUN: Record<WeaponKind, string> = { longGun: "another long gun", mortar: "a second mortar", chainShot: "another chain shot", swivel: "another swivel" };
+const GUN: Record<WeaponKind, string> = { longGun: "another long gun", mortar: "a second mortar", chainShot: "another chain shot", swivel: "another swivel", trebuchet: "a trebuchet", catapult: "a catapult" };
 const BETTER: Record<UpgradeKind, string> = {
   heavyShot: "heavy shot",
   rifled: "a rifled barrel",

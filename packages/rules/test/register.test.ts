@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import RD from "@dimforge/rapier3d-deterministic-compat";
-import { buildLayout, GAME_LAYOUT, MATCH_EMPLACEMENTS, REGISTER, SPOTTER, START_BUILDINGS, UNMANNED, weaponOf, WEAPONS, Unit } from "@keepfall/content";
+import { buildLayout, GAME_LAYOUT, MATCH_EMPLACEMENTS, REGISTER, SLOTS_PER_CASTLE, SPOTTER, START_BUILDINGS, Unit, UNMANNED, weaponOf, WEAPONS } from "@keepfall/content";
 import { MinionState, OutCause, SandboxSim, Spin, type Rapier } from "@keepfall/sim";
 import { Match, Register, Team, type MatchInput } from "@keepfall/rules";
 
@@ -48,7 +48,7 @@ test("a mark is made only from the team's own shot by hand, within the window; o
   const land = m.register.landings[0]!;
   // The other team cannot mark it, and neither can the player name the enemy's gun.
   m.queue(m.tick, Team.Enemy, { kind: "mark", emplacement: 0 });
-  m.queue(m.tick, Team.Player, { kind: "mark", emplacement: 8 });
+  m.queue(m.tick, Team.Player, { kind: "mark", emplacement: SLOTS_PER_CASTLE });
   m.step();
   assert.equal(m.register.list(Team.Player).length + m.register.list(Team.Enemy).length, 0, "other team's gun and other team's input refused");
   // The player marks it.
@@ -155,7 +155,7 @@ test("on marked ground a gun nobody mans gets the smaller error, the 2x reload a
       if (first < 0 && m.autoShots[Team.Player] > 0) {
         first = m.tick;
         // The gun that has just fired is the one with the longest reload left.
-        gun = m.world.reload.slice(0, 8).indexOf(Math.max(...m.world.reload.slice(0, 8)));
+        gun = m.world.reload.slice(0, SLOTS_PER_CASTLE).indexOf(Math.max(...m.world.reload.slice(0, SLOTS_PER_CASTLE)));
         reload = m.world.reload[gun];
         const g = m.guns[gun];
         err = Math.hypot(g.errX, g.errZ);
@@ -188,7 +188,7 @@ test("a salvo fires only guns that are loaded, standing and bear; the mortar onl
   const all = reg.bearing(Team.Player, 1, false);
   assert.ok(all.includes(0) && all.includes(2), `bearing ${all}`);
   assert.ok(!all.includes(1), "not the mortar");
-  assert.ok(all.every((id) => id < 8 && !m.emplacements[id].empty), "only the player's armed guns");
+  assert.ok(all.every((id) => id < SLOTS_PER_CASTLE && !m.emplacements[id].empty), "only the player's armed guns");
   const dist = (id: number) => Math.hypot(m.emplacements[id].x - 46, m.emplacements[id].z + 45);
   for (let i = 1; i < all.length; i++) assert.ok(dist(all[i - 1]) <= dist(all[i]), "nearest first");
   assert.ok(reg.bearing(Team.Player, 1, true).includes(1), "the mortar joins when asked");
@@ -216,7 +216,7 @@ test("a salvo goes off over its span from the nearest gun out, with the quarter 
   const landed: Array<[number, number, number]> = [];
   for (let i = 0; i < 700; i++) {
     m.step();
-    for (let id = 0; id < 8; id++) if (m.world.reload[id] > 0 && !firedAt.has(id)) firedAt.set(id, m.tick);
+    for (let id = 0; id < SLOTS_PER_CASTLE; id++) if (m.world.reload[id] > 0 && !firedAt.has(id)) firedAt.set(id, m.tick);
     for (const l of m.world.landings) if (l.auto) landed.push([l.emplacement, l.x, l.z]);
   }
   assert.deepEqual([...firedAt.keys()].sort((a, b) => a - b), [...guns].sort((a, b) => a - b), "exactly the guns that bear fired");
@@ -340,7 +340,7 @@ test("a salvo skips guns when its own men stand at the mark, at order time and w
   m.world.army!.spawnAt(Team.Player, w, Unit.Pikeman, 46, -45, 0).speed = 0;
   for (let i = 0; i < 400; i++) m.step();
   assert.equal(reg.queued.length, 0, "the queue ran out");
-  for (let id = 0; id < 8; id++) assert.equal(m.world.reload[id], 0, `gun ${id} did not fire`);
+  for (let id = 0; id < SLOTS_PER_CASTLE; id++) assert.equal(m.world.reload[id], 0, `gun ${id} did not fire`);
   // And a salvo ordered now finds nothing that bears, though the guns are loaded.
   assert.deepEqual(reg.bearing(Team.Player, 1, false), []);
   assert.deepEqual(reg.bearing(Team.Player, 1, false, false), [], "own men, not reload: still no gun");
@@ -386,6 +386,6 @@ test("a salvo's queued shots drop when their mark is replaced in place by a seve
   assert.equal(reg.mark(Team.Player, 1)!.x, 20);
   for (let i = 0; i < 400; i++) m.step();
   assert.equal(reg.queued.length, 0);
-  for (let id = 0; id < 8; id++) assert.equal(m.world.reload[id], 0, `gun ${id} did not fire at the new spot`);
+  for (let id = 0; id < SLOTS_PER_CASTLE; id++) assert.equal(m.world.reload[id], 0, `gun ${id} did not fire at the new spot`);
   m.free();
 });

@@ -306,6 +306,24 @@ body.touch #ride-hint { display: none; }
 .f-charge b { position: absolute; left: 0; top: 0; white-space: nowrap; font: 400 23px/1 var(--fell); color: #fff; text-shadow: 0 1px 2px #000, 0 0 10px rgba(0, 0, 0, 0.8); }
 .f-charge.wait { opacity: 0.45; }
 
+/* The second press of a trebuchet: a quarter circle about the sight, and a needle that points the way the stone is going. */
+.f-swing { position: absolute; left: 50%; top: 50%; width: 0; height: 0; z-index: 11; pointer-events: none; }
+.f-swing svg { position: absolute; left: -190px; top: -190px; width: 380px; height: 380px; overflow: visible; }
+.f-swing path { fill: none; stroke-linecap: butt; }
+.f-swing .edge { stroke: rgba(12, 9, 6, 0.5); stroke-width: 12; stroke-linecap: round; }
+.f-swing .bed { stroke: rgba(251, 244, 226, 0.4); stroke-width: 7; stroke-linecap: round; }
+.f-swing .green { stroke: #9fd36a; stroke-width: 7; }
+.f-swing.in .green { stroke: #d4ff9a; stroke-width: 10; }
+.f-swing .needle { stroke: #fff; stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; filter: drop-shadow(0 0 3px rgba(0, 0, 0, 0.9)); }
+.f-swing .mark { stroke: #fff; stroke-width: 5; filter: drop-shadow(0 0 4px rgba(0, 0, 0, 0.9)); }
+.f-swing .notch { stroke: #ff5b4d; stroke-width: 3; filter: drop-shadow(0 0 2px rgba(0, 0, 0, 0.9)); }
+.f-swing .ticks { opacity: 0.8; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.95)); }
+.f-swing .ticks path { stroke: #fbf4e2; stroke-width: 1.6; }
+.f-swing .ticks text { fill: #fbf4e2; font: 400 15px var(--fell); }
+.f-swing b { position: absolute; left: 0; top: 16px; transform: translateX(-50%); white-space: nowrap; font: 400 23px/1 var(--fell); color: #fff; text-shadow: 0 1px 2px #000, 0 0 10px rgba(0, 0, 0, 0.8); }
+.f-swing.done { opacity: 0.8; }
+body.front-up .f-swing, body.wheel-open .f-swing, body.end-up .f-swing { display: none; }
+
 /* Bottom right: the wind, and the plan of the valley. */
 .f-right { position: absolute; right: calc(18px + var(--safe-r)); bottom: calc(18px + var(--safe-b)); display: flex; align-items: flex-end; gap: 14px; pointer-events: auto; }
 .f-right .wind { position: static; width: auto; background: none; border: 0; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; padding: 0; display: flex; flex-direction: column; align-items: center; gap: 4px; }

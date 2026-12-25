@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import RD from "@dimforge/rapier3d-deterministic-compat";
-import { armedWeapon, BUILDINGS, buildLayout, Earn, GAME_LAYOUT, GOLD, KEG, MARCH, MATCH, MUSTER, PLOTS, POWDER, ROUTE_NAMES, Unit, WEAPONS, WAVES } from "@keepfall/content";
+import { armedWeapon, BUILDINGS, buildLayout, Earn, GAME_LAYOUT, GOLD, KEG, MARCH, MATCH, MUSTER, PLOTS, POWDER, ROUTE_NAMES, SLOTS_PER_CASTLE, Unit, WAVES, WEAPONS } from "@keepfall/content";
 import { Action, Cause, EVENT_STRIDE, EventKind, isWorker, MinionState, navCell, NavKind, PlotState, PROJECTILE_STRIDE, Role, Spin, type Rapier } from "@keepfall/sim";
 import { ESTATE_MATCH_HASH, Match, runEstateMatch, Team } from "@keepfall/rules";
 
@@ -137,11 +137,11 @@ test("a gun bought for an empty slot fires; an upgrade needs a working Foundry a
   const m = quiet();
   m.gold[1] = 2000;
   m.queue(1, Team.Player, { kind: "buy", emplacement: 4, weapon: "mortar" }); // a wall slot takes no mortar
-  m.queue(1, Team.Player, { kind: "buy", emplacement: 12, weapon: "swivel" }); // the enemy's slot
+  m.queue(1, Team.Player, { kind: "buy", emplacement: SLOTS_PER_CASTLE + 4, weapon: "swivel" }); // the enemy's slot
   m.queue(2, Team.Player, { kind: "fire", emplacement: 4, yaw: 0, pitch: 0.05, charge: 1, fuse: 0, spin: Spin.None }); // still empty
   run(m, 4);
   assert.equal(m.emplacements[4].empty, true);
-  assert.equal(m.emplacements[12].empty, true);
+  assert.equal(m.emplacements[SLOTS_PER_CASTLE + 4].empty, true);
   assert.equal(m.shots[1], 0);
   m.queue(m.tick, Team.Player, { kind: "buy", emplacement: 4, weapon: "swivel" });
   m.queue(m.tick + 1, Team.Player, { kind: "fire", emplacement: 4, yaw: 0, pitch: 0.05, charge: 1, fuse: 0, spin: Spin.None });

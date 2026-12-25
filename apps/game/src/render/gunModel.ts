@@ -18,14 +18,14 @@ export const RADIAL = 18;
 // --- geometry helpers --------------------------------------------------------------------------
 
 /** Position, normal and a vertex colour (white unless painted): what every gun piece carries, so any may merge with any. */
-function prep(g: Geo): Geo {
+export function prep(g: Geo): Geo {
   if (g.attributes.uv) g.deleteAttribute("uv");
   if (!g.attributes.color) paint(g, 1, 1, 1);
   return g;
 }
 
 /** Paint every vertex one colour (the materials multiply their own colour by it). */
-function paint(g: Geo, r: number, gr: number, b: number): Geo {
+export function paint(g: Geo, r: number, gr: number, b: number): Geo {
   const n = g.attributes.position.count;
   const a = new Float32Array(n * 3);
   for (let i = 0; i < n; i++) a.set([r, gr, b], i * 3);
@@ -46,27 +46,27 @@ export function merge(list: Geo[]): Geo | null {
   );
 }
 
-function box(w: number, h: number, d: number, x: number, y: number, z: number, ry = 0): Geo {
+export function box(w: number, h: number, d: number, x: number, y: number, z: number, ry = 0): Geo {
   const g = new THREE.BoxGeometry(w, h, d);
   if (ry) g.rotateY(ry);
   g.translate(x, y, z);
   return g;
 }
 
-function cyl(r0: number, r1: number, h: number, seg: number, x: number, y: number, z: number, open = false): Geo {
+export function cyl(r0: number, r1: number, h: number, seg: number, x: number, y: number, z: number, open = false): Geo {
   const g = new THREE.CylinderGeometry(r1, r0, h, seg, 1, open);
   g.translate(x, y, z);
   return g;
 }
 
-function ball(r: number, x: number, y: number, z: number, seg = 10): Geo {
+export function ball(r: number, x: number, y: number, z: number, seg = 10): Geo {
   const g = new THREE.SphereGeometry(r, seg, Math.max(6, seg - 2));
   g.translate(x, y, z);
   return g;
 }
 
 /** A rod (a cylinder) from a to b. */
-function rod(a: THREE.Vector3, b: THREE.Vector3, r: number, seg = 6): Geo {
+export function rod(a: THREE.Vector3, b: THREE.Vector3, r: number, seg = 6): Geo {
   const d = new THREE.Vector3().subVectors(b, a);
   const len = Math.max(1e-4, d.length());
   const g = new THREE.CylinderGeometry(r, r, len, seg, 1);

@@ -1,5 +1,6 @@
 export * from "./ai";
 export * from "./gunner";
+export * from "./engineer";
 export * from "./steward";
 export * from "./view";
 export * from "./session";

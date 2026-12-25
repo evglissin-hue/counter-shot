@@ -21,6 +21,8 @@ export const SIGHTS: Record<WeaponKind, { cross: number; marks: readonly number[
   chainShot: { cross: 50, marks: [75, 100] },
   swivel: null,
   mortar: null,
+  trebuchet: null,
+  catapult: null,
 };
 /** How far below the barrel's line a gun without marks looks (rad). */
 const PLAIN = 0.05;

@@ -25,6 +25,9 @@ export const KNOCK_DEG: Record<WeaponKind, { yaw: number; pitch: number }> = {
   swivel: { yaw: 0.2, pitch: 0.2 },
   // The mortar's charge sets its range: it jumps in bearing only.
   mortar: { yaw: 0.5, pitch: 0 },
+  // Fifteen tonnes of timber stay where they are; a catapult hops.
+  trebuchet: { yaw: 0, pitch: 0 },
+  catapult: { yaw: 0.9, pitch: 0 },
 };
 
 /** The most a kind jumps (a kind not in the table jumps as the long gun). */

@@ -14,6 +14,7 @@ import type { CastleLayout } from "./castle";
 import { CASTLE_SHAPE } from "./castle";
 import { dailyDay, dailySiege } from "./daily";
 import { DRY } from "./dry";
+import { LEAN } from "./lean";
 import type { RouteName } from "./map";
 import type { OrganKind } from "./organs";
 import { structureList } from "./structure";
@@ -78,7 +79,11 @@ export type SiegeHonour =
   /** 3.7: so many men with a single ball. */
   | { kind: "ball"; min: number }
   /** 3.7: no more than so many pieces of your own timber burnt. */
-  | { kind: "unburnt"; max: number };
+  | { kind: "unburnt"; max: number }
+  /** Phase 5: so many of their guns (or engines) knocked out. */
+  | { kind: "silenced"; min: number }
+  /** Phase 5: so many men with one catapult's bucketful. */
+  | { kind: "bucket"; min: number };
 
 /** Yours from the start until you break it (a limit to keep), rather than something still to be done. */
 export const honourHeld = (h: SiegeHonour): boolean =>
@@ -115,7 +120,7 @@ export type Ruin =
 export interface SiegeRules {
   goal: SiegeGoal;
   honours: [SiegeHonour, SiegeHonour, SiegeHonour];
-  /** The gun in each of a castle's eight slots (null: empty). */
+  /** The gun in each of a castle's slots (null or left out: empty). The ninth (ENGINE_SLOT) is the ground an engine stands on. */
   guns: [(WeaponKind | null)[], (WeaponKind | null)[]];
   buildings: [Array<{ plot: number; kind: BuildingKind }>, Array<{ plot: number; kind: BuildingKind }>];
   gold: [number, number];
@@ -144,6 +149,8 @@ export interface SiegeRules {
   keen?: [number, number];
   /** 3.7: it begins to rain after so many seconds: fires catch and spread half as well from then on. */
   rain?: number;
+  /** Phase 5: so many great stones lie beside each castle's trebuchet, and what comes to rest on its own bank is its own (HEAP). Left out: nobody counts them. */
+  stones?: [number, number];
 }
 
 /** What the page shows of the castle's machinery in this siege: nothing appears before the siege that teaches it. */
@@ -478,8 +485,8 @@ export const SIEGES: MarchSiege[] = [
   },
 ];
 
-/** The roads, in the order they are walked: the march's eight sieges, then the dry year's five. */
-export const ROADS: readonly MarchSiege[][] = [SIEGES, DRY];
+/** The roads, in the order they are walked: the march's eight sieges, the dry year's five, then the lean year's. */
+export const ROADS: readonly MarchSiege[][] = [SIEGES, DRY, LEAN];
 /** Every siege on every road. */
 export const EVERY_SIEGE: readonly MarchSiege[] = ROADS.flat();
 

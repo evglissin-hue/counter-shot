@@ -25,7 +25,7 @@ import {
   WAVE_MIXES,
   WEAPON_COST,
   WEAPONS,
-  type BuildingKind,
+  SLOTS_PER_CASTLE, type BuildingKind,
   type Emplacement,
   type MixName,
   type RouteName,
@@ -43,7 +43,7 @@ const EMPTY = 0, RISING = 1, STANDING = 2, RUINED = 3;
 const SHORT_NAME: Record<BuildingKind, string> = { mill: "Mill", barracks: "Barracks", foundry: "Foundry", magazine: "Magazine", spotter: "Spotter" };
 /** The sign of each kind of building (on its row and on its plot), and of each gun. */
 const BUILD_ICON: Record<BuildingKind, IconName> = { mill: "wheel", barracks: "pikes", foundry: "flame", magazine: "magazine", spotter: "tower" };
-const WEAPON_ICON: Record<WeaponKind, IconName> = { longGun: "gun", mortar: "mortar", chainShot: "chain", swivel: "swivel" };
+const WEAPON_ICON: Record<WeaponKind, IconName> = { longGun: "gun", mortar: "mortar", chainShot: "chain", swivel: "swivel", trebuchet: "trebuchet", catapult: "catapult" };
 /** The headers of the menu's first page, in order. */
 type Section = "Buildings" | "Supplies" | "Guns" | "Works";
 const esc = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -299,7 +299,7 @@ export class BuildWheel {
   private compose(): string {
     const s = this.state;
     const t = this.target;
-    this.choices = t < 0 ? this.listChoices() : t === RIDDEN ? this.gunChoices(s.gun) : t >= SLOT && t < SLOT + 8 ? this.gunChoices(s.guns[t - SLOT] ?? null) : t === UPGRADE_LIST ? this.upgradeList() : t === BUTTRESS_LIST ? this.buttressChoices() : this.plotChoices(t);
+    this.choices = t < 0 ? this.listChoices() : t === RIDDEN ? this.gunChoices(s.gun) : t >= SLOT && t < SLOT + SLOTS_PER_CASTLE ? this.gunChoices(s.guns[t - SLOT] ?? null) : t === UPGRADE_LIST ? this.upgradeList() : t === BUTTRESS_LIST ? this.buttressChoices() : this.plotChoices(t);
     const can = this.canPlots();
     this.plotCls = [];
     const plotBox = (i: number) => {
@@ -320,7 +320,7 @@ export class BuildWheel {
       return `<button class="${cls}" data-pick="${i}" title="Plot ${i + 1}: ${what}" style="left:${50 + x * 2.9 - p.w * 1.45}%;top:${50 + z * 2.9 - p.d * 1.45}%;width:${p.w * 2.9}%;height:${p.d * 2.9}%">${body}</button>`;
     };
     const gold = `<b class="goldtxt">${icon("coin")}${s.gold} gold</b>`;
-    const slotGun = t >= SLOT && t < SLOT + 8 ? s.guns[t - SLOT] : t === RIDDEN ? s.gun : null;
+    const slotGun = t >= SLOT && t < SLOT + SLOTS_PER_CASTLE ? s.guns[t - SLOT] : t === RIDDEN ? s.gun : null;
     const slotNo = t === RIDDEN ? s.gunSlot : t - SLOT;
     const sub =
       t < 0

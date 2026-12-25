@@ -7,6 +7,7 @@
 
 import * as THREE from "three/webgpu";
 import { vertexColor } from "three/tsl";
+import { isEngine } from "@keepfall/content";
 import { CREW_STRIDE, MINION_PARTS } from "@keepfall/sim";
 import { figureMaterial, shapeGeometry } from "./figureModel";
 import { LIMB_LENGTH, apron, bodyShapes, cap } from "./figureShapes";
@@ -19,8 +20,8 @@ import { CREW_MEN, HIDE_NEAR, LINSTOCK, LINSTOCK_TOOL, NO_CARRY, POLE, SHELL, ST
 import { partColour } from "./minions";
 import { TEAM_RGB } from "./teams";
 
-/** Figures drawn at most: 16 guns of two men. */
-export const MAX_GUNS = 16;
+/** Figures drawn at most: nine guns a castle, of two men. */
+export const MAX_GUNS = 18;
 export const MAX_MEN = MAX_GUNS * CREW_MEN;
 /** Share of the gun's turn the crew's frame follows (the platform does not turn, so they turn only a little with the gun). */
 export const FRAME_FOLLOW = 0.3;
@@ -212,7 +213,8 @@ export class Crews {
       const reported = counts ? (counts[id * CREW_STRIDE] ?? 0) : -1;
       if (!guns.crewInfo(id, info, reported)) continue;
       const g = this.gun;
-      const yawC = crewYaw(info.baseYaw, info.yaw);
+      // (An engine turns with everything its crew work at.)
+      const yawC = isEngine(info.kind) ? info.yaw : crewYaw(info.baseYaw, info.yaw);
       g.kind = info.kind;
       g.stage = info.stage;
       g.slide = info.slide;

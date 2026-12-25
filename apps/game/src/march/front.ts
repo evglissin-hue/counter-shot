@@ -1,5 +1,5 @@
 // The pages in front of the battle: the title, the roads with their sieges
-// (the march, and the dry year after it), a siege's order before you take the field, how it ended, the
+// (the march, the dry year and the lean year after it), a siege's order before you take the field, how it ended, the
 // skirmish, and the pause card. They lie as printed text over the live valley,
 // which the renderer draws as an engraving behind them (render/ink.ts). This
 // file only draws pages and says which button was pressed; main.ts does it.
@@ -90,6 +90,16 @@ const SHEETS: Sheet[] = [
     river: "M250 -30C268 70 196 120 214 200s96 84 88 170-40 70-30 130",
     woods: 0.2,
     dry: true,
+  },
+  {
+    name: "The lean year",
+    begin: "There is not a thimble of powder left in the valley, so everybody has gone to look in the barn.",
+    over: "Every castle on this road has been knocked down by its own grandmother's engine, or ours. Fight any of them again for the seals you missed.",
+    stops: [[20, 62], [50, 36], [80, 64]],
+    seed: 311,
+    river: "M700 -30C690 60 640 110 662 190s70 90 40 180 20 80 10 130",
+    woods: 0.45,
+    dry: false,
   },
 ];
 
@@ -198,9 +208,9 @@ export class Front {
       "title",
       `<div class="fp-sheet">
         <h1 class="fp-mark">Keepfall</h1>
-        <p class="fp-sub">${capital(inWords(EVERY_SIEGE.length))} castles, two roads, and a great deal of powder</p>
+        <p class="fp-sub">${capital(inWords(EVERY_SIEGE.length))} castles, ${inWords(ROADS.length)} roads, and a great deal of powder</p>
         <nav class="fp-nav">
-          <button data-do="road" data-first><b>${begun ? on : "Begin the march"}</b><span>${over ? `Both roads, with ${sealsWon(m)} of ${EVERY_SIEGE.length * 3} seals` : begun ? `Next: ${next.name}` : `A campaign in ${inWords(EVERY_SIEGE.length)} short sieges`}</span></button>
+          <button data-do="road" data-first><b>${begun ? on : "Begin the march"}</b><span>${over ? `All ${inWords(ROADS.length)} roads, with ${sealsWon(m)} of ${EVERY_SIEGE.length * 3} seals` : begun ? `Next: ${next.name}` : `A campaign in ${inWords(EVERY_SIEGE.length)} short sieges`}</span></button>
           <button data-do="today"><b>Today's siege</b><span>${o.today.done ? o.today.best : o.today.line}</span></button>
           <button data-do="skirmish"><b>Skirmish</b><span>A full match against a castle of your choosing</span></button>
           <button data-do="online"><b>Against a friend</b><span>The same match, two screens</span></button>
@@ -247,7 +257,7 @@ export class Front {
           <svg class="map-road" viewBox="0 0 1000 460" preserveAspectRatio="none" aria-hidden="true"><path d="${country(S)}" class="land"/><path d="${S.river}" class="river"/><path d="${d}" class="all"/><path d="${trod}" class="trod"/></svg>
           ${stops}
         </div>
-        <footer><button class="quiet" data-do="title">Back</button>${roadOpen(m, k) ? "" : `<p class="fp-ahead"><span>This road begins where the first one ends.</span> <button class="quiet" data-do="siege" data-v="${road[0].id}">Ride ahead all the same</button></p>`}</footer>
+        <footer><button class="quiet" data-do="title">Back</button>${roadOpen(m, k) ? "" : `<p class="fp-ahead"><span>This road begins where the one before it ends.</span> <button class="quiet" data-do="siege" data-v="${road[0].id}">Ride ahead all the same</button></p>`}</footer>
       </div>`,
     );
   }

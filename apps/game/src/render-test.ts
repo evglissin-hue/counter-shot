@@ -381,6 +381,8 @@ function buildFrame(dt: number): FrameData {
     kegs: kegBuf,
     kegCount: 1,
     fires: new Float32Array(0),
+    engines: new Float32Array(0),
+    engineCount: 0,
     fireCount: 0,
     smoke: null,
   };
@@ -418,6 +420,8 @@ function animFrame(dt: number): FrameData {
     kegs: A.kegs,
     kegCount: A.kegCount,
     fires: new Float32Array(0),
+    engines: new Float32Array(0),
+    engineCount: 0,
     fireCount: 0,
     smoke: null,
   };

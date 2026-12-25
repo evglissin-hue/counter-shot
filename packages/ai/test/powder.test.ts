@@ -5,7 +5,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import RD from "@dimforge/rapier3d-deterministic-compat";
-import { buildLayout, GAME_LAYOUT, POWDER, shotCost, type WeaponKind } from "@keepfall/content";
+import { buildLayout, GAME_LAYOUT, POWDER, shotCost, SLOTS_PER_CASTLE, type WeaponKind } from "@keepfall/content";
 import { PlotState, type Rapier } from "@keepfall/sim";
 import { firstSlot, Match, Team, type MatchInput } from "@keepfall/rules";
 import { AiPlayer } from "@keepfall/ai";
@@ -138,7 +138,7 @@ test("with no magazine anywhere it builds a new one on a free plot, back plots f
 
 /** A castle's guns of a kind (emplacement ids), arming slots with the kind until there are two. */
 function twoGuns(m: Match, team: number, kind: WeaponKind): number[] {
-  const ids = (): number[] => m.emplacements.filter((e) => !e.empty && e.weapon === kind && e.id >= firstSlot(team) && e.id < firstSlot(team) + 8).map((e) => e.id);
+  const ids = (): number[] => m.emplacements.filter((e) => !e.empty && e.weapon === kind && e.id >= firstSlot(team) && e.id < firstSlot(team) + SLOTS_PER_CASTLE).map((e) => e.id);
   for (let s = 0; s < 8 && ids().length < 2; s++) {
     const e = m.emplacements[firstSlot(team) + s];
     if (e.empty && (e.allowed ?? []).includes(kind)) m.estate.buy(team, e.id, kind);

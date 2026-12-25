@@ -3,23 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import RD from "@dimforge/rapier3d-deterministic-compat";
-import {
-  buildLayout,
-  crewPostXZ,
-  Earn,
-  GAME_LAYOUT,
-  GOLD,
-  GUN_HITS,
-  HOUSEHOLD,
-  keeperPost,
-  MATCH_EMPLACEMENTS,
-  REMOUNT,
-  REPAIR,
-  StationKind,
-  stoneBounds,
-  WEAPONS,
-  type FirstKind,
-} from "@keepfall/content";
+import { buildLayout, crewPostXZ, Earn, GAME_LAYOUT, GOLD, GUN_HITS, HOUSEHOLD, keeperPost, MATCH_EMPLACEMENTS, REMOUNT, REPAIR, SLOTS_PER_CASTLE, StationKind, stoneBounds, WEAPONS, type FirstKind } from "@keepfall/content";
 import {
   Cause,
   CrewAction,
@@ -92,7 +76,7 @@ test("a new match: four armed guns a castle with two men each at their posts, tr
     for (const team of [0, 1]) {
       assert.equal(h.reserve[team], HOUSEHOLD.reserve);
       const guns = h.stations.filter((s) => s.team === team && s.kind === StationKind.Gun);
-      assert.equal(guns.length, 8, "a station for every emplacement");
+      assert.equal(guns.length, SLOTS_PER_CASTLE, "a station for every emplacement");
       let armed = 0;
       for (const g of guns) {
         const e = m.emplacements[g.index];
@@ -356,17 +340,17 @@ test("a chain shot through a gun's crew knocks the figures down, pays their boun
   const h = hh(m);
   m.world.wind.x = m.world.wind.z = 0;
   const w = watch(m, [EventKind.GunOut, EventKind.HouseholdDown]);
-  const g = m.emplacements[8];
-  const target = station(m, 0, StationKind.Gun, 8);
+  const g = m.emplacements[SLOTS_PER_CASTLE];
+  const target = station(m, 0, StationKind.Gun, SLOTS_PER_CASTLE);
   const ids = target.seats.map((s) => s.minion);
   // Between the two men, at their chests: the chain's whirl takes both and its balls pass the gun's body by.
   const s = solveAim(m.emplacements[2], -0.4, 8.0, g.z + 1.7)!;
   m.queue(0, Team.Player, { kind: "fire", emplacement: 2, yaw: s.yaw, pitch: s.pitch, charge: 1, fuse: 0, spin: Spin.None });
   run(m, 150, w.each);
   for (const id of ids) assert.notEqual(m.world.minions.list[id].state, MinionState.Upright, "swept down");
-  assert.equal(h.crew(8), 0);
+  assert.equal(h.crew(SLOTS_PER_CASTLE), 0);
   assert.equal(w.got.filter((e) => e[0] === EventKind.GunOut).length, 0, "the gun is not knocked out");
-  assert.equal(m.world.mounts.up(8), true);
+  assert.equal(m.world.mounts.up(SLOTS_PER_CASTLE), true);
   const downs = w.got.filter((e) => e[0] === EventKind.HouseholdDown && e[1] === 0 && e[2] === h.stations.indexOf(target));
   assert.equal(downs.length, 2, "both are household losses");
   const bounty = m.economy.feed.filter((e) => e.kind === Earn.Bounty && e.team === Team.Player);

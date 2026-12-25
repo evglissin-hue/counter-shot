@@ -43,6 +43,8 @@ export class Economy {
   readonly tricks: [number[], number[]] = [[0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0]];
   /** 3.7: the most men each team has knocked down with one ball of a long gun fired by hand. */
   readonly ball: [number, number] = [0, 0];
+  /** Phase 5: and with one bucketful of a catapult's stones. */
+  readonly bucket: [number, number] = [0, 0];
   /** After M5: enemy guns each team has knocked out. */
   readonly silenced: [number, number] = [0, 0];
   /** Earnings since the page last looked (the worker drains it). */
@@ -135,6 +137,7 @@ export class Economy {
         t.last = tick;
         const by = w.emplacements[info.emplacement];
         if (cause === Cause.Ball && by && by.weapon === "longGun" && t.kills > this.ball[team]) this.ball[team] = t.kills;
+        if (by && by.weapon === "catapult" && t.kills > this.bucket[team]) this.bucket[team] = t.kills;
       } else if (cause === Cause.Masonry && stone >= 0) {
         // His own castle's masonry, brought down on him by the other side.
         const s = this.layout.stones[stone];
@@ -197,7 +200,7 @@ export class Economy {
   }
 
   hashInto(out: number[]) {
-    out.push(this.earned[0], this.earned[1], this.spent[0], this.spent[1], this.incomeAcc[0], this.incomeAcc[1], this.powderAcc[0], this.powderAcc[1], this.masonryAcc[0], this.masonryAcc[1], this.silenced[0], this.silenced[1], this.ball[0], this.ball[1]);
+    out.push(this.earned[0], this.earned[1], this.spent[0], this.spent[1], this.incomeAcc[0], this.incomeAcc[1], this.powderAcc[0], this.powderAcc[1], this.masonryAcc[0], this.masonryAcc[1], this.silenced[0], this.silenced[1], this.ball[0], this.ball[1], this.bucket[0], this.bucket[1]);
     for (const id of [...this.tallies.keys()].sort((a, b) => a - b)) {
       const t = this.tallies.get(id)!;
       out.push(id, t.team, t.kills, t.last);

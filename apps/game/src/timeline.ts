@@ -11,7 +11,7 @@
 // frame and the next one. Slow motion stays smooth for the same reason.
 
 import type { CastleLayout } from "@keepfall/content";
-import { CHAIN_STRIDE, PROJECTILE_STRIDE, ProjectileKind, STONE_STRIDE, type FrameData } from "@keepfall/sim";
+import { CHAIN_STRIDE, ENGINE_STRIDE, EnginePhase, PROJECTILE_STRIDE, ProjectileKind, STONE_STRIDE, type FrameData } from "@keepfall/sim";
 
 /** How far the render clock runs behind the newest frame, in ticks. */
 export const RENDER_DELAY = 2;
@@ -45,6 +45,11 @@ export class Timeline {
   /** Chains between chain-shot balls to draw now (CHAIN_STRIDE each). */
   readonly chains = new Float32Array(MAX_CHAINS * CHAIN_STRIDE);
   chainCount = 0;
+  /** Phase 5: the engines to draw now (ENGINE_STRIDE each): a swing between two frames is drawn between them. */
+  readonly engines = new Float32Array(8 * ENGINE_STRIDE);
+  engineCount = 0;
+  private prevEngines = new Float32Array(8 * ENGINE_STRIDE);
+  private prevEngineCount = 0;
   /** Loose stones to draw between frames now (STONE_STRIDE each). */
   readonly stones: Float32Array;
   stoneCount = 0;
@@ -64,6 +69,7 @@ export class Timeline {
     this.prevTick = 0;
     this.prevCount = 0;
     this.projCount = this.chainCount = this.stoneCount = 0;
+    this.engineCount = this.prevEngineCount = 0;
     this.resetStones();
   }
 
@@ -118,6 +124,8 @@ export class Timeline {
     const n = Math.min(MAX_BALLS, f.projectileCount);
     this.prevProj.set(f.projectiles.subarray(0, n * PROJECTILE_STRIDE));
     this.prevCount = n;
+    this.prevEngineCount = Math.min(8, f.engineCount);
+    this.prevEngines.set(f.engines.subarray(0, this.prevEngineCount * ENGINE_STRIDE));
     this.noteStones(f.stones, f.stoneCount);
   }
 
@@ -223,6 +231,16 @@ export class Timeline {
       i++;
     }
     this.chainCount = nc;
+
+    // Engines: the turns of the arm and the box, how the stone goes and where everything in the sling or the cup is.
+    this.engineCount = this.prevEngineCount;
+    for (let i = 0; i < this.prevEngineCount; i++) {
+      const o = i * ENGINE_STRIDE, e = this.engines, p = this.prevEngines;
+      e.set(p.subarray(o, o + ENGINE_STRIDE), o);
+      const n = next && i < next.engineCount ? next.engines : null;
+      if (!n || a <= 0 || n[o] !== p[o] || n[o + 1] !== p[o + 1] || p[o + 1] === EnginePhase.Rest || n[o + 9] !== p[o + 9]) continue;
+      for (let k = 5; k < 12 + 3 * p[o + 9]; k++) if (k !== 9) e[o + k] = p[o + k] + (n[o + k] - p[o + k]) * a;
+    }
 
     // Stones moving in the next frame: from where they are now towards where they will be.
     let ns = 0;

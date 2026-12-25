@@ -3,7 +3,14 @@
 // positive yaw turns towards +X. Pitch 0 is level, positive is up.
 // Starting numbers for tuning: everything here is data.
 
-export type WeaponKind = "longGun" | "mortar" | "chainShot" | "swivel";
+export type WeaponKind = "longGun" | "mortar" | "chainShot" | "swivel" | "trebuchet" | "catapult";
+
+/**
+ * Phase 5: the engines. Machines that throw because of what they weigh or how they are wound (engines.ts): they stand on open
+ * ground, need no powder, and what they throw leaves them a while after the pin is pulled.
+ */
+export type EngineKind = "trebuchet" | "catapult";
+export const isEngine = (kind: WeaponKind): kind is EngineKind => kind === "trebuchet" || kind === "catapult";
 
 export interface ProjectileDef {
   /** Ball radius in metres (each ball, for chain shot and grapeshot). */
@@ -203,6 +210,63 @@ export const WEAPONS: Record<WeaponKind, WeaponDef> = {
     scatter: { angle: 0.004, speed: 0.01 },
     burst: null,
     fov: [30, 65],
+  },
+  // The engines throw what their parts give them (engines.ts): the speeds here are only about what that comes to at the least
+  // and the most weight or winding, and their elevation is the gunner's moment of letting go, or the beam that stops the arm.
+  trebuchet: {
+    kind: "trebuchet",
+    name: "Trebuchet",
+    speed: 41,
+    minSpeed: 25,
+    minPitch: 0,
+    maxPitch: 0,
+    restPitch: 0,
+    // Four men and two levers under the back of the frame.
+    yawRate: 0.2,
+    pitchRate: 0,
+    fine: 0.3,
+    keys: { rate: 0.6, spinUp: 1.1, coast: 0.6 },
+    reload: 22 * 60,
+    projectile: { radius: 0.56, density: 2719, gravity: 1, cd: 0.47, blast: 1, restitution: 0.1, power: 2.6 },
+    pellets: 1,
+    spread: 0,
+    fuseMin: 0,
+    fuseMax: 0,
+    chainLength: 0,
+    chainSpin: 0,
+    spinRate: 0,
+    arcSeconds: 1.0,
+    // The same weight let go at the same moment falls in the same place, near enough: what you learn from one throw holds for the next.
+    scatter: { angle: 0.003, speed: 0.003 },
+    burst: null,
+    fov: [14, 58],
+  },
+  catapult: {
+    kind: "catapult",
+    name: "Catapult",
+    speed: 28,
+    minSpeed: 14,
+    minPitch: 0,
+    maxPitch: 0,
+    restPitch: 0,
+    yawRate: 0.55,
+    pitchRate: 0,
+    fine: 0.3,
+    keys: { rate: 0.5, spinUp: 0.6, coast: 0.3 },
+    reload: 8 * 60,
+    projectile: { radius: 0.135, density: 2700, gravity: 1, cd: 0.6, blast: 0, restitution: 0.2 },
+    pellets: 18,
+    // (Of its speed, to either side: they do not leave the cup in step.)
+    spread: 0.032,
+    fuseMin: 0,
+    fuseMax: 0,
+    chainLength: 0,
+    chainSpin: 0,
+    spinRate: 0,
+    arcSeconds: 0.6,
+    scatter: { angle: 0.006, speed: 0.01 },
+    burst: null,
+    fov: [20, 58],
   },
 };
 

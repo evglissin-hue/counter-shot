@@ -5,7 +5,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import RD from "@dimforge/rapier3d-deterministic-compat";
-import { AI_LEVELS, allowedOn, buildLayout, GAME_LAYOUT, MID_Z, ORGAN_KINDS, Unit, type AiLevel, type AiStep, type AiName } from "@keepfall/content";
+import { AI_LEVELS, allowedOn, buildLayout, GAME_LAYOUT, MID_Z, ORGAN_KINDS, SLOTS_PER_CASTLE, Unit, type AiLevel, type AiStep, type AiName } from "@keepfall/content";
 import { Match, Team, type MatchInput } from "@keepfall/rules";
 import type { Rapier } from "@keepfall/sim";
 import { AIM_GROUPS, AiPlayer, gateLeaves } from "@keepfall/ai";
@@ -33,7 +33,7 @@ function setup(level: AiName, seed: number, over: Partial<AiLevel> = {}) {
   // A mortar and a long gun, in slots that allow them.
   for (const kind of ["mortar", "longGun"] as const) {
     for (let s = 0; s < 8; s++) {
-      const e = m.emplacements[ME * 8 + s];
+      const e = m.emplacements[ME * SLOTS_PER_CASTLE + s];
       if (e.empty && (e.allowed ?? []).includes(kind)) {
         m.estate.buy(ME, e.id, kind);
         break;
@@ -53,7 +53,7 @@ function wavesPast(m: Match, team: number, n = 2) {
 
 function run(m: Match, ai: AiPlayer, ticks: number) {
   for (let i = 0; i < ticks && !m.result; i++) {
-    for (const e of m.emplacements) if (e.id >= ME * 8 && e.id < ME * 8 + 8) m.world.reload[e.id] = 0;
+    for (const e of m.emplacements) if (e.id >= ME * SLOTS_PER_CASTLE && e.id < (ME + 1) * SLOTS_PER_CASTLE) m.world.reload[e.id] = 0;
     ai.step();
     m.step();
   }
