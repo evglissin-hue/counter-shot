@@ -135,8 +135,8 @@ test("the men are men: eleven parts and their kit, whole, painted and in size", 
     assert.ok(s.idx.every((i) => i >= 0 && i < n), `${name} is whole`);
     assert.ok(s.pos.every((v) => Math.abs(v) < 5), `${name} is in size`);
   };
-  for (const across of [false, true]) {
-    const parts = bodyShapes(across);
+  {
+    const parts = bodyShapes();
     assert.equal(parts.length, LIMB_LENGTH.length);
     let tris = 0;
     parts.forEach((p, i) => {

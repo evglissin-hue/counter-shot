@@ -11,8 +11,8 @@ export const WOUND = {
     speed: 20,
     mass: 30,
     /** What it takes with it goes at this share of its speed, and no faster than `most` (m/s). */
-    carry: 0.3,
-    most: 24,
+    carry: 0.27,
+    most: 18,
     /** The rest of him gets this share, no more than `push`, and a lift (m/s). */
     shove: 0.045,
     push: 4,

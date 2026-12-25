@@ -26,6 +26,7 @@ import {
   WORKS_STRIDE,
   type FrameData,
   type TerrainPatch,
+  TORN_TEAM,
 } from "./frame";
 import { Carriers } from "./carriers";
 import { Ladders } from "./ladders";
@@ -580,7 +581,7 @@ export class SandboxSim {
     for (let k = 0; k + 3 < dl.length; k += 4) this.event(EventKind.Down, dl[k], dl[k + 1], dl[k + 2], dl[k + 3]);
     dl.length = 0;
     const tl = this.minions.tornLog;
-    for (let k = 0; k + 3 < tl.length; k += 4) this.event(EventKind.Torn, tl[k], tl[k + 1], tl[k + 2], tl[k + 3]);
+    for (let k = 0; k + 3 < tl.length; k += 4) this.event(EventKind.Torn, tl[k], tl[k + 1] | (this.minions.list[tl[k]].team ? TORN_TEAM : 0), tl[k + 2], tl[k + 3]);
     tl.length = 0;
     const ll = this.castle.looseLog;
     if (ll.length) {
@@ -634,7 +635,10 @@ export class SandboxSim {
       // 3.7: a round shot goes through a column.
       const on = mass > 100 ? SKIP.throughMan : 1 - share * 0.5;
       ball.body.setLinvel({ x: ball.vx * on, y: ball.vy * on, z: ball.vz * on }, true);
-      this.event(EventKind.Blood, p.x, p.y, p.z, Math.min(1, dsqrt(speed2) / 60));
+      // (Where it went through him: it is up to a metre further on by the end of the step.)
+      const man = this.minions.list[mid], flat2 = ball.vx * ball.vx + ball.vz * ball.vz;
+      const past = flat2 > 1 ? Math.max(0, Math.min(1 / 40, ((p.x - man.x) * ball.vx + (p.z - man.z) * ball.vz) / flat2)) : 0;
+      this.event(EventKind.Blood, p.x - ball.vx * past, p.y - ball.vy * past, p.z - ball.vz * past, Math.min(1, dsqrt(speed2) / 60));
     }
     // Falling stones on minions.
     for (const [stoneId, handle] of castle.foreignStones) {

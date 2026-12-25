@@ -1,22 +1,35 @@
-// Blood decals (gore on): dark, desaturated red-brown splats on the ground
-// and on masonry that fade over about a minute. A ring of instanced quads
-// with a noisy splat mask, each laid on a surface normal. A decal on a stone
-// remembers the stone and its offset in the stone's frame, so it rides along
-// if the stone moves. Cosmetic only.
+// Stains (phase 5): what blood leaves on the ground and on masonry, for the
+// rest of the battle: splashes with fingers, long ones where it came in low,
+// pools that spread, and splashes on a wall that run down it. Bright and wet at
+// first, brown and dry within a couple of minutes. A ring of instanced quads
+// painted in the shader, each laid on its surface. One on a stone remembers the
+// stone and its place in the stone's frame, so it rides along if the stone
+// moves. Cosmetic only.
 
 import * as THREE from "three/webgpu";
-import { Fn, abs, attribute, clamp, color, cos, cross, float, length, mix, normalLocal, normalize, positionGeometry, select, sin, smoothstep, texture, varying, vec2, vec3 } from "three/tsl";
+import { Fn, abs, atan, attribute, clamp, color, cos, cross, dot, float, floor, fract, length, max, min, mix, normalLocal, normalize, positionGeometry, select, sin, smoothstep, texture, uniform, varying, vec2, vec3 } from "three/tsl";
 import type { StoneSet } from "./stones";
 import type { N } from "./tslUtils";
+import { WEATHER } from "./weather";
 
-const MAX = 160;
-const FADE_START = 40;
-const FADE_END = 60;
+const MAX = 2400;
+/** Seconds after which a stain begins to go, and is gone (a long battle's oldest go first anyway: the ring comes round). */
+const FADE_START = 900;
+const FADE_END = 1000;
+/** Kinds of stain. */
+const SPLASH = 0, POOL = 1, WALL = 2;
+/** Seconds a pool takes to spread. */
+const SPREAD = 7;
+/** Fingers a splash throws out. */
+const FINGERS = 7;
+/** Splashes one square metre of ground keeps: past that the turf is soaked, and one more would not be seen. */
+const CROWD = 9;
 
 /** What the blood decals remember, for a keyframe. */
 export interface DecalState {
   a: Float32Array;
   b: Float32Array;
+  c: Float32Array;
   n: Float32Array;
   stoneOf: Int32Array;
   local: Float32Array;
@@ -28,6 +41,15 @@ export class Decals {
   readonly mesh: THREE.Mesh;
   private a = new Float32Array(MAX * 4);
   private b = new Float32Array(MAX * 4);
+  /** How much longer than wide, and which kind. */
+  private c = new Float32Array(MAX * 2);
+  private attrC: THREE.InstancedBufferAttribute;
+  private lo = Infinity;
+  private hi = -1;
+  /** Off: nothing is drawn (the stains are kept). */
+  readonly shown = uniform(1);
+  /** The ground's height, for stains that lie on a slope. */
+  ground: ((x: number, z: number) => number) | null = null;
   private attrA: THREE.InstancedBufferAttribute;
   private attrB: THREE.InstancedBufferAttribute;
   private n = new Float32Array(MAX * 3);
@@ -40,6 +62,9 @@ export class Decals {
   private scratch = [0, 0, 0, 0, 0, 0];
   private next = 0;
   private used = 0;
+  /** Splashes lying in each square metre of ground, and the square each slot lies in (-1: none). */
+  private crowd = new Map<number, number>();
+  private square = new Int32Array(MAX).fill(-1);
 
   constructor(time: N, noise: THREE.Texture) {
     const quad = new THREE.PlaneGeometry(2, 2);
@@ -56,6 +81,9 @@ export class Decals {
     this.attrN = new THREE.InstancedBufferAttribute(this.n, 3);
     this.attrN.setUsage(THREE.DynamicDrawUsage);
     geo.setAttribute("iDecalN", this.attrN);
+    this.attrC = new THREE.InstancedBufferAttribute(this.c, 2);
+    this.attrC.setUsage(THREE.DynamicDrawUsage);
+    geo.setAttribute("iDecalC", this.attrC);
     geo.instanceCount = 0;
     const m = new THREE.MeshStandardNodeMaterial();
     m.name = "blood-decals";
@@ -64,40 +92,88 @@ export class Decals {
     m.polygonOffset = true;
     m.polygonOffsetFactor = -2;
     m.polygonOffsetUnits = -2;
-    m.roughness = 0.45;
     m.metalness = 0;
     const A: N = attribute("iDecalA", "vec4");
     const B: N = attribute("iDecalB", "vec4");
+    const C: N = attribute("iDecalC", "vec2");
+    const age: N = time.sub(A.w);
+    const kind: N = C.y;
+    const isPool: N = kind.greaterThan(POOL - 0.5).and(kind.lessThan(POOL + 0.5));
+    // A pool spreads: fast at first, then as slowly as it thickens.
+    const grown: N = select(isPool, clamp(age.div(SPREAD), 0.0, 1.0).oneMinus().pow(2.4).oneMinus().mul(0.88).add(0.12), float(1));
     const qp: N = positionGeometry.xy;
-    const ca: N = cos(B.y), sa: N = sin(B.y);
-    const r: N = vec2(qp.x.mul(ca).sub(qp.y.mul(sa)), qp.x.mul(sa).add(qp.y.mul(ca))).mul(B.x);
-    // A tangent frame around the surface normal.
+    // A tangent frame around the surface normal: on the ground x is x and y is z, on a wall x runs along it and y up it.
     const nrm: N = normalize(attribute("iDecalN", "vec3"));
-    const helper: N = select(abs(nrm.y).greaterThan(0.9), vec3(1, 0, 0), vec3(0, 1, 0));
-    const t1: N = normalize(cross(helper, nrm));
-    const t2: N = cross(nrm, t1);
+    const flat: N = abs(nrm.y).greaterThan(0.6);
+    // (Turned over on the ground, so the quad's face looks up and is lit as the ground is.)
+    const ca: N = cos(B.y), sa: N = sin(B.y);
+    const long: N = qp.x.mul(C.x), over: N = select(flat, qp.y.negate(), qp.y);
+    const r: N = vec2(long.mul(ca).sub(over.mul(sa)), long.mul(sa).add(over.mul(ca))).mul(B.x).mul(grown);
+    const t1: N = normalize(select(flat, vec3(1, 0, 0).sub(nrm.mul(nrm.x)), cross(vec3(0, 1, 0), nrm)));
+    const t2: N = select(flat, cross(t1, nrm), cross(nrm, t1));
     m.side = THREE.DoubleSide;
     m.positionNode = Fn(() => {
       normalLocal.assign(nrm);
-      return A.xyz.add(t1.mul(r.x)).add(t2.mul(r.y)).add(nrm.mul(0.03));
+      return A.xyz.add(t1.mul(r.x)).add(t2.mul(r.y)).add(nrm.mul(0.028));
     })();
     const vuv: N = varying(qp, "vDecalUV");
     const vSeed: N = varying(B.z, "vDecalSeed");
-    const vAge: N = varying(time.sub(A.w), "vDecalAge");
+    const vAge: N = varying(age, "vDecalAge");
     const vStr: N = varying(B.w, "vDecalStr");
-    m.colorNode = Fn(() => {
-      const n = texture(noise, vuv.mul(0.3).add(vSeed)).g;
-      return mix(color(0x2a0c09), color(0x3e1712), n);
+    const vKind: N = varying(kind, "vDecalKind");
+    const dry: N = smoothstep(6.0, 110.0, vAge);
+    /** How thick it lies here: 0 none, 1 the middle of it. */
+    const thick: N = Fn(() => {
+      const d: N = length(vuv);
+      const turn: N = atan(vuv.y, vuv.x).div(6.2831853);
+      // The rim, by the way round it: slow swells, and fingers where it was thrown.
+      const slow: N = texture(noise, vec2(turn, vSeed)).r;
+      // The body of it: a blot with soft lobes; out of it a handful of fingers, each its own length, that end in a drop.
+      let far: N = d.sub(slow.sub(0.5).mul(0.42).add(0.36));
+      for (let k = 0; k < FINGERS; k++) {
+        const h: N = fract(sin(vSeed.mul(91.7).add(k * 12.9898)).mul(43758.5453)), g: N = fract(h.mul(57.31).add(k * 0.37));
+        const a: N = h.add(k).mul(6.2831853 / FINGERS), way: N = vec2(cos(a), sin(a));
+        const reach: N = g.mul(g).mul(0.62).add(0.3), wide: N = h.mul(0.035).add(0.022);
+        const along: N = clamp(dot(vuv, way), 0.0, reach);
+        const off: N = length(vuv.sub(way.mul(along)));
+        // Thick at the root, a thread, and the drop it ran into (some of them thrown clear of their thread).
+        const thread: N = off.sub(wide.mul(float(1.7).sub(along.div(reach).mul(1.35))));
+        const drop: N = length(vuv.sub(way.mul(reach.add(g.mul(0.08))))).sub(wide.mul(1.25));
+        const m: N = min(thread, drop);
+        // (A smooth joint where a finger leaves the blot.)
+        const t: N = clamp(far.sub(m).div(0.09).mul(0.5).add(0.5), 0.0, 1.0);
+        far = mix(far, m, t).sub(t.mul(t.oneMinus()).mul(0.09));
+      }
+      const edge: N = texture(noise, vuv.mul(0.34).add(vSeed.mul(7.0))).g.sub(0.5).mul(0.08);
+      const splash: N = float(1).sub(smoothstep(-0.045, 0.01, far.add(edge)));
+      const still: N = float(0.68).add(slow.sub(0.5).mul(0.55)).add(edge);
+      const pool: N = float(1).sub(smoothstep(still.sub(0.09), still.add(0.012), d));
+      // On a wall it runs: some of the columns below the splash, each its own length, slowly.
+      const col: N = vuv.x.mul(7.0).add(vSeed.mul(17.0));
+      const own: N = texture(noise, vec2(floor(col).mul(0.137), vSeed.mul(5.1))).r;
+      const down: N = own.sub(0.38).max(0.0).mul(2.2).mul(clamp(vAge.div(own.mul(9.0).add(2.0)), 0.0, 1.0)).mul(float(1).sub(vuv.x.abs()));
+      const run: N = float(1).sub(smoothstep(0.13, 0.24, fract(col).sub(0.5).abs())).mul(float(1).sub(smoothstep(down.sub(0.05), down, vuv.y.negate()))).mul(smoothstep(0.02, -0.06, vuv.y));
+      const wall: N = max(splash, run.mul(0.9));
+      const isWall: N = vKind.greaterThan(WALL - 0.5);
+      const pooled: N = vKind.greaterThan(POOL - 0.5).and(vKind.lessThan(POOL + 0.5));
+      return clamp(select(isWall, wall, select(pooled, pool, splash)), 0.0, 1.0);
     })();
+    const hue: N = Fn(() => {
+      // Thick in the middle and nearly black, a clear red where it lies thin.
+      const n: N = texture(noise, vuv.mul(0.45).add(vSeed)).g;
+      const thin: N = smoothstep(0.35, 0.9, length(vuv).add(n.sub(0.5).mul(0.7)));
+      const wet: N = mix(color(0x2e0302), color(0x720a07), thin.mul(0.75).add(n.mul(0.25)));
+      const brown: N = mix(color(0x1f0906), color(0x3d1710), thin.mul(0.6).add(n.mul(0.4)));
+      return mix(wet, brown, dry);
+    })();
+    m.colorNode = hue;
+    // (What light comes back off the ground and the walls: a stain in the shade is still red.)
+    m.emissiveNode = hue.mul(WEATHER.air).mul(0.3);
+    // (Wet, but painted: a low sun must not turn it white.)
+    m.roughnessNode = mix(float(0.58), float(0.92), dry);
     m.opacityNode = Fn(() => {
-      const d = length(vuv);
-      const n1 = texture(noise, vuv.mul(0.35).add(vec2(vSeed, vSeed.mul(1.3)))).r;
-      const n2 = texture(noise, vuv.mul(1.1).add(vSeed.mul(2.1))).g;
-      // A blotch with ragged edges and a few droplets around it.
-      const splat = float(1).sub(smoothstep(0.35, 0.6, d.add(n1.sub(0.5).mul(0.7))));
-      const drops = smoothstep(0.72, 0.8, n2).mul(float(1).sub(smoothstep(0.6, 1.0, d)));
-      const fade = float(1).sub(smoothstep(FADE_START, FADE_END, vAge)).mul(smoothstep(0.0, 0.15, vAge));
-      return clamp(splat.add(drops), 0.0, 1.0).mul(fade).mul(mix(0.6, 0.92, vStr));
+      const fade: N = float(1).sub(smoothstep(FADE_START, FADE_END, vAge)).mul(smoothstep(-0.01, 0.05, vAge));
+      return thick.mul(fade).mul(mix(0.82, 0.97, vStr)).mul(mix(float(1), float(0.86), dry)).mul(this.shown);
     })();
     this.mesh = new THREE.Mesh(geo, m);
     this.mesh.name = "blood-decals";
@@ -107,19 +183,32 @@ export class Decals {
     this.mesh.visible = false;
   }
 
-  /**
-   * One splat at (x, y, z) facing (nx, ny, nz). With a stone (and its set),
-   * the decal follows that stone from then on.
-   */
-  add(now: number, x: number, y: number, z: number, strength: number, seed: number, nx = 0, ny = 1, nz = 0, stone = -1, stones: StoneSet | null = null) {
+  private touch(k: number) {
+    if (k < this.lo) this.lo = k;
+    if (k > this.hi) this.hi = k;
+  }
+
+  /** What changed since the last call goes to the GPU. */
+  private flush() {
+    if (this.hi < 0) return;
+    for (const at of [this.attrA, this.attrB, this.attrC, this.attrN]) {
+      at.clearUpdateRanges();
+      at.addUpdateRange(this.lo * at.itemSize, (this.hi - this.lo + 1) * at.itemSize);
+      at.needsUpdate = true;
+    }
+    this.lo = Infinity;
+    this.hi = -1;
+  }
+
+  private lay(now: number, x: number, y: number, z: number, size: number, angle: number, stretch: number, seed: number, strength: number, kind: number, nx: number, ny: number, nz: number, stone: number, stones: StoneSet | null) {
     const k = this.next;
     this.next = (k + 1) % MAX;
     this.used = Math.min(MAX, this.used + 1);
-    const s = Math.max(0, Math.min(1, strength));
+    this.leave(k);
+    if (kind === SPLASH && stone < 0) this.enter(k, x, z);
     this.a.set([x, y, z, now], k * 4);
-    // Smaller on walls: a spray, not a pool.
-    const size = stone >= 0 ? 0.45 + s * 0.6 : 0.8 + s * 1.2;
-    this.b.set([size, seed * 6.283, (seed * 7.31) % 1, s], k * 4);
+    this.b.set([size, angle, seed, Math.max(0, Math.min(1, strength))], k * 4);
+    this.c.set([stretch, kind], k * 2);
     this.n.set([nx, ny, nz], k * 3);
     this.stoneOf[k] = stones ? stone : -1;
     this.born[k] = now;
@@ -131,12 +220,49 @@ export class Decals {
       rot(this.local, k * 6, qx, qy, qz, qw, x - t[0], y - t[1], z - t[2]);
       rot(this.local, k * 6 + 3, qx, qy, qz, qw, nx, ny, nz);
     }
-    const g = this.mesh.geometry as THREE.InstancedBufferGeometry;
-    g.instanceCount = this.used;
+    (this.mesh.geometry as THREE.InstancedBufferGeometry).instanceCount = this.used;
     this.mesh.visible = true;
-    this.attrA.needsUpdate = true;
-    this.attrB.needsUpdate = true;
-    this.attrN.needsUpdate = true;
+    this.touch(k);
+  }
+
+  private enter(k: number, x: number, z: number) {
+    const s = squareOf(x, z);
+    this.square[k] = s;
+    this.crowd.set(s, (this.crowd.get(s) ?? 0) + 1);
+  }
+  private leave(k: number) {
+    const s = this.square[k];
+    if (s < 0) return;
+    this.square[k] = -1;
+    const n = (this.crowd.get(s) ?? 0) - 1;
+    if (n > 0) this.crowd.set(s, n);
+    else this.crowd.delete(s);
+  }
+
+  /** The way the ground leans at a point, into _n. */
+  private lean(x: number, z: number) {
+    const g = this.ground;
+    if (!g) return _n.set(0, 1, 0);
+    return _n.set(g(x - 0.4, z) - g(x + 0.4, z), 0.8, g(x, z - 0.4) - g(x, z + 0.4)).normalize();
+  }
+
+  /** A drop landed on the ground: a splash `size` m across its half, `stretch` times as long the way it was going (`angle`, from +x towards +z). */
+  splash(now: number, x: number, y: number, z: number, size: number, angle: number, stretch: number, seed: number) {
+    if ((this.crowd.get(squareOf(x, z)) ?? 0) >= CROWD) return;
+    const n = this.lean(x, z);
+    this.lay(now, x, y, z, size, angle, stretch, seed, 0.8, SPLASH, n.x, n.y, n.z, -1, null);
+  }
+
+  /** A pool that spreads to `size` m from here. */
+  pool(now: number, x: number, y: number, z: number, size: number, seed: number) {
+    const n = this.lean(x, z);
+    this.lay(now, x, y, z, size, seed * 6.283, 1.15 + seed * 0.35, seed, 1, POOL, n.x, n.y, n.z, -1, null);
+  }
+
+  /** A splash `size` m across its half on a stone at (x, y, z) facing (nx, ny, nz): it rides on that stone from then on, and on an upright face it runs. */
+  wall(now: number, x: number, y: number, z: number, size: number, strength: number, seed: number, nx: number, ny: number, nz: number, stone: number, stones: StoneSet) {
+    const upright = Math.abs(ny) < 0.6;
+    this.lay(now, x, y, z, size, upright ? 0 : seed * 6.283, 1, seed, strength, upright ? WALL : SPLASH, nx, ny, nz, stone, stones);
   }
 
   /** Draw one long-faded decal out of sight, so the shader compiles while loading, not at the first hit. */
@@ -154,8 +280,7 @@ export class Decals {
 
   /** Move decals that sit on stones along with them (once per frame). */
   follow(stones: StoneSet | null, now: number) {
-    if (!stones) return;
-    let moved = false;
+    if (!stones) return this.flush();
     const t = this.tmp;
     for (let k = 0; k < this.used; k++) {
       const id = this.stoneOf[k];
@@ -179,12 +304,9 @@ export class Decals {
       this.n[k * 3] = p[3];
       this.n[k * 3 + 1] = p[4];
       this.n[k * 3 + 2] = p[5];
-      moved = true;
+      this.touch(k);
     }
-    if (moved) {
-      this.attrA.needsUpdate = true;
-      this.attrN.needsUpdate = true;
-    }
+    this.flush();
   }
 
   /** Keyframe (S3): every splat laid (the ring's first `used` slots), its age, and where the ring stands. */
@@ -198,6 +320,7 @@ export class Decals {
     return {
       a,
       b: this.b.slice(0, n * 4),
+      c: this.c.slice(0, n * 2),
       n: this.n.slice(0, n * 3),
       stoneOf: this.stoneOf.slice(0, n),
       local: this.local.slice(0, n * 6),
@@ -212,6 +335,7 @@ export class Decals {
     const n = st.age.length;
     this.a.set(st.a);
     this.b.set(st.b);
+    this.c.set(st.c);
     this.n.set(st.n);
     this.stoneOf.set(st.stoneOf);
     this.local.set(st.local);
@@ -221,13 +345,19 @@ export class Decals {
     }
     this.used = n;
     this.next = st.next;
+    for (let k = 0; k < n; k++) if (this.c[k * 2 + 1] === SPLASH && this.stoneOf[k] < 0) this.enter(k, this.a[k * 4], this.a[k * 4 + 2]);
     (this.mesh.geometry as THREE.InstancedBufferGeometry).instanceCount = n;
-    this.mesh.visible = show && n > 0;
-    this.attrA.needsUpdate = this.attrB.needsUpdate = this.attrN.needsUpdate = true;
+    this.mesh.visible = n > 0;
+    this.shown.value = show ? 1 : 0;
+    this.lo = 0;
+    this.hi = Math.max(0, n - 1);
+    this.flush();
   }
 
   clear() {
     this.stoneOf.fill(-1);
+    this.square.fill(-1);
+    this.crowd.clear();
     this.used = 0;
     this.next = 0;
     (this.mesh.geometry as THREE.InstancedBufferGeometry).instanceCount = 0;
@@ -238,6 +368,13 @@ export class Decals {
     this.mesh.geometry.dispose();
     (this.mesh.material as THREE.Material).dispose();
   }
+}
+
+const _n = new THREE.Vector3();
+
+/** A whole number for the square metre a point is in. */
+function squareOf(x: number, z: number): number {
+  return (Math.floor(x) + 2048) * 4096 + Math.floor(z) + 2048;
 }
 
 function rot(out: Float32Array, at: number, qx: number, qy: number, qz: number, qw: number, x: number, y: number, z: number) {

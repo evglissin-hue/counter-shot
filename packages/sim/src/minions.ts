@@ -450,7 +450,10 @@ export class Minions {
         const took = great || !(trunk & bit);
         const s = took ? least(speed * B.carry, B.most) * (0.7 + (h % 7) * 0.05) : best <= TORSO && (body & bit) !== 0 ? least(speed * B.middle, B.half) : least(speed * B.shove, B.push);
         const up = B.lift * (took ? 1.6 : 1), side = took ? ((h >>> 5) % 9 - 4) * 0.5 : 0;
-        b.setLinvel({ x: v.x + ux * s - uz * side, y: v.y + uy * s * 0.5 + up, z: v.z + uz * s + ux * side }, true);
+        // It brings each piece up to that speed and no further: a ball is on him for several steps together.
+        const has = v.x * ux + v.z * uz, more = has < s ? s - has : 0, new_ = more / s;
+        const rise = v.y < up ? up - (v.y > 0 ? v.y : 0) : 0;
+        b.setLinvel({ x: v.x + ux * more - uz * side * new_, y: v.y + uy * more * 0.5 + rise, z: v.z + uz * more + ux * side * new_ }, true);
       }
       return cut;
     }

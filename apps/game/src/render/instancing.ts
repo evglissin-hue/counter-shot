@@ -34,4 +34,11 @@ export function markInstances(mesh: THREE.InstancedMesh, count = mesh.count) {
     c.addUpdateRange(0, count * 3);
     c.needsUpdate = true;
   }
+  // How much blood is on each (figureModel.ts), where the mesh has it.
+  const b = mesh.geometry.getAttribute("iBlood") as THREE.InstancedBufferAttribute | undefined;
+  if (b) {
+    b.clearUpdateRanges();
+    b.addUpdateRange(0, count);
+    b.needsUpdate = true;
+  }
 }

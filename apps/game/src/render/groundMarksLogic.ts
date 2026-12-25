@@ -1,9 +1,10 @@
 // The marks on the ground (look rounds L2.3 and L3.4), with no three import so
-// Node tests can run it. Per vertex of the terrain's 1 m field grid, three
-// values in 0..1, four floats to a vertex (the fourth is spare):
+// Node tests can run it. Per vertex of the terrain's 1 m field grid, four
+// values in 0..1:
 //   scorch   where shells burst and kegs burn (char and ash)
 //   dust     a pale wash round a great collapse; halves every 90 s
 //   trodden  the routes the waves march, worn muddier a little at a time
+//   blood    turf that has soaked it up (phase 5); it stays
 // groundMarks.ts puts the array on the field mesh as a vertex attribute and
 // uploads the rows touched. Crater patches change heights only, so the marks
 // are not touched by them.
@@ -17,6 +18,7 @@ import { MINION_STRIDE } from "@keepfall/sim";
 export const SCORCH = 0;
 export const DUST = 1;
 export const TRODDEN = 2;
+export const BLOOD = 3;
 export const MARK_STRIDE = 4;
 
 /** A shell scorches a disc of this share of its radius. */
@@ -142,6 +144,11 @@ export class GroundMarksData {
   /** A pale wash round a collapse: radius m, amount 0..1 at the centre. */
   dust(x: number, z: number, radius: number, amount: number): number {
     return this.splat(DUST, x, z, radius, amount, 0.2, 1.5);
+  }
+
+  /** Phase 5: blood on the turf: radius m, amount 0..1 at the centre. */
+  blood(x: number, z: number, radius: number, amount: number): number {
+    return this.splat(BLOOD, x, z, Math.max(0.8, radius), amount, 0.6, 1.2);
   }
 
   /** One sample (call at 2 Hz) of the upright men: minions is MINION_STRIDE floats each. groundAt skips men up on a wall or a ladder. */

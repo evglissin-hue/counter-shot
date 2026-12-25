@@ -162,11 +162,13 @@ export const enum EventKind {
   /** 3.7: [kind, x, y, z, reach]: a smoke shell burst, and lies there smoking. */
   Smoke = 42,
   /**
-   * Phase 5: [kind, minion id, joints (a bit each, minions.ts Joint), the blow along x, along z (m/s)]: a blow broke these joints
-   * of a falling body: what hung by them comes away. Its parts say where.
+   * Phase 5: [kind, minion id, joints (a bit each, minions.ts Joint; TORN_TEAM too for a man of team 1), the blow along x,
+   * along z (m/s)]: a blow broke these joints of a falling body: what hung by them comes away. Its parts say where.
    */
   Torn = 43,
 }
+/** In a Torn event's joints: the man was of team 1. */
+export const TORN_TEAM = 1 << 10;
 export const EVENT_STRIDE = 5;
 
 /** A rectangle of the terrain height grid that changed (craters). */

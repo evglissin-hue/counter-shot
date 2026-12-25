@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import RD from "@dimforge/rapier3d-deterministic-compat";
 import { buildLayout, GAME_LAYOUT, MATCH_EMPLACEMENTS, Unit, WOUND } from "@keepfall/content";
-import { EVENT_STRIDE, EventKind, Joint, MINION_JOINTS, MINION_PARTS, MinionState, partsWith, SandboxSim, type Minion, type Rapier } from "@keepfall/sim";
+import { EVENT_STRIDE, EventKind, Joint, MINION_JOINTS, MINION_PARTS, MinionState, partsWith, SandboxSim, TORN_TEAM, type Minion, type Rapier } from "@keepfall/sim";
 
 await RD.init();
 const R = RD as unknown as Rapier;
@@ -86,7 +86,7 @@ test("the page hears of it, a body in pieces settles, lies low where the rest of
   for (let i = 0; i < 60 * 12 && m.state !== MinionState.Frozen; i++) {
     sim.step();
     const f = sim.collect();
-    for (let k = 0; k < f.eventCount; k++) if (f.events[k * EVENT_STRIDE] === EventKind.Torn && f.events[k * EVENT_STRIDE + 1] === m.id) told |= f.events[k * EVENT_STRIDE + 2];
+    for (let k = 0; k < f.eventCount; k++) if (f.events[k * EVENT_STRIDE] === EventKind.Torn && f.events[k * EVENT_STRIDE + 1] === m.id) told |= f.events[k * EVENT_STRIDE + 2] & (TORN_TEAM - 1);
   }
   assert.equal(told, m.torn, "every joint it broke");
   assert.equal(m.state, MinionState.Frozen, "he lies still in twelve seconds");

@@ -276,6 +276,26 @@ export class Sound {
     this.tone(c.input, c.t0, 95, 60, 0.1, 0.002, 0.12, 0.35 * s);
   }
 
+  /** Phase 5: a blow takes something off a man: bone, then the wet of it, and a patter where it comes down. */
+  rend(x: number, y: number, z: number, strength: number) {
+    if (!this.ctx) return;
+    const s = Math.max(0.3, Math.min(1, strength));
+    const c = this.out(this.place(x, y, z, 18), 0.22, 1.4);
+    // Two cracks, close together, not quite the same.
+    const at = c.t0 + 0.004, f = 1500 + Math.random() * 900;
+    this.burstNoise(c.input, at, this.white, "bandpass", f, 5, 0.001, 0.016, 0.5 * s);
+    this.tone(c.input, at, f * 0.32, f * 0.17, 0.02, 0.001, 0.03, 0.16 * s);
+    this.burstNoise(c.input, at + 0.016 + Math.random() * 0.02, this.white, "bandpass", f * 1.35, 6, 0.001, 0.012, 0.3 * s);
+    // The wet of it: a band of noise that falls through the middle and closes.
+    this.sweptNoise(c.input, at + 0.008, this.white, 1350, 240, 0.13, 0.006, 0.15, 0.36 * s);
+    this.burstNoise(c.input, at + 0.01, this.brown, "lowpass", 380, 0.8, 0.003, 0.13, 0.5 * s);
+    const n = 4 + Math.round(5 * s);
+    for (let i = 0; i < n; i++) {
+      const t = at + 0.16 + 0.7 * Math.random() * (0.4 + 0.6 * Math.random());
+      this.sweptNoise(c.input, t, this.white, 900 + Math.random() * 700, 300, 0.03, 0.002, 0.03, (0.03 + 0.05 * Math.random()) * s);
+    }
+  }
+
   /** The current weapon is loaded again: a dry mechanical clack, not placed. */
   ready(kind: WeaponKind) {
     const ctx = this.ctx;

@@ -57,6 +57,11 @@ export class GroundMarks {
     this.data.dust(x, z, radius, amount);
   }
 
+  /** Phase 5: turf that soaks up blood. */
+  blood(x: number, z: number, radius: number, amount: number) {
+    this.data.blood(x, z, radius, amount);
+  }
+
   /** Once per rendered frame: what changed goes to the GPU (the dust fades in frame(), by sim ticks). */
   update() {
     const rows = this.data.takeDirty();

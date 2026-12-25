@@ -103,7 +103,7 @@ import {
 import { BOY_STRIDE, EARN_STRIDE, type FromWorker, type MasonInfo, type MatchInfo, type MatchSetup, type Mode, type RegisterInfo, type StructureInfo, type ToWorker } from "./protocol";
 import { bearWhy, MarkChips, newestMark, SalvoKeys, salvoLine } from "./marks";
 import { Online, type OnlineStart } from "./online";
-import type { CameraPose, PathHit, QualityTier } from "./render/api";
+import type { CameraPose, Gore, PathHit, QualityTier } from "./render/api";
 import { armsOf } from "./render/armsSheet";
 import { GameRenderer } from "./render/GameRenderer";
 import { LAY_SECONDS } from "./render/works";
@@ -146,6 +146,7 @@ import { bestLine, dateWords, dayLine, loadDays, recordDay, saveDays, shareLine,
 import { reword, talkOf, Voice, type Line } from "./march/voice";
 import { Beats, muted, pressWords, type Fall } from "./march/beats";
 import { Hints } from "./march/hints";
+import { BloodWatch, billText } from "./march/bloodWatch";
 import { FireWatch } from "./march/fireWatch";
 import { SmokeWatch } from "./march/smokeWatch";
 import { SallyWatch } from "./march/sallyWatch";
@@ -743,6 +744,7 @@ function fireNews(f: FrameData) {
     voice.say(n.text, { prio: n.prio, tone: n.tone, key: n.key });
     if (isMatch() && n.prio === 3) logMoment(n.text, n.tone === "bad", f.tick);
   }
+  for (const n of bloods.frame(f, ME)) if (isMatch() && goreLevel() === 2) voice.say(n.text, { prio: n.prio, tone: n.tone, key: n.key, again: 1e9 });
   if (isMatch()) for (const n of smokes.frame(f, ME, (e) => (ALL_EMP[e]?.z < MID_Z ? 1 : 0), !!matchInfo?.blind)) voice.say(n.text, { prio: n.prio, tone: n.tone, key: n.key, again: n.again });
 }
 
@@ -2717,8 +2719,20 @@ slowBox.addEventListener("change", () => {
     localStorage.setItem("keepfall.slowmo", slowMo ? "1" : "0");
   } catch {}
 });
-const gore = $<HTMLInputElement>("gore");
-gore.addEventListener("change", () => renderer.setGore(gore.checked));
+// Blood: all of it unless the player has said otherwise. (The page's own affair: what comes off whom is the same in every setting.)
+const gore = $<HTMLSelectElement>("gore");
+const goreLevel = (): Gore => (gore.value === "0" ? 0 : gore.value === "1" ? 1 : 2);
+try {
+  gore.value = localStorage.getItem("keepfall.blood") ?? "2";
+} catch {}
+if (gore.selectedIndex < 0) gore.value = "2";
+gore.addEventListener("change", () => {
+  renderer.setGore(goreLevel());
+  soundscape.gore = goreLevel();
+  try {
+    localStorage.setItem("keepfall.blood", gore.value);
+  } catch {}
+});
 const mouseBox = $<HTMLInputElement>("mousespeed");
 mouseBox.value = String(mouseSpeed);
 mouseBox.addEventListener("input", () => {
@@ -2827,6 +2841,7 @@ function startMode(m: Mode, net?: OnlineStart, replay?: ReplayFile, siegeId?: st
   if (siege?.loaded) rounds[siege.ride] = siege.loaded;
   fires.reset();
   smokes.reset();
+  bloods.reset();
   sallies.reset();
   purse.reset(!siege || siege.rules.barracks[ME] ? "men" : "guns");
   purseTick = -1;
@@ -3784,6 +3799,8 @@ function showEnd() {
     ["Guns silenced", st ? st[a].gunsSilenced : "", st ? st[b].gunsSilenced : ""],
     ["Men lost", info.fallen[a], info.fallen[b]],
     ["Household lost", st ? householdLost(st[a]) : "", st ? householdLost(st[b]) : ""],
+    // Phase 5: the butcher's bill, where the page shows such things.
+    ["Limbs lost", goreLevel() === 2 ? billText(bloods.bill[a]) || "none" : "", goreLevel() === 2 ? billText(bloods.bill[b]) || "none" : "", bloods.limbs(a), bloods.limbs(b)],
     ["Waves sent", info.waves[a], info.waves[b]],
     ["Ladders raised", st ? st[a].laddersRaised : "", st ? st[b].laddersRaised : ""],
     ["Storms begun", st ? st[a].stormsBegun : "", st ? st[b].stormsBegun : ""],
@@ -5169,6 +5186,8 @@ const beats = new Beats();
 const fires = new FireWatch(layout);
 /** And about smoke. */
 const smokes = new SmokeWatch();
+/** Phase 5: what has come off whom, for the end page, and what he says of it. */
+const bloods = new BloodWatch();
 /** And about men who gather behind a gate, and come out of it. */
 const sallies = new SallyWatch();
 const hints = new Hints(marchStore);
@@ -5578,6 +5597,7 @@ function endCard(info: MatchInfo, r: NonNullable<MatchInfo["result"]>, won: bool
     best: siege && won && marchNews?.first ? "on the clock" : siege && won && marchNews?.faster && !now ? "on the clock, your best" : siege && best > 0 && won ? `on the clock (best ${clockText(best)})` : "on the clock",
     shots: info.shots[ME],
     fallen: [info.fallen[ME], info.fallen[FOE]],
+    bill: goreLevel() === 2 ? billText(bloods.sum()) : "",
     feats: newFeats,
     // (Without the keys in brackets where there is no keyboard.)
     tip: siege ? (won ? "" : LOST_TIPS[siege.id] ?? "") : ($("end-tip").textContent ?? "").replace(touch ? / \([A-Z][^)]*\)/g : /$^/, ""),
@@ -5951,7 +5971,8 @@ async function start() {
   renderer.showEmplacements(ALL_EMP.length);
   renderer.setMarkers(isMatch());
   renderer.setQuality(tier);
-  renderer.setGore(gore.checked);
+  renderer.setGore(goreLevel());
+  soundscape.gore = goreLevel();
   renderer.resize();
   window.addEventListener("resize", () => renderer.resize());
   rendererReady = true;
