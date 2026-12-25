@@ -177,7 +177,7 @@ test("a click swaps the views only while it is shown, and they go back when it c
 });
 
 test("a shot's landing is predicted from its state each frame, and a hit on the way opens it at once", () => {
-  const coef: FlightCoef = { drag: 0, magnus: 0, gravity: 1 };
+  const coef: FlightCoef = { drag: 0, magnus: 0, gravity: 1, wind: 1 };
   // A ball from 10 m up at 20 m/s along +z, flat: still air, level ground, no masonry.
   const hit = predictLanding([0, 10, 0], [0, 0, 20], null, { x: 0, z: 0 }, coef, deps);
   assert.ok(hit);
@@ -185,7 +185,7 @@ test("a shot's landing is predicted from its state each frame, and a hit on the 
   assert.ok(Math.abs(hit.t - fall) < 0.05, `lands in ${hit.t.toFixed(2)} s (expected ${fall.toFixed(2)})`);
   assert.ok(Math.abs(hit.z - 20 * fall) < 1.5);
   // It never lands within 14 s: no prediction.
-  assert.equal(predictLanding([0, 5000, 0], [0, 0, 0], null, { x: 0, z: 0 }, { drag: 0, magnus: 0, gravity: 0 }, deps), null);
+  assert.equal(predictLanding([0, 5000, 0], [0, 0, 0], null, { x: 0, z: 0 }, { drag: 0, magnus: 0, gravity: 0, wind: 1 }, deps), null);
 
   shotFired(7, 3, FROM, coef, null);
   shotSeen(7, 0, 10, 0, 0, 0, 20, { x: 0, z: 0 }, 1);
@@ -211,7 +211,7 @@ test("a shot's landing is predicted from its state each frame, and a hit on the 
 test("a shot that lands before it was predicted opens at once, and a shot nobody tracks opens nothing", () => {
   shotLanded(3, 5, 0, 5);
   assert.equal(impactState().open, false, "no tracked shot, no inset");
-  shotFired(1, 3, FROM, { drag: 0, magnus: 0, gravity: 1 }, null);
+  shotFired(1, 3, FROM, { drag: 0, magnus: 0, gravity: 1, wind: 1 }, null);
   shotLanded(3, 5, 0, 5);
   assert.equal(impactState().open, true);
   assert.notEqual(updateImpactCam(t, 1 / 30).pose, null, "open at once on the actual landing");
@@ -222,7 +222,7 @@ test("a shot that lands before it was predicted opens at once, and a shot nobody
 });
 
 test("a shell's burst, or a shot leaving the frame, is its landing", () => {
-  const coef: FlightCoef = { drag: 0, magnus: 0, gravity: 1 };
+  const coef: FlightCoef = { drag: 0, magnus: 0, gravity: 1, wind: 1 };
   shotFired(2, 1, FROM, coef, null);
   cast = () => ({ index: 20, x: 0, y: 0, z: 100, stone: -1, nx: 0, ny: 1, nz: 0 });
   shotSeen(2, 0, 6, 0, 0, 0, 30, { x: 0, z: 0 }, 1);

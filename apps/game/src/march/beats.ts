@@ -82,7 +82,7 @@ export const BEATS: Record<string, Beat[]> = {
   ],
   toll: [
     { id: "hello", when: (c) => c.t > 0.6, prio: 2, say: "Morning, captain. Two towers still standing. Hit them low and they will not be." },
-    { id: "toll-marks", when: (c) => c.t > 7 && c.shots === 0, prio: 1, say: "The cross on that sight is a hundred metres, and the first mark under it a hundred and twenty-five. His towers are near enough the mark." },
+    { id: "toll-marks", when: (c) => c.t > 7 && c.shots === 0, prio: 1, say: "The cross is a hundred metres, the mark under it a hundred and twenty-five. His towers lie between." },
     { id: "toll-high", often: true, prio: 1, again: 6000, when: (c) => !!c.fall && near(c.fall, 6) && c.fall.y > 5.5 && done(c) === 0, say: ["You have had his hat off. Go for the boots.", "Good line. Lower: it is the foot that holds it up."] },
     { id: "toll-wall", prio: 1, when: (c) => !!c.fall && Math.abs(c.fall.right) > 5 && Math.abs(c.fall.right) < 14 && Math.abs(c.fall.over) < 7, say: "That is only wall. The towers are the round ones." },
     { id: "one", when: (c) => done(c) === 1, prio: 3, tone: "good", say: "And down she comes. Now the other." },

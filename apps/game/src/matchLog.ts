@@ -132,7 +132,9 @@ export function replayFileName(d = new Date()): string {
   return `keepfall-replay-${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}.json`;
 }
 
-const KINDS = ["fire", "aim", "order", "route", "man", "repair", "surrender", "build", "buy", "upgrade", "barracks", "mark", "salvo", "powder", "buttress"];
+/** Every kind of input a match has (a record, so that a new kind cannot be forgotten here: without "household" no match in which either side had said who comes first could be watched again). */
+const KIND: Record<MatchInput["kind"], true> = { fire: true, aim: true, order: true, route: true, man: true, repair: true, surrender: true, build: true, buy: true, upgrade: true, barracks: true, mark: true, salvo: true, powder: true, buttress: true, household: true };
+const KINDS: readonly string[] = Object.keys(KIND);
 const MODES: readonly string[] = ["versus", "guided", "online", "siege"] satisfies LoggedMode[];
 /** A bound against a file made to hang the page: no match is longer than this. */
 const MAX_TICKS = 200000;
