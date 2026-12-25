@@ -176,6 +176,20 @@ if (only.includes("smoke")) {
 
 // ---- the third road and its trebuchet (phase 5) --------------------------------------------------
 const both = JSON.stringify({ ...JSON.parse(walked), ...Object.fromEntries(["timber", "ninepins", "chandler", "ember", "meadow"].map((id) => [id, { won: true, seals: [true, false, false], best: 3000, shots: 5, tries: 1 }])) });
+/** Stop drawing the world (the page goes on), or draw it again: a software renderer shows a frame a second, and the arm is over in three. */
+const quiet = (page, on) => S(page, (on) => {
+  const P = window.__sandbox.renderer.post;
+  window.__draw ??= P.render.bind(P);
+  P.render = on ? () => {} : window.__draw;
+}, on);
+/** A picture with the world drawn in it. */
+const drawn = async (page, name) => {
+  const was = await S(page, () => window.__sandbox.frames);
+  await quiet(page, false);
+  await matchIs(page, (was) => window.__sandbox.frames > was + 2, was);
+  await shot(page, name);
+  await quiet(page, true);
+};
 /** Let go of the sling when the stone is on its way, by whatever `press` is: true once it flies. */
 const slung = async (page, press) => {
   const over = await matchIs(page, () => { const s = window.__sandbox.swing; return s.on && s.way !== null && s.way < 1.05 && s.way > 0.2; }, undefined, 20);
@@ -195,12 +209,13 @@ if (only.includes("lean")) {
   await press(page, "field");
   ok("you are at the engine, and nothing else is there to be at", await matchIs(page, () => { const g = [...document.querySelectorAll(".gt")].filter((e) => !e.hidden); return window.__sandbox.view === "sight" && g.length === 1 && g[0].textContent.includes("Trebuchet"); }));
   await matchIs(page, () => window.__sandbox.match.tick > 60);
+  await quiet(page, true);
   await page.keyboard.down("Space");
   await sleep(1100);
   await page.keyboard.up("Space");
   ok("Space fills the box, and the pin is out", await matchIs(page, () => window.__sandbox.swing.on, undefined, 20));
   ok("Space again, and the stone is away", await slung(page, () => page.keyboard.press("Space")));
-  await shot(page, "lean-ride");
+  await drawn(page, "lean-ride");
   ok("one stone is one shot", await matchIs(page, () => window.__sandbox.match.shots[1] === 1));
   // Then as a good hand throws: a stone for each tower, and another where one was not enough.
   for (let k = 0; k < 8 && !(await S(page, () => !!window.__sandbox.match.result)); k++) {
@@ -211,6 +226,7 @@ if (only.includes("lean")) {
     await S(page, (c) => window.__sandbox.fire(c), a.charge);
     await slung(page, () => S(page, () => window.__sandbox.letGo(45)));
   }
+  await quiet(page, false);
   ok("both towers down is a siege won", (await toTheEnd(page)) && (await text(page, ".front h2")) === "Taken");
   await shot(page, "lean-end");
   await press(page, "next");
@@ -381,13 +397,14 @@ if (only.includes("phone")) {
   const r = await engine.locator(".f-trigger").boundingBox(), hand = await engine.context().newCDPSession(engine);
   const thumb = (type) => hand.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x: r.x + r.width / 2, y: r.y + r.height / 2, id: 1 }] });
   await matchIs(engine, () => window.__sandbox.match.tick > 60);
+  await quiet(engine, true);
   await thumb("touchStart");
   await sleep(900);
   await thumb("touchEnd");
   ok("on a phone the red button fills the box and pulls the pin", await matchIs(engine, () => window.__sandbox.swing.on, undefined, 20));
   ok("and then says to let go", (await text(engine, ".f-trigger")) === "Let go!");
   ok("a tap on it, and the stone is away", await slung(engine, async () => (await thumb("touchStart"), await sleep(40), await thumb("touchEnd"))));
-  await shot(engine, "phone-lean");
+  await drawn(engine, "phone-lean");
   await engine.context().close();
 }
 
