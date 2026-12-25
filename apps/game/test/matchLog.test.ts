@@ -149,3 +149,11 @@ test("a replay whose inputs were changed does not end at the saved hash", () => 
   read.log.inputs.splice(i, 1);
   assert.notDeepEqual(replay(read.log), run.hash);
 });
+
+test("a file with every kind of input a match takes is read", () => {
+  const kinds = ["fire", "loose", "aim", "order", "route", "man", "repair", "surrender", "build", "buy", "upgrade", "barracks", "mark", "salvo", "powder", "buttress", "household"];
+  const opts: MatchOptions = { seed: 1, plan: false, rotate: false };
+  const file = (kind: string) => writeLog(makeSetup("versus", opts, 1, 4, layout, "knight"), [[5, 1, 0, { kind } as never]], 10, { state: "00000000", world: "00000000" });
+  for (const k of kinds) assert.ok(readLog(file(k)).ok, k);
+  assert.ok(!readLog(file("dance")).ok);
+});
