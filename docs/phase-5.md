@@ -43,7 +43,7 @@ Each ends with a playable build at the game link, and closes as phase 3's do (`d
 **Goal.** Two engines where the machine is the toy: a trebuchet you let go of yourself and a catapult that throws a bucketful.
 
 1. **The trebuchet, two presses.** Hold: the box fills, and a scale beside it says how far that weight throws. Let go of the button: the pin is pulled and the arm comes over. Press again: the sling is let go. Early is high and comes down on a roof; late is flat and goes in low; much too early comes down on your own.
-2. **It always throws.** Do nothing and the sling slips by itself at a fair moment, a little short of the best. The second press is what makes a gunner.
+2. **It always throws.** Do nothing and the sling slips by itself just after the best moment: flat, and about a fifth short. The second press is what makes a gunner.
 3. **Aim help.** Easy: a mark on the arc where letting go gives what the box was loaded for. Hard: none; the arm's creak rises towards it.
 4. **What it throws.** One great stone (2 t), which goes on through what it breaks and rolls; or a net of twelve. In sieges, whatever the siege has lying about.
 5. **No powder.** It needs none, so it goes on when the mill is down, and there is nothing in it to blow up.
