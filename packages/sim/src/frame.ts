@@ -161,6 +161,11 @@ export const enum EventKind {
   Skip = 41,
   /** 3.7: [kind, x, y, z, reach]: a smoke shell burst, and lies there smoking. */
   Smoke = 42,
+  /**
+   * Phase 5: [kind, minion id, joints (a bit each, minions.ts Joint), the blow along x, along z (m/s)]: a blow broke these joints
+   * of a falling body: what hung by them comes away. Its parts say where.
+   */
+  Torn = 43,
 }
 export const EVENT_STRIDE = 5;
 
