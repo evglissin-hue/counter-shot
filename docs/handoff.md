@@ -6,7 +6,14 @@ Paste the block below into a new Claude Code session on evglissin-hue/counter-sh
 
 You are continuing work on Keepfall (working title), a physics-heavy 3D castle duel for the browser (laptops only), made for Evgeny (the owner) and Kat. Read this whole brief before acting; the newest part is first.
 
-## Newest first: fire and the dry year (December 24)
+## Newest first: smoke (December 25)
+- After version 33 was shipped (the owner: "merge everything, and also pls continue with the further game development") the next part of 3.7 was built on `claude/keepfall-smoke` from `main`: part B, smoke, with a fifth siege on the second road (Lady Pryce's meadow) and the last one dressed anew (Rook's Hearth: her men wore our red). What was built, what differs from the spec, and what the observatory and the hunts say of fire and smoke together: the Status in `docs/phase-3/07-elements.md`.
+- Rules 20, match rules 16, NET_VERSION 13; every pinned hash re-pinned but the lab's reference (35a7603f / 054e5eb0), which holds. Game version 34.
+- Found on the way, all of it older than smoke, and mended: masons spent a fifth of their time standing (walled into a tower they had built up round themselves, on the roof of a house put up under them, or sent to a place inside a wall); a man on a heap deeper than a step stood there for good; a bridge gang walked straight and stuck at the first heap, and with every bridge down and the field full of men nobody took one up, so two armies could stand looking at each other until time was called.
+- Where it is: `packages/content/src/elements.ts` (SMOKE, ROUNDS), `packages/sim/src/smoke.ts`, `gangs.ts` and `works.ts`; `apps/game/src/render/smokeField.ts`, `smokeCells.ts`, `smokeLogic.ts`; `apps/game/src/march/smokeWatch.ts`. To see it: `#siege=meadow` (the mortar is loaded with smoke), `#siege=toll` (a tower's dust), `#siege=chandler` (fire in smoke by night).
+- Not started of 3.7: mud (rule 15), water (part D), a cistern.
+
+## Before that: fire and the dry year (December 24)
 - The owner had the painted world merged (version 32) and said "continue with the further game development". That is phase 3's next milestone, 3.7 elements: part A (fire) and the ball that skips are built on `claude/keepfall-elements`, with a second road of four sieges that teach them. What was built, what differs from the spec and what is left (smoke, mud, water, a cistern): the Status in `docs/phase-3/07-elements.md`; the sieges and the page: "The dry year" in `docs/phase-4.md`.
 - Rules 19, match rules 15, NET_VERSION 12; every pinned hash re-pinned but the lab's reference (35a7603f / 054e5eb0), which holds.
 - Game version 33 at the game link; shipped to `main` on the owner's word ("merge everything", December 24). Not run before shipping: the observatory's full quick run and the dead-end hunt. Do those first in the next session (`npm run observe:quick`, `packages/ai/scripts/dead-ends.ts`), and look at how long matches are and how they end now that things burn.

@@ -143,7 +143,7 @@ export interface MatchOptions {
    * crews are not at its guns, so your waves can reach its gate).
    */
   gunnery?: boolean | [boolean, boolean];
-  /** 3.7: how much truer and faster than usual each team's guns nobody rides are served (1, unless given): a lady who misses nothing. */
+  /** 3.7: how much truer and faster each team's guns nobody rides are served (MATCH.keen, unless given): a lady who misses nothing. */
   keen?: [number, number];
   /** When sudden death starts (default MATCH.suddenDeathTick); tests and tools may bring it forward. */
   suddenDeathTick?: number;
@@ -383,7 +383,7 @@ export class Match {
     this.rng = new Rng((hashString("unmanned") ^ opts.seed) >>> 0);
     this.barracks = opts.barracks !== false;
     this.garrison = opts.garrison !== false;
-    this.keen = opts.keen ? [opts.keen[0], opts.keen[1]] : [1, 1];
+    this.keen = opts.keen ? [opts.keen[0], opts.keen[1]] : [MATCH.keen, MATCH.keen];
     this.autoFire = Array.isArray(opts.gunnery) ? [opts.gunnery[0], opts.gunnery[1]] : [opts.gunnery !== false, opts.gunnery !== false];
     this.suddenAt = opts.suddenDeathTick ?? MATCH.suddenDeathTick;
     this.timeAt = opts.timeLimitTick ?? MATCH.timeLimitTick;

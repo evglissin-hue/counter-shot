@@ -122,7 +122,7 @@ export const DRY: MarchSiege[] = [
     name: "The Open Meadow",
     lord: { name: "Lady Honor Pryce", style: "who misses nothing", cloth: 0x3f7d5c, stone: 0xe9e4d2 },
     mood: "dawn",
-    brief: "Lady Pryce keeps the meadow at her gate mown as short as a carpet, so that nobody should call on her without being seen. Her gate has been off its hinges for years. Nobody has ever got near enough to mention it.",
+    brief: "Lady Pryce keeps her meadow mown like a carpet, so that nobody should call unseen. Her gate has been off its hinges for years. Nobody has got near enough to mention it.",
     order: "Get your men into her courtyard",
     toy: "The smoke shell",
     won: "She says she never saw a thing, and she would like that in writing.",

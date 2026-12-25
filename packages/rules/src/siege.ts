@@ -36,7 +36,7 @@ export function siegeOptions(rules: SiegeRules, seed: number, layout: CastleLayo
     breeze: rules.breeze,
     rain: rules.rain === undefined ? undefined : rules.rain * 60,
     sound: rules.sound,
-    keen: rules.keen,
+    keen: rules.keen ?? [1, 1],
     siege: rules,
   };
 }

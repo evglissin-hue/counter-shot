@@ -22,6 +22,12 @@ export const MATCH = {
   suddenReload: 0.6,
   /** Time is called here (25:00): the keep with more floors under its banner wins (see Match). */
   timeLimitTick: 25 * 60 * 60,
+  /**
+   * 3.7: how much truer and faster the guns nobody rides are served in an ordinary match (a siege of the march has its own:
+   * SiegeRules.keen, 1 unless given). A gate somebody holds: at 1 a crowd walked in on a captain busy at his gun, half the
+   * time inside five minutes; and with smoke in the world there is an answer to it.
+   */
+  keen: 1.5,
 } as const;
 
 /**

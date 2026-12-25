@@ -706,7 +706,7 @@ body.touch .gt-n { display: none; }
   .fp-map { overflow-y: auto; display: block; }
   .map-sheet { height: auto; display: grid; gap: 4px; margin: 14px 0; }
   .map-road { display: none; }
-  .front .stop { position: relative; left: auto !important; top: auto !important; transform: none; width: 100%; display: grid; grid-template-columns: 62px 42px minmax(0, 1fr) auto; grid-template-areas: "c n t s" "c n l s"; column-gap: 8px; align-items: center; justify-items: start; text-align: left; --castle: 56px; padding: 8px 0; border-bottom: 1px solid rgba(28, 22, 16, 0.18); }
+  .front .stop { position: relative; left: auto !important; top: auto !important; transform: none; width: 100%; display: grid; grid-template-columns: 62px 50px minmax(0, 1fr) auto; grid-template-areas: "c n t s" "c n l s"; column-gap: 8px; align-items: center; justify-items: start; text-align: left; --castle: 56px; padding: 8px 0; border-bottom: 1px solid rgba(28, 22, 16, 0.18); }
   .stop .castle { grid-area: c; }
   .stop-n { grid-area: n; margin: 0; font-size: 22px; }
   .stop-name, .stop-lord { background: none; box-shadow: none; }
