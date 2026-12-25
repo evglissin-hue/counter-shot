@@ -16,8 +16,9 @@ Keepfall is a working title; the repo keeps the name counter-shot until the fina
 
 ## What is in it
 
-- **The march:** twelve sieges down two roads, each with its own lord, light, order and three seals to earn. Each teaches one thing, so the first road is also the way in.
+- **The march:** thirteen sieges down two roads, each with its own lord, light, order and three seals to earn. Each teaches one thing, so the first road is also the way in.
 - **Fire:** hot shot and fire shells light timber, the wind carries it along a wall and across a yard, gates burn open, floors char and fall, masons run with buckets. And a cannonball laid low skips along the road through a file of men.
+- **Smoke:** it hangs over the field, drifts with the wind and hides men from the guns, yours and theirs. The mortar has a shell that makes a wall of it, and the enemy covers his own waves with it.
 - **Today's siege:** one a day, drawn from the date and the same for everybody; the fewest shots win.
 - **Skirmish, a friend, the range:** a full match against an AI at three levels, in the light you choose or as the day turns; the same match against a friend online in lockstep; and every gun with nobody shooting back.
 - **One thing at a time:** at the guns you see the valley, your guns and one line; everything about running a castle is at the war table (Tab). Sergeant Tallow tells you the rest, one line at a time.
