@@ -40,6 +40,7 @@ export class LocalFields {
   private topo = -1;
   /** Fields built since the start (tests, the HUD). */
   builds = 0;
+  private own: [number, number] = [0, 0];
 
   /** One box per castle, centred on x = 0 and on its z; `halfX` and `halfZ` (m) size the boxes (the army's hold lines use wider, shallower ones). */
   constructor(private nav: NavGrid, castleZ: readonly number[], halfX = HALF, halfZ = HALF) {
@@ -75,18 +76,31 @@ export class LocalFields {
    * Which way to walk from (x, z) towards the goal point: a unit vector into
    * `out`, or false where there is none (cut off, outside the box). Within a
    * metre of the goal it points straight at it, and false once there.
+   *
+   * It never points against his own cell's way (3.7): on the edge of a heap the
+   * cells beside him, a step he cannot take away, pull the way back over the
+   * edge, and he would rock there for as long as the heap stands.
    */
   steer(c: number, gx: number, gz: number, x: number, z: number, out: [number, number]): boolean {
     const dx = gx - x, dz = gz - z;
     const d2 = dx * dx + dz * dz;
     if (d2 < 0.0025) return false;
+    const f = this.field(c, gx, gz);
+    const led = this.towards(c, f, dx, dz, d2, x, z, out);
+    if (!f || !this.ownWay(c, f, x, z, this.own) || (led && this.own[0] * out[0] + this.own[1] * out[1] > 0)) return led;
+    out[0] = this.own[0];
+    out[1] = this.own[1];
+    return true;
+  }
+
+  /** The way as the cells round him have it, taken together (steer). */
+  private towards(c: number, f: Int32Array | null, dx: number, dz: number, d2: number, x: number, z: number, out: [number, number]): boolean {
     if (d2 < 1.0) {
       const d = dsqrt(d2);
       out[0] = dx / d;
       out[1] = dz / d;
       return true;
     }
-    const f = this.field(c, gx, gz);
     if (!f) return false;
     const G = NAV_GRID, b = this.boxes[c];
     // Blend the downhill directions of the four cells around the point, so the way turns smoothly.
@@ -130,18 +144,16 @@ export class LocalFields {
    */
   downhill(c: number, gx: number, gz: number, x: number, z: number, out: [number, number]): boolean {
     const f = this.field(c, gx, gz);
-    if (!f) return false;
+    return f !== null && this.ownWay(c, f, x, z, out);
+  }
+
+  /** The way down field f from the cell (x, z) lies in: a unit vector into `out` towards the one neighbour that gains him most, or false where there is none. */
+  private ownWay(c: number, f: Int32Array, x: number, z: number, out: [number, number]): boolean {
     const G = NAV_GRID, b = this.boxes[c];
     const i = Math.floor((x - G.x0) / G.cell) - b.i0, j = Math.floor((z - G.z0) / G.cell) - b.j0;
     if (i < 1 || j < 1 || i >= b.ni - 1 || j >= b.nj - 1) return false;
-    const v: [number, number] = [0, 0];
-    this.cellDir(c, f, i, j, v);
-    const len2 = v[0] * v[0] + v[1] * v[1];
-    if (len2 < 1e-10) return false;
-    const inv = 1 / dsqrt(len2);
-    out[0] = v[0] * inv;
-    out[1] = v[1] * inv;
-    return true;
+    this.cellDir(c, f, i, j, out, true);
+    return out[0] !== 0 || out[1] !== 0;
   }
 
   /** Index of a point in castle c's box, or -1. */
@@ -230,8 +242,12 @@ export class LocalFields {
     return dist;
   }
 
-  /** The downhill direction of one cell of a field (box coordinates), not normalised; zero at the goal or cut off. */
-  private cellDir(c: number, f: Int32Array, i: number, j: number, out: [number, number]) {
+  /**
+   * The downhill direction of one cell of a field (box coordinates), all the neighbours that can be stepped to and are nearer
+   * the goal taken together, not normalised; zero at the goal, cut off, or where two ways are as good and cancel out. `one`:
+   * the unit vector towards the one that gains most (of equals the first).
+   */
+  private cellDir(c: number, f: Int32Array, i: number, j: number, out: [number, number], one = false) {
     const b = this.boxes[c];
     const u = j * b.ni + i;
     const du = f[u];
@@ -241,7 +257,7 @@ export class LocalFields {
     const nav = this.nav, nx = NAV_GRID.nx;
     const navOf = (ii: number, jj: number) => (b.j0 + jj) * nx + b.i0 + ii;
     const nu = navOf(i, j);
-    let straight = 0;
+    let straight = 0, best = 0;
     for (let k = 0; k < 8; k++) {
       const vi = i + DI[k], vj = j + DJ[k];
       if (vi < 0 || vj < 0 || vi >= b.ni || vj >= b.nj) continue;
@@ -257,8 +273,14 @@ export class LocalFields {
       const drop = du - f[vj * b.ni + vi];
       if (drop <= 0) continue;
       const s = drop / (k < 4 ? 5 : 7);
-      out[0] += UX[k] * s;
-      out[1] += UZ[k] * s;
+      if (!one) {
+        out[0] += UX[k] * s;
+        out[1] += UZ[k] * s;
+      } else if (s > best) {
+        best = s;
+        out[0] = UX[k];
+        out[1] = UZ[k];
+      }
     }
   }
 }

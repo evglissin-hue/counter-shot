@@ -42,11 +42,12 @@
 // And two for smoke: a castle from whose gate nothing of the road before it can be seen for over 120 s without a break (it hides
 // itself, or somebody hides it for ever), and a gun nobody mans whose crew has had men in reach and seen none of them for over
 // 60 s. The summary says how much of the match each castle's road was hidden, and how many smoke shells burst.
+// And a mason who has been on his way for over 8 s without getting anywhere (one walked on the spot at the edge of a heap for minutes).
 // Prints one line per flag and a summary; exits 1 if anything was flagged.
 // npx rolldown packages/ai/scripts/dead-ends.ts --format esm --platform node -o node_modules/.scratch/dead-ends.mjs && node node_modules/.scratch/dead-ends.mjs [enemy=knight|idle] [player=knight|idle] [secs=720] [seed=21] [plots=full]
 import RD from "@dimforge/rapier3d-deterministic-compat";
 import { allowedOn, BUILDING_KINDS, keepDoor, postFoot, StationKind, BUILDING_REBUILD, BUILDINGS, buildLayout, CRANE, GAME_LAYOUT, holdMarker, inCourtyard, KEEP_STOREYS, masonYard, MUSTER, ORGAN_KINDS, ORGANS, PLOTS, powderFoot, REPAIR, repairSections, ROUTE_NAMES, sectionOf, stoneBounds, Unit, WEAPON_COST, workSpot, type BuildingKind, type Difficulty, type Stone, tinder } from "@keepfall/content";
-import { Action, breachField, EVENT_STRIDE, EventKind, FLOW_INF, LadderState, LOCAL_INF, MinionState, Order, OrganWait, PlotState, Role, routeField, SeatState, StaticState, type Minion, type Rapier } from "@keepfall/sim";
+import { Action, breachField, EVENT_STRIDE, EventKind, FLOW_INF, LadderState, LOCAL_INF, MasonTask, MinionState, Order, OrganWait, PlotState, Role, routeField, SeatState, StaticState, type Minion, type Rapier } from "@keepfall/sim";
 import { Match } from "@keepfall/rules";
 import { AiPlayer } from "@keepfall/ai";
 
@@ -419,6 +420,9 @@ const MURK = { castle: 120, crew: 60, road: [18, 28, 38] };
 const smoke = m.world.smoke;
 const murkSince: [number, number] = [-1, -1], murkFlagged = [false, false], murkSecs = [0, 0];
 let pots = 0;
+/** 3.7: a mason on his way who has not left a circle of so many metres for so many seconds walks on the spot (at the edge of a heap the way and his own steps can be at odds). Per mason: where the spell began, and when (-1: flagged). */
+const SPOT = { metres: 0.6, secs: 8 };
+const spotAt = new Map<number, { x: number; z: number; since: number }>();
 const blindSince = new Array<number>(m.emplacements.length).fill(-1), blindFlagged = new Array<boolean>(m.emplacements.length).fill(false);
 const timber = layout.stones.filter((s) => tinder(s) !== null).map((s) => s.id);
 const litSince = new Map<number, number>(), pourAt = new Map<number, { id: number; since: number }>();
@@ -823,6 +827,15 @@ for (let tick = 0; tick < secs * 60 && !m.result; tick++) {
       const crew = m.world.works?.crews[c];
       crew?.masons.forEach((id, k) => {
         const man = id >= 0 ? m.world.minions.list[id] : null, key = c * 16 + k;
+        if (!man || man.state !== MinionState.Upright || (man.task !== MasonTask.Walk && man.task !== MasonTask.Flee)) spotAt.delete(id);
+        else {
+          const from = spotAt.get(id);
+          if (!from || Math.hypot(from.x - man.x, from.z - man.z) > SPOT.metres) spotAt.set(id, { x: man.x, z: man.z, since: t });
+          else if (from.since >= 0 && t - from.since > SPOT.secs * 60) {
+            from.since = -1;
+            flag(t, `castle ${c}'s mason ${k} has walked on the spot for ${SPOT.secs} s at (${man.x.toFixed(1)}, ${man.y.toFixed(1)}, ${man.z.toFixed(1)}) on his way to ${m.world.works!.status(c).job}`);
+          }
+        }
         const at = crew.at[k];
         if (!man || man.state !== MinionState.Upright || man.action !== Action.Throw) {
           pourAt.delete(key);
