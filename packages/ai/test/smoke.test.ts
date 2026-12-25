@@ -43,7 +43,7 @@ function play(level: { smoke: number }, seconds: number) {
 
 test("it lays smoke on its own men before your gate, and none if it never does", () => {
   assert.ok(VEIL > 0 && AI_LEVELS.squire.smoke === 0 && AI_LEVELS.knight.smoke > 0 && AI_LEVELS.warlord.smoke > AI_LEVELS.knight.smoke);
-  const a = play({ smoke: 1 }, 170);
+  const a = play({ smoke: 1 }, 200);
   assert.ok(a.bursts.length >= 1 && a.laid >= a.bursts.length, `${a.bursts.length} smoke shells of ${a.laid} laid`);
   for (const b of a.bursts) {
     assert.ok(b.mill, "from a mill that works");

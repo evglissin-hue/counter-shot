@@ -774,7 +774,7 @@ export class Works {
     crew.laid++;
     crew.spent += cost;
     if (crew.hold === WorksHold.Gold) crew.hold = WorksHold.None;
-    m.cool = s.part === "gate" ? REPAIR.hang : REPAIR.lay;
+    m.cool = s.part === "gate" ? REPAIR.hang : s.part === "keep" ? REPAIR.layKeep : REPAIR.lay;
     m.act = 0;
     return true;
   }

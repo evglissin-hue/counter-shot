@@ -38,8 +38,13 @@ export const REPAIR_ORDER: RepairKind[] = ["gate", "works", "walls", "towers", "
 export const REPAIR = {
   /** Masons per castle. */
   crew: 4,
-  /** Ticks a mason takes to set one stone, to hang a gate leaf, and to carry one piece of rubble out of the way. */
+  /**
+   * Ticks a mason takes to set one stone, one of the keep's (they are the big ones: with every mason at his work, as they are
+   * since 3.7, at a stone in 90 ticks a keep cut at its foot was whole again before it fell), to hang a gate leaf, and to
+   * carry one piece of rubble out of the way.
+   */
   lay: 90,
+  layKeep: 180,
   hang: 240,
   clear: 45,
   /** A fallen mason is replaced at the yard after this many ticks. */

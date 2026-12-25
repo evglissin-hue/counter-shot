@@ -146,7 +146,7 @@ const BELL_WAVES = 2;
  * (`up`) and of their own pace ahead of them (`on`: it takes a moment to thicken); and lets `rest` ticks go by after a
  * shell, or `pass` after deciding that this wave can do without.
  */
-const VEIL = { men: 6, plan: 74, far: 50, near: 9, wait: 22 * 60, guns: 2, up: 2.5, on: 3, rest: 40 * 60, pass: 30 * 60 };
+const VEIL = { men: 6, plan: 74, far: 50, near: 9, wait: 16 * 60, guns: 2, up: 2.5, on: 3, rest: 40 * 60, pass: 30 * 60 };
 /** A2: this many of its own marching men within REGISTER.aiWallNear of its gate or wall mark: its waves are arriving. */
 const ARRIVE_MEN = 3;
 
@@ -700,6 +700,11 @@ export class Gunner {
   /** 3.7: a wave of its own is on its way to guns that will see it, or its gate wants hanging with the enemy before it: does it cover them this time? Then its mortar waits for them. */
   private veilPlan(tick: number) {
     const m = this.m, foe = this.foe, gate = MUSTER[foe];
+    if (this.veilFor > 0 && tick >= this.veilFor) {
+      // They never came under the guns (or there was smoke on them already): the mortar has other work for a while.
+      this.veilFor = 0;
+      this.veilUntil = tick + VEIL.pass;
+    }
     if (tick < this.veilUntil || tick < this.veilFor || !this.canVeil()) return;
     const wave = V.crowdNear(m, this.team, gate.x, gate.z, VEIL.plan, 7, VEIL.men);
     if (!(wave && V.flat(wave.x, wave.z, gate.x, gate.z) > VEIL.near && V.watching(m, foe) >= VEIL.guns) && !this.gateWants()) return;
