@@ -96,6 +96,9 @@ export const HEAP = {
   dig: 30 * 60,
 } as const;
 
+/** What soft ground takes from an engine's stone that rolls on it, every second (m/s): the great ones sink in. (Without it, one rolled about the meadow for a minute.) */
+export const TURF = 3;
+
 /** The mass in a trebuchet's box for a charge of 0 to 1. */
 export function boxOf(charge: number): number {
   const [lo, hi] = TREBUCHET.box, c = charge < 0 ? 0 : charge > 1 ? 1 : charge;

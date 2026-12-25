@@ -130,7 +130,7 @@ body.unlit #scene, body.turning #scene { opacity: 0; }
 .fp-map header { display: flex; align-items: baseline; gap: 8px 30px; flex-wrap: wrap; }
 .fp-map h2 { font: 400 clamp(42px, 5vw, 74px)/0.95 var(--display); }
 .fp-map header p { flex: 1 1 260px; max-width: 46em; font-style: italic; color: var(--press-dim); font-size: 20px; line-height: 1.25; text-wrap: balance; }
-/* The two roads, as the tabs of an atlas. */
+/* The roads, as the tabs of an atlas. */
 .fp-sheets { flex: none; display: flex; gap: 6px 22px; margin-left: auto; align-self: center; }
 .front .fp-sheets button { font: 400 21px/1 var(--display); color: var(--press-dim); padding: 6px 2px; border-bottom: 2px solid transparent; }
 .front .fp-sheets button[aria-pressed="true"] { color: var(--press); border-color: var(--wax); }
@@ -322,6 +322,7 @@ body.touch #ride-hint { display: none; }
 .f-swing .ticks text { fill: #fbf4e2; font: 400 15px var(--fell); }
 .f-swing b { position: absolute; left: 0; top: 16px; transform: translateX(-50%); white-space: nowrap; font: 400 23px/1 var(--fell); color: #fff; text-shadow: 0 1px 2px #000, 0 0 10px rgba(0, 0, 0, 0.8); }
 .f-swing.done { opacity: 0.8; }
+@media (max-height: 520px) { .f-swing svg { transform: scale(0.84); } }
 body.front-up .f-swing, body.wheel-open .f-swing, body.end-up .f-swing { display: none; }
 
 /* Bottom right: the wind, and the plan of the valley. */
@@ -738,6 +739,9 @@ body.touch .gt-n { display: none; }
   .fp-num { font-size: 32px; }
   .fp-story { font-size: 18.5px; margin-top: 12px !important; }
   .fp-orders { margin-top: 14px !important; padding: 9px 0 10px !important; }
+  /* Three tabs across a phone held upright. */
+  .fp-sheets { width: 100%; margin-left: 0; gap: 6px 0; justify-content: space-between; }
+  .front .fp-sheets button { font-size: clamp(16px, 4.9vw, 21px); }
   .fp-orders dd { font-size: 19px; }
   /* (Four figures go two and two.) */
   .fp-tally { display: grid; grid-template-columns: max-content max-content; gap: 5px 34px; }

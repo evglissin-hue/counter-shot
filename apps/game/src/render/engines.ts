@@ -20,6 +20,10 @@ import { TEAM_RGB } from "./teams";
 const X_AXIS = new THREE.Vector3(1, 0, 0);
 /** Stones in flight or lying about at once: a trebuchet's, and a catapult's. */
 const GREAT = 12, SMALL = 72;
+/** Those that lie where they came to rest: the newest so many stay on the field. */
+const LEFT = { great: 14, small: 144 };
+/** A stone that has moved less than this between two pictures (m) for so many of them has come to rest. */
+const REST = { step: 0.012, times: 12 };
 /** Points of the sling's rope, counting both ends. */
 const POINTS = 12;
 /** Where a trebuchet's stone lies in its trough, along the machine (as the sim lays it). */
@@ -62,7 +66,7 @@ interface Machine {
   full: number;
   charge: number;
   phase: number;
-  /** Seconds since it was knocked out (0: it stands), eased. */
+  /** Knocked out: how far it has gone over (0: it stands, 1: it lies there), in time; `over` makes a fall of it. */
   wreck: number;
   /** Where great stones are counted: how many lie beside it, as they are drawn (the last of them rolls into its place). */
   lying: number;
@@ -77,11 +81,25 @@ export interface EngineState {
   wreck: number;
 }
 
+/** All the engines, and how many thrown stones lay about the field. */
+export interface EnginesState {
+  list: EngineState[];
+  left: [number, number];
+}
+
 /** Where a catapult's stones lie in its cup, in the arm's own frame (as the sim tips them in). */
 function inCup(i: number, out: THREE.Vector3): THREE.Vector3 {
   const C = CATAPULT, r = C.stone.radius, cz = -C.arm - C.cup.out;
   const layer = Math.floor(i / 6), k = i - layer * 6, row = Math.floor(k / 3);
   return out.set(((k % 3) - 1) * r * 2.05, 0.12 + r + layer * 1.9 * r, cz + (row ? 1 : -1) * r * 1.02);
+}
+
+/** Seconds a machine takes to go over, the share of them after which it is on the ground, and seconds to haul it up. */
+const FALL = 0.95, DOWN = 0.7, HAUL = 1.8;
+/** How far over it is: falling, faster and faster, with a little bounce at the foot of it; hauled up, evenly. */
+function over(u: number, falling: boolean): number {
+  if (!falling) return smooth01(u);
+  return u < DOWN ? (u / DOWN) ** 2 : 1 - 0.07 * Math.sin((Math.PI * (u - DOWN)) / (1 - DOWN));
 }
 
 export class EngineModels {
@@ -98,7 +116,11 @@ export class EngineModels {
   /** Stones on their way, a trebuchet's and a catapult's, and how each has turned so far (by shot and place in it). */
   private great: THREE.InstancedMesh;
   private small: THREE.InstancedMesh;
-  private turns = new Map<number, { q: THREE.Quaternion; x: number; y: number; z: number; seen: number }>();
+  /** Engines that came down on the ground since the page last looked: x, y, z and how big, four numbers each. */
+  readonly crashes: number[] = [];
+  private turns = new Map<number, { q: THREE.Quaternion; x: number; y: number; z: number; seen: number; big: boolean; still: number }>();
+  /** Stones the match has done with, that lie where they came down (great ones only where nobody fetches them). */
+  private left: Record<"great" | "small", { mesh: THREE.InstancedMesh; n: number }>;
   private tick = 0;
 
   constructor(
@@ -122,6 +144,22 @@ export class EngineModels {
     this.great = this.rocks(this.root, TREBUCHET.stone.radius, GREAT);
     this.small = this.rocks(this.root, CATAPULT.stone.radius, SMALL);
     this.great.count = this.small.count = 0;
+    this.left = { great: { mesh: this.rocks(this.root, TREBUCHET.stone.radius, LEFT.great), n: 0 }, small: { mesh: this.rocks(this.root, CATAPULT.stone.radius, LEFT.small), n: 0 } };
+    this.sweep();
+  }
+
+  /** The field cleared of what was thrown (another match, or another moment of this one). */
+  sweep() {
+    this.turns.clear();
+    for (const L of Object.values(this.left)) L.n = L.mesh.count = 0;
+  }
+
+  private leave(t: { q: THREE.Quaternion; x: number; y: number; z: number; big: boolean }) {
+    const L = this.left[t.big ? "great" : "small"], cap = t.big ? LEFT.great : LEFT.small;
+    // (A little into the ground: it is heavy, and it has rained.)
+    L.mesh.setMatrixAt(L.n % cap, _m.compose(_a.set(t.x, t.y - (t.big ? 0.12 : 0.03), t.z), t.q, _s.setScalar(1)));
+    L.mesh.count = Math.min(cap, ++L.n);
+    L.mesh.instanceMatrix.needsUpdate = true;
   }
 
   /**
@@ -138,8 +176,9 @@ export class EngineModels {
       if (n >= (big ? GREAT : SMALL)) continue;
       const key = proj[o + 1] * 64 + (big ? 0 : n % 64), x = proj[o + 2], y = proj[o + 3], z = proj[o + 4];
       let t = this.turns.get(key);
-      if (!t) this.turns.set(key, (t = { q: new THREE.Quaternion().setFromEuler(_e.set(key * 1.3, key * 0.7, key * 2.1)), x, y, z, seen: 0 }));
+      if (!t) this.turns.set(key, (t = { q: new THREE.Quaternion().setFromEuler(_e.set(key * 1.3, key * 0.7, key * 2.1)), x, y, z, seen: 0, big, still: 0 }));
       const dx = x - t.x, dz = z - t.z, d = Math.hypot(dx, dz);
+      t.still = d < REST.step && Math.abs(y - t.y) < REST.step ? t.still + 1 : 0;
       if (d > 1e-4) {
         // Up crossed with the way it goes: the axis a wheel rolling that way turns about.
         const steep = Math.abs(y - t.y) > d * 0.35 ? 0.3 : 1;
@@ -157,7 +196,15 @@ export class EngineModels {
       if (n || m.count) m.instanceMatrix.needsUpdate = true;
       m.count = n;
     }
-    if (this.turns.size > a + b) for (const [k, t] of this.turns) if (t.seen !== this.tick) this.turns.delete(k);
+    if (this.turns.size > a + b) {
+      let counted = false;
+      for (let k = 0; this.data && k < this.count; k++) if (this.data[k * ENGINE_STRIDE + ENGINE_HEAP] >= 0) counted = true;
+      for (const [k, t] of this.turns) {
+        if (t.seen === this.tick) continue;
+        this.turns.delete(k);
+        if (t.still >= REST.times && !(t.big && counted)) this.leave(t);
+      }
+    }
   }
 
   /** Every engine there is among these slots (called again when a slot is armed or emptied). */
@@ -217,7 +264,11 @@ export class EngineModels {
     this.mesh(box, G.box.iron, M.iron);
     const fill = big ? this.mesh(box, rubbleGeos(1.02), this.rock) : null;
     const held = this.rocks(frame, big ? TREBUCHET.stone.radius : CATAPULT.stone.radius, big ? 1 : CATAPULT.stones);
-    const heap = this.rocks(frame, big ? TREBUCHET.stone.radius : CATAPULT.stone.radius * 1.15, G.heap.length);
+    // (What waits beside it lies on the ground, whatever becomes of the machine.)
+    const ground = new THREE.Group();
+    ground.position.z = foreOf(kind);
+    turn.add(ground);
+    const heap = this.rocks(ground, big ? TREBUCHET.stone.radius : CATAPULT.stone.radius * 1.15, G.heap.length);
     G.heap.forEach((p, i) => heap.setMatrixAt(i, _m.compose(_a.set(...p), _q.setFromEuler(new THREE.Euler(i * 1.3, i * 2.1, i * 0.7)), _s.setScalar(0.92 + ((i * 37) % 10) * 0.016))));
     heap.instanceMatrix.needsUpdate = true;
     let sling: THREE.InstancedMesh | null = null, pouch: THREE.Mesh | null = null, haul: THREE.Mesh | null = null;
@@ -298,20 +349,22 @@ export class EngineModels {
         const want = this.filling.id === m.id ? this.filling.n : stage >= 1 ? Math.min(m.full, 0.45) : m.full + (0.25 - m.full) * smooth01((stage - S.wind[0]) / 0.2) * Math.min(1, dt * 3);
         m.full += (want - m.full) * Math.min(1, dt * (this.filling.id === m.id ? 14 : 4));
       }
-      m.wreck += ((out ? 1 : 0) - m.wreck) * Math.min(1, dt * (out ? 7 : 20));
-      if (m.wreck < 0.002) m.wreck = 0;
-      // Knocked out: the trestle racks over, the arm lies across it and the box is on the ground.
-      m.turn.rotation.z = m.wreck * 0.09;
-      m.turn.rotation.x = m.wreck * 0.05;
-      const lay = big ? m.armNow + (loaded * 0.9 - m.armNow) * m.wreck : m.armNow - m.wreck * 0.12 - (this.filling.id === m.id ? this.filling.n * 0.05 : 0);
-      m.arm.rotation.set(lay, 0, m.wreck * (big ? 0.16 : 0.3));
-      m.arm.position.y = (big ? TREBUCHET.axle : CATAPULT.axle) - m.wreck * (big ? 1.1 : 0.25);
+      // Knocked out, it goes over on its side: slowly, then all at once, and its arm comes off the axle. Its crew haul it up again.
+      const was = m.wreck;
+      m.wreck = out ? Math.min(1, m.wreck + dt / FALL) : Math.max(0, m.wreck - dt / HAUL);
+      if (out && was < DOWN && m.wreck >= DOWN) this.crashes.push(m.root.position.x, m.root.position.y, m.root.position.z, big ? 1 : 0.45);
+      const w = over(m.wreck, out), frame = m.arm.parent!, lean = -w * (big ? 0.6 : 0.42), foot = big ? 2.2 : 0.75;
+      frame.rotation.z = lean;
+      frame.position.set(foot - foot * Math.cos(lean), -foot * Math.sin(lean), foreOf(m.kind));
+      const lay = big ? m.armNow + (-0.66 - m.armNow) * w : m.armNow + (0.2 - m.armNow) * w - (this.filling.id === m.id ? this.filling.n * 0.05 : 0);
+      m.arm.rotation.set(lay, w * (big ? 0.12 : -0.35), w * (big ? 0.5 : 0.4));
+      m.arm.position.set(w * (big ? 1.1 : 0.3), (big ? TREBUCHET.axle : CATAPULT.axle) - w * (big ? 2.7 : 0.35), 0);
       if (big) {
         // The box hangs from the pin at the arm's end.
         _a.set(0, 0, TREBUCHET.short).applyAxisAngle(X_AXIS, lay);
-        const y = m.arm.position.y + _a.y, floor = TREBUCHET.hang + 1.05;
-        m.box.position.set(0, y + (floor - y) * m.wreck, _a.z);
-        m.box.rotation.set(m.boxNow * (1 - m.wreck), 0, m.wreck * 0.2);
+        const y = m.arm.position.y + _a.y;
+        m.box.position.set(w * 0.5, y + (1.45 - y) * w, _a.z + w * 0.7);
+        m.box.rotation.set(m.boxNow * (1 - w), w * 0.3, w * 0.28);
         const f = m.fill!;
         f.position.y = -TREBUCHET.hang - 0.9;
         f.scale.y = 0.35 + 1.45 * Math.max(0, Math.min(1, m.full));
@@ -481,12 +534,18 @@ export class EngineModels {
     m.pennon.visible = m.wreck < 0.6;
   }
 
-  captureState(): EngineState[] {
-    return this.list.map((m) => ({ armLast: m.armLast, boxLast: m.boxLast, full: m.full, charge: m.charge, wreck: m.wreck }));
+  captureState(): EnginesState {
+    return { list: this.list.map((m) => ({ armLast: m.armLast, boxLast: m.boxLast, full: m.full, charge: m.charge, wreck: m.wreck })), left: [this.left.great.n, this.left.small.n] };
   }
 
-  restoreState(states: EngineState[] | undefined) {
-    states?.forEach((s, i) => {
+  restoreState(state: EnginesState | undefined) {
+    // (What was in the air then and is not now has not come to rest: nothing is left of it.)
+    this.turns.clear();
+    if (state) {
+      this.left.great.mesh.count = Math.min(LEFT.great, (this.left.great.n = state.left[0]));
+      this.left.small.mesh.count = Math.min(LEFT.small, (this.left.small.n = state.left[1]));
+    }
+    state?.list.forEach((s, i) => {
       const m = this.list[i];
       if (!m) return;
       Object.assign(m, s);
@@ -509,7 +568,7 @@ export class EngineModels {
 
   dispose() {
     this.clear();
-    for (const m of [this.great, this.small]) {
+    for (const m of [this.great, this.small, this.left.great.mesh, this.left.small.mesh]) {
       m.geometry.dispose();
       m.dispose();
     }

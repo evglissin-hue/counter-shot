@@ -144,7 +144,7 @@ export function dailySiege(day: number): MarchSiege {
       buildings: [[{ plot: magazine === 0 ? 1 : 0, kind: "barracks" }, { plot: magazine, kind: "magazine" }], [{ plot: 0, kind: "barracks" }, { plot: 5, kind: "magazine" }]],
       gold: [0, 0],
       income: [0, 0],
-      garrison: [4 + r(7), 4],
+      garrison: [Math.min(4, 4 + r(7)), 4],
       masons: [false, false],
       barracks: [false, false],
       gunnery: [false, false],

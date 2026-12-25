@@ -121,7 +121,7 @@ test("marks fade at life, a hand shot landing inside refreshes one, a seventh re
   const land = (emplacement: number, auto: boolean, x: number, z: number) => m.world.landings.push({ shot: 99, emplacement, auto, x, y: 0, z });
   m.world.landings.length = 0;
   land(0, true, k.x, k.z);
-  land(8, false, k.x, k.z);
+  land(SLOTS_PER_CASTLE, false, k.x, k.z);
   land(0, false, k.x + REGISTER.radius + 0.5, k.z);
   reg.afterStep(was - 100);
   assert.equal(k.fades, was, "none of those refresh it");

@@ -1597,7 +1597,7 @@ const engineFloor = (slot: number): number => renderer.gunFloor(gid(slot));
 const swingOf = (slot: number) => swingNow(timeline.engines, engineRow(timeline.engines, timeline.engineCount, gid(slot)));
 function updateDial(now: number, show: boolean, swing: ReturnType<typeof swingOf> | null) {
   const mine = letGo.slot === current && now < letGo.until, way = swing && swing.on ? (swing.way * 180) / Math.PI : NaN;
-  dial.update({ show, way, let: mine ? letGo.way : NaN, last: lastWay[current], text: mine ? "" : swing?.on && way < 125 ? (touch ? "Tap: let go" : "Press: let go") : "" });
+  dial.update({ show, way, let: mine ? letGo.way : NaN, last: lastWay[current], text: !mine && swing?.on && hints.fresh("sling") ? `${touch ? "Tap" : "Press"} again as the stone comes over` : "" });
 }
 /** Which hint each gun's shot wears out. */
 const HINT_OF: Partial<Record<WeaponKind, string>> = { mortar: "charge", trebuchet: "fill", catapult: "wind" };
@@ -2259,6 +2259,8 @@ function gunKnockedOut(emp: number, cause: number, shot: number) {
   if (!e) return;
   sound.woodHit(e.x, e.y, e.z, 1);
   sound.impact(e.x, e.y, e.z, cause === 1 ? 0.9 : 0.6);
+  // (An engine goes over: the crash of it comes when it is on the ground.)
+  if (isEngine(e.weapon)) setTimeout(() => (sound.woodHit(e.x, 1, e.z, 1), sound.thud(e.x, 1, e.z, 1)), 640 / timeScale);
   renderer.setGunOut(emp, true, cause === 1);
   const slot = emp - BASE;
   const name = WEAPONS[e.weapon].name.toLowerCase();
@@ -6110,7 +6112,7 @@ function stageFrame(now: number, _dt: number, blocked: boolean) {
     purse: info && purseOn() ? { lines: purse.lines(sendsMen()), line: purse.line, next: purse.next?.what ?? "", cost: purse.next?.cost ?? 0, share: purse.share(info.gold[ME]) } : null,
     volley: !sh.volley || !r || looking ? "none" : r.salvoReady > 0 ? r.salvoReady / 60 : canVolley || r.marks.length > 0 ? "ready" : "none",
     line,
-    hint: on && ready && (atGun || view === "overview") && line?.text.includes("Tab") !== true ? hints.next({ t, view, locked: input.locked || performance.now() - Math.max(unlockedAt, askedAt) < 900 || t < 0.9, keys: performance.now() - keyAimAt < 30000, noMouse: input.clickRefused, touch, pad: input.usedPad, gun: e && !e.empty && !isOut(current) ? e.weapon : null, loaded: rl(current) === 0, swinging: swingOf(current).on, shots: info?.shots[ME] ?? falls, guns: EMP.filter((g) => !g.empty).length, shows: sh, round: hasRound(current) && rounds[current] === 0, canVolley, gold: info?.gold[ME] ?? 0, building: estate.wheelOpen, purse: purseOn(), tableDue: siege?.id !== "gate" || wordDue }) : null,
+    hint: on && ready && (atGun || view === "overview") && line?.text.includes("Tab") !== true ? hints.next({ t, view, locked: input.locked || performance.now() - Math.max(unlockedAt, askedAt) < 900 || t < 0.9, keys: performance.now() - keyAimAt < 30000, noMouse: input.clickRefused, touch, pad: input.usedPad, gun: e && !e.empty && !isOut(current) ? e.weapon : null, loaded: rl(current) === 0, shots: info?.shots[ME] ?? falls, guns: EMP.filter((g) => !g.empty).length, shows: sh, round: hasRound(current) && rounds[current] === 0, canVolley, gold: info?.gold[ME] ?? 0, building: estate.wheelOpen, purse: purseOn(), tableDue: siege?.id !== "gate" || wordDue }) : null,
     seals: st ? st.honours : null,
     sealText: dressed?.honours ?? null,
     sealHeld: dressed?.rules.honours.map(honourHeld) ?? null,

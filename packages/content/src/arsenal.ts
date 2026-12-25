@@ -115,7 +115,7 @@ export const RANGE_EMPLACEMENTS: Emplacement[] = MATCH_EMPLACEMENTS.map((e) => {
   const { empty, ...ground } = ASHWRIGHT_SLOTS[ENGINE_SLOT];
   void empty;
   if (e.id === 4) return { ...ground, id: 4 };
-  if (e.id === 5) return { ...ground, id: 5, weapon: "catapult", x: 15, z: -112, yawLimit: 0.7 };
+  if (e.id === 5) return { ...ground, id: 5, weapon: "catapult", x: 10, z: -112, yawLimit: 0.7 };
   return e;
 });
 

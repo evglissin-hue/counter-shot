@@ -5,7 +5,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import RD from "@dimforge/rapier3d-deterministic-compat";
-import { buildLayout, CATAPULT, ENGINE_SLOT, GAME_LAYOUT, MATCH_EMPLACEMENTS, THROWS, TREBUCHET, type EngineKind } from "@keepfall/content";
+import { buildLayout, CATAPULT, ENGINE_SLOT, GAME_LAYOUT, HEAP, MATCH_EMPLACEMENTS, SLOTS_PER_CASTLE, THROWS, TREBUCHET, type EngineKind } from "@keepfall/content";
 import { ENGINE_STRIDE, EnginePhase, EventKind, EVENT_STRIDE, Fling, NavKind, navCell, PROJECTILE_STRIDE, ProjectileKind, SandboxSim, Spin, Swing, throwAt, throwOnce, throwRange, type Flung, type Rapier } from "@keepfall/sim";
 
 await RD.init();
@@ -144,13 +144,57 @@ test("a catapult on a tower throws a bucketful over its own wall", () => {
   sim.free();
 });
 
-test("two tonnes on the roof take the floor under them, whole", () => {
+test("two tonnes on the roof take the floor under them, whole, and no other; the banner stands up on the next", () => {
   const sim = new SandboxSim(R, layout, { seed: 4, minions: 0, emplacements: armed("trebuchet") });
   const boards = layout.stones.filter((s) => s.castle === 0 && s.part === "storey"), top = Math.max(...boards.map((s) => s.y)), roof = boards.filter((s) => s.y > top - 0.1);
+  const under = boards.filter((s) => s.y < top - 0.1), next = Math.max(...under.map((s) => s.y)), second = under.filter((s) => s.y > next - 0.1);
+  const banner = sim.castle.bodies[layout.bannerIds[0]], was = banner.translation().y;
   // Straight down on it, as fast as one comes.
   const slot = sim.castle.fire(0, 30, 4, 0, -33, 4, { radius: 0.56, density: 2719, blast: 1, ricochet: true, power: 2.3, life: 600, heavy: true });
   assert.ok(slot >= 0);
-  for (let i = 0; i < 90; i++) sim.step();
+  for (let i = 0; i < 240; i++) sim.step();
   assert.ok(roof.every((s) => sim.castle.dynamic[s.id]), "every board of the roof is down");
+  assert.ok(second.filter((s) => !sim.castle.dynamic[s.id]).length > second.length / 2, "the floor below it holds");
+  const p = banner.translation(), q = banner.rotation();
+  assert.ok(p.y < was - 2 && p.y > next, `the banner came down one floor: ${was.toFixed(1)} to ${p.y.toFixed(1)}`);
+  assert.ok(1 - 2 * (q.x * q.x + q.z * q.z) > 0.97, "and stands");
+  sim.free();
+});
+
+test("where great stones are counted, what comes down on your grass is yours, the stream keeps its own, and one is dug up when there are none", () => {
+  const FOE = ENGINE_SLOT + SLOTS_PER_CASTLE, both = MATCH_EMPLACEMENTS.map((e) => (e.id === ENGINE_SLOT || e.id === FOE ? { ...e, weapon: "trebuchet" as const, empty: undefined } : { ...e }));
+  const sim = new SandboxSim(R, layout, { seed: 5, minions: 0, emplacements: both, stones: [0, 2] }), E = sim.engines!;
+  const left = () => [E.stones(FOE), E.stones(ENGINE_SLOT)];
+  assert.deepEqual(left(), [0, 2]);
+  /** Throw one, and follow it until somebody has it: who, how many he has then, and where it lay. */
+  const send = (charge: number, deg: number): number[] => {
+    sim.reload[ENGINE_SLOT] = 0;
+    sim.queue(sim.tick, { kind: "fire", emplacement: ENGINE_SLOT, yaw: 0, pitch: 0, charge, fuse: 0, spin: Spin.None });
+    sim.queue(sim.tick + 1, { kind: "loose", emplacement: ENGINE_SLOT, at: deg * DEG });
+    for (let i = 0; i < 60 * 40; i++) {
+      sim.step();
+      const f = sim.collect();
+      for (let k = 0; k < f.eventCount; k++) if (f.events[k * EVENT_STRIDE] === EventKind.Heap) return [...f.events.slice(k * EVENT_STRIDE + 1, k * EVENT_STRIDE + 5)];
+    }
+    return [];
+  };
+  // Let go far too early, it goes up and comes down on the thrower's own side.
+  const own = send(0, 84);
+  assert.deepEqual([own[0], own[1]], [ENGINE_SLOT, 2], `it is rolled back to the engine it came from: ${own}`);
+  assert.deepEqual(left(), [0, 2]);
+  // Thrown well, it is a present.
+  const gift = send(0.3, 45);
+  assert.deepEqual([gift[0], gift[1]], [FOE, 1], `it is his now: ${gift}`);
+  assert.deepEqual(left(), [1, 1]);
+  // The last of them away, and none may be thrown; after a while the crew have found one in the field.
+  send(0.3, 45);
+  assert.deepEqual(left(), [2, 0]);
+  sim.reload[ENGINE_SLOT] = 0;
+  sim.queue(sim.tick, { kind: "fire", emplacement: ENGINE_SLOT, yaw: 0, pitch: 0, charge: 0.3, fuse: 0, spin: Spin.None });
+  sim.step();
+  assert.equal(E.swinging(ENGINE_SLOT), false, "nothing to throw");
+  assert.equal(sim.reload[ENGINE_SLOT], 0);
+  for (let i = 0; i < HEAP.dig + 5; i++) sim.step();
+  assert.deepEqual(left(), [2, 1]);
   sim.free();
 });

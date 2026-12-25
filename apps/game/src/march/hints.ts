@@ -18,8 +18,6 @@ export interface HintCtx {
   /** The gun you are at (null: an empty place, or a gun off its wheels). */
   gun: WeaponKind | null;
   loaded: boolean;
-  /** Phase 5: a trebuchet's arm is coming over, its stone still in the sling. */
-  swinging?: boolean;
   shots: number;
   guns: number;
   shows: SiegeShows;
@@ -44,6 +42,8 @@ interface Hint {
   uses: number;
   /** Without this nothing goes on: it stays up until it is done. */
   must?: boolean;
+  /** Said elsewhere, where the eye is at that moment, and never in the row of keys: here it is only counted (`fresh`). */
+  elsewhere?: boolean;
   when: (c: HintCtx) => boolean;
 }
 
@@ -53,7 +53,8 @@ const HINTS: Hint[] = [
   { id: "nomouse", keys: ["W A S D", "Space"], text: "aim, and fire: the mouse is not to be had here", uses: 4, must: true, when: (c) => c.view === "sight" && !c.locked && !c.touch && !c.pad && c.noMouse && c.loaded },
   { id: "charge", keys: ["Hold", "let go"], touchKeys: ["Hold"], touchText: "the red button to charge, let go to fire", text: "charge, and fire", uses: 3, must: true, when: (c) => c.view === "sight" && c.gun === "mortar" && c.loaded && (c.locked || c.touch || c.keys) },
   { id: "fill", keys: ["Hold", "let go"], touchKeys: ["Hold"], touchText: "the red button to fill the box, let go to pull the pin", text: "fill the box, and pull the pin", uses: 2, must: true, when: (c) => c.view === "sight" && c.gun === "trebuchet" && c.loaded && (c.locked || c.touch || c.keys) },
-  { id: "sling", keys: ["Press"], touchKeys: ["Tap"], touchText: "again as the stone comes over", text: "again as the stone comes over: that lets it go", uses: 3, must: true, when: (c) => c.view === "sight" && c.gun === "trebuchet" && c.swinging === true },
+  // (The trebuchet's second press: under its dial, main.ts updateDial.)
+  { id: "sling", keys: [], text: "", uses: 3, elsewhere: true, when: () => false },
   { id: "wind", keys: ["Hold", "let go"], touchKeys: ["Hold"], touchText: "the red button to wind it, let go to loose", text: "wind the rope, and loose", uses: 2, must: true, when: (c) => c.view === "sight" && c.gun === "catapult" && c.loaded && (c.locked || c.touch || c.keys) },
   { id: "fire", keys: ["Mouse", "Click"], touchKeys: ["Drag"], touchText: "to aim", text: "aim, and fire", uses: 3, must: true, when: (c) => c.view === "sight" && c.gun !== null && c.gun !== "mortar" && c.gun !== "trebuchet" && c.gun !== "catapult" && c.loaded && (c.locked || c.touch || c.keys) },
   { id: "guns", keys: ["1", "2", "3"], text: "change guns", uses: 2, when: (c) => c.view === "sight" && c.shows.rack && c.guns > 1 && c.t > 8 && !c.touch },
@@ -109,6 +110,12 @@ export class Hints {
     } catch {
       // kept for the visit
     }
+  }
+
+  /** Still to be learned, and told at all. */
+  fresh(id: string): boolean {
+    const h = HINTS.find((x) => x.id === id);
+    return this.on && !!h && !this.known(h);
   }
 
   private known(h: Hint) {

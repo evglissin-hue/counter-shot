@@ -1,15 +1,16 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { allowedOn, bucketAt, buildLayout, DAILY_KINDS, DAILY_PAR, dailyDay, dailyId, dailySiege, dayNumber, DRY, ENGINE_SLOT, EVERY_SIEGE, FIRE, fuelOf, GAME_LAYOUT, isEngine, marchSiege, MATCH_EMPLACEMENTS, OUR_CLOTH, PLOTS, ROADS, ROUNDS, ruinPieces, SIEGES, SLOTS_PER_CASTLE, structureList, tinder } from "@keepfall/content";
+import { allowedOn, bucketAt, buildLayout, DAILY_KINDS, DAILY_PAR, dailyDay, dailyId, dailySiege, dayNumber, DRY, ENGINE_SLOT, EVERY_SIEGE, FIRE, fuelOf, GAME_LAYOUT, GARRISON, isEngine, LEAN, marchSiege, MATCH_EMPLACEMENTS, OUR_CLOTH, PLOTS, ROADS, ROUNDS, ruinPieces, SIEGES, SLOTS_PER_CASTLE, structureList, tinder } from "@keepfall/content";
 
 const layout = buildLayout(1, GAME_LAYOUT);
 
-test("two roads, eight sieges and five, in order, each with an order, a lord and three honours", () => {
-  assert.deepEqual([SIEGES.length, DRY.length], [8, 5]);
-  assert.deepEqual(ROADS, [SIEGES, DRY]);
-  assert.deepEqual(EVERY_SIEGE.map((s) => s.n), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]);
-  assert.equal(new Set(EVERY_SIEGE.map((s) => s.id)).size, 13);
-  assert.equal(new Set(EVERY_SIEGE.map((s) => s.lord.name)).size, 13);
+test("three roads, eight sieges and five and three, in order, each with an order, a lord and three honours", () => {
+  assert.deepEqual([SIEGES.length, DRY.length, LEAN.length], [8, 5, 3]);
+  assert.deepEqual(ROADS, [SIEGES, DRY, LEAN]);
+  assert.deepEqual(EVERY_SIEGE.map((s) => s.n), EVERY_SIEGE.map((_, i) => i + 1));
+  assert.equal(EVERY_SIEGE.length, 16);
+  assert.equal(new Set(EVERY_SIEGE.map((s) => s.id)).size, 16);
+  assert.equal(new Set(EVERY_SIEGE.map((s) => s.lord.name)).size, 16);
   for (const s of EVERY_SIEGE) assert.equal(marchSiege(s.id), s);
   for (const s of EVERY_SIEGE) {
     assert.equal(s.honours.length, 3, s.id);
@@ -68,6 +69,10 @@ test("every siege's castle can be built: a gun you ride, guns its slots take, bu
       const def = ROUNDS[r.guns[1][s.ride]!]![s.loaded - 1];
       assert.ok(def && r.buildings[1].some((b) => b.kind === def.needs), `${s.id}: nothing to heat it with`);
     }
+    for (const n of r.garrison) assert.ok(n <= GARRISON.posts.length, `${s.id}: a garrison of ${n}, and posts for ${GARRISON.posts.length}`);
+    // Men sent by the script are all that come: an honour for knocking them down asks for no more than most of them.
+    const kills = r.honours.find((h) => h.kind === "kills");
+    if (kills?.kind === "kills" && !r.barracks[0]) assert.ok(r.waves.reduce((n, w) => n + w.units.length, 0) * 0.8 >= kills.min, `${s.id}: ${kills.min} to knock down`);
     if (r.goal.kind === "kills") assert.ok(r.waves.reduce((n, w) => n + w.units.length, 0) >= r.goal.count * 1.5, `${s.id}: enough men, and some to spare`);
     // Enough to burn: his gallery, and what stands in his yard.
     if (r.goal.kind === "burn") {

@@ -4,7 +4,7 @@
 // world enters as an input tagged with its tick, so a session is just its
 // inputs and replays the same on every machine.
 
-import { BUDGET, BUILDING_KINDS, castleOfEmp, FIRE, HEAP, isEngine, MID_Z, PLOTS, roundDef, sectionOf, GUN_HITS, HOUSEHOLD, isKeepPiece, MATCH_EMPLACEMENTS, PRACTICE_BUILDINGS, SKIP, SMOKE, STREAM, WEAPONS, weaponOf, type BuildingKind, type BurstDef, type CastleLayout, type Emplacement, type Round, type WeaponDef } from "@keepfall/content";
+import { BUDGET, BUILDING_KINDS, castleOfEmp, FIRE, HEAP, isEngine, MID_Z, PLOTS, roundDef, sectionOf, GUN_HITS, HOUSEHOLD, isKeepPiece, MATCH_EMPLACEMENTS, PRACTICE_BUILDINGS, SKIP, SMOKE, STREAM, TURF, WEAPONS, weaponOf, type BuildingKind, type BurstDef, type CastleLayout, type Emplacement, type Round, type WeaponDef } from "@keepfall/content";
 import { dsqrt, hashBytes, hashString, hex8, Rng } from "@keepfall/core";
 import { aimDir, clampAim, muzzle } from "./aim";
 import { Army } from "./army";
@@ -648,7 +648,17 @@ export class SandboxSim {
           spin = sp;
         }
         flightDv(v, spin, this.wind.x, this.wind.z, shot.coef, dv);
-        ball.body.setLinvel({ x: v[0] + dv[0], y: v[1] + dv[1], z: v[2] + dv[2] }, true);
+        let k = 1;
+        if ((shot.kind === ProjectileKind.Boulder || shot.kind === ProjectileKind.Stones) && ball.touched) {
+          // Phase 5: an engine's stone on the ground: the turf has hold of it.
+          const p = ball.body.translation();
+          if (p.y - this.terrain.heightAt(p.x, p.z) < ball.radius + 0.12) {
+            const speed = dsqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]), take = TURF / 60, av = ball.body.angvel();
+            k = speed > take ? 1 - take / speed : 0;
+            ball.body.setAngvel({ x: av.x * k, y: av.y * k, z: av.z * k }, true);
+          }
+        }
+        ball.body.setLinvel({ x: (v[0] + dv[0]) * k, y: (v[1] + dv[1]) * k, z: (v[2] + dv[2]) * k }, true);
       }
     }
   }

@@ -1,16 +1,16 @@
 // Phase 4: the page from the title to a siege's end and through a skirmish, in headless Chromium (software rendering, Low).
 // It walks the way a player does: title, road, a siege's order, the field, its last page, onward; the second road and its
-// first siege, burnt down; today's siege; a skirmish with the build menu, the war table's orders by button and by key, the household, pause, settings and a picture; a saved
+// first siege, burnt down; the third and its trebuchet, thrown by hand; today's siege; a skirmish with the build menu, the war table's orders by button and by key, the household, pause, settings and a picture; a saved
 // siege watched again; and the same first siege on a phone. Every step is an "ok" or a "FAIL"; exits 1 if anything failed.
 // It takes the place of the old HUD's tools (hud-check, orders-check, guided-check, first-match-shots, overview-shots).
-// Screenshots: tools/.shots/march-*.png. Usage: PORT=5320 node tools/march-check.mjs [only=march,dry,smoke,today,skirmish,replay,phone]
+// Screenshots: tools/.shots/march-*.png. Usage: PORT=5320 node tools/march-check.mjs [only=march,dry,smoke,lean,today,skirmish,replay,phone]
 import { createServer } from "vite";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { mkdirSync } from "node:fs";
 
 const PORT = Number(process.env.PORT) || 5320;
-const only = (process.argv.find((a) => a.startsWith("only=")) ?? "only=march,dry,smoke,today,skirmish,replay,phone").slice(5).split(",");
+const only = (process.argv.find((a) => a.startsWith("only=")) ?? "only=march,dry,smoke,lean,today,skirmish,replay,phone").slice(5).split(",");
 const require = createRequire(import.meta.url);
 const { chromium } = require("playwright");
 const root = fileURLToPath(new URL("../apps/game", import.meta.url));
@@ -60,7 +60,7 @@ const seen = (page, q) => S(page, (q) => { const e = document.querySelector(q); 
 const shot = (page, name) => page.screenshot({ path: `${out}march-${name}.png`, timeout: 240000 });
 const press = (page, act) => S(page, (act) => document.querySelector(`.front [data-do="${act}"]`).click(), act);
 const fieldReady = (page) => page.waitForFunction(() => document.querySelector('.front [data-do="field"]')?.disabled === false, null, { timeout: 240000 });
-const matchIs = (page, f, arg) => page.waitForFunction(f, arg, { timeout: 90000, polling: 200 }).then(() => true, () => false);
+const matchIs = (page, f, arg, polling = 200) => page.waitForFunction(f, arg, { timeout: 90000, polling }).then(() => true, () => false);
 /** To the siege's last page: its last blow is skipped. */
 async function toTheEnd(page) {
   const over = await matchIs(page, () => !!window.__sandbox.match?.result);
@@ -171,6 +171,50 @@ if (only.includes("smoke")) {
   ok("then to the fire shell", (await round(1)) && (await matchIs(page, () => !!document.querySelector(".gt-round.lit"))));
   await page.keyboard.press("KeyR");
   ok("and back to smoke", (await round(2)) && (await matchIs(page, () => !!document.querySelector(".gt-round.puff"))));
+  await page.context().close();
+}
+
+// ---- the third road and its trebuchet (phase 5) --------------------------------------------------
+const both = JSON.stringify({ ...JSON.parse(walked), ...Object.fromEntries(["timber", "ninepins", "chandler", "ember", "meadow"].map((id) => [id, { won: true, seals: [true, false, false], best: 3000, shots: 5, tries: 1 }])) });
+/** Let go of the sling when the stone is on its way, by whatever `press` is: true once it flies. */
+const slung = async (page, press) => {
+  const over = await matchIs(page, () => { const s = window.__sandbox.swing; return s.on && s.way !== null && s.way < 1.05 && s.way > 0.2; }, undefined, 20);
+  await press();
+  return over && (await matchIs(page, () => !window.__sandbox.swing.on && window.__sandbox.renderer.engines.great.count === 1));
+};
+if (only.includes("lean")) {
+  const page = await open("webgl-low", { "keepfall.march": both });
+  const stops = () => S(page, () => [...document.querySelectorAll(".stop")].map((b) => (b.disabled ? 0 : 1)).join(""));
+  ok("with two roads walked, the title goes on to the third", (await text(page, '.front [data-do="road"] b')) === "The lean year");
+  await press(page, "road");
+  ok("three castles, one of them open", (await stops()) === "100", await stops());
+  await shot(page, "lean-road");
+  await S(page, () => document.querySelector('.stop[data-v="patience"]').click());
+  ok("Old Patience's order opens", (await text(page, ".front h2")) === "Old Patience");
+  await fieldReady(page);
+  await press(page, "field");
+  ok("you are at the engine, and nothing else is there to be at", await matchIs(page, () => { const g = [...document.querySelectorAll(".gt")].filter((e) => !e.hidden); return window.__sandbox.view === "sight" && g.length === 1 && g[0].textContent.includes("Trebuchet"); }));
+  await matchIs(page, () => window.__sandbox.match.tick > 60);
+  await page.keyboard.down("Space");
+  await sleep(1100);
+  await page.keyboard.up("Space");
+  ok("Space fills the box, and the pin is out", await matchIs(page, () => window.__sandbox.swing.on, undefined, 20));
+  ok("Space again, and the stone is away", await slung(page, () => page.keyboard.press("Space")));
+  await shot(page, "lean-ride");
+  ok("one stone is one shot", await matchIs(page, () => window.__sandbox.match.shots[1] === 1));
+  // Then as a good hand throws: a stone for each tower, and another where one was not enough.
+  for (let k = 0; k < 8 && !(await S(page, () => !!window.__sandbox.match.result)); k++) {
+    await matchIs(page, () => window.__sandbox.reload[8] <= 0 || !!window.__sandbox.match.result);
+    if (await S(page, () => !!window.__sandbox.match.result)) break;
+    const a = await S(page, () => window.__sandbox.aimAtPoint(8, window.__sandbox.match.siege.done ? 15 : -15, 5, -14));
+    await sleep(300);
+    await S(page, (c) => window.__sandbox.fire(c), a.charge);
+    await slung(page, () => S(page, () => window.__sandbox.letGo(45)));
+  }
+  ok("both towers down is a siege won", (await toTheEnd(page)) && (await text(page, ".front h2")) === "Taken");
+  await shot(page, "lean-end");
+  await press(page, "next");
+  ok("onward is the next castle of that road", (await text(page, ".front h2")) === "The Bucket");
   await page.context().close();
 }
 
@@ -332,6 +376,19 @@ if (only.includes("phone")) {
   ok("and another the first again", await matchIs(page, () => !!document.querySelector(".gt-round.lit")));
   await shot(page, "phone-dry");
   await page.context().close();
+  // Phase 5: the red button fills a trebuchet's box, and lets go of its sling.
+  const engine = await open("siege=patience-webgl-low-touch", {}, { viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true });
+  const r = await engine.locator(".f-trigger").boundingBox(), hand = await engine.context().newCDPSession(engine);
+  const thumb = (type) => hand.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x: r.x + r.width / 2, y: r.y + r.height / 2, id: 1 }] });
+  await matchIs(engine, () => window.__sandbox.match.tick > 60);
+  await thumb("touchStart");
+  await sleep(900);
+  await thumb("touchEnd");
+  ok("on a phone the red button fills the box and pulls the pin", await matchIs(engine, () => window.__sandbox.swing.on, undefined, 20));
+  ok("and then says to let go", (await text(engine, ".f-trigger")) === "Let go!");
+  ok("a tap on it, and the stone is away", await slung(engine, async () => (await thumb("touchStart"), await sleep(40), await thumb("touchEnd"))));
+  await shot(engine, "phone-lean");
+  await engine.context().close();
 }
 
 ok("nothing went wrong in the console", errors.length === 0, errors.slice(0, 3).join(" | ").slice(0, 600));

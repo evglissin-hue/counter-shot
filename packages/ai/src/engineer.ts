@@ -7,7 +7,7 @@
 //
 // Deterministic: it reads the match and draws from a stream of its own.
 
-import { CASTLE_SHAPE, castleOfEmp, isEngine, MID_Z, MUSTER, SLOTS_PER_CASTLE, TREBUCHET, CATAPULT, weaponOf, type AiLevel, type Emplacement } from "@keepfall/content";
+import { CASTLE_SHAPE, castleOfEmp, isEngine, MID_Z, MUSTER, SLOTS_PER_CASTLE, TREBUCHET, CATAPULT, weaponOf, type AiLevel, type Emplacement, type EngineKind } from "@keepfall/content";
 import { DPI, dcos, dsin, dsqrt, type Rng } from "@keepfall/core";
 import { chargeOver, Spin, stepAim, throwAt, type AimState } from "@keepfall/sim";
 import { firstSlot, type Match, type MatchInput } from "@keepfall/rules";
@@ -28,6 +28,9 @@ export const enum Mark {
 const AT_ENGINE = 0.3;
 /** Ticks between aim inputs while it turns (so the other side sees it move). */
 const AIM_EVERY = 8;
+/** Ticks from its lay to the first stone in the box, and seconds to fill it to the brim. */
+const BEFORE = 20;
+const FILL: Record<EngineKind, number> = { trebuchet: TREBUCHET.fill, catapult: CATAPULT.fill };
 /** It is on its lay within this (rad). */
 const ON_MARK = 0.002;
 /** A knot of so many men within `spread` m is worth a bucket. */
@@ -54,6 +57,8 @@ interface Station {
   yaw: number;
   charge: number;
   full: number;
+  /** It has looked again at men on the move, with the machine round on them. */
+  again: boolean;
   /** A stone of its own in the air, for this point; since when. */
   flying: { x: number; z: number; tick: number } | null;
   /** Not before this tick. */
@@ -82,7 +87,7 @@ export class Engineer {
     for (let i = first; i < first + SLOTS_PER_CASTLE; i++) {
       const e = m.emplacements[i];
       if (!e || e.empty || !isEngine(e.weapon)) continue;
-      this.stations.push({ e, aim: { yaw: e.baseYaw, pitch: 0 }, sentAt: -100, sentYaw: NaN, t: null, yaw: e.baseYaw, charge: 0, full: 0, flying: null, ready: L.warmup, offX: 0, offZ: 0, eye: 0 });
+      this.stations.push({ e, aim: { yaw: e.baseYaw, pitch: 0 }, sentAt: -100, sentYaw: NaN, t: null, yaw: e.baseYaw, charge: 0, full: 0, again: false, flying: null, ready: L.warmup, offX: 0, offZ: 0, eye: 0 });
     }
   }
 
@@ -106,6 +111,7 @@ export class Engineer {
       }
       s.t = t;
       s.full = 0;
+      s.again = false;
       if (!this.busy() && m.manned[this.team] !== e.id) this.send(tick, { kind: "man", emplacement: e.id });
     }
     // Round to its bearing, at the machine's own pace.
@@ -117,8 +123,17 @@ export class Engineer {
     }
     const off = s.aim.yaw - s.yaw;
     if (off > ON_MARK || off < -ON_MARK || w.reload[e.id] > 0) return;
+    // Men do not wait for it: one more look at them before it is wound.
+    if (s.t.mark === Mark.Men && !s.again) {
+      s.again = true;
+      const t = this.men(e);
+      if (t && this.lay(s, t)) {
+        s.t = t;
+        return;
+      }
+    }
     // Then the box, for as long as anybody's takes.
-    if (!s.full) s.full = tick + 20 + Math.round((e.weapon === "catapult" ? CATAPULT.fill : TREBUCHET.fill) * 60 * s.charge);
+    if (!s.full) s.full = tick + BEFORE + Math.round(FILL[e.weapon as EngineKind] * 60 * s.charge);
     if (tick < s.full) return;
     this.send(tick, { kind: "fire", emplacement: e.id, yaw: s.aim.yaw, pitch: 0, charge: s.charge, fuse: 0, spin: Spin.None });
     if (e.weapon === "trebuchet") {
@@ -167,8 +182,10 @@ export class Engineer {
     let x = t.x + s.offX + rng.range(-1, 1) * L.noiseM, z = t.z + s.offZ + rng.range(-1, 1) * L.noiseM;
     let a = throwAt(e, floor, x, t.y, z);
     if (a && (t.vx !== 0 || t.vz !== 0)) {
-      x += t.vx * (a.time + 1);
-      z += t.vz * (a.time + 1);
+      // Where they will be: while it is turned, while it is wound, and while the stones are in the air.
+      const turn = a.yaw - s.aim.yaw, wait = (turn < 0 ? -turn : turn) / weaponOf(e).yawRate + (BEFORE + FILL[e.weapon as EngineKind] * 60 * a.charge) / 60;
+      x += t.vx * (a.time + wait);
+      z += t.vz * (a.time + wait);
       a = throwAt(e, floor, x, t.y, z) ?? a;
     }
     // (Out of its reach, short or long: as near as it goes.)

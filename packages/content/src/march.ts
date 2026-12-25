@@ -126,7 +126,7 @@ export interface SiegeRules {
   gold: [number, number];
   /** Income as a share of a skirmish's. */
   income: [number, number];
-  /** Men in each courtyard at the start (and topped up to), 0 to 12. */
+  /** Men in each courtyard at the start (and topped up to), no more than there are posts for (GARRISON.posts). */
   garrison: [number, number];
   masons: [boolean, boolean];
   /** Does each side's barracks send its waves on the clock? */
@@ -228,7 +228,7 @@ export const SIEGES: MarchSiege[] = [
       buildings: [[{ plot: 0, kind: "barracks" }], [{ plot: 0, kind: "barracks" }, { plot: 5, kind: "magazine" }]],
       gold: [0, 0],
       income: [0, 0],
-      garrison: [6, 0],
+      garrison: [4, 0],
       masons: [false, false],
       barracks: [false, false],
       gunnery: [false, false],
@@ -267,7 +267,7 @@ export const SIEGES: MarchSiege[] = [
       buildings: [[{ plot: 0, kind: "barracks" }, { plot: 1, kind: "barracks" }, { plot: 5, kind: "magazine" }], [{ plot: 0, kind: "barracks" }, { plot: 5, kind: "magazine" }]],
       gold: [0, 0],
       income: [0, 0],
-      garrison: [8, 6],
+      garrison: [4, 4],
       masons: [false, true],
       barracks: [false, false],
       gunnery: [false, true],
@@ -306,7 +306,7 @@ export const SIEGES: MarchSiege[] = [
       buildings: [[{ plot: 0, kind: "barracks" }, { plot: 1, kind: "foundry" }, { plot: 5, kind: "magazine" }, { plot: 4, kind: "mill" }], [{ plot: 0, kind: "barracks" }, { plot: 5, kind: "magazine" }]],
       gold: [0, 0],
       income: [0, 0],
-      garrison: [10, 4],
+      garrison: [4, 4],
       masons: [false, false],
       barracks: [false, false],
       gunnery: [false, true],
@@ -337,7 +337,7 @@ export const SIEGES: MarchSiege[] = [
       buildings: [[{ plot: 0, kind: "barracks" }, { plot: 5, kind: "magazine" }], [{ plot: 0, kind: "barracks" }, { plot: 1, kind: "barracks" }, { plot: 5, kind: "magazine" }]],
       gold: [0, 0],
       income: [0, 0],
-      garrison: [12, 6],
+      garrison: [4, 4],
       masons: [false, false],
       barracks: [false, true],
       gunnery: [true, true],
@@ -374,7 +374,7 @@ export const SIEGES: MarchSiege[] = [
       buildings: [[{ plot: 0, kind: "barracks" }, { plot: 5, kind: "magazine" }], [{ plot: 0, kind: "barracks" }, { plot: 5, kind: "magazine" }]],
       gold: [0, 0],
       income: [0, 0],
-      garrison: [6, 6],
+      garrison: [4, 4],
       masons: [false, true],
       barracks: [false, false],
       gunnery: [false, false],
@@ -405,7 +405,7 @@ export const SIEGES: MarchSiege[] = [
       buildings: [[{ plot: 0, kind: "barracks" }, { plot: 5, kind: "magazine" }], [{ plot: 0, kind: "barracks" }, { plot: 5, kind: "magazine" }]],
       gold: [150, 250],
       income: [0.9, 1.3],
-      garrison: [12, 12],
+      garrison: [4, 4],
       masons: [true, true],
       barracks: [true, true],
       gunnery: [true, true],
@@ -438,7 +438,7 @@ export const SIEGES: MarchSiege[] = [
       buildings: [[{ plot: 0, kind: "barracks" }, { plot: 5, kind: "magazine" }, { plot: 3, kind: "foundry" }], [{ plot: 0, kind: "barracks" }, { plot: 5, kind: "magazine" }, { plot: 3, kind: "foundry" }]],
       gold: [300, 300],
       income: [1, 1.2],
-      garrison: [12, 12],
+      garrison: [4, 4],
       masons: [true, true],
       barracks: [false, false],
       gunnery: [true, true],
@@ -471,7 +471,7 @@ export const SIEGES: MarchSiege[] = [
       buildings: [[{ plot: 0, kind: "barracks" }, { plot: 5, kind: "magazine" }, { plot: 1, kind: "mill" }], [{ plot: 0, kind: "barracks" }, { plot: 5, kind: "magazine" }, { plot: 1, kind: "mill" }]],
       gold: [250, 300],
       income: [1.1, 1.1],
-      garrison: [12, 16],
+      garrison: [4, 4],
       masons: [true, true],
       barracks: [true, true],
       gunnery: [true, true],

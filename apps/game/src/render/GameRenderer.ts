@@ -29,7 +29,7 @@ import { PowderView } from "./powder";
 import { BOX_STRIDE, type PowderInfo } from "../protocol";
 import { Flags } from "./flags";
 import { Guns, newCrewInfo, type CrewInfo, type GunState } from "./guns";
-import { EngineModels, type EngineState } from "./engines";
+import { EngineModels, type EnginesState } from "./engines";
 import { Crews } from "./crews";
 import { JOLT_END, joltAt, type Jolt } from "./recoilCam";
 import { Inset } from "./inset";
@@ -512,7 +512,7 @@ export class GameRenderer implements GameRendererApi {
     );
     this.registerKeyframePart(
       "engines",
-      part<EngineState[]>({
+      part<EnginesState>({
         capture: () => this.engines.captureState(),
         apply: (st) => this.engines.restoreState(st),
         bytes: (st) => roughBytes(st),
@@ -1240,6 +1240,7 @@ export class GameRenderer implements GameRendererApi {
     this.haze.clear();
     this.decals.clear();
     this.blood.clear();
+    this.engines.sweep();
     this.minions.clear();
     this.splashes.clear();
     this.marks.clear();
@@ -1636,8 +1637,13 @@ export class GameRenderer implements GameRendererApi {
   }
 
   setGunOut(emplacement: number, out: boolean, fell = false): void {
-    const e = this.emplacementList.find((x) => x.id === emplacement);
+    const e = this.emplacementList.find((x) => x.id === emplacement), was = this.guns.isOut(emplacement);
     this.guns.setOut(emplacement, out, fell, e ? this.terrain.heightAt(e.x, e.z) : 0);
+    // Phase 5: an engine is struck: its timber flies.
+    if (e && out && !was && isEngine(e.weapon)) {
+      const y = this.gunFloor(emplacement), top = e.weapon === "trebuchet" ? 6.5 : 1.8;
+      for (const [dx, h, s] of [[0, 1, 1], [1.2, 0.6, 0.8], [-1.1, 0.35, 0.7]]) this.effects.spawnImpact(e.x + dx, y + top * h, e.z, s, 0.5, 2);
+    }
   }
 
   castPath(points: Float32Array): PathHit | null {
@@ -2046,6 +2052,10 @@ export class GameRenderer implements GameRendererApi {
     if (this.engines.any) {
       this.windField.sampleAt(0, -75, this.engineWind);
       this.engines.update(dt, this.now, this.guns, this.engineWind);
+      // One that has come down on the ground: dust, and what it broke.
+      const C = this.engines.crashes;
+      for (let k = 0; k + 3 < C.length; k += 4) for (const [dx, dz] of [[1.5, 1.5], [2.8, -1], [0.4, -3]]) this.spawnImpact(C[k] + dx * C[k + 3], C[k + 1] + 0.3, C[k + 2] + dz * C[k + 3], 0.9 * C[k + 3], 1.4);
+      C.length = 0;
     }
     // L1: the men at the guns, drawn from the guns' own state (nothing of their own to keep).
     this.crews.update(this.guns, this.now, cam, this.crewCounts);
