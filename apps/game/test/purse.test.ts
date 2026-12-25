@@ -133,6 +133,20 @@ test("masons are kept off the walls while the purse is light, unless the walls c
   assert.deepEqual(p.choose("walls"), [{ kind: "household", first: "walls" }]);
 });
 
+test("an errand the match will not have is left alone for a while, and the next one done", () => {
+  const v = castle(), p = new Purse();
+  p.reset("men");
+  v.gold = 1000;
+  const first = p.tick(0, v).inputs[0];
+  assert.deepEqual(first, { kind: "build", plot: 4, building: "barracks" });
+  // Nothing came of it.
+  const second = p.tick(2300, v).inputs[0];
+  assert.deepEqual(second, { kind: "build", plot: 4, building: "mill" });
+  v.plots[4] = { kind: kind("mill"), state: 1 };
+  // Later he tries again (the place is another one by now).
+  assert.deepEqual(p.tick(24_000, v).inputs[0], { kind: "build", plot: 2, building: "barracks" });
+});
+
 test("a gun whose place is shot away is not bought, and what cannot be had now does not hold up the rest", () => {
   const v = { ...castle(), mountDown: [false, false, false, false, true, true, true, false] };
   v.plots[4] = { kind: kind("mill"), state: 2 };

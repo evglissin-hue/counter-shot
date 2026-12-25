@@ -117,17 +117,19 @@ function errandFor(w: Wish, v: PurseView): Errand | "had" | null {
 
 const cap = (t: string) => t[0].toUpperCase() + t.slice(1);
 
-/** The next errand of a line, or null when the castle has everything (or can have no more of it now). */
-export function nextErrand(line: PurseLine, v: PurseView): Errand | null {
+/** The next errand of a line, or null when the castle has everything (or can have no more of it now). `pass`: errands to leave alone for now. */
+export function nextErrand(line: PurseLine, v: PurseView, pass: (e: Errand) => boolean = () => false): Errand | null {
   for (const w of PURSE[line]) {
     const e = errandFor(w, v);
-    if (e && e !== "had") return e;
+    if (e && e !== "had" && !pass(e)) return e;
   }
   return null;
 }
 
 /** Milliseconds he waits after buying, so that the match has said what came of it before he buys again; and between two loads of powder. */
 const AFTER = 2200, AFTER_POWDER = 6000;
+/** An errand the match would have nothing of (it is still to be done when he looks again) is left alone this long. */
+const REFUSED = 20_000;
 /** Powder is bought when the store falls under this many charges. */
 const LOW = 20;
 /** The masons are kept off what can wait while the purse is this light: walls (on from, off under), towers. */
@@ -139,6 +141,9 @@ export class Purse {
   next: Errand | null = null;
   private wait = -1e9;
   private powderAt = -1e9;
+  /** The errand he was on last, and those that came to nothing: until when he leaves each alone. */
+  private last = "";
+  private refused = new Map<string, number>();
   /** Barracks he has told what to send. */
   private told = new Set<number>();
 
@@ -146,6 +151,8 @@ export class Purse {
     this.line = line;
     this.next = null;
     this.wait = this.powderAt = -1e9;
+    this.last = "";
+    this.refused.clear();
     this.told.clear();
   }
 
@@ -187,8 +194,17 @@ export class Purse {
     // The masons: everything where the walls come first, else what the purse can bear.
     const want = (on: boolean, [from, under]: number[]) => (this.line === "walls" ? true : on ? v.gold >= under : v.gold >= from);
     for (const [k, on] of [["walls", want(v.repairs.walls, WALLS)], ["towers", want(v.repairs.towers, TOWERS)]] as Array<[RepairKind, boolean]>) if (v.repairs[k] !== on) inputs.push({ kind: "repair", repair: k, on });
-    this.next = nextErrand(this.line, v);
+    const key = (e: Errand) => JSON.stringify(e.input), look = () => nextErrand(this.line, v, (e) => now < (this.refused.get(key(e)) ?? -1));
+    this.next = look();
     if (now < this.wait) return { inputs, say };
+    if (this.last) {
+      // Still to be done after he has been: it was refused.
+      if (this.next && key(this.next) === this.last) {
+        this.refused.set(this.last, now + REFUSED);
+        this.next = look();
+      }
+      this.last = "";
+    }
     const p = v.powder;
     if (p && p.magazine >= 0 && p.stock < LOW && p.cap - p.stock >= POWDER.buy.charges && v.gold >= POWDER.buy.gold && now - this.powderAt >= AFTER_POWDER) {
       this.powderAt = now;
@@ -196,6 +212,7 @@ export class Purse {
       inputs.push({ kind: "powder" });
     } else if (this.next && v.gold >= this.next.cost) {
       this.wait = now + AFTER;
+      this.last = key(this.next);
       inputs.push(this.next.input);
       say = this.next.said;
     }
