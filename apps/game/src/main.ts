@@ -3623,6 +3623,8 @@ function onMatch(info: MatchInfo) {
     clearTimeout(endTimer);
     if (r.reason === "keep" || r.reason === "storm") sound.matchEnd(r.winner === ME);
     // Against the AI a blow's last moment is shown before the end screen (S4); a surrender, the clock or a draw has no blow to show.
+    // The bell of a duel: three strokes.
+    if (duel && r.reason === "time") for (let k = 0; k < 3; k++) sound.bell(147, 0.55, k * 1.3);
     if (duel && r.winner !== -1 && r.reason !== "surrender") voice.say(r.winner === ME ? (r.reason === "time" ? "That is the bell, and ours is still the better castle." : "Down it comes! That is the match, captain.") : r.reason === "time" ? "The bell. Theirs by a nose." : "That was our banner, captain. Well. It was old.", { prio: 3, tone: r.winner === ME ? "good" : "bad", key: "won", ms: 5200 });
     if (r.winner === ME && siege) voice.say(siege.rules.goal.kind === "hold" ? "That is the bell. They are going home." : r.reason === "storm" ? "The yard is ours!" : r.reason === "keep" ? "Down it comes!" : "That is that. Well shot, captain.", { prio: 3, tone: "good", key: "won", ms: 5200 });
     if ((mode === "versus" || mode === "guided" || mode === "siege") && r.winner !== -1 && (r.reason === "keep" || r.reason === "storm")) {
@@ -3634,6 +3636,12 @@ function onMatch(info: MatchInfo) {
 
 /** Notes, the log and sounds for what changed since the last report. */
 function momentsOf(prev: MatchInfo, info: MatchInfo) {
+  // A duel's clock: a stroke of the bell with a minute to go, and the last ten seconds counted.
+  if (duel && !info.result) {
+    const was = bellIn(prev.tick), now = bellIn(info.tick);
+    if (was > 60 && now <= 60) sound.bell(196, 0.4);
+    else if (now <= 10 && Math.ceil(now) < Math.ceil(was)) sound.bell(523, 0.1);
+  }
   // Ladders up against a wall.
   if (info.ladders[ME] > prev.ladders[ME]) {
     showNote("Enemy ladder on your wall", 4500, "bad");
@@ -3950,7 +3958,7 @@ function showEnd() {
   renderNews($("end-news"), endNews);
   const themName = mode === "online" ? friendName : "Enemy";
   renderTiles($("end-tiles"), tiles({ masonry: mas, fallen: info.fallen, shots: info.shots, stats: st }, ME, FOE), themName);
-  $("end-tip").textContent = adviceFor({ outcome, reason: r.reason, mode: mode ?? "", level: matchLevel, ticks: r.tick, wavesMine: info.waves[ME], wavesTheirs: info.waves[FOE], goldLeft: info.gold[ME], purse: purseOn(), gunsSilenced: st ? st[ME].gunsSilenced : null, gunsLost: st ? st[ME].gunsLost : null });
+  $("end-tip").textContent = adviceFor({ outcome, reason: r.reason, mode: mode ?? "", level: matchLevel, ticks: r.tick, wavesMine: info.waves[ME], wavesTheirs: info.waves[FOE], goldLeft: info.gold[ME], purse: purseOn(), duel, gunsSilenced: st ? st[ME].gunsSilenced : null, gunsLost: st ? st[ME].gunsLost : null });
   const trickCount = (t: number[]) => t.reduce((s, n) => s + (n ?? 0), 0);
   const rows: TableRow[] = [
     ["Masonry lost", mas ? mas[a] : "", mas ? mas[b] : ""],

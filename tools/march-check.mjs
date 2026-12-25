@@ -1,16 +1,16 @@
 // Phase 4: the page from the title to a siege's end and through a skirmish, in headless Chromium (software rendering, Low).
 // It walks the way a player does: title, road, a siege's order, the field, its last page, onward; the second road and its
-// first siege, burnt down; the third and its trebuchet, thrown by hand; today's siege; a skirmish with the build menu, the war table's orders by button and by key, the household, pause, settings and a picture; a saved
+// first siege, burnt down; the third and its trebuchet, thrown by hand; today's siege; a duel; a skirmish with the build menu, the war table's orders by button and by key, the household, pause, settings and a picture; a saved
 // siege watched again; and the same first siege on a phone. Every step is an "ok" or a "FAIL"; exits 1 if anything failed.
 // It takes the place of the old HUD's tools (hud-check, orders-check, guided-check, first-match-shots, overview-shots).
-// Screenshots: tools/.shots/march-*.png. Usage: PORT=5320 node tools/march-check.mjs [only=march,dry,smoke,lean,today,skirmish,replay,phone]
+// Screenshots: tools/.shots/march-*.png. Usage: PORT=5320 node tools/march-check.mjs [only=march,dry,smoke,lean,today,duel,skirmish,replay,phone]
 import { createServer } from "vite";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { mkdirSync } from "node:fs";
 
 const PORT = Number(process.env.PORT) || 5320;
-const only = (process.argv.find((a) => a.startsWith("only=")) ?? "only=march,dry,smoke,lean,today,skirmish,replay,phone").slice(5).split(",");
+const only = (process.argv.find((a) => a.startsWith("only=")) ?? "only=march,dry,smoke,lean,today,duel,skirmish,replay,phone").slice(5).split(",");
 const require = createRequire(import.meta.url);
 const { chromium } = require("playwright");
 const root = fileURLToPath(new URL("../apps/game", import.meta.url));
@@ -75,7 +75,7 @@ async function toTheEnd(page) {
 if (only.includes("march")) {
   const page = await open("webgl-low");
   ok("the title is the first page", (await at(page)) === "title");
-  ok("it has five ways on and four small ones", (await S(page, () => [document.querySelectorAll(".fp-nav button").length, document.querySelectorAll(".fp-foot button").length].join())) === "5,4");
+  ok("it has six ways on and four small ones", (await S(page, () => [document.querySelectorAll(".fp-nav button").length, document.querySelectorAll(".fp-foot button").length].join())) === "6,4");
   ok("its type is the page's own", await S(page, () => document.fonts.check('30px "IM Fell English SC"')));
   await shot(page, "title");
   await press(page, "road");
@@ -245,6 +245,40 @@ if (only.includes("today")) {
   ok("it ends with a line to send", (await toTheEnd(page)) && /^Keepfall, \d/.test(await text(page, ".fp-share span")));
   ok("and the day is kept", await S(page, () => Object.values(JSON.parse(localStorage.getItem("keepfall.daily") ?? "{}")).some((d) => d.won)));
   await shot(page, "today");
+  await page.context().close();
+}
+
+// ---- a duel (phase 5) --------------------------------------------------------------------------
+if (only.includes("duel")) {
+  const page = await open("webgl-low");
+  await press(page, "duel");
+  ok("a duel is offered, three to choose from", (await text(page, ".front h2")) === "A duel" && (await S(page, () => document.querySelectorAll('[data-do="level"]').length)) === 3);
+  await S(page, () => document.querySelector('[data-do="level"][data-v="warlord"]').click());
+  ok("and what each is like at it", /range/.test(await text(page, ".fp-blurb")), await text(page, ".fp-blurb"));
+  await shot(page, "duel-page");
+  await S(page, () => document.querySelector('[data-do="level"][data-v="squire"]').click());
+  await press(page, "fight");
+  await page.waitForFunction(() => window.__sandbox.mode === "versus" && window.__sandbox.match?.tick > 30 && !document.body.classList.contains("unlit"), null, { timeout: 240000 });
+  await quiet(page, true);
+  const guns = () => S(page, () => [...document.querySelectorAll(".gt")].filter((e) => !e.hidden).map((e) => e.querySelector(".gt-n").textContent + e.querySelector(".gt-name").textContent).join(","));
+  ok("four guns, by the numbers 1 to 4", (await guns()) === "1Long gun,2Mortar,3Long gun,4Trebuchet", await guns());
+  ok("two keeps and a clock that runs down", await matchIs(page, () => document.querySelector(".f-keeps").getClientRects().length > 0 && /^4:[0-5]\d$/.test(document.querySelector(".f-clock").textContent)));
+  ok("and nothing else: no purse, no war table, no volley", !(await seen(page, ".f-purse")) && !(await seen(page, ".f-table")) && !(await seen(page, ".f-volley")));
+  await page.keyboard.press("Digit4");
+  ok("4 is the trebuchet", await matchIs(page, () => document.querySelector(".gt.on .gt-name")?.textContent === "Trebuchet"));
+  await page.keyboard.press("Digit2");
+  ok("and 2 the mortar", await matchIs(page, () => document.querySelector(".gt.on .gt-name")?.textContent === "Mortar"));
+  await page.keyboard.press("KeyB");
+  ok("there is nothing to build", await S(page, () => document.getElementById("build").hidden));
+  await drawn(page, "duel-field");
+  ok("the other side shoots back", await matchIs(page, () => window.__sandbox.match.shots[0] > 0));
+  await S(page, () => window.__sandbox.cut(0, "face"));
+  await quiet(page, false);
+  ok("the first banner down ends it", (await toTheEnd(page)) && (await text(page, ".front h2")) === "Victory");
+  await shot(page, "duel-end");
+  await press(page, "title");
+  await press(page, "duel");
+  ok("and it is kept beside the Squire's name", /1/.test(await text(page, '[data-do="level"][data-v="squire"] small')), await text(page, '[data-do="level"][data-v="squire"] small'));
   await page.context().close();
 }
 

@@ -2,7 +2,8 @@
 // play each other through the local stand-in for the artifact room (#net=local:
 // a BroadcastChannel): one hosts from the lobby, the other joins it, both
 // ride guns, fire and build, and the lockstep's own hash check (every 2 s)
-// must never find the two apart. Then a Versus AI match against the Knight
+// must never find the two apart. Then the two fight a duel (phase 5): each
+// throws a great stone at the other. Then a Versus AI match against the Knight
 // must see the AI fire, build and send waves. Writes tools/.shots/online-*.png.
 // Usage: node tools/online-check.mjs [seconds of online play, default 40]
 import { createServer } from "vite";
@@ -88,16 +89,16 @@ const aimFire = (page, yawOff) =>
   }, yawOff);
 await sleep(4000);
 // 3.2: each side marks where its own shot lands and orders fire for effect at it (through the lockstep); neither sees the other's marks, and the hash check below must stay quiet.
-// (The match's gun ids: the host's long gun is 0, the guest's 8.)
+// (The match's gun ids: the host's long gun is 0, the guest's 9: nine places a castle.)
 const markShot = async (page, x, z) => {
   await page.evaluate(([x, z]) => { window.__sandbox.select(0); if (!window.__sandbox.aimAtPoint(0, x, 0, z)) throw new Error("out of reach"); }, [x, z]);
-  await page.waitForFunction(() => window.__sandbox.reload[window.__sandbox.match.team === 1 ? 0 : 8] === 0, null, { timeout: 90000, polling: 200 });
+  await page.waitForFunction(() => window.__sandbox.reload[window.__sandbox.match.team === 1 ? 0 : 9] === 0, null, { timeout: 90000, polling: 200 });
   // An earlier shot's landing may still be markable: let that window pass, so the mark is this shot's.
   await page.waitForFunction(() => window.__sandbox.register.canMark.length === 0, null, { timeout: 30000, polling: 100 });
   await page.evaluate(() => window.__sandbox.fire());
   // The page marks the landing itself the moment it may be marked (a round trip here can outlast the 5 s window on a slow machine).
   try {
-  await page.waitForFunction(() => { const s = window.__sandbox; if (s.register.marks.length === 1) return true; if (s.register.canMark.some((id) => id === 0 || id === 8)) s.markHere(); return false; }, null, { timeout: 120000, polling: 50 });
+  await page.waitForFunction(() => { const s = window.__sandbox; if (s.register.marks.length === 1) return true; if (s.register.canMark.some((id) => id === 0 || id === 9)) s.markHere(); return false; }, null, { timeout: 120000, polling: 50 });
   } catch (e) { console.log('mark wait failed', JSON.stringify(await page.evaluate(() => ({ can: window.__sandbox.register.canMark, nm: window.__sandbox.register.marks.length, view: window.__sandbox.view, reload: window.__sandbox.reload.slice(0, 10), team: window.__sandbox.match.team, tick: window.__sandbox.match.tick, shots: window.__sandbox.match.shots }))).slice(0, 700)); throw e; }
 };
 // 3.5: with no spotter's tower a mark serves only the gun that made it, so the long gun alone fires for effect: its marks
@@ -110,7 +111,7 @@ console.log("marks", JSON.stringify(hm), JSON.stringify(gm));
 if (hm.length !== 1 || gm.length !== 1) fail(`each side should hold its own one mark, got ${hm.length} and ${gm.length}`);
 else if (Math.abs(hm[0].z - gm[0].z) < 10) fail(`the two sides' marks are the same place (${hm[0].z}, ${gm[0].z}): one side sees the other's`);
 for (const page of [host, guest]) {
-  await page.waitForFunction(() => window.__sandbox.reload[window.__sandbox.match.team === 1 ? 0 : 8] === 0 && window.__sandbox.register.marks[0].bear > 0 && window.__sandbox.register.salvoReady === 0, null, { timeout: 90000, polling: 200 });
+  await page.waitForFunction(() => window.__sandbox.reload[window.__sandbox.match.team === 1 ? 0 : 9] === 0 && window.__sandbox.register.marks[0].bear > 0 && window.__sandbox.register.salvoReady === 0, null, { timeout: 90000, polling: 200 });
   await page.evaluate(() => window.__sandbox.orderSalvo(1));
 }
 for (const [who, page] of [["host", host], ["guest", guest]]) {
@@ -155,6 +156,44 @@ if (!(a1.shots[1] > 0 && a1.shots[0] > 0)) fail(`shots ${a1.shots}: both sides s
 if (a1.gold[0] !== b1.gold[0] && Math.abs(a1.tick - b1.tick) < 2) fail(`gold differs at the same tick: ${a1.gold} and ${b1.gold}`);
 await host.close();
 await guest.close();
+
+// ---- a duel (phase 5): hosted as one, joined as one, a stone each ------------------------
+{
+  const [h, g] = [await open("net=local-webgl-low", "duel host"), await open("net=local-webgl-low", "duel guest")];
+  await click(h, "#online-go");
+  await click(g, "#online-go");
+  await h.waitForSelector("#online-duel:not([disabled])", { state: "attached", timeout: 60000 });
+  await click(h, "#online-duel");
+  await g.waitForSelector("#online-list li button:not([disabled])", { state: "attached", timeout: 60000 });
+  const says = await g.textContent("#online-list li span");
+  if (!/waiting for a duel/.test(says)) fail(`the list says "${says}"`);
+  await g.evaluate(() => new Promise((done) => { const t = setInterval(() => { if (window.__sandbox.mode === "online") { clearInterval(t); done(); } else document.querySelector("#online-list li button:not([disabled])")?.click(); }, 700); }));
+  for (const p of [h, g]) {
+    await p.waitForFunction(() => window.__sandbox.mode === "online" && !!window.__sandbox.match, null, { timeout: 120000 });
+    // (Nothing is looked at here, and two pages drawing in software leave no time to play.)
+    await p.evaluate(() => { window.__sandbox.renderer.post.render = () => {}; });
+  }
+  await sleep(3000);
+  for (const [who, p, z] of [["host", h, 4], ["guest", g, -154]]) {
+    const guns = await p.evaluate(() => [...document.querySelectorAll(".gt")].filter((e) => !e.hidden).length);
+    if (guns !== 4) fail(`the ${who} has ${guns} guns in a duel`);
+    const a = await p.evaluate((z) => { const s = window.__sandbox; s.select(8); return s.aimAtPoint(8, 0, 14, z); }, z);
+    if (!a) fail(`the ${who}'s engine does not reach`);
+    await sleep(300);
+    await p.evaluate((c) => window.__sandbox.fire(c), a.charge);
+    await p.waitForFunction(() => window.__sandbox.swing.on, null, { timeout: 60000, polling: 20 });
+    await p.evaluate(() => window.__sandbox.letGo(45));
+  }
+  for (const [who, p] of [["host", h], ["guest", g]]) await p.waitForFunction(() => window.__sandbox.match.shots[0] === 1 && window.__sandbox.match.shots[1] === 1 && window.__sandbox.match.tick > 1500, null, { timeout: 120000, polling: 200 }).catch(() => fail(`the ${who} never saw both stones thrown`));
+  await sleep(4000);
+  const [a, b] = [await state(h), await state(g)];
+  console.log("duel", JSON.stringify(a), JSON.stringify(b));
+  if (a.gold[0] || a.gold[1] || b.gold[0] || b.gold[1]) fail(`gold in a duel: ${a.gold} and ${b.gold}`);
+  if (/Out of step/.test(a.net) || /Out of step/.test(b.net)) fail("the duel's two pages are apart");
+  if (Math.abs(a.tick - b.tick) > 60) fail(`the duel's pages are ${Math.abs(a.tick - b.tick)} ticks apart`);
+  await h.close();
+  await g.close();
+}
 
 // ---- Versus AI: the Knight fires, builds and sends waves --------------------------------
 const vs = await open("versus=knight-webgl-low", "versus");
