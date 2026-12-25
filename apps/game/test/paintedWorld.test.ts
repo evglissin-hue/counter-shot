@@ -5,7 +5,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { CASTLE_SHAPE, EVERY_SIEGE, GAME_LAYOUT, LADDER_SPOTS, buildLayout, stoneBounds, type Stone } from "@keepfall/content";
-import { ARMS_CELLS, ARMS_SIZE, armsOf, paintArms } from "../src/render/armsSheet";
+import { ARMS, ARMS_CELLS, ARMS_COUNT, ARMS_SIZE, armsOf, paintArms } from "../src/render/armsSheet";
 import { CLOUD_CELL_H, CLOUD_CELL_W, CLOUD_COLS, CLOUD_ROWS, cloudSheet } from "../src/render/cloudSheet";
 import { LIMB_LENGTH, axe, apron, bodyShapes, cap, hat, helmet, keg, mallet, musket, pike, ramrod, type Shape } from "../src/render/figureShapes";
 import { placeHangings } from "../src/render/hangingPlaces";
@@ -90,10 +90,11 @@ test("every lord bears arms of his own, and every charge stands clear in its squ
   assert.ok(!lords.includes(8), "none bears yours");
   for (const name of ["Sir Nobody", "Ann of the Hill", "Old Tom"]) {
     assert.equal(armsOf(name), armsOf(name));
-    assert.ok(armsOf(name) >= 0 && armsOf(name) < 16 && armsOf(name) !== 8);
+    assert.ok(armsOf(name) >= 0 && armsOf(name) < ARMS_COUNT && armsOf(name) !== 8);
   }
   const a = paintArms(), cell = ARMS_SIZE / ARMS_CELLS;
-  for (let k = 0; k < 16; k++) {
+  assert.ok(ARMS_COUNT <= ARMS_CELLS * ARMS_CELLS && Object.values(ARMS).every((k) => k < ARMS_COUNT));
+  for (let k = 0; k < ARMS_COUNT; k++) {
     const cx = (k % ARMS_CELLS) * cell, cy = Math.floor(k / ARMS_CELLS) * cell;
     let on = 0, rim = 0;
     for (let y = 0; y < cell; y++) for (let x = 0; x < cell; x++) {

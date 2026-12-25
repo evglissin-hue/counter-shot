@@ -1,12 +1,12 @@
 // The arms of the lords, painted once onto one sheet: what flies on a keep,
-// hangs down its walls and is carved over its gate. Sixteen squares, four a
-// row. R is the charge (painted in a pale or a dark colour, whichever shows on
+// hangs down its walls and is carved over its gate. Twenty-five squares, five
+// a row, not all of them painted. R is the charge (painted in a pale or a dark colour, whichever shows on
 // the lord's cloth), G where the cloth is dyed darker (a field in two halves,
 // or quartered). Drawn from distances, so edges are smooth; no three.js in
 // here, so Node can test it.
 
-export const ARMS_SIZE = 512;
-export const ARMS_CELLS = 4;
+export const ARMS_SIZE = 640;
+export const ARMS_CELLS = 5;
 
 /** Which square bears what. */
 export const ARMS = {
@@ -26,9 +26,13 @@ export const ARMS = {
   pale: 13,
   eye: 14,
   key: 15,
+  stacks: 16,
+  ladder: 17,
+  chest: 18,
+  wheel: 19,
 } as const;
 
-/** The lords of both roads by name; anyone else draws a device by the letters of his. */
+/** The lords of the roads by name; anyone else draws a device by the letters of his. */
 const LORDS: Record<string, number> = {
   "Gaffer Pence": ARMS.coins,
   "Dame Oda Wick": ARMS.waves,
@@ -44,8 +48,10 @@ const LORDS: Record<string, number> = {
   "Goodwife Taper": ARMS.star,
   "Lady Honor Pryce": ARMS.eye,
   "Dame Ember Rook": ARMS.crescent,
-  // The lean year: a man who builds upwards.
-  "Squire Tobias Loft": ARMS.chevron,
+  // The lean year: a man who builds upwards, a maker of ladders, and somebody who has kept everything.
+  "Squire Tobias Loft": ARMS.stacks,
+  "Master Abel Rung": ARMS.ladder,
+  "Dame Hester Mull": ARMS.chest,
 };
 const OTHERS = [ARMS.saltire, ARMS.cross, ARMS.star, ARMS.crescent, ARMS.pale, ARMS.eye, ARMS.key, ARMS.coins, ARMS.chevron, ARMS.waves];
 
@@ -161,7 +167,40 @@ const CHARGE: Shape[] = [
     d = Math.min(d, box(x, y, 0.21, -0.66, 0.2, 0.09), box(x, y, 0.17, -0.38, 0.16, 0.08));
     return d;
   },
+  // Four stacks of stone, each taller than the last.
+  (x, y) => {
+    let d = 9;
+    for (let k = 0; k < 4; k++) {
+      const h = 0.2 + k * 0.2;
+      d = Math.min(d, box(x, y, -0.66 + k * 0.44, -0.8 + h, 0.17, h));
+    }
+    return d;
+  },
+  // A ladder, leant against something.
+  (x, y) => {
+    const [u, v] = turned(x, y, -0.24);
+    let d = Math.min(box(u, v, -0.3, 0, 0.075, 0.84), box(u, v, 0.3, 0, 0.075, 0.84));
+    for (let k = -2; k <= 2; k++) d = Math.min(d, box(u, v, 0, k * 0.3, 0.3, 0.06));
+    return d;
+  },
+  // A chest with an arched lid and a good lock.
+  (x, y) => {
+    const side = Math.abs(x) - 0.7;
+    const d = Math.min(box(x, y, 0, -0.36, 0.7, 0.34), Math.max(circle(x, y, 0, -0.5, 1.02), 0.06 - y, side));
+    return Math.min(Math.max(d, -circle(x, y, 0, 0.02, 0.2)), circle(x, y, 0, 0.02, 0.11));
+  },
+  // A cart's wheel.
+  (x, y) => {
+    let d = Math.min(Math.abs(circle(x, y, 0, 0, 0.66)) - 0.1, circle(x, y, 0, 0, 0.17));
+    for (let k = 0; k < 4; k++) {
+      const [u, v] = turned(x, y, (k * Math.PI) / 4);
+      d = Math.min(d, box(u, v, 0, 0, 0.05, 0.62));
+    }
+    return d;
+  },
 ];
+/** How many of the squares are painted. */
+export const ARMS_COUNT = CHARGE.length;
 
 /** The fields dyed in two: below 0 is the darker half. */
 const FIELD: Partial<Record<number, Shape>> = {

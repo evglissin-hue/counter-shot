@@ -227,7 +227,7 @@ export const WEAPONS: Record<WeaponKind, WeaponDef> = {
     fine: 0.3,
     keys: { rate: 0.6, spinUp: 1.1, coast: 0.6 },
     reload: 22 * 60,
-    projectile: { radius: 0.56, density: 2719, gravity: 1, cd: 0.47, blast: 1, restitution: 0.1, power: 2.6 },
+    projectile: { radius: 0.56, density: 2719, gravity: 1, cd: 0.47, blast: 1, restitution: 0.1, power: 2.8 },
     pellets: 1,
     spread: 0,
     fuseMin: 0,

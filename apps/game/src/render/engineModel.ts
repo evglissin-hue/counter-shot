@@ -253,7 +253,7 @@ export function catapultGeos(): EngineGeos {
     g.translate((i - 2) * 0.056, 0, 0);
     W.rope.push(paint(g, 0.95, 0.95, 0.95));
   }
-  return { frame: { wood, iron, rope }, arm: A, box: { wood: [], iron: [] }, winch: W, winchAt: [0, 0.95, -4.15], staff: [X, by + 0.4, bz + 0.3], heap: [[1.75, 0.16, -2.9], [1.95, 0.16, -2.55], [2.12, 0.16, -2.95], [1.72, 0.16, -2.2], [2.05, 0.16, -2.15], [1.9, 0.42, -2.7], [1.9, 0.42, -2.35], [2.4, 0.16, -2.6]] };
+  return { frame: { wood, iron, rope }, arm: A, box: { wood: [], iron: [] }, winch: W, winchAt: [0, 0.95, -4.15], staff: [-X, by + 0.4, bz + 0.3], heap: [[1.75, 0.16, -2.9], [1.95, 0.16, -2.55], [2.12, 0.16, -2.95], [1.72, 0.16, -2.2], [2.05, 0.16, -2.15], [1.9, 0.42, -2.7], [1.9, 0.42, -2.35], [2.4, 0.16, -2.6]] };
 }
 
 /** A boulder about a metre through: a round of stone somebody has knocked the corners off, r its radius. Which one it is says how it is shaped. */

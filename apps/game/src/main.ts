@@ -21,6 +21,8 @@ import {
   MATCH_EMPLACEMENTS,
   MID_Z,
   plotCentre,
+  RANGE_EMPLACEMENTS,
+  RANGE_GUNS,
   REGISTER,
   REMOUNT,
   ORGAN_KINDS,
@@ -62,6 +64,7 @@ import {
   flightCoef,
   G,
   leaves,
+  throwAt,
   muzzle,
   Order,
   predictPath,
@@ -1903,7 +1906,7 @@ function enginePose(dt: number): CameraPose {
   if (!spot.primed) Object.assign(spot, p, { primed: true });
   const k = 1 - Math.exp(-dt * 7);
   for (const c of ["x", "y", "z", "tx", "ty", "tz"] as const) spot[c] += (p[c] - spot[c]) * k;
-  return { mode: "free", x: spot.x, y: spot.y, z: spot.z, tx: spot.tx, ty: spot.ty, tz: spot.tz, fov: fov[current] + (62 - fov[current]) * lookUp };
+  return { mode: "free", x: spot.x, y: spot.y, z: spot.z, tx: spot.tx, ty: spot.ty, tz: spot.tz, fov: fov[current] + (62 - fov[current]) * lookUp, seat: true };
 }
 
 /** Seconds of flight to a hit on a path sampled every 2 ticks. */
@@ -2009,8 +2012,8 @@ function updateAimHelp() {
 /**
  * Phase 5: an engine's marks. The bearing along the ground, and across it a line where what is in the box throws, if it is let
  * go well: it runs out over the field, up the walls and over them as the box fills, and stays while the arm comes over. (The
- * owner found the sketch, which had neither, hard to aim. The wind and the moment are still the gunner's.) A catapult has the
- * line only with the aim help turned up: its distances are on the scale, like the mortar's.
+ * owner found the sketch, which had neither, hard to aim. The wind and the moment are still the gunner's, and with a catapult
+ * where the men will be by the time it comes down.)
  */
 function engineHelp(e: Emplacement, w: ReturnType<typeof weaponOf>, a: AimState) {
   const [fx, , fz] = aimDir(a.yaw, 0), floor = engineFloor(current), S = scaleOf(e, floor);
@@ -2018,7 +2021,7 @@ function engineHelp(e: Emplacement, w: ReturnType<typeof weaponOf>, a: AimState)
   const live = !!charging && charging.slot === current && needle >= 0, swinging = swingOf(current).on;
   const n = live ? needle : lastNeedle[current] >= 0 ? lastNeedle[current] : 0.5, lay = layOf(e, floor, n);
   if (live) chargeRange = lay.range;
-  const line = (live || swinging) && (e.weapon === "trebuchet" || helpNow() !== "eye");
+  const line = live || swinging;
   renderer.setReach(line ? { x: e.x, z: e.z, dx: fx, dz: fz, far: lay.range } : null);
   // The flight, for the camera that rides the stone and the easy aim help.
   const l = leaves(e.weapon as EngineKind, lay.charge), from: [number, number, number] = [e.x + fx * (l.z + foreOf(e.weapon as EngineKind)), floor + l.y, e.z + fz * (l.z + foreOf(e.weapon as EngineKind))];
@@ -2980,7 +2983,8 @@ function startMode(m: Mode, net?: OnlineStart, replay?: ReplayFile, siegeId?: st
   }
   // M3: a match starts with its emplacements as built (empty slots empty); your guns are your castle's eight.
   const built = siege ? siegeOptions(siege.rules, seed, layout) : m === "watch" && replay ? replay.setup.opts : null;
-  MATCH_EMPLACEMENTS.forEach((e, i) => Object.assign(ALL_EMP[i], e, { upgrade: undefined, empty: undefined }, built?.emplacements?.[i] ?? {}));
+  // (The range is as it is. A match says which of its places are empty as soon as it runs.)
+  (m === "practice" ? RANGE_EMPLACEMENTS : MATCH_EMPLACEMENTS).forEach((e, i) => Object.assign(ALL_EMP[i], e, { upgrade: undefined, empty: m === "practice" ? e.empty : undefined }, built?.emplacements?.[i] ?? {}));
   begun = { ruin: built?.ruin ?? [], galleries: built?.galleries ?? [false, false] };
   masonryAtStart();
   rounds.fill(0);
@@ -2991,7 +2995,7 @@ function startMode(m: Mode, net?: OnlineStart, replay?: ReplayFile, siegeId?: st
   sallies.reset();
   purse.reset(!siege || siege.rules.barracks[ME] ? "men" : "guns");
   purseTick = -1;
-  EMP = match ? ALL_EMP.slice(BASE, BASE + SLOTS) : ASHWRIGHT_EMPLACEMENTS;
+  EMP = match ? ALL_EMP.slice(BASE, BASE + SLOTS) : ALL_EMP.slice(0, RANGE_GUNS);
   if (siege) current = siege.ride;
   if (current >= EMP.length || EMP[current].empty) current = 0;
   aims.forEach((_, i) => {
@@ -6586,6 +6590,14 @@ if (hashMode) {
     return EMP.map((_, i) => ({ has: hasRound(i), now: roundNow(i) }));
   },
   aimAtPoint(emp: number, x: number, y: number, z: number) {
+    if (isEngine(EMP[emp].weapon)) {
+      // Phase 5: an engine is turned to it; the charge that throws that far is given back.
+      const lay = throwAt(EMP[emp], engineFloor(emp), x, y, z);
+      if (!lay) return false;
+      aims[emp] = { yaw: lay.yaw, pitch: 0 };
+      wanted[emp] = { ...aims[emp] };
+      return { charge: lay.charge };
+    }
     const sol = solveAim(EMP[emp], x, y, z);
     if (!sol) return false;
     knocks[emp] = null;

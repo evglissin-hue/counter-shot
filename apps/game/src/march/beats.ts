@@ -109,7 +109,7 @@ export const BEATS: Record<string, Beat[]> = {
     { id: "bell", when: (c) => !!siege(c) && siege(c)!.need - done(c) <= 30 && siege(c)!.need - done(c) > 0, prio: 2, say: "Half a minute to the bell." },
   ],
   stones: [
-    { id: "hello", when: (c) => c.t > 0.6, prio: 2, ms: 6500, say: "She has eight good stones and we have two. What lands on our grass is ours, captain." },
+    { id: "hello", when: (c) => c.t > 0.6, prio: 2, ms: 6500, say: "She has eight good stones and we have three. What lands on our grass is ours, captain." },
     { id: "s-first", when: (c) => c.t > 10 && c.shots === 0, prio: 1, say: "Her engine is down by the stream, and her keep is behind it. Either would do." },
     { id: "s-ours", when: (c) => c.heap?.just === "ours", often: true, times: 4, prio: 2, tone: "good", say: ["That one is ours now. Very good of her.", "Another for the heap. She is too kind.", "Roll it over here, lads. Same address.", "We shall run out of places to put them."] },
     { id: "s-last", when: (c) => c.heap?.mine === 0, prio: 2, say: "That was the last of them. Now we wait for the post." },

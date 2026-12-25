@@ -223,6 +223,13 @@ for (const s of all) {
       if (i === 120) settled = m.masonryDown(0) - loose0;
       if (arg("log", "") && i % (15 * 60) === 0) console.log(`   ${clock(i)} goal ${m.siege!.done}/${m.siege!.need} honours ${m.siege!.honours} shots ${m.shots} standing ${m.army.standing(0)}/${m.army.standing(1)} storm ${m.storm} down ${m.masonryDown(0) - loose0}/${m.masonryDown(1)} silenced ${m.economy.silenced} alight ${m.world.fire!.alight} ash ${m.world.fire!.ash} out ${m.world.fire!.doused} ball ${m.economy.ball[1]}`);
     }
+    if (arg("ends", "")) {
+      // How it ended: where each banner is, and what stands of each keep's floors.
+      for (const k of [0, 1]) {
+        const b = m.world.castle.bodies[layout.bannerIds[k]].translation(), up = layout.stones.filter((st) => st.castle === k && st.part === "storey" && !m.world.castle.dynamic[st.id]);
+        console.log(`   castle ${k}: banner at ${b.x.toFixed(1)}, ${b.y.toFixed(1)}, ${b.z.toFixed(1)}; boards standing ${[...new Set(up.map((st) => st.y.toFixed(0)))].map((y) => `${up.filter((st) => st.y.toFixed(0) === y).length} at ${y} m`).join(", ") || "none"}`);
+      }
+    }
     const r = m.result, c = m.armyCounts();
     console.log(`${s.n} ${s.id.padEnd(9)} seed ${seed} ${who}: ${r ? `${r.winner === 1 ? "WON" : r.winner === 0 ? "LOST" : "DRAW"} by ${r.reason}` : "no end"} at ${clock(m.tick)}  shots ${m.shots[1]} (theirs ${m.shots[0]}, our keep ${m.floorsUnder(1)} floors, ${m.masonryDown(1)} pieces down)  honours ${m.siege!.honours}  fell ${c.fallen}  ruin ${loose0} (${settled} settled)  ${((Date.now() - t0) / 1000).toFixed(0)}s`);
     m.free();

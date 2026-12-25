@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { WEAPONS } from "@keepfall/content";
+import { isEngine, WEAPONS } from "@keepfall/content";
 import {
   ALONE_SCALE,
   CREW_SCALE,
@@ -28,7 +28,8 @@ test("every weapon kind has a row, as the brief gives them", () => {
 });
 
 test("the jump stays between 35% and 100% of the most, times the crew's scale, and both signs occur", () => {
-  for (const weapon of Object.keys(WEAPONS)) {
+  // (An engine does not jump: there is nothing in it to go off.)
+  for (const weapon of Object.keys(WEAPONS).filter((w) => !isEngine(w))) {
     for (const [level, crew] of [[0, 2], [1, 2], [2, 1], [3, 2], [0, 0], [0, null]] as [number, number | null][]) {
       const most = knockMost(weapon), s = crewScale(level, crew);
       const signs = { yaw: new Set<number>(), pitch: new Set<number>() };

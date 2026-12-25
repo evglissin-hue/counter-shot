@@ -158,6 +158,8 @@ export class GameRenderer implements GameRendererApi {
   private leaves: number[] = [];
   private readonly poseTmp = new Float32Array(7);
   private pennants = new Pennants();
+  /** The camera is at a gunner's eye. */
+  private seated = false;
   private ivy: Ivy | null = null;
   private hangings: Hangings | null = null;
   private raising = new Map<number, number>();
@@ -1567,6 +1569,7 @@ export class GameRenderer implements GameRendererApi {
     // The glass belongs to the sight: any view the page does not ask it for has none (the page calls setGlass after this).
     this.glassTarget = 0;
     this.clear.crosshair.value = pose.mode === "sight" ? 1 : 0;
+    this.seated = pose.mode === "sight" || (pose.mode === "free" && pose.seat === true);
     this.marks.mesh.visible = pose.mode === "overview";
   }
 
@@ -2033,7 +2036,7 @@ export class GameRenderer implements GameRendererApi {
       this.stones.flush();
       this.organs?.update(dt, this.now);
       this.flags?.update(this.stones, dt);
-      this.pennants.update(this.stones, this.windField, dt);
+      this.pennants.update(this.stones, this.windField, dt, this.seated ? this.views.camera.position : null);
     }
     this.storm.update(real, this.now);
     this.terrain.flush();

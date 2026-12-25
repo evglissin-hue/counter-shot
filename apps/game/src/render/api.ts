@@ -22,7 +22,7 @@ export type CameraPose =
   /** Chase a projectile: its position and velocity. */
   | { mode: "follow"; x: number; y: number; z: number; vx: number; vy: number; vz: number }
   /** Placed by the page (the mortar's spotter and its ride): eye position, the point it looks at, field of view. */
-  | { mode: "free"; x: number; y: number; z: number; tx: number; ty: number; tz: number; fov: number; /** Set the field of view at once instead of easing to it (a replay's camera). */ snap?: boolean };
+  | { mode: "free"; x: number; y: number; z: number; tx: number; ty: number; tz: number; fov: number; /** Set the field of view at once instead of easing to it (a replay's camera). */ snap?: boolean; /** Phase 5: a gunner stands here (beside an engine): what flies in his face is left out, as at a sight. */ seat?: boolean };
 
 /** The impact cam's camera: eye position, the point it looks at, field of view in degrees. */
 export interface InsetPose {

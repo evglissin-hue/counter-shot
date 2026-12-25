@@ -106,6 +106,19 @@ export const MATCH_EMPLACEMENTS: Emplacement[] = [...ASHWRIGHT_SLOTS, ...ENEMY_E
 /** Slots per castle in a match. */
 export const SLOTS_PER_CASTLE = ASHWRIGHT_SLOTS.length;
 
+/**
+ * The range's emplacements: a match's, but after the four guns come one of each engine, out on the meadow either side of the
+ * road (nothing is bought there, so their places are free). The first RANGE_GUNS are yours to use.
+ */
+export const RANGE_GUNS = 6;
+export const RANGE_EMPLACEMENTS: Emplacement[] = MATCH_EMPLACEMENTS.map((e) => {
+  const { empty, ...ground } = ASHWRIGHT_SLOTS[ENGINE_SLOT];
+  void empty;
+  if (e.id === 4) return { ...ground, id: 4 };
+  if (e.id === 5) return { ...ground, id: 5, weapon: "catapult", x: 15, z: -112, yawLimit: 0.7 };
+  return e;
+});
+
 export interface UpgradeDef {
   kind: UpgradeKind;
   weapon: WeaponKind;

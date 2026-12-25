@@ -13,6 +13,8 @@ import { qrot, type N } from "./tslUtils";
 import type { WindField } from "./windField";
 
 const POLE = 3.1, LONG = 2.5, DEEP = 0.62;
+/** Metres from a gunner's eye within which a pennant is in his way. */
+const NEAR = 9;
 
 export interface PennantSpot {
   stone: number;
@@ -44,6 +46,8 @@ export class Pennants {
   private dyn: THREE.InstancedInterleavedBuffer | null = null;
   private spots: PennantSpot[] = [];
   private tops: number[] = [];
+  /** How each merlon was laid: what it has turned since is what its staff leans. */
+  private laid: Array<readonly [number, number, number, number]> = [];
   private tmp = new Float32Array(7);
   private angle = uniform(0);
   private strength = uniform(0.4);
@@ -60,6 +64,7 @@ export class Pennants {
     const n = this.spots.length;
     if (!n) return;
     this.tops = this.spots.map((s) => layout.stones[s.stone].hy);
+    this.laid = this.spots.map((s) => layout.stones[s.stone].q);
     const pole = new THREE.CylinderGeometry(0.035, 0.05, POLE, 6, 1);
     pole.translate(0, POLE / 2, 0);
     pole.deleteAttribute("uv");
@@ -148,8 +153,8 @@ export class Pennants {
     return m;
   }
 
-  /** Where the merlons are now, and the wind. */
-  update(stones: StoneSet, field: WindField, dt: number) {
+  /** Where the merlons are now, and the wind. `eye`: a gunner stands here, and what flies in his face is left out. */
+  update(stones: StoneSet, field: WindField, dt: number, eye: THREE.Vector3 | null = null) {
     if (!this.mesh || !this.dyn) return;
     const w = field.now.value;
     const speed = Math.hypot(w.x, w.y);
@@ -170,10 +175,13 @@ export class Pennants {
       this.arr[o] = x + 2 * (qx * qy - qw * qz) * h;
       this.arr[o + 1] = y + (1 - 2 * (qx * qx + qz * qz)) * h;
       this.arr[o + 2] = z + 2 * (qy * qz + qw * qx) * h;
-      this.arr[o + 4] = qx;
-      this.arr[o + 5] = qy;
-      this.arr[o + 6] = qz;
-      this.arr[o + 7] = qw;
+      if (eye && (this.arr[o] - eye.x) ** 2 + (this.arr[o + 1] - eye.y) ** 2 + (this.arr[o + 2] - eye.z) ** 2 < NEAR * NEAR) this.arr[o + 1] = -1000;
+      // (Turned from how it was laid, not from north: a wedge of a round tower looks its own way, and its flag still goes with the wind.)
+      const [ax, ay, az, aw] = this.laid[i];
+      this.arr[o + 4] = -qw * ax + qx * aw - qy * az + qz * ay;
+      this.arr[o + 5] = -qw * ay + qx * az + qy * aw - qz * ax;
+      this.arr[o + 6] = -qw * az - qx * ay + qy * ax + qz * aw;
+      this.arr[o + 7] = qw * aw + qx * ax + qy * ay + qz * az;
     });
     this.dyn.needsUpdate = true;
   }

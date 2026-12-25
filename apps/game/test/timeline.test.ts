@@ -17,7 +17,7 @@ function frame(tick: number): FrameData {
   stones.set([s.id, s.x + 3 * t, s.y, s.z, s.q[0], s.q[1], s.q[2], s.q[3]]);
   const empty = new Float32Array(0);
   return {
-    tick, stones, stoneCount: 1, projectiles, projectileCount: 1, chains: empty, chainCount: 0, minions: empty, minionCount: 0,
+    tick, stones, stoneCount: 1, projectiles, projectileCount: 1, chains: empty, chainCount: 0, engines: empty, engineCount: 0, minions: empty, minionCount: 0,
     parts: empty, partCount: 0, events: empty, eventCount: 0, terrain: [], windX: 0, windZ: 0,
   };
 }

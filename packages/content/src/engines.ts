@@ -93,7 +93,7 @@ export const HEAP = {
   /** Ticks a stone has lain still when they come for it. */
   roll: 150,
   /** Ticks to dig one up, once there is none beside the machine and none in the air. */
-  dig: 40 * 60,
+  dig: 30 * 60,
 } as const;
 
 /** The mass in a trebuchet's box for a charge of 0 to 1. */
