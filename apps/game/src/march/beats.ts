@@ -82,6 +82,7 @@ export const BEATS: Record<string, Beat[]> = {
   ],
   toll: [
     { id: "hello", when: (c) => c.t > 0.6, prio: 2, say: "Morning, captain. Two towers still standing. Hit them low and they will not be." },
+    { id: "toll-marks", when: (c) => c.t > 7 && c.shots === 0, prio: 1, say: "The cross on that sight is a hundred metres, and the first mark under it a hundred and twenty-five. His towers are near enough the mark." },
     { id: "toll-high", often: true, prio: 1, again: 6000, when: (c) => !!c.fall && near(c.fall, 6) && c.fall.y > 5.5 && done(c) === 0, say: ["You have had his hat off. Go for the boots.", "Good line. Lower: it is the foot that holds it up."] },
     { id: "toll-wall", prio: 1, when: (c) => !!c.fall && Math.abs(c.fall.right) > 5 && Math.abs(c.fall.right) < 14 && Math.abs(c.fall.over) < 7, say: "That is only wall. The towers are the round ones." },
     { id: "one", when: (c) => done(c) === 1, prio: 3, tone: "good", say: "And down she comes. Now the other." },
@@ -100,6 +101,7 @@ export const BEATS: Record<string, Beat[]> = {
   ],
   powder: [
     { id: "hello", when: (c) => c.t > 0.6, prio: 2, say: "You cannot see the magazine from here. The mortar does not care." },
+    { id: "far", when: (c) => c.t > 8 && c.shots === 0, prio: 1, say: "I make it a hundred and fifty metres to his magazine. The distances are on the arc." },
     { id: "yard", when: (c) => !!c.fall && c.fall.weapon === "mortar" && near(c.fall, 9), prio: 2, tone: "good", say: "In the yard! Same again." },
     ...MORTAR,
     { id: "wrong", when: (c) => c.gun === "longGun" && c.shots > 1 && done(c) === 0, prio: 1, say: "The long gun will never clear that wall. Try the mortar." },

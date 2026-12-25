@@ -341,7 +341,8 @@ export class Minions implements FigureSink {
 
   setGore(g: Gore) {
     this.gore = g;
-    this.frozenDirty = true;
+    // (At once: the setting is changed while the match stands still.)
+    this.drawFrozen();
   }
 
   /** What a blow broke (EventKind.Torn): the joints of a man's body, as bits. */

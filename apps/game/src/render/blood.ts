@@ -80,6 +80,8 @@ interface Due {
   angle: number;
   stretch: number;
   seed: number;
+  /** A handful of small drops together, not one big one. */
+  many: boolean;
 }
 /** A stump that bleeds: whose, which joint, which side of it (0: the body's, 1: what came off), since when and how long. */
 interface Spurt {
@@ -164,8 +166,8 @@ export class Blood {
     this.root.add(this.mesh);
   }
 
-  /** One drop: it flies, and what it leaves falls due where it lands. */
-  private drop(now: number, x: number, y: number, z: number, vx: number, vy: number, vz: number, r: number, seed: number, stains: boolean) {
+  /** One drop: it flies, and what it leaves (nothing, a stain of its own, or a spatter for all the small ones about it) falls due where it lands. */
+  private drop(now: number, x: number, y: number, z: number, vx: number, vy: number, vz: number, r: number, seed: number, leaves: 0 | 1 | 2) {
     const L = landing(x, y, z, vx, vy, vz, this.ground);
     const k = this.next;
     this.next = (k + 1) % DROPS;
@@ -175,19 +177,20 @@ export class Blood {
     this.c.set([r, seed], k * 2);
     if (k < this.lo) this.lo = k;
     if (k > this.hi) this.hi = k;
-    if (!stains || !L || L.y < STREAM.level - 0.05) return;
-    const flat = Math.hypot(L.vx, L.vz);
-    this.due.push({ at: now + L.t, x: L.x, y: L.y, z: L.z, size: 0.05 + r * (4.5 + seed * 6), angle: Math.atan2(L.vz, L.vx), stretch: 1 + Math.min(2.2, flat * 0.16), seed });
+    if (!leaves || !L || L.y < STREAM.level - 0.05) return;
+    const flat = Math.hypot(L.vx, L.vz), many = leaves === 2;
+    this.due.push({ at: now + L.t, x: L.x, y: L.y, z: L.z, size: many ? 0.3 + seed * 0.35 : 0.05 + r * (4.5 + seed * 6), angle: Math.atan2(L.vz, L.vx), stretch: 1 + Math.min(many ? 1.2 : 2.2, flat * 0.16), seed, many });
   }
 
   /**
    * A man is struck at (x, y, z): `strength` 0 to 1, (dx, dy, dz) the way the blow went (a unit vector, or zero for a burst of
-   * its own), `chance` the event's own number.
+   * its own), `chance` the event's own number. `more`: it comes with another, which has left most of the stains already.
    */
-  spray(now: number, x: number, y: number, z: number, strength: number, dx: number, dy: number, dz: number, chance: number) {
+  spray(now: number, x: number, y: number, z: number, strength: number, dx: number, dy: number, dz: number, chance: number, more = false) {
     if (this.gore === 0) return;
     const dice = new Dice(chance), s = Math.max(0.1, Math.min(1, strength));
-    const n = Math.round((14 + 66 * s) * (this.gore === 2 ? 1 : 0.4));
+    const n = Math.round((14 + 66 * s) * (this.gore === 2 ? 1 : 0.4) * (more ? 0.6 : 1));
+    const spatters = more ? 1 : this.gore === 2 ? 2 + Math.round(3 * s) : 1;
     const led = dx * dx + dy * dy + dz * dz > 0.1;
     for (let i = 0; i < n; i++) {
       // Most of it goes on with the blow in a cone, some straight back out of him, some just up.
@@ -198,9 +201,9 @@ export class Blood {
       const vy = (dy * with_ * 0.5 + 0.16 + dice.bell() * 0.36) * v + 1.1 + dice.next() * 2.2;
       const big = dice.next();
       const r = 0.007 + big * big * big * big * 0.034 * (0.5 + s);
-      this.drop(now, x + dice.bell() * 0.12, y + dice.bell() * 0.2, z + dice.bell() * 0.12, vx, vy, vz, r, dice.next(), big > 0.76);
+      this.drop(now, x + dice.bell() * 0.12, y + dice.bell() * 0.2, z + dice.bell() * 0.12, vx, vy, vz, r, dice.next(), i < spatters ? 2 : big > (more ? 0.95 : 0.89) ? 1 : 0);
     }
-    this.soak?.(x + dx * 0.8, z + dz * 0.8, 0.7 + s * 0.9, (0.1 + 0.22 * s) * (this.gore === 2 ? 1 : 0.4));
+    this.soak?.(x + dx * 0.8, z + dz * 0.8, 0.7 + s * 0.9, (0.16 + 0.3 * s) * (this.gore === 2 ? 1 : 0.4) * (more ? 0.4 : 1));
   }
 
   /** Something came off at a joint: both ends of it bleed (the body's side for longer). */
@@ -217,7 +220,7 @@ export class Blood {
     if (y < STREAM.level - 0.05) return;
     const s = size * (this.gore === 2 ? 1 : 0.55);
     this.decals.pool(now, x, y, z, s, chance);
-    this.soak?.(x, z, s * 1.1, 0.3);
+    this.soak?.(x, z, s * 1.1, 0.4);
   }
 
   /** Every rendered frame. `stump(id, joint, side, out)`: where a stump is (out[0..2]) and which way it points (out[3..5]); false: it is gone. */
@@ -234,7 +237,7 @@ export class Blood {
         const beat = Math.max(0, Math.sin((s.next - s.from) * BEATS * Math.PI * 2));
         const v = (0.7 + beat * beat * 4.6) * (0.35 + 0.65 * left), d = s.dice;
         const r = 0.008 + d.next() * 0.013 * (0.5 + beat);
-        this.drop(s.next, o[0], o[1], o[2], o[3] * v + d.bell() * 0.5, o[4] * v + 0.5 + d.bell() * 0.4, o[5] * v + d.bell() * 0.5, r, d.next(), d.next() < 0.14);
+        this.drop(s.next, o[0], o[1], o[2], o[3] * v + d.bell() * 0.5, o[4] * v + 0.5 + d.bell() * 0.4, o[5] * v + d.bell() * 0.5, r, d.next(), d.next() < 0.024 ? 1 : 0);
         s.next += 0.02 + 0.045 * (1 - beat) * (1.4 - left);
       }
     }
@@ -243,7 +246,9 @@ export class Blood {
       const q = this.due[i];
       if (q.at > now) continue;
       this.due.splice(i, 1);
-      if (now - q.at < 1.5) this.decals.splash(now, q.x, q.y, q.z, q.size, q.angle, q.stretch, q.seed);
+      if (now - q.at > 1.5) continue;
+      if (q.many) this.decals.spatter(now, q.x, q.y, q.z, q.size, q.angle, q.stretch, q.seed);
+      else this.decals.splash(now, q.x, q.y, q.z, q.size, q.angle, q.stretch, q.seed);
     }
     if (this.hi >= 0) {
       for (const at of this.attrs) {

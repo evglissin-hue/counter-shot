@@ -93,18 +93,23 @@ test("the mortar never jumps in elevation", () => {
 test("no jump in the guided match, a replay, the title, or with the easy aim help", () => {
   for (const mode of ["versus", "online", "practice"]) {
     assert.equal(knockScale({ mode, aimHelp: "partial" }), 1, mode);
-    assert.equal(knockScale({ mode, aimHelp: "none" }), 1, mode);
+    assert.equal(knockScale({ mode, aimHelp: "eye" }), 1, mode);
     assert.equal(knockScale({ mode, aimHelp: "full" }), 0, mode);
   }
-  for (const mode of ["guided", "watch", null]) for (const aimHelp of ["full", "partial", "none"] as const) assert.equal(knockScale({ mode, aimHelp }), 0, `${mode} ${aimHelp}`);
+  // A siege's guns jump as a match's do, but for the first two, which teach the gun.
+  assert.equal(knockScale({ mode: "siege", aimHelp: "eye" }), 1);
+  assert.equal(knockScale({ mode: "siege", aimHelp: "eye", learning: true }), 0);
+  for (const mode of ["guided", "watch", null]) for (const aimHelp of ["full", "partial", "eye"] as const) assert.equal(knockScale({ mode, aimHelp }), 0, `${mode} ${aimHelp}`);
 });
 
 test("the aim help read from storage or the select", () => {
   assert.equal(parseAimHelp("full"), "full");
-  assert.equal(parseAimHelp("none"), "none");
   assert.equal(parseAimHelp("partial"), "partial");
-  assert.equal(parseAimHelp(null), "partial");
-  assert.equal(parseAimHelp("rubbish"), "partial");
+  assert.equal(parseAimHelp("eye"), "eye");
+  // By eye is the standard (phase 5), and what the old "none" comes to.
+  assert.equal(parseAimHelp("none"), "eye");
+  assert.equal(parseAimHelp(null), "eye");
+  assert.equal(parseAimHelp("rubbish"), "eye");
 });
 
 test("the jump eases out over its time; the marks hold 6 s or the reload and 2 s", () => {

@@ -1,8 +1,19 @@
-# Phase 5: engines, roads, castles, nations (the plan)
+# Phase 5: blood and the eye, engines, roads, castles, nations (the plan)
 
 The owner, December 25: "let's scope adding a few things: 1) supply lines to the castle, that opponent can attack, maybe reducing gold income of my castle if attack is successful [...] 2) different castles 3) maybe different countries/races, which will have different weapons 4) to utilise physics a bit more, it would be cool to add weapons like catapults and trebuchets somehow [...] physics is the key aspect of the game. You have full creative freedom, please suggest improvements/changes".
 
-This file is that scope: what each of the four becomes, in what order, what it costs, what was tried already, and what it changes in the plan before it (`docs/phase-3.md`). Nothing here is built. The owner has the word on the order and on the choices under "For the owner".
+This file is that scope: what each of the four becomes, in what order, what it costs, what was tried already, and what it changes in the plan before it (`docs/phase-3.md`). What is built is under "Status".
+
+## What the owner answered (December 25)
+
+He read the scope the same afternoon, tried the trebuchet as a sketch, and said:
+
+- "Love the supply lines idea: that covers left lane nicely and makes it make sense. What could the other lane (right one) be interesting for?" The answer, agreed: **a hill with a gun on it** (5.2).
+- "As for trebuchet, it is a great idea how you suggested it, just a little hard to aim in your example." So: a slower swing, a wider moment to let go in, and a line that shows how far the weight throws (5.1).
+- "Otoh cannon and even mortar are too easy to aim, so there's not that much skill involved." So: **the drawn shot goes**, and with it the flat flight that made it needless (5.0).
+- "1) one nation focused more on shooting 2) another nation focused more on units, maybe including some BIG ones." So: the Ashwright are the shooters and get the trebuchet; the Graniteborn are the army, **with giants** (5.4). This turns round what the scope had proposed (people with great engines rather than giants).
+- "Btw game has to include gore/blood, we didn't have it until now" (5.0).
+- "Nice, agreed on all your suggestions! Let's do it!" and "yeah merge everything as we go": each finished and checked version goes to `main` and to the game link without asking again.
 
 ## The idea in four lines
 
@@ -38,13 +49,25 @@ A trebuchet and a catapult made of bodies and joints in the game's own engine (R
 
 Each ends with a playable build at the game link, and closes as phase 3's do (`docs/phase-3.md`, "Rules for every milestone", which all hold here).
 
+### 5.0 Blood, and laying by eye (built, version 35)
+
+**Goal.** A hit is felt, and a hit is earned.
+
+1. **What a blow takes off is physics.** A round shot takes off what it goes through, a chain cuts every man at the height it passes, a shell close by takes him apart: the joints of the falling body break and the pieces roll where they roll (`packages/content/src/wounds.ts`, `Minion.torn`, `EventKind.Torn`). It is the same in every setting and on both screens.
+2. **What is seen of it is paint.** Drops that fly the way the blow went and leave a stain where each lands, spurts from what is broken, pools under the still, splashes on walls that run, coats and faces that wear it, turf that soaks it up. Fresh it is red, in two minutes brown, and it stays for the battle. "Blood: all of it, a little, none" in the settings; with less than all of it bodies are drawn whole.
+3. **A word about it, not a meter.** A sound, four dry lines from the sergeant once a battle each, and the butcher's bill on the end page.
+4. **Round shot falls.** Twice as fast as it did (`gravity: 2`), and the wind has twice the hold on it. Before, everything from 30 to 150 m lay within a degree of the cross, so there was nothing to judge with the line or without it. Now taking the keep for the gate puts the ball two and a half metres high.
+5. **The sight is real.** The cross is a hundred metres on the long gun, and each mark is where the ball has fallen to at 75, 125, 150 and 175, for that gun as it is armed. The mortar's distances are on its meter; the ring on the ground is gone. Where your last shot fell stays marked until the next: that is what you correct from.
+6. **The spotter's tower reads the distance off** for whatever is under the cross. That is what it is for now (it used to lengthen the drawn line).
+7. **Easier if you want it.** "Where the shot begins" and "the whole flight" are in the settings, as they were.
+
 ### 5.1 Engines that throw
 
 **Goal.** Two engines where the machine is the toy: a trebuchet you let go of yourself and a catapult that throws a bucketful.
 
 1. **The trebuchet, two presses.** Hold: the box fills, and a scale beside it says how far that weight throws. Let go of the button: the pin is pulled and the arm comes over. Press again: the sling is let go. Early is high and comes down on a roof; late is flat and goes in low; much too early comes down on your own.
 2. **It always throws.** Do nothing and the sling slips by itself just after the best moment: flat, and about a fifth short. The second press is what makes a gunner.
-3. **Aim help.** Easy: a mark on the arc where letting go gives what the box was loaded for. Hard: none; the arm's creak rises towards it.
+3. **Aim help.** On the ground, a line where that weight throws if it is let go well: the owner found the sketch a little hard. The moment to let go is wide (a quarter of a second either way still hits the castle), and the arm's creak rises towards it. Easy: a mark on the arc as well.
 4. **What it throws.** One great stone (2 t), which goes on through what it breaks and rolls; or a net of twelve. In sieges, whatever the siege has lying about.
 5. **No powder.** It needs none, so it goes on when the mill is down, and there is nothing in it to blow up.
 6. **Your own wall is its ammunition.** Rubble the masons carry off goes on its heap. What they knock off your castle goes back to theirs.
@@ -55,18 +78,21 @@ Each ends with a playable build at the game link, and closes as phase 3's do (`d
 
 Data and code: `packages/content/src/engines.ts` (both machines, their shots, their parts); `packages/sim/src/engines.ts` (the machines in a small physics world of their own, two steps a tick, made with the match and at rest until they throw; a stone let go is handed to the match's world with its place and speed, a hit on a machine is handed the other way; state hashed). So a box of forty tonnes never shares a solver with the masonry; `aim.ts` keeps working for turning them. AI: weight from a table by range, the moment with an error by level (a Squire 60 ms, a Knight 30, a Warlord 12). Tests: the table above within 2%; the same throw twice; a cut rope; a press 10 ticks late online lands where a press on time does.
 
-### 5.2 The pay road
+### 5.2 The pay road and the hill
 
-**Goal.** Gold comes by road, on wagons that can be hit, robbed and guarded, and the three roads finally mean three things.
+**Goal.** Gold comes by road, on wagons that can be hit, robbed and guarded; the hill across from it has a gun on it that looks down that road; and the three roads finally mean three things. **Left: what you protect. Right: what you attack from. Centre: his gate.**
 
 1. **The road.** Each castle's pay road comes in from the valley's edge on its own left, along its own bank of the stream, past the end of its left bridge, to its gate: some 120 m in plain sight, 55 to 90 m from its own wall and 60 to 95 from the other. It is the mirror image for the enemy, so his is on your right.
-2. **So a road is a plan.** Left: guard your own pay. Right: go for his. Centre: his gate. No new order, no new button: the waves' roads have been there all along.
+2. **So a road is a plan.** Left: guard your own pay. Right: take the hill, or go for his pay from under it. Centre: his gate. No new order, no new button: the waves' roads have been there all along.
 3. **The wagon.** A cart, two oxen, a driver and what is on it, every 45 s. The keep earns 2 gold a second instead of 5; a wagon brings 130 when it comes through the gate. Together it is what a castle earns today.
 4. **It is a thing.** Hit, it breaks up and what it carried rolls away; a near miss tips it over; the oxen bolt. Every fourth carries powder.
 5. **Robbed, not only lost.** Men who reach a wagon turn it round and take it home over the bridge: 130 for them. It is still a cart on a road, and your guns still bear on it. Rather nobody's than theirs.
 6. **What is late is not lost.** A wagon does not set out while the enemy stands on its road or before the gate; up to three wait and come in together. (T8: the side that is behind needs a way back, and a starved castle has none.)
 7. **What you do about it.** Send a wave left. Lay a smoke shell on the road. Range the stretch by their bridge and fire on the mark when the bell rings.
-8. **On the page:** a small cart on the map, a bell when one sets out, and what the sergeant says. That is all.
+8. **The hill.** Each side has a rocky hill on its right, on its own bank, straight across from the other side's pay road and high enough to look down on it. Whoever's men stand on it alone for ten seconds have the gun that is dug in up there: yours to take over like any other, with a view of his wagons from the front and of his castle from the side, where the wall is thin and his guns cannot answer.
+9. **It is a hill.** It can be shelled: the crest is boulders, and what is knocked loose rolls down, onto the road if it goes that way. A gun up there can be buried or blown off; it comes back when the men who hold the hill have dug it out (a minute).
+10. **Not a second castle.** Nothing is built on it and nobody lives there. A company sent right with nothing else to do climbs it; the crew is two of them.
+11. **On the page:** a small cart on the map, a bell when one sets out, a flag on the hill in the colour of whoever has it, and what the sergeant says. That is all.
 
 Data and code: `packages/content/src/road.ts` (the road's line, times, loads); `packages/sim/src/wagons.ts` (a cart is a kit in the layout, moved along its line, let go when hit, as 3.10 meant engines to go); income in `packages/rules/src/economy.ts`; a dip and a bank along the road in `map.ts`. AI: from a Knight up the gunner leads a wagon in the open; the steward sends a wave right when it is behind, and left when it has lost two running. Measure: gold lost by road 15% to 30% of what was sent; T8 up from 2 in 12; matches decided before 6:00 not up. First as a siege: The Pay Wagon (stop three of five before they are home).
 
@@ -90,18 +116,22 @@ Data and code: `packages/content/src/road.ts` (the road's line, times, loads); `
 
 Data and code: `packages/content/src/forts/`; the 63 files. The Mound's hill goes into the ground's height by castle. Budget: 5,000 pieces a castle, as now. AI: aims by the castle's own list of what holds it up. Measure: each castle against the Square, 50% within 7 points.
 
-### 5.4 Graniteborn, the nation of weight
+### 5.4 The shooters and the army: Ashwright and Graniteborn
 
-**Goal.** The first match between two different sides.
+**Goal.** The first match between two different sides, and they are opposites: one wins with its guns, the other with its men.
 
-1. **The Mound** is their castle, laid out round two trebuchets.
-2. **Their guns:** the trebuchet (two), the catapult, a boulder run (a great stone let roll down the hill along a road, steered by where you tip it), and a drop from the wall (stones and beams on whoever stands under it).
-3. **No powder at all:** no mill, no magazine, nothing to blow up. Slow, heavy, hard to stop.
-4. **Their men:** haulers (more in a company, weaker), a ram crew in place of sappers.
-5. **The same three words**, with lists of their own (`PURSE`). The same orders, the same keys.
-6. **Choosing:** one row of shields before a battle. The sergeant for that nation is somebody else.
+1. **Ashwright, the shooters** (the side of today): five kinds of gun, the trebuchet among them (their one engine without powder), good crews, dear men. They want you at a distance.
+2. **Graniteborn, the army.** Cheap crowds: companies half as big again, at two thirds the price. Few guns (the catapult, a mortar, no long gun). They want to be at your wall.
+3. **Giants.** As tall as a curtain wall (8 m), one to a company at most, slow. A giant is a body in the physics engine like any man, only his joints have muscle (motors that hold a pose and walk it), so everything that happens to him happens: shoot his leg and he goes down on a knee; shoot it again and he falls, on whoever is under him; what he falls on breaks. What a round shot takes off a man it takes off a giant in lumps.
+4. **What they do.** Walk to the wall and pull it apart with their hands, stone by stone from the top; throw what they pull off; carry a ladder's worth of men on their shoulders. No ladder, no sapper, no ram.
+5. **Yours to ride.** Take one over like a gun: he picks up a boulder, and you throw it. That is the Graniteborn's long gun.
+6. **The Mound** is their castle.
+7. **The same three words**, with lists of their own (`PURSE`). The same orders, the same keys.
+8. **Choosing:** one row of shields before a battle. The sergeant for that nation is somebody else.
 
-A change to the spec (SPEC section 10): there the Graniteborn are stone giants. The game has become a painted, human, slightly dry sort of place since, and its giants should be the engines: a trebuchet with a name is a better giant than a giant. For the owner and Kat to say.
+So SPEC section 10's stone giants come back, as people of a sort: grey, mossy, patient, and easily hurt in the feelings.
+
+To be tried first, outside the game, as the engines were: a ragdoll eight metres tall with motors in its joints that walks at 60 steps a second beside a castle, gives the same result twice, and costs under half a millisecond.
 
 Measure: Ashwright against Graniteborn 45% to 55% at every level, 60 matches; both endings on both sides.
 
@@ -113,15 +143,16 @@ Springs, sinew and timber: the Timber Hold; catapults, a bolt thrower that pins 
 
 Two castles, the guns, five minutes, nothing else: no gold, no waves, no building. First banner down wins; then turn about. Against the AI or a friend. It is the shortest way to the physics, it is where each new engine is worth the most, and it answers "overwhelming" by leaving everything out. The rules for it exist as data (a siege can already switch off barracks, gold and masons); it needs an AI that only shoots, and a line on the title page.
 
-## Order
+## Order (agreed)
 
 | | Milestone | Why there | Size (fire and smoke took a day each) |
 | --- | --- | --- | --- |
+| 5.0 | Blood, and laying by eye | He asked for both, and every gun after is laid this way | built |
 | 5.1 | Engines that throw | The most physics for the least risk: it touches no match | about a day |
 | 5.6 | The gunners' duel | With two new engines to play it with | half a day |
-| 5.2 | The pay road | The biggest change to how a match thinks | about a day |
+| 5.2 | The pay road and the hill | The biggest change to how a match thinks | a day and a half |
 | 5.3 | Castles | Groundwork for nations; new castles on the roads at once | two days |
-| 5.4 | Graniteborn | Needs 5.1 and 5.3 | a day and a half |
+| 5.4 | Ashwright and Graniteborn | Needs 5.3, and giants that walk | two days |
 | 5.5 | The nation of rope | Needs 5.4 to have shown the way | a day and a half |
 
 ## What this changes in the plan before it
@@ -138,10 +169,9 @@ Two castles, the guns, five minutes, nothing else: no gold, no waves, no buildin
 
 ## For the owner
 
-- **Nations: people with great engines, or giants and magic?** The plan says people. SPEC section 10 said giants.
-- **The order**: engines first, as above, or the pay road first?
-- **Do both sides always have a pay road**, or is it a switch for longer matches? The plan says always.
+Nothing open. (Asked: people or giants, which first, and whether both sides always have a pay road. Answered: giants for one nation, the order above, and yes.)
 
 ## Status
 
-Not started. The two trial machines are described above; they were scripts, not game code.
+- **5.0 built** (game version 35, December 25). What it was checked with and what was not is in `docs/handoff.md`.
+- 5.1 next. The two trial machines are described above; they were scripts, not game code.

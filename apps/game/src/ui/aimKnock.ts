@@ -5,12 +5,15 @@
 
 import type { WeaponKind } from "@keepfall/content";
 
-/** Aim help: the whole flight (easy), the first part of it (the standard), or none (hard). */
-export type AimHelp = "full" | "partial" | "none";
+/**
+ * Aim help: by eye (the standard since phase 5, the owner: "too easy to aim"): the marks on the sight and where your last
+ * shot fell, no drawn flight; the first part of the flight; or the whole of it (easy).
+ */
+export type AimHelp = "eye" | "partial" | "full";
 
 /** Read a stored or chosen aim help; anything unknown is the standard. */
 export function parseAimHelp(v: string | null | undefined): AimHelp {
-  return v === "full" || v === "none" ? v : "partial";
+  return v === "full" || v === "partial" ? v : "eye";
 }
 
 const DEG = Math.PI / 180;
@@ -83,10 +86,13 @@ export function knockFor(k: KnockInput): { yaw: number; pitch: number } {
   return { yaw: axis(most.yaw, 1), pitch: axis(most.pitch, 3) };
 }
 
-/** Does a knock apply (1) or not (0)? Not in the guided match, a replay or the title, nor with the easy aim help. */
-export function knockScale(o: { mode: string | null; aimHelp: AimHelp }): 0 | 1 {
-  if (o.aimHelp === "full") return 0;
-  return o.mode === "versus" || o.mode === "online" || o.mode === "practice" ? 1 : 0;
+/**
+ * Does a knock apply (1) or not (0)? Not in the guided match, a replay or the title, nor with the easy aim help. In a siege
+ * it does (phase 5), but for the first two, where the gun itself is what is being learned (`learning`).
+ */
+export function knockScale(o: { mode: string | null; aimHelp: AimHelp; learning?: boolean }): 0 | 1 {
+  if (o.aimHelp === "full" || o.learning) return 0;
+  return o.mode === "versus" || o.mode === "online" || o.mode === "practice" || o.mode === "siege" ? 1 : 0;
 }
 
 /** Seconds the jump takes to come in after the shot leaves. */
@@ -97,10 +103,10 @@ export function knockEase(u: number): number {
   return 1 - (1 - c) * (1 - c) * (1 - c);
 }
 
-/** With the standard aim help, the first part of the arc is this share of what it was. */
+/** The first part of the arc is this share of what it was before the quality pass. */
 export const ARC_SHARE = 0.7;
 
-/** Seconds your last shot's trail and landing mark stay after it lands (standard aim help): 6 s, or the reload and 2 s. */
+/** Seconds your last shot's trail stays after it lands (with the first part of the flight shown): 6 s, or the reload and 2 s. */
 export function marksHold(reloadSeconds: number): number {
   return Math.max(6, reloadSeconds + 2);
 }

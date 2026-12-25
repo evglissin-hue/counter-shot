@@ -321,6 +321,7 @@ export class GameRenderer implements GameRendererApi {
     this.scene.add(this.blood.root);
     this.decals.ground = this.blood.ground = groundAt;
     this.blood.soak = (x, z, r, a) => this.groundMarks.blood(x, z, r, a);
+    this.decals.faded = (x, z, size) => this.groundMarks.blood(x, z, 0.8 + size, 0.07 + size * 0.2);
     const mk = (cfg: ConstructorParameters<typeof Burst>[0]) => {
       const b = new Burst(cfg, this.time, this.wind, this.sky.sunDir, this.noise, this.clear, glow);
       b.ground = groundAt;
@@ -1441,7 +1442,7 @@ export class GameRenderer implements GameRendererApi {
     for (let j = 0; j < 10; j++) {
       if (!(joints & (1 << j)) || !this.minions.stumpAt(id, j, 0, o)) continue;
       const r = eventChance(this.frameTick, id, j, 7);
-      this.blood.spray(this.now, o[0], o[1], o[2], j < 2 ? 0.9 : 0.5, vx / v, 0.2, vz / v, r);
+      this.blood.spray(this.now, o[0], o[1], o[2], j < 2 ? 0.9 : 0.5, vx / v, 0.2, vz / v, r, true);
       // The great vessels are in the neck and the waist.
       this.blood.bleed(this.now, id, j, j < 2 ? 4.5 : 3 + r, r);
     }
@@ -1453,7 +1454,7 @@ export class GameRenderer implements GameRendererApi {
     const r = eventChance(id, 3, 5, 9);
     let n = 0;
     for (let j = 0; j < 10; j++) if (torn & (1 << j)) n++;
-    this.blood.pool(this.now, body[o] + (r - 0.5) * 0.3, body[o + 2] + (((r * 7) % 1) - 0.5) * 0.3, 0.34 + r * 0.22 + Math.min(4, n) * 0.11, r);
+    this.blood.pool(this.now, body[o] + (r - 0.5) * 0.3, body[o + 2] + (((r * 7) % 1) - 0.5) * 0.3, 0.3 + r * 0.2 + Math.min(4, n) * 0.09, r);
   };
 
   /**
@@ -1475,7 +1476,7 @@ export class GameRenderer implements GameRendererApi {
       const a = dice.next() * Math.PI * 2;
       _v1.set(wide ? Math.cos(a) : _way.x + dice.bell() * 0.5, wide ? dice.bell() * 0.5 : _way.y * 0.6 + dice.bell() * 0.35, wide ? Math.sin(a) : _way.z + dice.bell() * 0.5).normalize();
       const t = stones.raycastAmong(near, x, y, z, _v1.x, _v1.y, _v1.z, wide ? 1.6 : reach);
-      if (t < 0) continue;
+      if (t < 0.03) continue; // (nothing there, or he is under it)
       const bid = stones.lastHitId, hx = x + _v1.x * t, hy = y + _v1.y * t, hz = z + _v1.z * t;
       stones.faceNormal(bid, hx, hy, hz, _v1.x, _v1.y, _v1.z, this.normal);
       const [nx, ny, nz] = this.normal;

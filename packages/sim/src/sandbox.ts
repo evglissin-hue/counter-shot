@@ -472,7 +472,7 @@ export class SandboxSim {
     const sv = spinVector(yaw, spin, w.spinRate);
     const p = w.projectile;
     const slot = this.castle.fire(mx, my, mz, dx * speed, dy * speed, dz * speed, {
-      radius: p.radius, density: p.density, restitution: p.restitution, blast: p.blast, ricochet: true,
+      radius: p.radius, density: p.density, restitution: p.restitution, blast: p.blast, ricochet: true, gravity: p.gravity,
       angvel: sv ? { x: sv[0], y: sv[1], z: sv[2] } : undefined,
       power: p.power,
       hot: this.firingRound ? FIRE.shot.blast : 0,
@@ -661,7 +661,9 @@ export class SandboxSim {
       }
       const p = castle.bodies[stoneId].translation();
       this.minions.knock({ minion: mid, vx: v.x * 0.4, vy: v.y * 0.2, vz: v.z * 0.4, px: p.x, py: p.y, pz: p.z, extra: 0.5, cause: Cause.Masonry, stone: stoneId }, this.tick);
-      this.event(EventKind.Blood, p.x, p.y, p.z, 0.5);
+      // (From him, not from the middle of the stone.)
+      const man = this.minions.list[mid];
+      this.event(EventKind.Blood, man.x, (man.wave >= 0 ? man.y : this.terrain.heightAt(man.x, man.z)) + 1.1, man.z, 0.5);
     }
 
     // After M5: shots through guns, and the chain shot's chain sweeping men, ladders and gun crews.
@@ -847,7 +849,7 @@ export class SandboxSim {
       }
       const speed = dsqrt(ball.vx * ball.vx + ball.vy * ball.vy + ball.vz * ball.vz);
       const vn = ball.vx * nx + ball.vy * ny + ball.vz * nz;
-      // sin(12 degrees) is its angle in radians to within a hundredth.
+      // (The sine of so small an angle is the angle, to within a hundredth.)
       if (speed < SKIP.minSpeed || vn >= 0 || -vn > speed * SKIP.angle) continue;
       const tx = ball.vx - vn * nx, ty = ball.vy - vn * ny, tz = ball.vz - vn * nz;
       const tl = dsqrt(tx * tx + ty * ty + tz * tz) + 1e-9;

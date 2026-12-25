@@ -12,18 +12,18 @@ import type { StoneSet } from "./stones";
 import type { N } from "./tslUtils";
 import { WEATHER } from "./weather";
 
-const MAX = 2400;
+const MAX = 4096;
 /** Seconds after which a stain begins to go, and is gone (a long battle's oldest go first anyway: the ring comes round). */
 const FADE_START = 900;
 const FADE_END = 1000;
 /** Kinds of stain. */
-const SPLASH = 0, POOL = 1, WALL = 2;
+const SPLASH = 0, POOL = 1, WALL = 2, SPATTER = 3;
 /** Seconds a pool takes to spread. */
 const SPREAD = 7;
-/** Fingers a splash throws out. */
-const FINGERS = 7;
+/** Fingers a splash throws out, and drops in a spatter. */
+const FINGERS = 7, DROPS = 13;
 /** Splashes one square metre of ground keeps: past that the turf is soaked, and one more would not be seen. */
-const CROWD = 9;
+const CROWD = 7;
 
 /** What the blood decals remember, for a keyframe. */
 export interface DecalState {
@@ -50,6 +50,8 @@ export class Decals {
   readonly shown = uniform(1);
   /** The ground's height, for stains that lie on a slope. */
   ground: ((x: number, z: number) => number) | null = null;
+  /** Where a stain on the ground has to make room for a new one: the turf keeps it (x, z, its size). */
+  faded: ((x: number, z: number, size: number) => void) | null = null;
   private attrA: THREE.InstancedBufferAttribute;
   private attrB: THREE.InstancedBufferAttribute;
   private n = new Float32Array(MAX * 3);
@@ -154,9 +156,18 @@ export class Decals {
       const down: N = own.sub(0.38).max(0.0).mul(2.2).mul(clamp(vAge.div(own.mul(9.0).add(2.0)), 0.0, 1.0)).mul(float(1).sub(vuv.x.abs()));
       const run: N = float(1).sub(smoothstep(0.13, 0.24, fract(col).sub(0.5).abs())).mul(float(1).sub(smoothstep(down.sub(0.05), down, vuv.y.negate()))).mul(smoothstep(0.02, -0.06, vuv.y));
       const wall: N = max(splash, run.mul(0.9));
+      // Drops that fell together: a dozen small round ones, more of them near the middle.
+      let near: N = float(1);
+      for (let k = 0; k < DROPS; k++) {
+        const h: N = fract(sin(vSeed.mul(57.3).add(k * 78.233)).mul(43758.5453)), g: N = fract(h.mul(91.7).add(k * 0.618));
+        const a: N = h.mul(6.2831853), r: N = g.mul(0.8).add(0.06);
+        near = min(near, length(vuv.sub(vec2(cos(a), sin(a)).mul(r))).sub(fract(h.mul(37.9)).mul(0.075).add(0.022)));
+      }
+      const spatter: N = float(1).sub(smoothstep(-0.02, 0.008, near));
+      const isSpatter: N = vKind.greaterThan(SPATTER - 0.5);
       const isWall: N = vKind.greaterThan(WALL - 0.5);
       const pooled: N = vKind.greaterThan(POOL - 0.5).and(vKind.lessThan(POOL + 0.5));
-      return clamp(select(isWall, wall, select(pooled, pool, splash)), 0.0, 1.0);
+      return clamp(select(isSpatter, spatter, select(isWall, wall, select(pooled, pool, splash))), 0.0, 1.0);
     })();
     const hue: N = Fn(() => {
       // Thick in the middle and nearly black, a clear red where it lies thin.
@@ -204,8 +215,9 @@ export class Decals {
     const k = this.next;
     this.next = (k + 1) % MAX;
     this.used = Math.min(MAX, this.used + 1);
+    if (this.square[k] >= 0) this.faded?.(this.a[k * 4], this.a[k * 4 + 2], this.b[k * 4]);
     this.leave(k);
-    if (kind === SPLASH && stone < 0) this.enter(k, x, z);
+    if ((kind === SPLASH || kind === SPATTER) && stone < 0) this.enter(k, x, z);
     this.a.set([x, y, z, now], k * 4);
     this.b.set([size, angle, seed, Math.max(0, Math.min(1, strength))], k * 4);
     this.c.set([stretch, kind], k * 2);
@@ -251,6 +263,13 @@ export class Decals {
     if ((this.crowd.get(squareOf(x, z)) ?? 0) >= CROWD) return;
     const n = this.lean(x, z);
     this.lay(now, x, y, z, size, angle, stretch, seed, 0.8, SPLASH, n.x, n.y, n.z, -1, null);
+  }
+
+  /** Small drops that came down together over `size` m each way, `stretch` times as long the way they were going. */
+  spatter(now: number, x: number, y: number, z: number, size: number, angle: number, stretch: number, seed: number) {
+    if ((this.crowd.get(squareOf(x, z)) ?? 0) >= CROWD) return;
+    const n = this.lean(x, z);
+    this.lay(now, x, y, z, size, angle, stretch, seed, 0.7, SPATTER, n.x, n.y, n.z, -1, null);
   }
 
   /** A pool that spreads to `size` m from here. */
@@ -345,7 +364,7 @@ export class Decals {
     }
     this.used = n;
     this.next = st.next;
-    for (let k = 0; k < n; k++) if (this.c[k * 2 + 1] === SPLASH && this.stoneOf[k] < 0) this.enter(k, this.a[k * 4], this.a[k * 4 + 2]);
+    for (let k = 0; k < n; k++) if ((this.c[k * 2 + 1] === SPLASH || this.c[k * 2 + 1] === SPATTER) && this.stoneOf[k] < 0) this.enter(k, this.a[k * 4], this.a[k * 4 + 2]);
     (this.mesh.geometry as THREE.InstancedBufferGeometry).instanceCount = n;
     this.mesh.visible = n > 0;
     this.shown.value = show ? 1 : 0;
