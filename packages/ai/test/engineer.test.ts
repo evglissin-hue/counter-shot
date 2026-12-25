@@ -7,8 +7,8 @@ import RD from "@dimforge/rapier3d-deterministic-compat";
 import { AI_LEVELS, buildLayout, ENGINE_SLOT, GAME_LAYOUT, MATCH_EMPLACEMENTS, SLOTS_PER_CASTLE, TREBUCHET, weaponOf, type AiLevel, type EngineKind } from "@keepfall/content";
 import { Rng } from "@keepfall/core";
 import { MinionState, Role, type Rapier } from "@keepfall/sim";
-import { Match, Team, type MatchInput } from "@keepfall/rules";
-import { Engineer } from "@keepfall/ai";
+import { duelOptions, Match, Team, type MatchInput } from "@keepfall/rules";
+import { AiPlayer, Engineer } from "@keepfall/ai";
 
 await RD.init();
 const R = RD as unknown as Rapier;
@@ -130,5 +130,23 @@ test("a bucket of stones is for men: none is thrown at an empty road, and it is 
   down = 12 - men().length;
   assert.ok(came - there > 1.5, `thrown at where they will be: they were at ${there.toFixed(1)}, it came down at ${came.toFixed(1)}`);
   assert.ok(down >= 4, `${down} of twelve are down`);
+  m.free();
+});
+
+test("one pair of hands: in a duel its guns wait while it is at the trebuchet, and it serves them all", () => {
+  const m = new Match(R, layout, duelOptions(4)), ai = new AiPlayer(m, Team.Enemy, "knight", 4, { plan: [] });
+  const fires: { tick: number; weapon: string }[] = [], looses: number[] = [];
+  m.onInput = (tick, team, input) => {
+    if (team !== Team.Enemy) return;
+    if (input.kind === "fire") fires.push({ tick, weapon: m.emplacements[input.emplacement].weapon });
+    if (input.kind === "loose") looses.push(tick);
+  };
+  for (let i = 0; i < 60 * 75 && !m.result; i++) {
+    ai.step();
+    m.step();
+  }
+  assert.ok(looses.length >= 2, `${looses.length} stones thrown`);
+  assert.deepEqual([...new Set(fires.map((f) => f.weapon))].sort(), ["longGun", "mortar", "trebuchet"], "every kind of gun it has");
+  for (const t of looses) for (const f of fires) if (f.weapon !== "trebuchet") assert.ok(f.tick < t - 60 || f.tick > t + 130, `a ${f.weapon} fired ${f.tick - t} ticks from letting go of a stone`);
   m.free();
 });

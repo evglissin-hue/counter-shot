@@ -28,6 +28,8 @@ export interface LevelRecord extends Tally {
 export interface Records {
   v: 1;
   levels: Record<Level, LevelRecord>;
+  /** Phase 5: and the gunners' duels, by who was over there. */
+  duels: Record<Level, LevelRecord>;
   friend: Tally;
   guided: { wins: number };
 }
@@ -36,6 +38,8 @@ export interface MatchOutcome {
   /** The page's mode: "versus", "online", "guided"; anything else ("practice", "watch") records nothing. */
   mode: string;
   level?: Level;
+  /** Phase 5: it was a gunners' duel. */
+  duel?: boolean;
   outcome: Outcome;
   ticks: number;
 }
@@ -48,7 +52,7 @@ export interface News {
 const emptyLevel = (): LevelRecord => ({ wins: 0, losses: 0, draws: 0, bestTicks: 0, streak: 0, bestStreak: 0 });
 
 export function emptyRecords(): Records {
-  return { v: 1, levels: { squire: emptyLevel(), knight: emptyLevel(), warlord: emptyLevel() }, friend: { wins: 0, losses: 0, draws: 0 }, guided: { wins: 0 } };
+  return { v: 1, levels: { squire: emptyLevel(), knight: emptyLevel(), warlord: emptyLevel() }, duels: { squire: emptyLevel(), knight: emptyLevel(), warlord: emptyLevel() }, friend: { wins: 0, losses: 0, draws: 0 }, guided: { wins: 0 } };
 }
 
 const count = (v: unknown): number => (typeof v === "number" && Number.isFinite(v) && v >= 0 ? Math.floor(v) : 0);
@@ -66,10 +70,12 @@ export function parseRecords(text: string | null | undefined): Records {
   }
   const r = obj(raw);
   if (r.v !== 1) return out;
-  const levels = obj(r.levels);
-  for (const l of LEVELS) {
-    const s = obj(levels[l]);
-    out.levels[l] = { wins: count(s.wins), losses: count(s.losses), draws: count(s.draws), bestTicks: count(s.bestTicks), streak: count(s.streak), bestStreak: count(s.bestStreak) };
+  for (const kind of ["levels", "duels"] as const) {
+    const levels = obj(r[kind]);
+    for (const l of LEVELS) {
+      const s = obj(levels[l]);
+      out[kind][l] = { wins: count(s.wins), losses: count(s.losses), draws: count(s.draws), bestTicks: count(s.bestTicks), streak: count(s.streak), bestStreak: count(s.bestStreak) };
+    }
   }
   const f = obj(r.friend);
   out.friend = { wins: count(f.wins), losses: count(f.losses), draws: count(f.draws) };
@@ -92,6 +98,7 @@ export function clockOf(ticks: number): string {
 const clone = (r: Records): Records => ({
   v: 1,
   levels: { squire: { ...r.levels.squire }, knight: { ...r.levels.knight }, warlord: { ...r.levels.warlord } },
+  duels: { squire: { ...r.duels.squire }, knight: { ...r.duels.knight }, warlord: { ...r.duels.warlord } },
   friend: { ...r.friend },
   guided: { ...r.guided },
 });
@@ -107,19 +114,20 @@ export function recordResult(records: Records, m: MatchOutcome): { records: Reco
   const news: News[] = [];
   if (m.mode === "versus" && m.level && LEVELS.includes(m.level)) {
     const out = clone(records);
-    const rec = out.levels[m.level];
-    const was = records.levels[m.level];
+    const kind = m.duel ? "duels" : "levels", won = m.duel ? "duel won" : "win";
+    const rec = out[kind][m.level];
+    const was = records[kind][m.level];
     tally(rec, m.outcome);
     if (m.outcome === "won") {
       rec.streak = was.streak + 1;
-      if (was.wins === 0) news.push({ kind: "first", text: `First win against the ${LEVEL_NAMES[m.level]}` });
+      if (was.wins === 0) news.push({ kind: "first", text: `First ${won} against the ${LEVEL_NAMES[m.level]}` });
       if (m.ticks > 0 && (was.bestTicks === 0 || m.ticks < was.bestTicks)) {
         rec.bestTicks = m.ticks;
-        if (was.bestTicks > 0) news.push({ kind: "fastest", text: `Fastest win at this level: ${clockOf(m.ticks)} (was ${clockOf(was.bestTicks)})` });
+        if (was.bestTicks > 0) news.push({ kind: "fastest", text: `${m.duel ? "Your quickest duel" : "Fastest win"} at this level: ${clockOf(m.ticks)} (was ${clockOf(was.bestTicks)})` });
       }
       if (rec.streak > was.bestStreak) {
         rec.bestStreak = rec.streak;
-        if (rec.streak >= 2) news.push({ kind: "streak", text: `${rec.streak} wins in a row` });
+        if (rec.streak >= 2) news.push({ kind: "streak", text: `${rec.streak} ${m.duel ? "duels" : "wins"} in a row` });
       }
     } else rec.streak = 0;
     return { records: out, news };

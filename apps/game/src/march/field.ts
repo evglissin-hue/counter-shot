@@ -10,6 +10,8 @@ import { BANNER, COIN, FLAME, GUN_ART, PUFF } from "./art";
 import type { Line } from "./voice";
 
 export interface GunToken {
+  /** The key it answers to (rack.ts). */
+  n: number;
   weapon: WeaponKind | null;
   name: string;
   /** 0..1 loaded. */
@@ -44,6 +46,8 @@ export interface FieldState {
   /** Floors under each banner and how sound the top one is (yours first), when a keep is at stake. */
   keeps: Array<{ floors: number; sound: number; name: string }> | null;
   clock: string;
+  /** Phase 5: the bell is near (a duel's last half minute). */
+  late: boolean;
   guns: GunToken[];
   current: number;
   rack: boolean;
@@ -242,6 +246,7 @@ export class Field {
       this.set(this.mine, this.keepHtml(s.keeps[0]));
       this.set(this.theirs, this.keepHtml(s.keeps[1]));
       this.set(this.clock, s.clock);
+      this.clock.classList.toggle("late", s.late);
     }
     // The three honours: wax while it is yours to keep (and once it is earned), a ring for one still to be done, struck out once lost.
     this.show(this.seals, !!s.seals);
@@ -335,7 +340,7 @@ export class Field {
       // 3.7: a flame by a gun that has another round to hand, burning when that is what it is loaded with (a puff of smoke for a smoke shell).
       const flame = t.round !== null && t.weapon ? `<span class="gt-round${t.round === 2 ? " puff" : t.round ? " lit" : ""}">${t.round === 2 ? PUFF : FLAME}</span>` : "";
       const blind = t.blind && t.weapon ? `<span class="gt-blind">${PUFF}</span>` : "";
-      this.set(b, `<span class="gt-ring"></span>${t.weapon ? GUN_ART[t.weapon] : '<span class="gt-plus">+</span>'}<span class="gt-n">${i + 1}</span>${pips ? `<span class="gt-pips">${pips}</span>` : ""}${flame}${blind}<span class="gt-name">${t.name}</span>`);
+      this.set(b, `<span class="gt-ring"></span>${t.weapon ? GUN_ART[t.weapon] : '<span class="gt-plus">+</span>'}<span class="gt-n">${t.n}</span>${pips ? `<span class="gt-pips">${pips}</span>` : ""}${flame}${blind}<span class="gt-name">${t.name}</span>`);
       const title = t.weapon ? (t.blind ? `${t.name}: its crew cannot see for smoke` : t.name) : "Empty: buy a gun for this place";
       if (b.title !== title) {
         b.title = title;

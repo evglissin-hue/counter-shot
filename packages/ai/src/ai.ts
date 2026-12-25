@@ -39,6 +39,8 @@ export class AiPlayer {
     const stream = (name: string) => new Rng((hashString(`${name}:${team}`) ^ seed) >>> 0);
     this.gunner = new Gunner(m, team, this.level, rng, send, stage, stream("cut"), stream("organ"), stream("fire"), stream("veil"));
     this.engineer = new Engineer(m, team, this.level, stream("engine"), send, () => this.gunner.riding >= 0);
+    // One pair of hands: while they are at a machine the guns wait.
+    this.gunner.busy = () => this.engineer.at;
     this.steward = new Steward(m, team, difficulty, this.level, rng, send, stage, opts?.plan);
     // Its first look comes a moment into the match, staggered by team.
     this.nextLook = 30 + team * 7;

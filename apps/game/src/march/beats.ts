@@ -43,6 +43,8 @@ export interface BeatCtx {
    * was fetched since the last look (once): one of theirs for you, one of yours for them, one the stream keeps, one dug up.
    */
   heap?: { mine: number; gave: number; just: "ours" | "theirs" | "stream" | "dug" | null };
+  /** Phase 5, in a duel: seconds to the bell, and the floors left under each banner (yours, theirs). */
+  bell?: { left: number; mine: number; theirs: number };
   /** Seconds since a beat was said (-1: not yet). */
   since: (id: string) => number;
 }
@@ -90,6 +92,16 @@ const TREB: Beat[] = [
 ];
 
 export const BEATS: Record<string, Beat[]> = {
+  // The gunners' duel: a word at the start, and the bell.
+  duel: [
+    { id: "hello", when: (c) => c.t > 0.6, prio: 2, ms: 6000, say: ["Four guns each, five minutes, and nobody to mend anything. First banner down has lost.", "No gold, no masons, nobody to send. I have not been this happy in years.", "Five minutes to the bell, captain. Whatever comes down stays down."] },
+    { id: "d-engine", when: (c) => c.t > 26 && c.shots >= 3 && !!c.fall && c.fall.weapon !== "trebuchet", prio: 0, say: "The engine is loaded, captain. One good stone of hers is a whole floor." },
+    { id: "d-minute", when: (c) => !!c.bell && c.bell.left <= 60, prio: 2, say: "A minute to the bell." },
+    { id: "d-ahead", when: (c) => !!c.bell && c.bell.left <= 40 && c.bell.mine > c.bell.theirs, prio: 1, tone: "good", say: "Ours is the taller. Keep it that way for half a minute." },
+    { id: "d-behind", when: (c) => !!c.bell && c.bell.left <= 40 && c.bell.mine < c.bell.theirs, prio: 1, say: "Theirs is the taller, captain. Anything that takes a floor, and soon." },
+    { id: "d-level", when: (c) => !!c.bell && c.bell.left <= 40 && c.bell.mine === c.bell.theirs, prio: 1, say: "Floor for floor. It goes to whoever has knocked off more stone." },
+    { id: "d-last", when: (c) => !!c.bell && c.bell.left <= 11, prio: 2, say: "Ten seconds. Anything that is loaded!" },
+  ],
   // The lean year: no powder, and grandmother's engines.
   patience: [
     { id: "hello", when: (c) => c.t > 0.6, prio: 2, ms: 6500, say: "Hold fire and we fill the box. The heavier it is, the farther she throws." },

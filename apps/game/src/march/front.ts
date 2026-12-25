@@ -4,7 +4,7 @@
 // which the renderer draws as an engraving behind them (render/ink.ts). This
 // file only draws pages and says which button was pressed; main.ts does it.
 
-import { AI_LEVELS, DIFFICULTIES, EVERY_SIEGE, ROADS, type Difficulty, type MarchSiege } from "@keepfall/content";
+import { AI_LEVELS, DIFFICULTIES, DUEL, EVERY_SIEGE, ROADS, type Difficulty, type MarchSiege } from "@keepfall/content";
 import { MOOD_IDS, MOODS } from "../render/moods";
 import { armsHtml } from "./arms";
 import { castleArt, sealArt } from "./art";
@@ -23,9 +23,9 @@ export interface TodayPage {
 }
 
 export type FrontAct =
-  | { do: "road" | "title" | "skirmish" | "online" | "practice" | "replay" | "feats" | "settings" | "field" | "resume" | "again" | "leave" | "save" | "surrender" | "numbers" | "sound" | "last" | "film" | "next" | "today" | "copy" | "photo" }
+  | { do: "road" | "title" | "skirmish" | "duel" | "online" | "practice" | "replay" | "feats" | "settings" | "field" | "resume" | "again" | "leave" | "save" | "surrender" | "numbers" | "sound" | "last" | "film" | "next" | "today" | "copy" | "photo" }
   | { do: "siege"; id: string }
-  | { do: "fight"; level: Difficulty; light: string };
+  | { do: "fight"; level: Difficulty; light: string; duel: boolean };
 
 export interface EndPage {
   siege: MarchSiege | null;
@@ -140,6 +140,8 @@ export class Front {
   readonly root = document.createElement("div");
   page: Page | null = null;
   private level: Difficulty = "squire";
+  /** The page of choices is for a duel. */
+  private duelling = false;
   private light = "day";
   /** The march as the road was last drawn with (another of its sheets is turned up without asking the page). */
   private known: March = {};
@@ -163,11 +165,11 @@ export class Front {
       else this.light = b.dataset.v!;
       this.root.querySelectorAll<HTMLElement>(`[data-do="${act}"]`).forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
       const blurb = this.root.querySelector(".fp-blurb");
-      if (act === "level" && blurb) blurb.textContent = AI_LEVELS[this.level].blurb;
+      if (act === "level" && blurb) blurb.textContent = this.blurb();
       return;
     }
     if (act === "sheet") return this.road(this.known, Number(b.dataset.v));
-    if (act === "fight") this.on({ do: "fight", level: this.level, light: this.light });
+    if (act === "fight") this.on({ do: "fight", level: this.level, light: this.light, duel: this.duelling });
     else if (act === "siege") this.on({ do: "siege", id: b.dataset.v! });
     else this.on({ do: act } as FrontAct);
   }
@@ -212,8 +214,9 @@ export class Front {
         <nav class="fp-nav">
           <button data-do="road" data-first><b>${begun ? on : "Begin the march"}</b><span>${over ? `All ${inWords(ROADS.length)} roads, with ${sealsWon(m)} of ${EVERY_SIEGE.length * 3} seals` : begun ? `Next: ${next.name}` : `A campaign in ${inWords(EVERY_SIEGE.length)} short sieges`}</span></button>
           <button data-do="today"><b>Today's siege</b><span>${o.today.done ? o.today.best : o.today.line}</span></button>
+          <button data-do="duel"><b>A duel</b><span>Five minutes, and nothing but the guns</span></button>
           <button data-do="skirmish"><b>Skirmish</b><span>A full match against a castle of your choosing</span></button>
-          <button data-do="online"><b>Against a friend</b><span>The same match, two screens</span></button>
+          <button data-do="online"><b>Against a friend</b><span>A duel or a full match, two screens</span></button>
           <button data-do="practice"><b>The range</b><span>Every gun, nobody shooting back</span></button>
         </nav>
         <p class="fp-foot"><button data-do="settings">Settings<span class="has-keys"> and keys</span></button><button data-do="feats">Book of feats</button><button data-do="replay">Watch a replay</button><button data-do="sound">${o.sound ? "Sound on" : "Sound off"}</button></p>
@@ -314,17 +317,23 @@ export class Front {
     );
   }
 
-  skirmish(level: Difficulty, records: Record<string, string>) {
+  private blurb(): string {
+    return this.duelling ? DUEL.blurbs[this.level] : AI_LEVELS[this.level].blurb;
+  }
+
+  /** A match against a castle of your choosing: the full one, or (phase 5) the gunners' duel. */
+  skirmish(level: Difficulty, records: Record<string, string>, duel = false) {
     this.level = level;
+    this.duelling = duel;
     const lights: Array<[string, string]> = [["day", "As the day turns"], ...MOOD_IDS.map((id) => [id, MOODS[id].name] as [string, string])];
     this.open(
       "skirmish",
       `<div class="fp-sheet">
-        <h2>Skirmish</h2>
-        <p class="fp-story">Their castle against yours, with everything allowed. Topple the keep or hold their courtyard.</p>
+        <h2>${duel ? "A duel" : "Skirmish"}</h2>
+        <p class="fp-story">${duel ? "Four guns each and five minutes. No gold, no companies, and nobody to mend anything. The first banner down has lost; at the bell it is the lower keep." : "Their castle against yours, with everything allowed. Topple the keep or hold their courtyard."}</p>
         <h3>Who holds the other castle</h3>
         <div class="fp-pick">${DIFFICULTIES.map((d) => `<button data-do="level" data-v="${d}" aria-pressed="${d === level}">${AI_LEVELS[d].name}${records[d] ? `<small>${records[d]}</small>` : ""}</button>`).join("")}</div>
-        <p class="fp-blurb">${AI_LEVELS[level].blurb}</p>
+        <p class="fp-blurb">${this.blurb()}</p>
         <h3>The light</h3>
         <div class="fp-pick lights">${lights.map(([id, name]) => `<button data-do="light" data-v="${id}" aria-pressed="${id === this.light}">${name}</button>`).join("")}</div>
         <p class="fp-go"><button class="big" data-do="fight" data-first>Take the field</button><button class="quiet" data-do="title">Back</button></p>

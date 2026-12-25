@@ -6,22 +6,26 @@
 // The enemy's castle is 0 and yours 1, as in Versus AI. It reads the match and
 // spawns the script's companies; it draws no random numbers of its own.
 
-import { Earn, MATCH_EMPLACEMENTS, ORGAN_KINDS, ruinPieces, SLOTS_PER_CASTLE, UNIT_NUMBER, ROUTE_NAMES, WEAPON_KINDS, type CastleLayout, type SiegeRules, type WeaponKind } from "@keepfall/content";
+import { BARREL, Earn, MATCH_EMPLACEMENTS, ORGAN_KINDS, ruinPieces, SLOTS_PER_CASTLE, UNIT_NUMBER, ROUTE_NAMES, WEAPON_KINDS, type CastleLayout, type Emplacement, type SiegeRules, type WeaponKind } from "@keepfall/content";
 import { MinionState, Order, StaticState } from "@keepfall/sim";
 import type { Match, MatchOptions, MatchResult } from "./match";
 
-/** What a siege's match is built from: guns, buildings and orders as the siege has them. */
-export function siegeOptions(rules: SiegeRules, seed: number, layout: CastleLayout): MatchOptions {
-  const [far, near] = [0, 1];
+/** The places of both castles with these guns in them (by castle, then by slot; null or left out: empty). */
+export function armPlaces(guns: readonly [readonly (WeaponKind | null)[], readonly (WeaponKind | null)[]]): Emplacement[] {
   // MATCH_EMPLACEMENTS holds your castle's slots first, then the enemy's.
-  const emplacements = MATCH_EMPLACEMENTS.map((e) => {
-    const castle = e.id < SLOTS_PER_CASTLE ? near : far;
-    const weapon = rules.guns[castle][e.id % SLOTS_PER_CASTLE];
+  return MATCH_EMPLACEMENTS.map((e) => {
+    const castle = e.id < SLOTS_PER_CASTLE ? 1 : 0;
+    const weapon = guns[castle][e.id % SLOTS_PER_CASTLE];
     if (!weapon) return { ...e, empty: true };
     const { empty, ...armed } = e;
     void empty;
-    return { ...armed, weapon };
+    return weapon === e.weapon ? armed : { ...armed, weapon, barrel: BARREL[weapon] };
   });
+}
+
+/** What a siege's match is built from: guns, buildings and orders as the siege has them. */
+export function siegeOptions(rules: SiegeRules, seed: number, layout: CastleLayout): MatchOptions {
+  const emplacements = armPlaces(rules.guns);
   return {
     seed,
     plan: false,

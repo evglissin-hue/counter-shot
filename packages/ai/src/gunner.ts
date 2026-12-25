@@ -153,6 +153,8 @@ const ARRIVE_MEN = 3;
 export class Gunner {
   /** The emplacement it rides (-1: none). */
   riding = -1;
+  /** Phase 5: its hands are at a trebuchet or a catapult just now (AiPlayer; null: it has none). */
+  busy: (() => boolean) | null = null;
   shotsFired = 0;
   /** Shots fired by what they were laid for, indexed as AIM_GROUPS (for tools; sums to shotsFired). */
   readonly byAim = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
@@ -359,6 +361,11 @@ export class Gunner {
       this.salvo(tick);
       this.think(tick);
       this.nextThink = tick + this.L.think;
+    }
+    // Phase 5: it is at an engine: its gun stands as it is until it is back.
+    if (this.busy?.()) {
+      this.readyAt = Math.max(this.readyAt, tick + this.L.react);
+      return;
     }
     if (this.riding < 0 || !this.target || !this.m.world.mounts.up(this.riding)) return;
     const e = this.m.emplacements[this.riding];

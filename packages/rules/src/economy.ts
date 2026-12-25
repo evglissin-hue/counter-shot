@@ -61,6 +61,8 @@ export class Economy {
     private gold: [number, number],
     /** The team an emplacement belongs to. */
     private teamOfEmp: (emp: number) => number,
+    /** Phase 5: there is no gold in this match (MatchOptions.gold): trick shots are still counted. */
+    private none = false,
   ) {
     this.layout = world.castle.layout;
     world.minions.recordDowns = true;
@@ -103,9 +105,10 @@ export class Economy {
 
   earn(team: number, amount: number, kind: Earn, x: number, y: number, z: number) {
     if (amount <= 0) return;
+    if (kind >= Earn.Ricochet && kind <= Earn.KeepHit) this.tricks[team][kind]++;
+    if (this.none) return;
     this.gold[team] += amount;
     this.earned[team] += amount;
-    if (kind >= Earn.Ricochet && kind <= Earn.KeepHit) this.tricks[team][kind]++;
     this.feed.push({ team, amount, kind, x, y, z });
   }
 

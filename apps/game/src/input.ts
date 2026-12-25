@@ -252,7 +252,7 @@ export class Input {
     const edge = (i: number) => !!b[i] && !this.padPrev[i];
     if (pad && b.some(Boolean)) this.usedPad = true;
     let weapon = -1;
-    for (let i = 0; i < 8; i++) if (e.has(`Digit${i + 1}`)) weapon = i;
+    for (let i = 0; i < 9; i++) if (e.has(`Digit${i + 1}`)) weapon = i;
     const out: Pressed = {
       fire: e.has("Space") || e.has("Mouse0") || edge(7),
       next: e.has("KeyE") || edge(5),
@@ -285,7 +285,7 @@ export class Input {
       esc: e.has("Escape"),
       mark: e.has("KeyT"),
       salvo: e.has("KeyF"),
-      other: [...e].some((k) => k !== "KeyF" && !/^Digit[1-8]$/.test(k)),
+      other: [...e].some((k) => k !== "KeyF" && !/^Digit[1-9]$/.test(k)),
     };
     this.padPrev = b;
     e.clear();
