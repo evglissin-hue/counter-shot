@@ -205,7 +205,7 @@ if (only.includes("skirmish")) {
   await page.keyboard.press("KeyB");
   ok("and then walls: the household follows", await matchIs(page, () => document.querySelector('.f-line[aria-pressed="true"] span').textContent === "Walls"));
   await S(page, () => document.querySelector('.f-line').click());
-  ok("a click says men again", (await word()) === "Men");
+  ok("a click says men again", await matchIs(page, () => document.querySelector('.f-line[aria-pressed="true"] span').textContent === "Men"));
   ok("and something is built with nobody asking for it", await matchIs(page, () => window.__sandbox.ownPlots.filter((p) => p.state === 1 || p.state === 2).length > 2));
   await shot(page, "purse");
   // (From here on a captain who would rather do it all himself.)
