@@ -353,7 +353,7 @@ export class GameRenderer implements GameRendererApi {
     this.engines = new EngineModels(this.noise, this.guns.mats);
     this.scene.add(this.engines.root);
     this.wagons = new WagonModels(this.noise, this.time);
-    this.hillTops = new HillTops(this.wagons.material, groundAt);
+    this.hillTops = new HillTops(this.wagons.material, this.guns.mats.wood, groundAt);
     this.scene.add(this.wagons.root, this.hillTops.root);
     this.crews = new Crews(this.minions.figures, this.minions.rig);
     this.scene.add(this.crews.root);

@@ -17,7 +17,7 @@
 import { BRIDGES, MID_Z, STREAM, streamOffset, streamSlope, streamWidth, valleyHeight } from "@keepfall/content";
 import { Rng } from "@keepfall/core";
 import { CHURCH, FARM, FIELDS, MILL, ahead, beyondFloor, bothSides, coverAt, hash2, newCover, vnoise } from "./landCover";
-import { STREAM_STONES, bridgeDistance, castleDistance, inFiringLane, landHeight, landSlope, routeEdge, streamEdge } from "./valleyWays";
+import { STREAM_STONES, bridgeDistance, castleDistance, hillEdge, inFiringLane, landHeight, landSlope, routeEdge, streamEdge } from "./valleyWays";
 
 export interface Spot {
   x: number;
@@ -42,7 +42,7 @@ const KNOLLS: Array<[number, number, number]> = [
   [63, -24, 9],
   [-70, -50, 12],
   [37, 64, 7],
-  [-84, 12, 14],
+  [-88, 38, 14],
 ].flatMap(([x, u, r]) => [[x, u + MID_Z, r], [-x, -u + MID_Z, r]] as Array<[number, number, number]>);
 
 function nearBattlefield(x: number, z: number): boolean {
@@ -81,7 +81,7 @@ export function sowTrees(): TreeSpot[] {
         const lone = w < 0.2 && up > 5 && cover.crop < 0.1 && cover.way < 0.4 && luck < (far ? 0.03 : 0.011);
         if (!lone && luck > w * (far ? 0.62 : 0.97)) continue;
         if (inFiringLane(x, z) || castleDistance(x, z) < 36 || inYard(x, z)) continue;
-        if (routeEdge(x, z) < 5 || streamEdge(x, z) < 4 || bridgeDistance(x, z) < 10) continue;
+        if (routeEdge(x, z) < 5 || streamEdge(x, z) < 4 || bridgeDistance(x, z) < 10 || hillEdge(x, z) < 4) continue;
         const y = landHeight(x, z);
         if (!far && Math.hypot(landHeight(x + 1.4, z) - y, landHeight(x, z + 1.4) - y) > 1.5) continue;
         const [a, v] = ahead(x, z);
@@ -125,7 +125,7 @@ export function sowTrees(): TreeSpot[] {
       const rr = kr * (0.55 + rc.next() * 0.7);
       const x = kx + Math.cos(a) * rr, z = kz + Math.sin(a) * rr;
       const tint = rc.next(), yaw = rc.next() * Math.PI * 2, s = 0.75 + rc.next() * 0.5, v = rc.next();
-      if (inFiringLane(x, z) || routeEdge(x, z) < 5 || streamEdge(x, z) < 4 || castleDistance(x, z) < 36) continue;
+      if (inFiringLane(x, z) || routeEdge(x, z) < 5 || streamEdge(x, z) < 4 || castleDistance(x, z) < 36 || hillEdge(x, z) < 4) continue;
       out.push({ x, y: landHeight(x, z) - 0.15, z, yaw, s, tint, variant: v, near: true, kind: v < 0.3 ? "oak-a" : v < 0.5 ? "birch" : v < 0.8 ? "pine" : "spruce-b" });
     }
   }
@@ -156,7 +156,7 @@ export function placeBushes(count: number): Spot[] {
     // Between the castles they stand in a few thickets, and the meadow between those is left open.
     const p = Math.max(0, (clump - 0.6) * 3) * (cover.wood > 0.7 ? 0.25 : 1) + bank * Math.max(0, clump - 0.3) * 2 + ridge * Math.max(0, clump - 0.3) + fringe * clump;
     if (r0 > p || cover.crop > 0.1 || cover.way > 0.75) continue;
-    if (routeEdge(x, z) < 1.2 || se < 0.8 || bridgeDistance(x, z) < 2.5 || castleDistance(x, z) < 26 || inYard(x, z)) continue;
+    if (routeEdge(x, z) < 1.2 || se < 0.8 || bridgeDistance(x, z) < 2.5 || castleDistance(x, z) < 26 || inYard(x, z) || hillEdge(x, z) < -2) continue;
     if (landSlope(x, z) > 0.9) continue;
     out.push({ x, y: landHeight(x, z) - 0.12, z, yaw: r1 * Math.PI * 2, s: 0.55 + r2 * 0.75, tint: rng.next(), variant: r3, near: Math.abs(x) < 110 });
   }
@@ -225,7 +225,7 @@ export function placeRocks(count: number): Spot[] {
     const big = r1 < (up > 4 || knoll ? 0.22 : 0.06);
     const s = big ? 1.4 + r3 * 1.8 : 0.25 + r3 * 0.75;
     // Keep a stone's own size clear of the routes, the water and the bridges.
-    if (routeEdge(x, z) < 1 + s || streamEdge(x, z) < 0.6 + s * 1.2 || bridgeDistance(x, z) < 3 + s || castleDistance(x, z) < 24 || inYard(x, z)) continue;
+    if (routeEdge(x, z) < 1 + s || streamEdge(x, z) < 0.6 + s * 1.2 || bridgeDistance(x, z) < 3 + s || castleDistance(x, z) < 24 || inYard(x, z) || hillEdge(x, z) < s - 2) continue;
     coverAt(x, z, cover);
     if (cover.crop > 0.1 || cover.way > 0.8) continue;
     out.push({ x, y: landHeight(x, z) - 0.12, z, yaw: r2 * Math.PI * 2, s, tint: r4, variant: r5, near: nearBattlefield(x, z) && Math.abs(x) < 120, tilt: (r5 - 0.5) * 0.5 });
@@ -244,7 +244,7 @@ export function placeLogs(count: number): Spot[] {
     const r1 = rng.next(), r2 = rng.next(), r3 = rng.next();
     const up = beyondFloor(x, z);
     if (up < -14 || up > 30) continue;
-    if (inFiringLane(x, z) || Math.abs(x) < 40 || routeEdge(x, z) < 3 || streamEdge(x, z) < 2 || castleDistance(x, z) < 30) continue;
+    if (inFiringLane(x, z) || Math.abs(x) < 40 || routeEdge(x, z) < 3 || streamEdge(x, z) < 2 || castleDistance(x, z) < 30 || hillEdge(x, z) < 3) continue;
     if (landSlope(x, z) > 0.5) continue;
     // On a slope it has rolled until it lay across it.
     const gx = landHeight(x + 1.5, z) - landHeight(x - 1.5, z), gz = landHeight(x, z + 1.5) - landHeight(x, z - 1.5);
@@ -261,7 +261,7 @@ export function placeStumps(logs: Spot[]): Spot[] {
   for (const l of logs) for (let k = 0; k < 2; k++) {
     const a = rng.next() * Math.PI * 2, d = 3.4 + rng.next() * 5 + k * 5, r = rng.next(), t = rng.next();
     const x = l.x + Math.cos(a) * d, z = l.z + Math.sin(a) * d;
-    if (inFiringLane(x, z) || Math.abs(x) < 36 || routeEdge(x, z) < 2 || streamEdge(x, z) < 1.5 || castleDistance(x, z) < 24 || landSlope(x, z) > 0.6) continue;
+    if (inFiringLane(x, z) || Math.abs(x) < 36 || routeEdge(x, z) < 2 || streamEdge(x, z) < 1.5 || castleDistance(x, z) < 24 || hillEdge(x, z) < 2 || landSlope(x, z) > 0.6) continue;
     out.push({ x, y: landHeight(x, z), z, yaw: a, s: 0.75 + r * 0.55, tint: t, variant: r, near: true });
   }
   return out;
