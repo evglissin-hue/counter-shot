@@ -115,7 +115,7 @@ export interface AiLevel {
   footShell: boolean;
   /** 3.4: it buys a buttress on the face being cut once its own keep holds under 0.5. */
   buttresses: boolean;
-  /** 5.5: does it hire men with the gold it has no other use for (HIRE)? */
+  /** 5.7: does it hire men with the gold it has no other use for (HIRE)? */
   hires: boolean;
   /**
    * 3.5: from a Knight up, it may go after the enemy's organs by hand (the bell when two of its waves are past the stream,

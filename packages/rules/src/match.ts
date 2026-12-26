@@ -131,7 +131,7 @@ export type MatchInput =
   | { kind: "powder" }
   /** 3.6 rule 4: who the team's reserve replaces first: guns (the start), walls (masons) or powder (powder boys). */
   | { kind: "household"; first: FirstKind }
-  /** 5.5: men for gold, when there is nothing left to build: a company at the gate at once, or, where the nation has them, one more giant (HIRE). */
+  /** 5.7: men for gold, when there is nothing left to build: a company at the gate at once, or, where the nation has them, one more giant (HIRE). */
   | { kind: "hire"; what: HireKind };
 
 export interface MatchResult {
@@ -416,9 +416,11 @@ export class Match {
   readonly siege: Siege | null = null;
   /** Waves each barracks plot has sent (every other one from the second carries a ladder). */
   private plotWaves: [number[], number[]] = [PLOTS.map(() => 0), PLOTS.map(() => 0)];
-  /** 5.5: hirings each side has paid for, and the tick of its last. */
+  /** 5.7: hirings each side has paid for, and the tick of its last. */
   readonly hired: [number, number] = [0, 0];
   private hiredAt: [number, number] = [-HIRE.every, -HIRE.every];
+  /** 5.4: a giant is to come with the next company there is room for him beside (0 or 1 to a side). */
+  private tallDue: [number, number] = [0, 0];
 
   constructor(R: Rapier, layout: CastleLayout, opts: MatchOptions) {
     // The match's own copies: empty slots fill in as guns are bought, upgrades are worked in.
@@ -794,14 +796,20 @@ export class Match {
     }
   }
 
-  /** 5.5: ticks until a side may hire again (0: now). */
+  /** 5.7: is there another giant to be had for gold (the gold itself, and whether a barracks stands, apart)? */
+  giantToHire(team: Team = Team.Player): boolean {
+    const G = this.world.giants;
+    return (this.nations[team]?.giants.every ?? 0) > 0 && !!G && G.room && G.alive(team) < HIRE.tall;
+  }
+
+  /** 5.7: ticks until a side may hire again (0: now). */
   nextHireIn(team: Team = Team.Player): number {
     const left = this.hiredAt[team] + HIRE.every - this.tick;
     return left > 0 ? left : 0;
   }
 
   /**
-   * 5.5: men for gold: what is left to buy when everything is built. They come to a barracks that works, as a wave does,
+   * 5.7: men for gold: what is left to buy when everything is built. They come to a barracks that works, as a wave does,
    * and take the first one's road: a company (what the barracks itself would send, if there is room for all of it under the
    * cap on men standing), or, where the nation has them, a giant, while fewer than HIRE.tall of its own are about.
    */
@@ -811,8 +819,7 @@ export class Match {
     if (plot === undefined || this.gold[team] < cost) return false;
     const road = ROUTE_NAMES.indexOf(this.estate.barracks[team][plot].route);
     if (what === "giant") {
-      const G = this.world.giants;
-      if (!this.nations[team]?.giants.every || !G || G.alive(team) >= HIRE.tall || !G.send(team, road, tick)) return false;
+      if (!this.giantToHire(team) || !this.world.giants!.send(team, road, tick)) return false;
     } else {
       const units = this.estate.waveUnits(team, plot);
       if (this.army.standing(team) + units.length > WAVES.maxStanding) return false;
@@ -867,8 +874,12 @@ export class Match {
       this.waves[team]++;
       const n = ++this.plotWaves[team][plot];
       // 5.4: every so many companies one of the tall ones goes with them.
-      const G = this.nations[team]?.giants, nth = this.waves[team];
-      if (G && this.world.giants && nth >= G.from && (nth - G.from) % G.every === 0 && this.world.giants.alive(team) < G.most) this.world.giants.send(team, ROUTE_NAMES.indexOf(route), this.world.tick);
+      // (One who cannot come because there are enough of them about already comes with the next company there is room for him beside.)
+      const G = this.nations[team]?.giants, nth = this.waves[team], tall = this.world.giants;
+      if (G?.every && tall) {
+        if (nth >= G.from && (nth - G.from) % G.every === 0) this.tallDue[team] = 1;
+        if (this.tallDue[team] && tall.alive(team) < G.most && tall.send(team, ROUTE_NAMES.indexOf(route), this.world.tick)) this.tallDue[team] = 0;
+      }
       // Side by side: the first in front of the gate, the next to its left and right, then further out.
       const offset = k === 0 ? 0 : (k & 1 ? -1 : 1) * 5.5 * ((k + 1) >> 1);
       k++;
@@ -1174,6 +1185,7 @@ export class Match {
     nums.push(this.mastUp[0] ? 1 : 0, this.mastUp[1] ? 1 : 0);
     for (const p of this.plotWaves) nums.push(...p);
     if (this.hired[0] + this.hired[1] > 0) nums.push(this.hired[0], this.hired[1], this.hiredAt[0], this.hiredAt[1]);
+    if (this.world.giants) nums.push(this.tallDue[0], this.tallDue[1]);
     this.register.hashInto(nums);
     this.pay?.hashInto(nums);
     this.siege?.hashInto(nums);

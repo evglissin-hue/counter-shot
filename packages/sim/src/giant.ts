@@ -1596,6 +1596,13 @@ export class Giant {
     this.walking = false;
     this.knee = -1;
     this.rest = 0;
+    for (let i = 0; i < N; i++) this.settles(i);
+  }
+
+  /** From now on this part of him is a stone like any other: it loses its spin and its way. */
+  private settles(i: number) {
+    this.bodies[i].setAngularDamping(GIANT_HURT.rolls);
+    this.bodies[i].setLinearDamping(GIANT_HURT.slides);
   }
 
   /**
@@ -1643,6 +1650,7 @@ export class Giant {
     if (child === Limb.HandL || child === Limb.HandR) this.letGo(child === Limb.HandR ? 1 : 0);
     if (this.whole[child]) this.mass -= GIANT_PARTS[child].mass;
     this.whole[child] = false;
+    this.settles(child);
     for (let k = 0; k < GIANT_JOINTS.length; k++) if (GIANT_JOINTS[k].parent === child) this.breakOff(k);
   }
 
@@ -1834,17 +1842,23 @@ export class Giant {
     if (stands && firm && !loose && !this.spent[i] && this.numb[i] <= 0) this.plant(i, under);
   }
 
-  /** Fallen: he comes apart where he strikes hard, and once he lies still he is part of the field. */
+  /** Fallen: he comes apart where he strikes hard, and once he lies still, or has lain there long enough, he is part of the field. */
   private lie() {
     let still = this.since > 90;
     for (let i = 0; i < N; i++) {
-      const v = this.bodies[i].linvel(), d = sub(this.v[i], v), hard = d.x * d.x + d.y * d.y + d.z * d.z;
+      const b = this.bodies[i];
+      if (!b.isDynamic()) continue;
+      if (b.translation().y < GIANT_HURT.gone) {
+        b.setBodyType(this.R.RigidBodyType.Fixed, false);
+        continue;
+      }
+      const v = b.linvel(), d = sub(this.v[i], v), hard = d.x * d.x + d.y * d.y + d.z * d.z;
       if (dot(v, v) > 0.05) still = false;
       const most = GIANT_HURT.shatter * (i === Limb.Chest || i === Limb.Pelvis ? GIANT_HURT.waist : 1);
       if (hard > most * most) this.breakOff(i === Limb.Pelvis ? Joints.Waist : HANGS[i]);
     }
     this.rest = still ? this.rest + 1 : 0;
-    if (this.rest < 60) return;
+    if (this.rest < 60 && this.since < GIANT_HURT.heap) return;
     this.mode = GiantMode.Still;
     for (const b of this.bodies) b.setBodyType(this.R.RigidBodyType.Fixed, false);
   }

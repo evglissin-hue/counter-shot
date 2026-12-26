@@ -57,8 +57,8 @@ export interface PurseView {
   repairs: Readonly<Record<RepairKind, boolean>>;
   /** 5.4: your nation, whose own list and prices these are (none: the ordinary ones). */
   nation?: Nation | null;
-  /** 5.5: ticks until you may hire again, and how many giants of your own are about (absent: nobody is for hire here). */
-  hire?: { wait: number; tall: number } | null;
+  /** 5.7: ticks until you may hire again, and whether there is another giant to be had (absent: nobody is for hire here). */
+  hire?: { wait: number; giant: boolean } | null;
 }
 
 /** The next thing to buy. */
@@ -69,7 +69,7 @@ export interface Errand {
   input: MatchInput;
   /** What he says as he buys it ("": he says so when it is up). */
   said: string;
-  /** 5.5: it can be had again and again (a hiring), but not before so many ticks. */
+  /** 5.7: it can be had again and again (a hiring), but not before so many ticks. */
   again?: number;
 }
 
@@ -123,7 +123,7 @@ function errandFor(w: Wish, v: PurseView): Errand | "had" | null {
     // (They come to a barracks: with none standing there is nobody to be had.)
     if (!v.men || !v.hire) return "had";
     if (!v.plots.some((p) => p.kind === BUILDING_KINDS.indexOf("barracks") && p.state === STANDING)) return null;
-    if (w.hire === "giant" && v.hire.tall >= HIRE.tall) return null;
+    if (w.hire === "giant" && !v.hire.giant) return null;
     return { what: w.hire === "giant" ? "another giant" : "another company", cost: HIRE.price[w.hire], input: { kind: "hire", what: w.hire }, said: "", again: v.hire.wait };
   }
   const f = BUTTRESS_FACES.indexOf(w.prop);
@@ -173,7 +173,7 @@ export class Purse {
   private refused = new Map<string, number>();
   /** Barracks he has told what to send. */
   private told = new Set<number>();
-  /** 5.5: hirings so far. */
+  /** 5.7: hirings so far. */
   private hired = 0;
 
   reset(line: PurseLine = "men") {

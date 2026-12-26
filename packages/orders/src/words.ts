@@ -160,7 +160,7 @@ export const POWDER_STANDING = new Set(["under", "below", "whenever", "always", 
 /** The words a powder part may hold besides "powder". */
 export const POWDER_FILLER = new Set([...BUY_VERBS, "powder", "more", "some", "buying", "magazine", "charges", "keg", "kegs", "20", "twenty"]);
 
-/** Hiring (5.5): "hire", "hire more men", "hire a giant". The words such a part may hold. */
+/** Hiring (5.7): "hire", "hire more men", "hire a giant". The words such a part may hold. */
 export const HIRE_WORDS = new Set(["hire", "hiring", "recruit"]);
 export const HIRE_FILLER = new Set([...HIRE_WORDS, "company", "companies", "men", "soldiers", "troops", "more", "some", "another", "wave", "waves", "giant", "giants", "tall", "o1", "o2", "o3", "one", "of", "them", "us", "for"]);
 

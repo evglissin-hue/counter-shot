@@ -59,8 +59,8 @@ export class Estate {
   readonly wheel: BuildWheel;
   /** 5.4: your nation, whose prices the wheel shows. */
   nation: Nation | null = null;
-  /** 5.5: when we may hire again, and how many giants of ours are about; null where nobody is for hire (main.ts knows). */
-  hireNow: (info: MatchInfo) => { wait: number; tall: number } | null = () => null;
+  /** 5.7: when we may hire again, and whether there is another giant to be had; null where nobody is for hire (main.ts knows). */
+  hireNow: (info: MatchInfo) => { wait: number; giant: boolean } | null = () => null;
   private mode: Mode | null = null;
   /** The team this page plays (M5: online, the guest plays team 0). */
   private team: 0 | 1 = 1;

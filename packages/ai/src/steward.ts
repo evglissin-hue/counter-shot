@@ -45,7 +45,7 @@ import * as V from "./view";
 /** 3.3: the building kind number of a magazine, and the stock under which it buys powder. */
 const MAGAZINE = BUILDING_KINDS.indexOf("magazine");
 export const BUY_BELOW = 20;
-/** 5.5: this much gold over what it keeps back is lying about: it hires, whatever its plan is waiting for. */
+/** 5.7: this much gold over what it keeps back is lying about: it hires, whatever its plan is waiting for. */
 const RICH = 600;
 
 export class Steward {
@@ -163,7 +163,7 @@ export class Steward {
     }
     // 3.3: it buys powder while its stock is low (and never stacks it high): after a rebuild, before its plan's next step.
     if (!this.stage && this.buyPowder(tick)) return;
-    // 5.5: gold that piles up while the plan waits for something (masons under a gun's place, a road) buys men.
+    // 5.7: gold that piles up while the plan waits for something (masons under a gun's place, a road) buys men.
     if (!this.stage && this.gold >= this.L.reserve + RICH && this.hire(tick)) return;
     // Then its plan, in order: a step it asked for is checked first.
     if (this.asked === this.step) {
@@ -202,15 +202,15 @@ export class Steward {
       this.askedAt = tick;
       return;
     }
-    // 5.5: with everything on its plan done there is always one company more to be had.
+    // 5.7: with everything on its plan done there is always one company more to be had.
     if (!this.stage) this.hire(tick);
   }
 
-  /** 5.5: men for the gold it has no other use for: one of the tall ones, where its nation has them and fewer than HIRE.tall are about, else a company. True if it asked for one. */
+  /** 5.7: men for the gold it has no other use for: one of the tall ones, where its nation has them and fewer than HIRE.tall are about, else a company. True if it asked for one. */
   private hire(tick: number): boolean {
     const m = this.m, team = this.team;
     if (!this.L.hires || m.nextHireIn(team as 0 | 1) > 0 || m.siege?.rules.barracks[team] === false || m.estate.workingBarracks(team).length === 0) return false;
-    const tall = (m.nations[team]?.giants.every ?? 0) > 0 && (m.world.giants?.alive(team as 0 | 1) ?? HIRE.tall) < HIRE.tall;
+    const tall = m.giantToHire(team as 0 | 1);
     const what: HireKind = tall ? "giant" : "company";
     if (this.gold < HIRE.price[what] + this.L.reserve || (!tall && V.standing(m, team) > WAVES.maxStanding - 16)) return false;
     this.send(tick, { kind: "hire", what });

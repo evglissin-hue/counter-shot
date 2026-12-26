@@ -30,8 +30,8 @@ export interface ViewData {
   buttresses?: number[];
   /** 5.4: your nation, whose prices these are. */
   nation?: Nation | null;
-  /** 5.5: ticks until you may hire again, and how many giants of yours are about; null where nobody is for hire. */
-  hire?: { wait: number; tall: number } | null;
+  /** 5.7: ticks until you may hire again, and whether there is another giant to be had; null where nobody is for hire. */
+  hire?: { wait: number; giant: boolean } | null;
 }
 
 export function buildView(d: ViewData): OrdersView {

@@ -349,8 +349,8 @@ const purseOn = (): boolean => (mode === "versus" || mode === "siege" || mode ==
 estate.mayOpen = () => !purseOn();
 /** Does our castle send companies here (some sieges have none)? */
 const sendsMen = (): boolean => !duel && (!siege || siege.rules.barracks[ME]);
-/** 5.5: when we may hire again, and how many giants of ours are about; null where our castle sends nobody. */
-const hireNow = (info: MatchInfo): { wait: number; tall: number } | null => (sendsMen() ? { wait: info.hire.wait[ME], tall: info.hire.tall[ME] } : null);
+/** 5.7: when we may hire again, and whether there is another giant to be had; null where our castle sends nobody. */
+const hireNow = (info: MatchInfo): { wait: number; giant: boolean } | null => (sendsMen() ? { wait: info.hire.wait[ME], giant: info.hire.giant[ME] } : null);
 estate.hireNow = hireNow;
 const purseInputs = (list: MatchInput[]) => {
   for (const i of list) send({ t: "input", input: i });

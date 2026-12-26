@@ -166,7 +166,7 @@ function full(line: PurseLine = "men", nation = null as PurseView["nation"]) {
 test("with nothing left to build he hires, again and again, and never before the match would have it; where nobody is for hire the castle has everything", () => {
   const v = full() as ReturnType<typeof castle>, p = new Purse();
   assert.equal(nextErrand("men", v), null, "nobody is for hire here");
-  v.hire = { wait: 0, tall: 0 };
+  v.hire = { wait: 0, giant: false };
   for (const line of PURSE_LINES) assert.deepEqual(nextErrand(line, v)!.input, { kind: "hire", what: "company" });
   p.reset("walls");
   v.gold = HIRE.price.company - 1;
@@ -177,10 +177,10 @@ test("with nothing left to build he hires, again and again, and never before the
   assert.deepEqual(first.inputs, [{ kind: "hire", what: "company" }]);
   assert.match(first.say, /nothing left to build/);
   // The match has them come: the next may follow in a while. He is saving for it, and says nothing.
-  v.hire = { wait: 900, tall: 0 };
+  v.hire = { wait: 900, giant: false };
   assert.deepEqual(p.tick(4000, v).inputs, []);
   assert.equal(p.next!.what, "another company");
-  v.hire = { wait: 0, tall: 0 };
+  v.hire = { wait: 0, giant: false };
   assert.deepEqual(p.tick(21_000, v), { inputs: [{ kind: "hire", what: "company" }], say: "" });
   // Refused (there are as many men about as there may be): he leaves it for a while.
   assert.deepEqual(p.tick(24_000, v).inputs, []);
@@ -194,8 +194,8 @@ test("with nothing left to build he hires, again and again, and never before the
 
 test("the army's people hire giants, and companies when three of those are about", () => {
   const v = full("men", NATIONS.graniteborn) as ReturnType<typeof castle>;
-  v.hire = { wait: 0, tall: 1 };
+  v.hire = { wait: 0, giant: true };
   assert.deepEqual(nextErrand("men", v)!.input, { kind: "hire", what: "giant" });
-  v.hire = { wait: 0, tall: HIRE.tall };
+  v.hire = { wait: 0, giant: false };
   assert.deepEqual(nextErrand("men", v)!.input, { kind: "hire", what: "company" });
 });

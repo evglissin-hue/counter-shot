@@ -1,4 +1,4 @@
-// Men for gold (5.5): when there is nothing left to build a side may hire a company, or a giant where its nation has them.
+// Men for gold (5.7): when there is nothing left to build a side may hire a company, or a giant where its nation has them.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import RD from "@dimforge/rapier3d-deterministic-compat";

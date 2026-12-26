@@ -1,4 +1,4 @@
-// The AI with more gold than its plan has use for (5.5): it hires, a giant where its nation has them; a Squire forgets.
+// The AI with more gold than its plan has use for (5.7): it hires, a giant where its nation has them; a Squire forgets.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import RD from "@dimforge/rapier3d-deterministic-compat";

@@ -3,9 +3,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import RD from "@dimforge/rapier3d-deterministic-compat";
-import { GIANT_SLOT, giantWay, layoutFor, marchSiege, MID_Z, ROUTE_NAMES, SLOTS_PER_CASTLE, type SiegeRules } from "@keepfall/content";
-import { Match, siegeOptions, Team } from "@keepfall/rules";
-import { EVENT_STRIDE, EventKind, giantAsk, giantThrows, GiantMode, GiantPhase, type Rapier } from "@keepfall/sim";
+import { GIANT_HURT, GIANT_SLOT, giantWay, layoutFor, marchSiege, MID_Z, NATIONS, ROUTE_NAMES, SLOTS_PER_CASTLE, type SiegeRules } from "@keepfall/content";
+import { Match, nationOptions, siegeOptions, Team } from "@keepfall/rules";
+import { EVENT_STRIDE, EventKind, giantAsk, giantThrows, GiantMode, GiantPhase, Order, type Rapier } from "@keepfall/sim";
 
 await RD.init();
 const R = RD as unknown as Rapier;
@@ -126,4 +126,33 @@ test("The Shoulder: the gunners opposite are late for work, and ours are not", (
   assert.ok(late > 0 && m.world.reload[late] === 28 * 60, `${m.world.reload[late]}`);
   const n = siege("logs");
   assert.ok(n.emplacements.every((e) => e.empty || n.world.reload[e.id] === 0));
+});
+
+test("one who cannot come with the third company, because two are about already, comes with the next one there is room for him beside; the dead keep nobody from coming", () => {
+  const N = ["ashwright", "graniteborn"] as const, o = nationOptions(3, [...N]), m = new Match(R, layoutFor([NATIONS[N[0]].fort, NATIONS[N[1]].fort]), { ...o, startBuildings: [[], [{ plot: 0, kind: "barracks" }, { plot: 1, kind: "barracks" }]] }), G = m.world.giants!, most = NATIONS.graniteborn.giants.most;
+  // Nobody over there, no guns and no men; and ours stand at the stream, or they would have the place in two minutes.
+  for (const e of m.emplacements) if (e.id >= SLOTS_PER_CASTLE) e.empty = true;
+  m.queue(m.tick, Team.Player, { kind: "order", order: Order.Hold });
+  const until = (n: number, secs: number) => {
+    for (let i = 0; i < secs * 60 && G.sent[1] < n; i++) m.step();
+    return G.sent[1];
+  };
+  assert.equal(until(most, 240), most, "two of them on their way");
+  const waves = m.waves[1];
+  // Kept on their feet and out of harm's way, they leave no room for a third, however many companies go.
+  const keep = () => G.list.forEach((t) => t.g.walk([]));
+  for (let i = 0; i < 130 * 60 && m.waves[1] < waves + 4; i++) {
+    if (i % 60 === 0) keep();
+    m.step();
+  }
+  assert.ok(!m.result && m.waves[1] >= waves + 4 && G.alive(1) === most && G.sent[1] === most, `${m.waves[1] - waves} companies on, ${G.alive(1)} about, ${G.sent[1]} sent`);
+  // Both fall: the next muster (two barracks, two companies) brings another, and within a quarter of a minute their places are free, whatever still rolls.
+  for (const t of [...G.list]) t.g.die();
+  assert.equal(G.alive(1), 0);
+  const next = m.waves[1];
+  until(most + 1, 60);
+  assert.ok(G.sent[1] === most + 1 && m.waves[1] - next <= 2, `${G.sent[1]} sent, ${m.waves[1] - next} companies on`);
+  for (let i = 0; i < GIANT_HURT.heap + 10; i++) m.step();
+  assert.ok(G.room && G.list.filter((t) => t.bit === 0).length === 2, "two heaps");
+  m.free();
 });
