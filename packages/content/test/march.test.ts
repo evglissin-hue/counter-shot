@@ -1,16 +1,16 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { allowedOn, bucketAt, buildLayout, DAILY_KINDS, DAILY_PAR, dailyDay, dailyId, dailySiege, dayNumber, DRY, ENGINE_SLOT, HILL_SLOT, EVERY_SIEGE, FIRE, fuelOf, GAME_LAYOUT, GARRISON, isEngine, LEAN, marchSiege, MATCH_EMPLACEMENTS, OUR_CLOTH, PLOTS, ROADS, ROUNDS, ruinPieces, SIEGES, SLOTS_PER_CASTLE, structureList, tinder } from "@keepfall/content";
+import { allowedOn, bucketAt, buildLayout, DAILY_KINDS, DAILY_PAR, dailyDay, dailyId, dailySiege, dayNumber, DRY, ENGINE_SLOT, EVERY_SIEGE, FIRE, fuelOf, GAME_LAYOUT, GARRISON, GIANT_SLOT, HILL_SLOT, isEngine, LEAN, marchSiege, MATCH_EMPLACEMENTS, OUR_CLOTH, PLOTS, ROADS, ROUNDS, ruinPieces, SIEGES, SLOTS_PER_CASTLE, structureList, TALL, tinder } from "@keepfall/content";
 
 const layout = buildLayout(1, GAME_LAYOUT);
 
-test("three roads, eight sieges and five and five, in order, each with an order, a lord and three honours", () => {
-  assert.deepEqual([SIEGES.length, DRY.length, LEAN.length], [8, 5, 5]);
-  assert.deepEqual(ROADS, [SIEGES, DRY, LEAN]);
+test("four roads, eight sieges and three times five, in order, each with an order, a lord and three honours", () => {
+  assert.deepEqual([SIEGES.length, DRY.length, LEAN.length, TALL.length], [8, 5, 5, 5]);
+  assert.deepEqual(ROADS, [SIEGES, DRY, LEAN, TALL]);
   assert.deepEqual(EVERY_SIEGE.map((s) => s.n), EVERY_SIEGE.map((_, i) => i + 1));
-  assert.equal(EVERY_SIEGE.length, 18);
-  assert.equal(new Set(EVERY_SIEGE.map((s) => s.id)).size, 18);
-  assert.equal(new Set(EVERY_SIEGE.map((s) => s.lord.name)).size, 18);
+  assert.equal(EVERY_SIEGE.length, 23);
+  assert.equal(new Set(EVERY_SIEGE.map((s) => s.id)).size, 23);
+  assert.equal(new Set(EVERY_SIEGE.map((s) => s.lord.name)).size, 23);
   for (const s of EVERY_SIEGE) assert.equal(marchSiege(s.id), s);
   for (const s of EVERY_SIEGE) {
     assert.equal(s.honours.length, 3, s.id);
@@ -46,15 +46,24 @@ test("nobody dresses his men in anything you could take for ours", () => {
 test("every siege's castle can be built: a gun you ride, guns its slots take, buildings its plots take", () => {
   for (const s of EVERY_SIEGE) {
     const r = s.rules;
-    assert.ok(r.guns[1][s.ride], `${s.id}: you start at an empty place`);
+    // (You may start on a giant's shoulder, if there is one of yours to sit on from the first.)
+    if (s.ride === GIANT_SLOT) assert.ok(r.giants?.some((g) => g.team === 1 && g.at === 0), `${s.id}: nobody to ride`);
+    else assert.ok(r.guns[1][s.ride], `${s.id}: you start at an empty place`);
+    // A road is walked by as many giants as the goal, or an honour, asks for.
+    const tall = (team: number) => (r.giants ?? []).filter((g) => g.team === team).length;
+    if (r.goal.kind === "giants") assert.ok(tall(0) >= r.goal.count, s.id);
+    const felled = r.honours.find((h) => h.kind === "felled");
+    if (felled?.kind === "felled" && !r.nations) assert.ok(tall(0) >= felled.min, s.id);
+    if (r.honours.some((h) => h.kind === "headless")) assert.ok(tall(0) > 0, s.id);
+    if (r.honours.some((h) => h.kind === "spared")) assert.ok(tall(1) > 0, s.id);
     for (const c of [0, 1] as const) {
       assert.ok(r.guns[c].length >= 8 && r.guns[c].length <= SLOTS_PER_CASTLE, s.id);
       r.guns[c].forEach((w, slot) => {
         const e = MATCH_EMPLACEMENTS.find((x) => x.id === (c === 1 ? slot : SLOTS_PER_CASTLE + slot))!;
         // (An engine cannot be bought: a siege puts one on its own ground, or a catapult on a tower's top.)
         if (w && isEngine(w)) assert.ok(slot === ENGINE_SLOT || (w === "catapult" && [2, 3, 6].includes(slot)), `${s.id}: ${w} on slot ${slot}`);
-        // (Nor can the gun on a hill: where there is one, there are men on the hill to serve it.)
-        else if (w && slot === HILL_SLOT) assert.ok(r.hills?.[c], s.id);
+        // (Nor can the gun on a hill: where there is one, there are men on the hill to serve it, or companies to send up.)
+        else if (w && slot === HILL_SLOT) assert.ok(r.hills?.[c] || r.barracks[c], s.id);
         else if (w && e.empty) assert.ok(e.allowed?.includes(w), `${s.id}: ${w} on slot ${slot}`);
       });
       const plots = new Set<number>();

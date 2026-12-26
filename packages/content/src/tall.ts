@@ -86,7 +86,7 @@ export const TALL: MarchSiege[] = [
     id: "knock",
     n: 21,
     name: "The Knock",
-    lord: { name: "Rolf Underhill", style: "who walks them on Sundays", cloth: 0xb0703a, stone: 0xffffff },
+    lord: { name: "Rolf Underhill", style: "who walks them on Sundays", cloth: 0x7d8f4a, stone: 0xffffff },
     mood: "rain",
     brief: "Mother Skerry has sent somebody round about her towers. He is as tall as our wall, he does not talk, and he is coming down the road to knock. A ball in the leg puts him on his knee. Another, while he is down there, and he stays.",
     order: "Bring down both giants",
