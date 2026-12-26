@@ -284,7 +284,7 @@ export class Front {
         <p class="fp-tally">${figure(e.time, e.best)}${figure(e.shots, e.shots === 1 ? "shot" : "shots")}${down + lost > 0 ? figure(down, `of theirs down, ${lost} of ours`) : ""}</p>
         ${e.bill ? `<p class="fp-note">The butcher's bill: ${e.bill}.</p>` : ""}
         ${e.feats.length ? `<p class="fp-note fp-new"><button data-do="feats">Book of feats</button>: ${e.feats.map((f) => `<b>${f}</b>`).join(", ")}</p>` : ""}
-        ${e.last ? `<p class="fp-tip">${e.last}</p>` : ""}
+        ${e.last ? `<p class="fp-tip fp-last">${e.last}</p>` : ""}
         ${e.today?.share ? `<p class="fp-share"><span>${e.today.share}</span><button data-do="copy">Copy</button></p>` : ""}
         ${e.tip ? `<p class="fp-tip">${e.tip}</p>` : ""}
         <p class="fp-go">${e.last ? `<button class="big" data-do="road" data-first>${e.more || "The road behind you"}</button><button class="quiet" data-do="again">Fight it again</button><button class="quiet" data-do="title">Leave the field</button>` : e.onward ? '<button class="big" data-do="next" data-first>Onward</button><button class="quiet" data-do="again">Fight it again</button>' : `<button class="big" data-do="again" data-first>${e.won ? "Fight it again" : "Once more"}</button>`}${e.last ? "" : s && !e.today ? '<button class="quiet" data-do="road">The road</button>' : '<button class="quiet" data-do="title">Leave the field</button>'}</p>

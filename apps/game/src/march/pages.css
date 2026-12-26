@@ -294,7 +294,7 @@ body.unlit .fp-proof { opacity: 0.8; }
   .fp-tally { margin-top: 8px !important; padding-top: 7px !important; }
   .fp-end .fp-foot { margin-top: 8px !important; }
   /* (What is said is worth more here than the small print.) */
-  .fp-note:has(~ .fp-tip), .fp-note:has(~ .fp-share) { display: none; }
+  .fp-note:has(~ .fp-tip), .fp-note:has(~ .fp-share), .fp-end .fp-sheet:has(.fp-last) .fp-head { display: none; }
   .fp-sheet h3 { margin: 8px 0 2px !important; }
   .fp-blurb { margin-top: 4px !important; min-height: 0; }
   .fp-map h2 { font-size: 36px; }
@@ -350,6 +350,8 @@ body.unlit .fp-proof { opacity: 0.8; }
   .front .fp-go .big { padding: 14px 20px 17px; }
   .front .quiet { font-size: 17px; }
   .fp-end .fp-foot { margin-top: calc(10 * var(--u)) !important; }
+  /* (At the end of a road there is more to say, and the small print gives way to it.) */
+  .fp-note:has(~ .fp-last) { display: none; }
   .fp-week { margin-top: calc(14 * var(--u)) !important; }
   .fp-week li { flex: 1; min-width: 0; }
   /* The road is a strip up the side of the sheet, as in a rider's book of roads: castle after castle down the page. */

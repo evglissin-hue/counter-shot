@@ -48,7 +48,7 @@ body:not(.at-table) .side { display: none; }
    keep all of it legible on snow and in a burst, so nothing needs a box of its own. */
 .field {
   --chalk: #fbf4e2; --hot: #ffcf6a; --lit: #e2404a; --big: 25px; --mid: 19px; --note: 15.5px;
-  --halo: 0 1px 2px rgba(10, 8, 5, 0.95), 0 0 9px rgba(10, 8, 5, 0.5); --bed: rgba(251, 244, 226, 0.34); --edge: drop-shadow(0 1px 1.5px rgba(10, 8, 5, 0.85));
+  --halo: 0 1px 2px rgba(10, 8, 5, 0.95), 0 0 3px rgba(10, 8, 5, 0.7), 0 0 10px rgba(10, 8, 5, 0.5); --bed: rgba(251, 244, 226, 0.34); --edge: drop-shadow(0 1px 1.5px rgba(10, 8, 5, 0.85));
   position: absolute; inset: 0; z-index: 12; pointer-events: none; color: var(--chalk); font: var(--mid)/1.3 var(--fell); text-shadow: var(--halo);
 }
 .field button { pointer-events: auto; font: inherit; color: inherit; text-shadow: inherit; background: none; border: 0; border-radius: 0; box-shadow: none; padding: 0; }
