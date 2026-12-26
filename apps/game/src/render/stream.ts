@@ -204,11 +204,11 @@ export function makeFoamMaterial(noise: THREE.Texture, time: N): THREE.MeshStand
   const rough: N = texture(noise, vec2(s.sub(run).div(2.6), t.div(1.5).add(f.w))).g, fine: N = texture(noise, vec2(s.sub(run.mul(1.3)).div(0.9), t.div(0.7))).r;
   const d: N = vec2(s, t).length().add(rough.sub(0.5).mul(0.22));
   // Heaped up before it, thin at its sides; then two arms that spread and tremble as they go, and broken white between them.
-  const collar: N = float(1).sub(smoothstep(r.mul(0.96), r.add(0.36), d)).mul(smoothstep(0.7, -0.9, s.div(r.add(0.2))).mul(0.65).add(0.35));
+  const collar: N = float(1).sub(smoothstep(r.mul(0.96), r.add(0.36), d)).mul(float(1).sub(smoothstep(-0.9, 0.7, s.div(r.add(0.2)))).mul(0.65).add(0.35));
   const down: N = max(s, 0);
   const spread: N = r.mul(0.95).add(down.mul(0.2)).add(sin(down.mul(3.1).sub(run.mul(2))).mul(0.05));
   const fade: N = exp(down.mul(-0.5).div(r.add(0.55)));
-  const arms: N = float(1).sub(smoothstep(0.03, down.mul(0.05).add(0.2), abs(abs(t).sub(spread)).add(fine.sub(0.5).mul(0.16)))).mul(smoothstep(-0.1, 0.25, s));
+  const arms: N = float(1).sub(smoothstep(0.0, down.mul(0.05).add(0.17), abs(abs(t).sub(spread)).add(fine.sub(0.5).mul(0.2)))).mul(smoothstep(-0.1, 0.25, s)).mul(smoothstep(0.3, 0.62, rough.add(fine.sub(0.5).mul(0.5)))).mul(0.8);
   const churn: N = float(1).sub(smoothstep(spread.mul(0.4), spread, abs(t))).mul(smoothstep(0, 0.3, s)).mul(smoothstep(0.5, 0.68, rough.mul(0.6).add(fine.mul(0.45)))).mul(0.8);
   mat.colorNode = vec3(0.86, 0.9, 0.9);
   mat.opacityNode = clamp(max(collar, max(arms, churn).mul(fade)).mul(fine.mul(0.8).add(0.5)), 0, 1).mul(0.86).mul(float(1).sub(WEATHER.snow.mul(0.5)));

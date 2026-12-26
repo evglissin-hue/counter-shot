@@ -120,7 +120,7 @@ export function turfSheet(): Uint8Array {
   for (let i = 0; i < 1500; i++) crumb(L.earth, rng.next() * S, rng.next() * S, 1.1 + rng.next() * 1.9, 0.44 + rng.next() * 0.26, 0.7 + rng.next() * 0.3);
   for (let i = 0; i < 90; i++) crumb(L.earth, rng.next() * S, rng.next() * S, 3 + rng.next() * 4.5, 0.6 + rng.next() * 0.22, 0.62 + rng.next() * 0.3);
   // Grass: tufts on a jittered grid, each a fan of blades about the way the grass is combed there.
-  const N = 40, step = S / N;
+  const N = 44, step = S / N;
   const order: Array<[number, number]> = [];
   for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) order.push([i, j]);
   for (let i = order.length - 1; i > 0; i--) {
@@ -132,10 +132,10 @@ export function turfSheet(): Uint8Array {
     if (rng.next() > 0.5 + thin(x, y) * 0.9) continue;
     const way = -1.1 + (comb(x, y) - 0.5) * 3.4 + (rng.next() - 0.5) * 0.8;
     const tone = 0.42 + rng.next() * 0.24, dryT = clamp01(0.5 + (n1(x, y) - 0.5) * 1.1 + (rng.next() - 0.5) * 0.5);
-    const n = 7 + Math.floor(rng.next() * 5), size = 15 + rng.next() * 13;
+    const n = 9 + Math.floor(rng.next() * 6), size = 16 + rng.next() * 15;
     for (let k = 0; k < n; k++) {
       const f = (k / (n - 1) - 0.5) * 2;
-      blade(L, x + (rng.next() - 0.5) * 7, y + (rng.next() - 0.5) * 7, way + f * 1.05 + (rng.next() - 0.5) * 0.3, size * (1 - Math.abs(f) * 0.3) * (0.8 + rng.next() * 0.4), 1.15 + rng.next() * 0.75, f * 0.5 + (rng.next() - 0.5) * 0.6, tone * (0.86 + rng.next() * 0.3), clamp01(dryT + (rng.next() - 0.5) * 0.35));
+      blade(L, x + (rng.next() - 0.5) * 11, y + (rng.next() - 0.5) * 11, way + f * 0.66 + (rng.next() - 0.5) * 0.34, size * (1 - Math.abs(f) * 0.3) * (0.7 + rng.next() * 0.55), 0.72 + rng.next() * 0.62, f * 0.4 + (rng.next() - 0.5) * 0.7, tone * (0.86 + rng.next() * 0.3), clamp01(dryT + (rng.next() - 0.5) * 0.35));
     }
   }
   const out = new Uint8Array(S * S * 4);

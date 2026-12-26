@@ -655,9 +655,9 @@ export function makeTerrainMaterial({ style, noise, sky, wind }: TerrainCtx): TH
   {
     const body: N = grassy.mul(mix(float(0.27), float(0.52), cover.hay)).mul(float(1).sub(WEATHER.snow.mul(0.45))).add(earth.mul(0.1));
     const sunk: N = routes.road.sub(0.95).add(fine.r.sub(0.5).mul(0.16)).div(0.26);
-    const lean: N = sward.slope.mul(body).add(vec2(0.92, 0.39).mul(cos(across.mul(mix(1.5, 3.1, plough))).mul(plough.mul(0.5).add(mown.mul(0.2))).mul(float(1).sub(smoothstep(60.0, 260.0, dist).mul(0.6))))).add(vec2(sunk.mul(exp(sunk.mul(sunk).negate())).mul(0.62).mul(sign(routes.beside)).mul(road), 0));
+    const lean: N = sward.slope.mul(body).add(vec2(0.92, 0.39).mul(cos(across.mul(mix(1.5, 3.1, plough))).mul(plough.mul(0.5).add(mown.mul(0.2))).mul(float(1).sub(smoothstep(60.0, 260.0, dist).mul(0.6))))).add(vec2(sunk.mul(exp(sunk.mul(sunk).negate())).mul(0.42).mul(sign(routes.beside)).mul(road), 0));
     const turned: N = transformNormalToView(normalize(up.sub(vec3(lean.x, 0, lean.y)))) as N;
-    const h: N = rockMask.mul(strata.mul(0.6).sub(cracks.mul(0.8)).add(cragFine.g.mul(0.35))).add(moles.mul(0.5)).add(blade.mul(0.46).add(turf.earth.mul(0.2)).mul(close));
+    const h: N = rockMask.mul(strata.mul(0.6).sub(cracks.mul(0.8)).add(cragFine.g.mul(0.35))).add(moles.mul(0.5)).add(blade.mul(grassy.mul(0.34).add(0.1)).add(turf.earth.mul(0.2)).mul(close));
     mat.normalNode = bumpNormal(h, float(0.35).mul(float(1).sub(smoothstep(30.0, 120.0, dist))), turned);
   }
   return mat;
@@ -680,7 +680,7 @@ export function makeMountainMaterial(style: StylePreset, sky: Sky): THREE.MeshSt
   const dir: N = normalize(vec3(toFrag.x, max(toFrag.y, 0.0).mul(0.2).add(dist.mul(0.012)), toFrag.z));
   const haze: N = mix(sky.hazeColor(dir), sky.skyColor(dir, false), smoothstep(2600.0, 3700.0, dist).mul(0.6).add(0.2));
   // Each ridge is a step paler than the one before it, and its foot is lost in the haze between them.
-  const k: N = clamp(float(style.mountainHaze).sub(0.08).add(smoothstep(2100.0, 3700.0, dist).mul(0.34)).add(float(1).sub(smoothstep(40.0, 330.0, y)).mul(0.14)), 0.0, 0.95);
+  const k: N = clamp(float(style.mountainHaze).sub(0.12).add(smoothstep(2100.0, 3700.0, dist).mul(0.2)).add(float(1).sub(smoothstep(40.0, 330.0, y)).mul(0.12)), 0.0, 0.95);
   mat.emissiveNode = haze.mul(k);
   mat.colorNode = mix(color(style.mountain), color(top), snow).mul(float(1).sub(k));
   return mat;
