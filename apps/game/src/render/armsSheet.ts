@@ -1,6 +1,6 @@
 // The arms of the lords, painted once onto one sheet: what flies on a keep,
 // hangs down its walls and is carved over its gate. Twenty-five squares, five
-// a row, not all of them painted. R is the charge (painted in a pale or a dark colour, whichever shows on
+// a row. R is the charge (painted in a pale or a dark colour, whichever shows on
 // the lord's cloth), G where the cloth is dyed darker (a field in two halves,
 // or quartered). Drawn from distances, so edges are smooth; no three.js in
 // here, so Node can test it.
@@ -33,6 +33,8 @@ export const ARMS = {
   tree: 20,
   gun: 21,
   stones: 22,
+  hill: 23,
+  hand: 24,
 } as const;
 
 /** The lords of the roads by name; anyone else draws a device by the letters of his. */
@@ -55,7 +57,9 @@ const LORDS: Record<string, number> = {
   "Squire Tobias Loft": ARMS.stacks,
   "Master Abel Rung": ARMS.ladder,
   "Dame Hester Mull": ARMS.chest,
+  // And two for the roads round the castles: a cart's wheel, and a hill with somebody else's flag on it.
   "Sir Crispin Pence": ARMS.wheel,
+  "Lady Maud Overley": ARMS.hill,
   // The tall year: the wood he cut down, and three stones nobody remembers putting there.
   "Reeve Alder Twigg": ARMS.tree,
   "Old Mother Skerry": ARMS.stones,
@@ -224,6 +228,18 @@ const CHARGE: Shape[] = [
   (x, y) => {
     const stone = (cx: number, cy: number, w: number, h: number) => (Math.cbrt(Math.abs((x - cx) / w) ** 3 + Math.abs((y - cy) / h) ** 3) - 1) * Math.min(w, h);
     return Math.min(stone(-0.43, -0.42, 0.39, 0.38), stone(0.45, -0.44, 0.37, 0.36), stone(0.02, 0.34, 0.44, 0.35));
+  },
+  // A hill with a flag on it.
+  (x, y) => {
+    const mound = Math.max(circle(x, y, 0, -1.42, 1.16), -0.82 - y, Math.abs(x) - 0.86);
+    const t = (x + 0.02) / 0.68, flag = Math.max(-x - 0.02, x - 0.66, Math.abs(y - 0.6) - 0.27 * (1 - t));
+    return Math.min(mound, stroke(x, y, -0.02, -0.3, -0.02, 0.84, 0.06), flag);
+  },
+  // An open hand: for whoever has one as large as a door.
+  (x, y) => {
+    let d = Math.min(box(x, y, 0.02, -0.4, 0.33, 0.32), stroke(x, y, -0.26, -0.46, -0.72, 0.02, 0.15, 0.12));
+    for (const [cx, top] of [[-0.3, 0.5], [-0.09, 0.74], [0.13, 0.7], [0.34, 0.46]]) d = Math.min(d, stroke(x, y, cx * 0.92, -0.16, cx, top, 0.085));
+    return d;
   },
 ];
 /** How many of the squares are painted. */
