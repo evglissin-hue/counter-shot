@@ -151,13 +151,14 @@ export class Decals {
       }
       const edge: N = texture(noise, vuv.mul(0.34).add(vSeed.mul(7.0))).g.sub(0.5).mul(0.08);
       const splash: N = float(1).sub(smoothstep(-0.045, 0.01, far.add(edge)));
-      const still: N = float(0.68).add(slow.sub(0.5).mul(0.55)).add(edge);
+      const still: N = float(0.66).add(slow.sub(0.5).mul(0.8)).add(edge.mul(1.6));
       const pool: N = float(1).sub(smoothstep(still.sub(0.09), still.add(0.012), d));
-      // On a wall it runs: some of the columns below the splash, each its own length, slowly.
-      const col: N = vuv.x.mul(7.0).add(vSeed.mul(17.0));
+      // On a wall it runs: out of the blot, some of the columns under it, each its own length, slowly, thin with a drop at its end.
+      const col: N = vuv.x.mul(11.0).add(vSeed.mul(17.0));
       const own: N = texture(noise, vec2(floor(col).mul(0.137), vSeed.mul(5.1))).r;
-      const down: N = own.sub(0.38).max(0.0).mul(2.2).mul(clamp(vAge.div(own.mul(9.0).add(2.0)), 0.0, 1.0)).mul(float(1).sub(vuv.x.abs()));
-      const run: N = float(1).sub(smoothstep(0.13, 0.24, fract(col).sub(0.5).abs())).mul(float(1).sub(smoothstep(down.sub(0.05), down, vuv.y.negate()))).mul(smoothstep(0.02, -0.06, vuv.y));
+      const down: N = own.sub(0.36).max(0.0).mul(3.4).min(0.93).mul(clamp(vAge.div(own.mul(11.0).add(1.5)), 0.0, 1.0)).mul(float(1).sub(smoothstep(0.2, 0.36, vuv.x.abs())));
+      const drip: N = down.add(vuv.y).abs().mul(5.0), thin: N = float(0.1).add(float(1).sub(smoothstep(0.0, 0.3, drip)).mul(0.12)).add(smoothstep(-0.25, 0.0, vuv.y).mul(0.14));
+      const run: N = float(1).sub(smoothstep(thin, thin.add(0.1), fract(col).sub(0.5).abs())).mul(float(1).sub(smoothstep(down.sub(0.03), down, vuv.y.negate()))).mul(smoothstep(0.06, -0.02, vuv.y)).mul(smoothstep(0.0, 0.06, down));
       const wall: N = max(splash, run.mul(0.9));
       // Drops that fell together: a dozen small round ones, more of them near the middle.
       let near: N = float(1);
@@ -167,10 +168,10 @@ export class Decals {
         near = min(near, length(vuv.sub(vec2(cos(a), sin(a)).mul(r))).sub(fract(h.mul(37.9)).mul(0.075).add(0.022)));
       }
       const spatter: N = float(1).sub(smoothstep(-0.02, 0.008, near));
-      // A scar: a star with a ragged rim, and a little dust hanging down the stone from it.
-      const ray: N = texture(noise, vec2(turn.mul(2.0), vSeed.mul(3.7))).g, rim: N = ray.mul(ray).mul(1.15).add(0.2);
-      const hung: N = float(1).sub(smoothstep(0.0, 0.3, vuv.x.abs().add(vuv.y.mul(0.12)))).mul(smoothstep(0.05, -0.15, vuv.y)).mul(smoothstep(-1.0, -0.2, vuv.y)).mul(slow).mul(0.7);
-      const scar: N = max(float(1).sub(smoothstep(rim.sub(0.2), rim, d)).mul(float(1.05).sub(d.mul(0.7))), hung);
+      // A scar: a flake broken out of the face, no two sides alike, and a little dust hanging down the stone from it.
+      const flake: N = slow.sub(0.5).mul(1.1).add(edge.mul(2.6)).add(0.4);
+      const hung: N = float(1).sub(smoothstep(0.0, 0.28, vuv.x.abs().add(vuv.y.mul(0.1)))).mul(smoothstep(0.05, -0.15, vuv.y)).mul(smoothstep(-1.0, -0.2, vuv.y)).mul(slow).mul(0.55);
+      const scar: N = max(float(1).sub(smoothstep(flake.sub(0.05), flake.add(0.02), d)), max(hung, float(0.3).mul(float(1).sub(smoothstep(0.2, 0.85, d)))));
       const isSpatter: N = vKind.greaterThan(SPATTER - 0.5).and(vKind.lessThan(SPATTER + 0.5));
       const isWall: N = vKind.greaterThan(WALL - 0.5);
       const pooled: N = vKind.greaterThan(POOL - 0.5).and(vKind.lessThan(POOL + 0.5));
@@ -182,9 +183,9 @@ export class Decals {
       const thin: N = smoothstep(0.35, 0.9, length(vuv).add(n.sub(0.5).mul(0.7)));
       const wet: N = mix(color(0x2e0302), color(0x720a07), thin.mul(0.75).add(n.mul(0.25)));
       const brown: N = mix(color(0x1f0906), color(0x3d1710), thin.mul(0.6).add(n.mul(0.4)));
-      // Fresh stone (or brick, by its strength) round a pit that lies in its own shade.
-      const pit: N = float(1).sub(smoothstep(0.08, 0.2, length(vuv).add(n.sub(0.5).mul(0.12))));
-      const bared: N = mix(mix(color(0xd6ccb6), color(0xc4886c), vStr.sub(0.5).sign().mul(0.5).add(0.5)), color(0x3a332a), pit.mul(0.85)).mul(n.mul(0.3).add(0.85));
+      // Fresh stone (or brick, by its strength), hollow: the light falls on the lower lip of it, and the upper lies in its shade.
+      const hollow: N = clamp(vuv.y.negate().mul(1.5).add(n.sub(0.5).mul(1.2)), -1.0, 1.0).mul(float(1).sub(smoothstep(0.3, 0.6, length(vuv))));
+      const bared: N = mix(color(0xc6bba2), color(0xa0604a), vStr.sub(0.5).sign().mul(0.5).add(0.5)).mul(hollow.mul(0.42).add(0.86)).mul(n.mul(0.4).add(0.8));
       return select(isScar, bared, mix(wet, brown, dry));
     })();
     m.colorNode = hue;
