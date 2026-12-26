@@ -1,6 +1,6 @@
 // Messages between the game page and its simulation worker.
 
-import type { Difficulty, RepairKind, RouteName } from "@keepfall/content";
+import type { Difficulty, FortName, RepairKind, RouteName } from "@keepfall/content";
 import type { MatchInput, MatchResult, SiegeStatus, TeamStats } from "@keepfall/rules";
 import type { FrameData, HouseholdRoster, SandboxInput, TerrainPatch } from "@keepfall/sim";
 import type { NetState } from "./lockstep";
@@ -28,6 +28,8 @@ export interface MatchSetup {
   siege?: string;
   /** Phase 5: the gunners' duel (rules duelOptions) in place of the full match, against the AI or a friend. */
   duel?: boolean;
+  /** 5.3: what each castle is built as in a match (the enemy's, yours; a siege says it for itself). Absent: two Squares. */
+  forts?: [FortName, FortName];
 }
 
 export type ToWorker =

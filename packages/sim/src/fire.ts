@@ -13,7 +13,7 @@
 // order, + - * / and comparisons, and one Rng stream of its own for what a
 // powder burst lights.
 
-import { bucketAt, BUILDING_KINDS, CASTLE_SHAPE, FIRE, fuelOf, PLOTS, stoneBounds, tinder, type CastleLayout, type Stone, type Tinder } from "@keepfall/content";
+import { bucketAt, BUILDING_KINDS, CASTLE_SHAPE, FIRE, fuelOf, PLOTS, stoneBounds, tinder, wedgeOf, type CastleLayout, type Stone, type Tinder } from "@keepfall/content";
 import { dcos, dsin, dsqrt, type Rng } from "@keepfall/core";
 import type { CastleSim, Rapier } from "./castleSim";
 import { EventKind, FIRE_STRIDE } from "./frame";
@@ -80,7 +80,7 @@ function timberOf(layout: CastleLayout): Timber {
   const magazine = new Int16Array(n).fill(-1);
   list.forEach((s, i) => {
     at[s.id] = i;
-    box.set(stoneBounds(s, layout.wedge), i * 6);
+    box.set(stoneBounds(s, wedgeOf(layout, s)), i * 6);
     if (s.building === MAGAZINE && s.plot !== undefined) magazine[i] = s.castle * 8 + s.plot;
   });
   // Pairs within reach, by a coarse grid over the ground.

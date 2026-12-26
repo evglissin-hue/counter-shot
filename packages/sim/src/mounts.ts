@@ -14,7 +14,7 @@
 // Deterministic: emplacements in id order, plain arithmetic, the castle's own
 // record of which pieces stand.
 
-import { DIST, GUN_HITS, isEngine, REMOUNT, remountCost, stoneBounds, type CastleLayout, type Emplacement, type WeaponKind } from "@keepfall/content";
+import { DIST, GUN_HITS, isEngine, REMOUNT, remountCost, stoneBounds, wedgeOf, type CastleLayout, type Emplacement, type WeaponKind } from "@keepfall/content";
 import type { CastleSim } from "./castleSim";
 import { EventKind } from "./frame";
 
@@ -71,7 +71,7 @@ function castleAt(z: number): 0 | 1 {
  * `py` (+ 0.05), in a castle: on a wall walk, the pieces of its top two
  * courses within GUN_HITS.mountReach; in a tower (its floor is the top of the
  * ring round it), every piece of the ring's top two courses. `any` lets every
- * material count (a keep's floor boards), not only stone. Battlements and a
+ * material count (a keep's floor boards), not only what walls and towers are built of. Battlements and a
  * plot's buildings never count. `floor` is the height of the floor (under
  * 0.5: the ground, and no pieces).
  */
@@ -81,10 +81,10 @@ export function supportOf(layout: CastleLayout, castle: number, px: number, pz: 
   const near: number[] = [];
   for (const s of layout.stones) {
     // Battlements are a parapet, not what a gun stands on; a plot's buildings are not either.
-    if (s.castle !== castle || (!any && s.material !== "stone") || s.part === "merlon" || s.plot !== undefined) continue;
+    if (s.castle !== castle || (!any && s.material !== "stone" && s.part !== "wall" && s.part !== "tower") || s.part === "merlon" || s.plot !== undefined) continue;
     const dx = s.x - px, dz = s.z - pz;
     if (dx * dx + dz * dz > 36) continue;
-    const b = stoneBounds(s, layout.wedge);
+    const b = stoneBounds(s, wedgeOf(layout, s));
     if (b[4] > py + 0.05) continue;
     near.push(s.id);
     if (px >= b[0] - 0.6 && px <= b[3] + 0.6 && pz >= b[2] - 0.6 && pz <= b[5] + 0.6 && b[4] > under) under = b[4];
@@ -98,7 +98,7 @@ export function supportOf(layout: CastleLayout, castle: number, px: number, pz: 
   const R = reach;
   for (const id of near) {
     const s = layout.stones[id];
-    const b = stoneBounds(s, layout.wedge);
+    const b = stoneBounds(s, wedgeOf(layout, s));
     if (b[4] < floor - GUN_HITS.mountDepth || b[4] > floor + 0.05) continue;
     if (tower) {
       const dx = s.x - px, dz = s.z - pz;

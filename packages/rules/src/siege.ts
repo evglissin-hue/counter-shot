@@ -42,6 +42,7 @@ export function siegeOptions(rules: SiegeRules, seed: number, layout: CastleLayo
     sound: rules.sound,
     keen: rules.keen ?? [1, 1],
     stones: rules.stones,
+    ...(rules.forts ? { forts: rules.forts } : {}),
     siege: rules,
   };
 }

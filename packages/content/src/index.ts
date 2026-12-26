@@ -1,4 +1,5 @@
 export * from "./castle";
+export * from "./forts";
 export * from "./map";
 export * from "./economy";
 export * from "./road";

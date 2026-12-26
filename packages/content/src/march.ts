@@ -15,6 +15,7 @@ import { CASTLE_SHAPE } from "./castle";
 import { dailyDay, dailySiege } from "./daily";
 import { DRY } from "./dry";
 import { LEAN } from "./lean";
+import type { FortName } from "./forts";
 import type { RouteName } from "./map";
 import type { OrganKind } from "./organs";
 import { structureList } from "./structure";
@@ -160,6 +161,8 @@ export interface SiegeRules {
   wagons?: { castle: 0 | 1; at: number[] };
   /** 5.2: which castles have men on their gun hill, and the gun dug in, when the siege begins. */
   hills?: [boolean, boolean];
+  /** 5.3: what each castle is built as (the enemy's, yours). Left out: two Squares. */
+  forts?: [FortName, FortName];
 }
 
 /** What the page shows of the castle's machinery in this siege: nothing appears before the siege that teaches it. */

@@ -20,7 +20,7 @@
 // deterministic: poses from the deterministic Rapier build, + - * / and
 // comparisons, and a fixed order everywhere.
 
-import { MID_Z, STREAM, stoneBounds, streamOffset, streamSlope, streamWidth, type BridgeSite, type CastleLayout } from "@keepfall/content";
+import { MID_Z, STREAM, stoneBounds, streamOffset, streamSlope, streamWidth, wedgeOf, type BridgeSite, type CastleLayout } from "@keepfall/content";
 import { dcos, dsin, dsqrt } from "@keepfall/core";
 import type { CastleSim } from "./castleSim";
 import { TERRAIN_GRID } from "./frame";
@@ -111,7 +111,7 @@ function buildStatic(layout: CastleLayout): StaticIndex {
   for (let id = 0; id < n; id++) {
     const s = layout.stones[id];
     if (id === banners[0] || id === banners[1]) continue;
-    const b = stoneBounds(s, layout.wedge);
+    const b = stoneBounds(s, wedgeOf(layout, s));
     bottom[id] = b[1];
     top[id] = b[4];
     deck[id] = s.deck ? 1 : 0;
@@ -285,7 +285,7 @@ export class NavGrid {
 
   /** Where a piece stood in the layout: its cells go dirty. */
   private markStanding(id: number) {
-    const b = stoneBounds(this.castle.layout.stones[id], this.castle.layout.wedge);
+    const b = stoneBounds(this.castle.layout.stones[id], wedgeOf(this.castle.layout, this.castle.layout.stones[id]));
     const [i0, i1] = cellSpan(b[0], b[3], NAV_GRID.x0, this.nx);
     const [j0, j1] = cellSpan(b[2], b[5], NAV_GRID.z0, this.nz);
     this.markRect(i0, i1, j0, j1);
@@ -381,7 +381,7 @@ export class NavGrid {
       if (pz > z1) z1 = pz;
     };
     if (s.shape === "wedge") {
-      const p = L.wedge.points;
+      const p = wedgeOf(L, s).points;
       for (let k = 0; k < 8; k++) visit(p[k * 3], p[k * 3 + 1], p[k * 3 + 2]);
     } else {
       for (const sx of [-1, 1]) for (const sy of [-1, 1]) for (const sz of [-1, 1]) visit(sx * s.hx, sy * s.hy, sz * s.hz);
@@ -423,7 +423,7 @@ export class NavGrid {
 
   /** Cells a piece covers where it stands in the layout (its footprint), in order. */
   pieceCells(id: number): number[] {
-    const b = stoneBounds(this.castle.layout.stones[id], this.castle.layout.wedge);
+    const b = stoneBounds(this.castle.layout.stones[id], wedgeOf(this.castle.layout, this.castle.layout.stones[id]));
     const [i0, i1] = cellSpan(b[0], b[3], NAV_GRID.x0, this.nx);
     const [j0, j1] = cellSpan(b[2], b[5], NAV_GRID.z0, this.nz);
     const out: number[] = [];

@@ -52,6 +52,7 @@ import {
   type BuildingKind,
   type CastleLayout,
   type Emplacement,
+  type FortName,
   type MixName,
   type RepairKind,
   type RouteName,
@@ -178,6 +179,8 @@ export interface MatchOptions {
   powder?: boolean;
   /** 5.2: pay comes by road, and the gun hills are armed (default, but in a siege of the march, which has its own script, and where there is no gold). Without it the keep earns all of it. */
   pay?: boolean;
+  /** 5.3: what each castle is built as (the enemy's, yours): the layout the match is made with must be of these (content layoutFor). Absent: two Squares. */
+  forts?: [FortName, FortName];
   /** Phase 5: gold is earned and spent (default). Without it nobody has any and nothing pays: the gunners' duel. What costs nothing (a gun put back on its mount) goes on. */
   gold?: boolean;
   /** The march: masonry already down when the match begins (ids, from ruinPieces). */
