@@ -39,10 +39,11 @@ import type { StylePreset } from "./styles";
 import { N, aaLine, boxUV, qrot, until } from "./tslUtils";
 import { applyCloudShadow } from "./clouds";
 import { WEATHER } from "./weather";
+import { log, rock } from "./greatStones";
 import { masonry, stoneTexture } from "./masonry";
 import { emberGlow, wearFinish, wearVarying } from "./wearShading";
 
-export type GroupKind = "stone" | "wedge" | "wood" | "plaster" | "roof" | "pole" | "iron";
+export type GroupKind = "stone" | "wedge" | "rock" | "log" | "wood" | "plaster" | "roof" | "pole" | "iron";
 
 export interface InstanceNodes {
   local: N;
@@ -344,6 +345,10 @@ export function makeGroupMaterial(kind: GroupKind, ctx: Ctx): THREE.MeshStandard
       return masonry(ctx.style, ctx.wedge, ctx.noise, "stone");
     case "wedge":
       return masonry(ctx.style, ctx.wedge, ctx.noise, "wedge");
+    case "rock":
+      return rock(ctx.style, ctx.noise);
+    case "log":
+      return log(ctx.style, ctx.noise);
     case "wood":
       return wood(ctx);
     case "plaster":

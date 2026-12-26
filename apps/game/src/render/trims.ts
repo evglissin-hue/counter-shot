@@ -62,7 +62,7 @@ export function castleTrims(layout: CastleLayout): Trim[] {
     });
   };
   for (const s of layout.stones) {
-    if (s.castle > 1 || s.plot !== undefined || s.organ !== undefined) continue;
+    if (s.castle > 1 || s.plot !== undefined || s.organ !== undefined || layout.forts[s.castle as 0 | 1] !== "square") continue;
     const c = s.castle as 0 | 1, cz = layout.castleZ[c], dir = c === 0 ? -1 : 1;
     const odd = (s.id & 1) * 0.005;
     if (s.part === "wall") {
@@ -184,6 +184,7 @@ function sills(layout: CastleLayout, add: Add) {
   const S = CASTLE_SHAPE;
   for (const c of [0, 1] as const) {
     const cz = layout.castleZ[c], dir = c === 0 ? -1 : 1, kz = cz - dir * S.keepZ;
+    if (layout.forts[c] !== "square") continue;
     const keep = layout.stones.filter((s) => s.castle === c && s.part === "keep");
     for (const [nx, nz] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
       for (const [y, us] of [[10.2, [-1.9, 1.9]], [16.7, [-2.7, 0, 2.7]]] as const) for (const u of us) {

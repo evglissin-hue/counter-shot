@@ -10,6 +10,7 @@
 import * as THREE from "three/webgpu";
 import type { CastleLayout, Stone } from "@keepfall/content";
 import { boxStoneGeometry, wedgeStoneGeometry } from "./geometry";
+import { boulderGeometry, boulderPaint, boulderProxy, boulderSize, isLog, logGeometry, logPaint } from "./greatStones";
 import { GroupKind, makeGroupMaterial, makeProxyMaterial } from "./stoneMaterials";
 import { drawnByOrgans } from "./organsLogic";
 
@@ -26,9 +27,11 @@ import { FACE_LOOSE } from "./wearLogic";
 /** Added to a stone's faces where the walls are drawn: the rubble has it, so the wall leaves it out (masonry.ts). */
 const ELSEWHERE = 256;
 
-const KINDS: GroupKind[] = ["stone", "wedge", "wood", "plaster", "roof", "pole", "iron"];
+const KINDS: GroupKind[] = ["stone", "wedge", "rock", "log", "wood", "plaster", "roof", "pole", "iron"];
 
 function kindOf(s: Stone): GroupKind {
+  if (s.look === "boulder") return "rock";
+  if (isLog(s)) return "log";
   if (s.material === "stone") return s.shape === "wedge" ? "wedge" : "stone";
   if (s.material === "wood") return "wood";
   if (s.material === "plaster") return "plaster";
@@ -77,11 +80,16 @@ export class StoneSet {
   slotOf: Int32Array;
   private noise: THREE.Texture;
   private styleName: StyleName | null = null;
+  private style: StylePreset | null = null;
+  /** Everything as fine as it goes (not on the lightest setting). */
+  private fine = true;
   /** Stone ids per group (castle 0, castle 1, the bridges), for picking. */
   private castleIds: [Int32Array, Int32Array, Int32Array];
   /** Half extents per stone id (x is negative for wedges). */
   private half: Float32Array;
-  private wedgePlanes = new Float64Array(24);
+  /** The planes of each size of wedge in the layout, and how far its corners lie from its middle (squared); per stone id, which size it is. */
+  private wedgePlanes: Array<{ planes: Float64Array; r2: number }> = [];
+  private ringOf: Uint8Array;
   private local = new Float64Array(6);
   /** Called for every stone the page moves (wear.ts watches for stones leaving their place). */
   onBody: ((id: number, x: number, y: number, z: number) => void) | null = null;
@@ -115,6 +123,7 @@ export class StoneSet {
     this.slotOf = new Int32Array(n).fill(-1);
     this.root.name = "stones";
     this.half = new Float32Array(n * 3);
+    this.ringOf = Uint8Array.from(layout.stones, (s) => s.ring ?? 0);
     const groups: [number[], number[], number[]] = [[], [], []];
     for (const s of layout.stones) {
       groups[s.castle].push(s.id);
@@ -123,13 +132,16 @@ export class StoneSet {
       this.half[s.id * 3 + 2] = s.hz;
     }
     this.castleIds = [Int32Array.from(groups[0]), Int32Array.from(groups[1]), Int32Array.from(groups[2])];
-    {
-      const w = layout.wedge;
+    for (const w of layout.wedges) {
+      if (!w) {
+        this.wedgePlanes.push({ planes: new Float64Array(24), r2: 0 });
+        continue;
+      }
       const sa = Math.sin(w.halfAngle);
       const ca = Math.cos(w.halfAngle);
       const zIn = w.rIn * ca - w.rc;
       const zOut = w.rOut * ca - w.rc;
-      this.wedgePlanes.set([ca, 0, -sa, sa * w.rc, -ca, 0, -sa, sa * w.rc, 0, 1, 0, w.hy, 0, -1, 0, w.hy, 0, 0, 1, zOut, 0, 0, -1, -zIn]);
+      this.wedgePlanes.push({ planes: Float64Array.from([ca, 0, -sa, sa * w.rc, -ca, 0, -sa, sa * w.rc, 0, 1, 0, w.hy, 0, -1, 0, w.hy, 0, 0, 1, zOut, 0, 0, -1, -zIn]), r2: (w.rOut * sa) ** 2 + w.hy ** 2 + Math.max(zOut, -zIn) ** 2 });
     }
 
     const buckets = new Map<GroupKind, Stone[]>();
@@ -201,7 +213,7 @@ export class StoneSet {
       proxyGeo.setAttribute("iSize", new THREE.InterleavedBufferAttribute(stat, 4, 0));
       proxyGeo.setAttribute("iColor", new THREE.InterleavedBufferAttribute(stat, 4, 4));
       proxyGeo.instanceCount = count;
-      const proxy = new THREE.Mesh(proxyGeo, makeProxyMaterial(kind === "wedge"));
+      const proxy = new THREE.Mesh(proxyGeo, kind === "rock" ? boulderProxy() : makeProxyMaterial(kind === "wedge"));
       proxy.name = `stones-${kind}-shadow`;
       proxy.frustumCulled = false;
       proxy.castShadow = true;
@@ -245,6 +257,14 @@ export class StoneSet {
   fineShadows(on: boolean) {
     for (const t of this.trims) t.proxy.visible = on && t.riders.count > 0;
     this.rubble.setFine(on);
+    if (on === this.fine) return;
+    this.fine = on;
+    // (Logs have fewer sides there.)
+    for (const g of this.groups) if (g.kind === "log" && g.count > 0) {
+      g.geometries.forEach((geo) => geo.dispose());
+      g.geometries.clear();
+      if (this.style) g.mesh.geometry = this.geometryFor(g, this.style);
+    }
   }
 
   /** How a stone is drawn in its wall, for its rubble. */
@@ -280,20 +300,17 @@ export class StoneSet {
   private geometryFor(g: Group, style: StylePreset): THREE.InstancedBufferGeometry {
     let geo = g.geometries.get(style.name);
     if (geo) return geo;
-    const base = g.kind === "wedge" ? wedgeStoneGeometry(this.layout.wedge, 0, 0) : boxStoneGeometry(0);
+    const base = g.kind === "wedge" ? wedgeStoneGeometry(this.layout.wedge, 0, 0) : g.kind === "rock" ? boulderGeometry() : g.kind === "log" ? logGeometry(this.fine) : boxStoneGeometry(0);
     geo = new THREE.InstancedBufferGeometry();
     geo.setIndex(base.index);
-    geo.setAttribute("position", base.attributes.position);
-    geo.setAttribute("normal", base.attributes.normal);
+    for (const [name, a] of Object.entries(base.attributes)) geo.setAttribute(name, a);
     geo.setAttribute("iPosShade", new THREE.InterleavedBufferAttribute(g.dyn, 4, 0));
     geo.setAttribute("iQuat", new THREE.InterleavedBufferAttribute(g.dyn, 4, 4));
     geo.setAttribute("iSize", new THREE.InterleavedBufferAttribute(g.stat, 4, 0));
     geo.setAttribute("iColor", new THREE.InterleavedBufferAttribute(g.stat, 4, 4));
     geo.setAttribute("iWear", g.wear);
-    if (g.kind === "stone" || g.kind === "wedge") {
-      geo.setAttribute("iOpen", g.open);
-      geo.setAttribute("iHome", g.home);
-    }
+    if (g.kind === "stone" || g.kind === "wedge" || g.kind === "rock") geo.setAttribute("iOpen", g.open);
+    if (geo.getAttribute("iOpen") || g.kind === "log") geo.setAttribute("iHome", g.home);
     geo.instanceCount = g.count;
     geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0, -75), 400);
     g.geometries.set(style.name, geo);
@@ -320,6 +337,15 @@ export class StoneSet {
         a[o + 4] = a[o + 5] = a[o + 6] = 1;
         continue;
       }
+      if (g.kind === "rock") {
+        a.set([...boulderSize(this.layout, s), ...boulderPaint(s)], o);
+        continue;
+      }
+      if (g.kind === "log") {
+        const { ends, paint } = logPaint(this.layout, s);
+        a.set([s.hx, s.hy, s.hz, ends, ...paint], o);
+        continue;
+      }
       const through = deep.get(s.part);
       a[o] = through && s.hx > s.hz ? through - 0.012 : s.hx;
       a[o + 1] = s.hy;
@@ -328,7 +354,7 @@ export class StoneSet {
       a[o + 3] = g.kind === "stone" ? this.dressing.indoors[id] : 0;
       if (g.kind === "stone" || g.kind === "wedge") {
         // The brick castle's corners, string courses and battlements are dressed stone.
-        const brick = s.castle === 1 && !this.dressing.pale[id];
+        const brick = s.castle === 1 && !this.dressing.pale[id] && this.layout.forts[1] !== "cairn";
         const pal = brick ? [style.brick.color] : S.colors;
         // For the shader: brick or stone, whose castle (for its tint), and whether it is dressed.
         a[o + 7] = (brick ? 1 : 0) + (s.castle === 1 ? 2 : 0) + (this.dressing.pale[id] ? 4 : 0);
@@ -361,6 +387,7 @@ export class StoneSet {
   setStyle(style: StylePreset) {
     if (this.styleName === style.name) return;
     this.styleName = style.name;
+    this.style = style;
     for (const g of this.groups) {
       if (g.count === 0) continue;
       this.writeStyleData(g, style);
@@ -537,7 +564,7 @@ export class StoneSet {
       for (let k = 0; k < ids.length; k++) {
         const id = ids[k], a = this.groups[this.groupOf[id]].dynArray, o = this.slotOf[id] * 8;
         const dx = a[o] - x, dy = a[o + 1] - y, dz = a[o + 2] - z, hx = half[id * 3];
-        const e = r + (hx < 0 ? 0.9 : Math.hypot(hx, half[id * 3 + 1], half[id * 3 + 2]));
+        const e = r + (hx < 0 ? Math.sqrt(this.wedgePlanes[this.ringOf[id]].r2) : Math.hypot(hx, half[id * 3 + 1], half[id * 3 + 2]));
         if (dx * dx + dy * dy + dz * dz < e * e) out.push(id);
       }
     }
@@ -547,8 +574,6 @@ export class StoneSet {
   /** The same as `raycast`, against these stones only. */
   raycastAmong(ids: ArrayLike<number>, ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, maxT = Infinity): number {
     const half = this.half;
-    const P = this.wedgePlanes;
-    const wedgeR2 = 0.9 * 0.9;
     const L = this.local;
     let best = maxT;
     for (let k = 0; k < ids.length; k++) {
@@ -559,6 +584,7 @@ export class StoneSet {
       const px = a[o] - ox, py = a[o + 1] - oy, pz = a[o + 2] - oz;
       const hx = half[id * 3], hy = half[id * 3 + 1], hz = half[id * 3 + 2];
       const isWedge = hx < 0;
+      const { planes: P, r2: wedgeR2 } = this.wedgePlanes[this.ringOf[id]];
       const r2 = isWedge ? wedgeR2 : hx * hx + hy * hy + hz * hz;
       const tc = px * dx + py * dy + pz * dz;
       if (tc < -1) continue;
