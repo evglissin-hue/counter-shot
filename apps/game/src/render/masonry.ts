@@ -303,7 +303,8 @@ export function masonry(style: StylePreset, wedge: WedgeSpec, noise: THREE.Textu
   const alongU: N = select(onX, vec3(0, 0, 1), vec3(1, 0, 0)), alongV: N = select(onY, vec3(0, 0, 1), vec3(0, 1, 0));
   const isCut: N = brick.oneMinus().mul(old);
   const grain: N = vec2(dabs.g, dabs.b).sub(0.5).mul(mix(mix(float(0.55), float(1.05), rough), float(0.95), max(fresh, scar)));
-  const cant: N = mix(vec2(r1.sub(0.5), r3.sub(0.5)).mul(rough), vec2(chanceB.sub(0.5), chanceC.sub(0.5)).mul(0.8), brick).mul(old).mul(clear).mul(0.15);
+  const ofStone: N = vec2(r1.sub(0.5), r3.sub(0.5)).mul(rough), ofBrick: N = vec2(chanceB.sub(0.5), chanceC.sub(0.5)).mul(0.8);
+  const cant: N = mix(ofStone, ofBrick, brick).mul(old).mul(clear).mul(0.15);
   const bent: N = grain.mul(brick.mul(old).mul(0.6).oneMinus()).add(cant).add(lean.mul(slope).mul(isCut)).sub(hit.mul(scar).mul(0.8)).mul(hole.oneMinus()).mul(room.mul(-0.7).add(1));
   const lit: N = normalize(flat.add(alongU.mul(bent.x)).add(alongV.mul(bent.y)));
   mat.normalNode = normalize(transformDirection(qrot(q, lit), cameraViewMatrix));
