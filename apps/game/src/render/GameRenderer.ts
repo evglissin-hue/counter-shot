@@ -10,7 +10,7 @@ import * as THREE from "three/webgpu";
 import { float, uniform } from "three/tsl";
 import type { CastleLayout, Emplacement, RouteName, WeaponKind } from "@keepfall/content";
 import { EVENT_STRIDE, EventKind, PART_STRIDE, PROJECTILE_STRIDE, TERRAIN_GRID, TORN_TEAM, type FrameData, type TerrainPatch } from "@keepfall/sim";
-import { BRIDGES, CASTLE_SHAPE, isEngine, STREAM } from "@keepfall/content";
+import { CASTLE_SHAPE, isEngine, STREAM } from "@keepfall/content";
 import type { CameraPose, GameRendererApi, InsetPose, InsetRect, Listener, PathHit, Picture, QualityTier, RenderStats } from "./api";
 import { Burst, lieOfGround, type FlashLight } from "./bursts";
 import { BURSTS } from "./burstKinds";

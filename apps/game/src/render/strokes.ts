@@ -14,7 +14,7 @@ import { Pool } from "./pool";
 import { STROKES, type StrokeName } from "./strokeSheet";
 import { noAoNormal, type N } from "./tslUtils";
 
-export const MAX_STROKES = 420;
+const MAX_STROKES = 420;
 /** Columns across the sheet, and the first of the cells that hold blood. */
 const ACROSS = 8, ROPES = STROKES.rope.row * ACROSS + STROKES.rope.col;
 

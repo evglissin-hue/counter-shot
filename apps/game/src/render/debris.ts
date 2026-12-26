@@ -13,9 +13,9 @@ import { chipGeometry } from "./geometry";
 import { Pool } from "./pool";
 import { boxUV, qrot, type N } from "./tslUtils";
 
-export const MAX_DEBRIS = 1024;
+const MAX_DEBRIS = 1024;
 
-export interface Bit {
+interface Bit {
   /** Half its size along each of its own axes (m). */
   size: readonly [number, number, number];
   /** How it leaves (m/s), and when and at what height it lands. */

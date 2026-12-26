@@ -20,7 +20,7 @@ import { VOICES, blowSize, type Struck, type Voice } from "./voices";
 export type Bursts = Record<BurstName, Burst>;
 
 /** What a blow is made of (GameRenderer builds them), and what it asks of the world. */
-export interface Tools {
+interface Tools {
   bursts: Bursts;
   strokes: Strokes;
   debris: Debris;
@@ -243,7 +243,7 @@ export class Blows {
 }
 
 /** Each gun's own voice: its star, how long its fire is, how many tongues and how far apart they stand, its smoke, bank and ring, and the sparks of its wad. */
-export const GUNS: Partial<Record<WeaponKind, { star: number; fire: number; tongues: number; splay: number; smoke: number; bank: number; wreath: number; sparks: number }>> = {
+const GUNS: Partial<Record<WeaponKind, { star: number; fire: number; tongues: number; splay: number; smoke: number; bank: number; wreath: number; sparks: number }>> = {
   // One long tongue and a clean ring.
   longGun: { star: 0.5, fire: 1.15, tongues: 3, splay: 0.16, smoke: 1.05, bank: 1, wreath: 1, sparks: 12 },
   // Wider and dirtier: two balls and a chain come out of it.

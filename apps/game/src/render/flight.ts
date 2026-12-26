@@ -6,9 +6,9 @@
 import { exp, float, max, min, select, vec3 } from "three/tsl";
 import type { N } from "./tslUtils";
 
-export const GRAVITY = 9.81;
+const GRAVITY = 9.81;
 
-export interface Flight {
+interface Flight {
   at: N;
   /** Which way it goes now, m/s. */
   going: N;

@@ -10,7 +10,7 @@ import { flight } from "./flight";
 import { Pool } from "./pool";
 import { noAoNormal, type N } from "./tslUtils";
 
-export const MAX_SPARKS = 512;
+const MAX_SPARKS = 512;
 
 export class Sparks {
   readonly mesh: THREE.Mesh;
