@@ -6,16 +6,17 @@
 // hangs from the arm's end, upright.
 
 import * as THREE from "three/webgpu";
-import { vertexColor } from "three/tsl";
+import { normalLocal, positionLocal, texture, vertexColor } from "three/tsl";
 import { CATAPULT, foreOf, isEngine, TREBUCHET, type EngineKind } from "@keepfall/content";
 import { ENGINE_HEAP, ENGINE_STRIDE, EnginePhase, PROJECTILE_STRIDE, ProjectileKind } from "@keepfall/sim";
 import { applyCloudShadow } from "./clouds";
 import { ENGINE_SPLITS, WINCH_TURNS, wound } from "./crewLogic";
 import { alongTo, boulderGeometry, catapultGeos, GREAT_HEAP, rockMaterial, rubbleGeos, trebuchetGeos, type EngineGeos } from "./engineModel";
-import { grainRound, merge } from "./gunModel";
+import { grainRound, merge, paint, rod } from "./gunModel";
 import { newCrewInfo, type Guns } from "./guns";
 import { smooth01 } from "./recoilLogic";
 import { TEAM_RGB } from "./teams";
+import { boxUV } from "./tslUtils";
 
 const X_AXIS = new THREE.Vector3(1, 0, 0);
 /** Stones in flight or lying about at once: a trebuchet's, and a catapult's. */
@@ -156,7 +157,7 @@ export class EngineModels {
     applyCloudShadow(this.cloth, { snow: false, fire: 0.1 });
     this.leather = new THREE.MeshStandardNodeMaterial();
     this.leather.name = "engine-pouch";
-    this.leather.color = new THREE.Color(0x4a3524);
+    this.leather.colorNode = vertexColor().rgb.mul(texture(noise, boxUV(positionLocal, normalLocal).mul(1.4)).g.mul(0.7).add(0.6));
     this.leather.side = THREE.DoubleSide;
     this.leather.roughness = 0.95;
     applyCloudShadow(this.leather, { snow: false, fire: 0.1 });
@@ -298,11 +299,7 @@ export class EngineModels {
       sling.castShadow = true;
       sling.frustumCulled = false;
       frame.add(sling);
-      // Half a shell of hide about the stone, open towards the rope (+z, the way it is pulled).
-      const cap = new THREE.SphereGeometry(TREBUCHET.stone.radius * 1.05, 14, 6, 0, Math.PI * 2, Math.PI * 0.56, Math.PI * 0.44);
-      cap.rotateX(-Math.PI / 2);
-      cap.scale(0.78, 1, 1);
-      pouch = new THREE.Mesh(cap, this.leather);
+      pouch = new THREE.Mesh(pouchGeometry(TREBUCHET.stone.radius), this.leather);
       pouch.castShadow = true;
       frame.add(pouch);
     }
@@ -630,6 +627,23 @@ const _e = new THREE.Euler();
 
 /** How far a bent arm is off the straight, z metres along it (its short end and its iron hardly give). */
 const bent = (flex: number, z: number): number => (z < 0 ? flex * z * z * 0.01 : 0);
+
+/**
+ * What a great stone lies in, r its radius: a cradle of hide about the side it is flung by (-z, away from the rope), hemmed
+ * with cord, and a net of cords from the hem in to where the sling's two ropes meet (+z).
+ */
+function pouchGeometry(r: number): THREE.BufferGeometry {
+  const R = r * 1.09, hide = new THREE.SphereGeometry(R, 16, 6, 0, Math.PI * 2, Math.PI * 0.52, Math.PI * 0.48), HIDE = [0.058, 0.034, 0.019] as const, CORD = [0.4, 0.3, 0.16] as const;
+  hide.rotateX(Math.PI / 2);
+  const out = [paint(hide, ...HIDE)], hem = new THREE.TorusGeometry(R, 0.026, 5, 20);
+  hem.translate(0, 0, -R * 0.06);
+  out.push(paint(hem, ...CORD));
+  for (let k = 0; k < 8; k++) {
+    const a = ((k + 0.5) / 8) * Math.PI * 2, from = new THREE.Vector3(Math.cos(a) * R, Math.sin(a) * R, -R * 0.06), over = new THREE.Vector3(Math.cos(a) * R * 0.76, Math.sin(a) * R * 0.76, R * 0.7);
+    out.push(paint(rod(from, over, 0.017, 5), ...CORD), paint(rod(over, new THREE.Vector3(Math.sign(Math.cos(a)) * R * 0.44, 0, R * 1.6), 0.017, 5), ...CORD));
+  }
+  return merge(out)!;
+}
 
 /** A rope's rod, painted (the rope material wants a vertex colour, and to know how its strands lie; `len`: metres of rope its length stands for). */
 function ropePaint(g: THREE.BufferGeometry, len: number): THREE.BufferGeometry {

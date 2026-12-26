@@ -614,7 +614,7 @@ export function batteryGeos(h: number, out: number | null): { wood: Geo[]; iron:
       wood.push(dim(s, 0.8), dim(box(0.15, 0.95, 0.12, sx * (X + 0.02), y0 + 0.4, z0 - 0.02), 0.72));
       iron.push(box(0.17, 0.045, 0.19, sx * (X + 0.02), y1 - 0.03, z1));
     } else for (const z of [0.44, 1.02]) wood.push(dim(box(0.15, Math.max(0.05, h - 0.2), 0.15, sx * (X + 0.02), -0.2 - (h - 0.2) / 2, z), 0.78));
-    wood.push(...gabion(sx * X, -0.012, Z, sx > 0 ? 0.335 : 0.32, sx > 0 ? 0.5 : 0.545, sx > 0 ? 1 : 2));
+    wood.push(...gabion(sx * X, -0.012, Z, sx > 0 ? 0.335 : 0.32, sx > 0 ? 0.44 : 0.48, sx > 0 ? 1 : 2));
   }
   // The spare sponge lies along the deck's edge with its head out over the front, a coil of rope and a few balls by the other basket.
   const a = new THREE.Vector3(-0.93, 0.03, -1.15), b = new THREE.Vector3(-0.965, 0.045, 1.42);
