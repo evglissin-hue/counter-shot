@@ -281,7 +281,7 @@ export function log(style: StylePreset, noise: THREE.Texture): THREE.MeshStandar
   const thick: N = chance(17.9).mul(-0.07).add(1).mul(mix(float(1), float(0.16), head.mul(pointed)));
   const bend: N = vec2(fract(own.mul(53.1)), fract(own.mul(97.7))).sub(0.5).mul(waist).mul(pointed.oneMinus()).mul(0.07);
   const made: N = positionGeometry, b: N = vec3(made.x.mul(R.x).mul(thick).add(bend.x), along, made.z.mul(R.y).mul(thick).add(bend.y));
-  const n0: N = lay(normalGeometry.add(vec3(0, waist.add(head).mul(pointed).mul(step(abs(normalGeometry.y), 0.5)).mul(0.4), 0)));
+  const way: N = normalGeometry, cap: N = abs(way.y), n0: N = lay(way.add(vec3(0, waist.add(head).mul(pointed).mul(step(cap, 0.5)).mul(0.4), 0)));
   mat.positionNode = Fn(() => {
     normalLocal.assign(qrot(iQ, normalize(n0)));
     return qrot(iQ, lay(b)).add(iPS.xyz);
@@ -290,7 +290,7 @@ export function log(style: StylePreset, noise: THREE.Texture): THREE.MeshStandar
   const gap: N = varying(attribute("iOpen", "vec4"), "vLogO"), spot: N = varying(lay(b), "vLogP");
   // (An end that butts on the next log is in the dark: only one that sticks out, or was torn off, shows its cut.)
   const shows: N = max(max(step(0.001, abs(past)), step(127.5, iWear.x)), pointed);
-  const cut: N = varying(vec4(b.x, b.z, abs(normalGeometry.y).mul(shows.mul(0.3).add(0.7)), (attribute("iHome", "vec4") as N).z.add(lay(b).y)), "vLogE"), base: N = varying(iCol, "vLogC"), wear: N = varying(iWear, "vLogW");
+  const cut: N = varying(vec4(b.x, b.z, cap.mul(shows.mul(0.3).add(0.7)), (attribute("iHome", "vec4") as N).z.add(lay(b).y)), "vLogE"), base: N = varying(iCol, "vLogC"), wear: N = varying(iWear, "vLogW");
 
   // --- bark and wood -------------------------------------------------------------------------
   const seed: N = base.y, turn: N = run.x, at: N = run.y, V: N = cut.w, isEnd: N = step(0.5, cut.z), hewn: N = bit(floor(base.w.add(0.5)), POINTED).mul(smoothstep(0.5, 0.56, at.sub(run.z).add(1.02))).mul(isEnd.oneMinus());
