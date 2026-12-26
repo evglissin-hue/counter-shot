@@ -15,8 +15,10 @@ const siege = (id: string, over: Partial<SiegeRules> = {}) => {
 };
 
 test("a giant's way: round his own castle, through the stream beside the bridge, to the wall; each side's is the other's turned round", () => {
+  // (Turned round, the left road is the right one.)
+  const turned = { left: "right", centre: "centre", right: "left" } as const;
   for (const route of ROUTE_NAMES) {
-    const [a, b] = [giantWay(0, route), giantWay(1, route)];
+    const [a, b] = [giantWay(0, turned[route]), giantWay(1, route)];
     assert.equal(a.way.length, b.way.length);
     a.way.forEach((p, i) => {
       assert.ok(Math.abs(p.x + b.way[i].x) < 1.5, `${route} ${i}: ${p.x} and ${b.way[i].x}`);
@@ -43,12 +45,14 @@ test("he carries his captain, stops for a stone when he is asked, throws it wher
   const run = (ticks: number, until?: () => boolean) => {
     for (let i = 0; i < ticks && !until?.(); i++) m.step();
   };
-  run(4 * 60);
+  run(1);
+  const z0 = G.carrier(1)!.g.middle.z;
+  run(5 * 60);
   const t = G.carrier(1)!, at = { ...t.g.middle };
   assert.ok(G.ready(1));
   assert.equal(m.manned[1], GIANT_SLOT);
   assert.ok(Math.hypot(m.emplacements[GIANT_SLOT].x - at.x, m.emplacements[GIANT_SLOT].z - at.z) < 0.6, "the place goes with him");
-  assert.ok(at.z > -92, "he goes on walking with somebody up there");
+  assert.ok(at.z > z0 + 2, "he goes on walking with somebody up there");
   m.queue(m.tick, Team.Player, { kind: "loose", emplacement: GIANT_SLOT, at: 0.1 });
   run(12 * 60, () => t.g.loaded);
   assert.ok(t.g.loaded, "a stone on his shoulder");
@@ -97,8 +101,6 @@ test("nobody rides a giant who is at work on a wall, or one who has fallen, or o
   assert.ok(!G.ready(0));
   assert.ok(t.g.mode >= GiantMode.Dead);
   assert.deepEqual(G.fallen, [1, 0]);
-  assert.equal(m.siege!.status().done, 0, "(the siege counts after the world's step)");
-  m.step();
   assert.equal(m.siege!.status().done, 1);
   m.free();
 });

@@ -133,9 +133,8 @@ function clothMaterial(): THREE.MeshStandardNodeMaterial {
   const m = new THREE.MeshStandardNodeMaterial();
   m.name = "giant-cloth";
   m.side = THREE.DoubleSide;
-  const col: N = (vertexColor() as N).rgb.mul(0.8);
-  m.colorNode = col;
-  m.emissiveNode = col.mul(WEATHER.air).mul(0.1);
+  // (No light of its own: what shines by itself has not its lord's colour, which is the instance's.)
+  m.colorNode = (vertexColor() as N).rgb.mul(0.72);
   m.roughnessNode = float(0.95);
   m.metalness = 0;
   applyCloudShadow(m, { snow: true, fire: 0.12 });
