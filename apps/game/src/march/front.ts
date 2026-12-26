@@ -250,7 +250,9 @@ export class Front {
 
   /** What a page of a siege begins with: its number (or the day), and its lord's arms. */
   private head(s: MarchSiege | null, date: string | null): string {
-    return s ? `<p class="fp-num${date ? " fp-date" : ""}">${date ?? numeral(s.n)}${armsHtml(s.lord.name, s.lord.cloth)}</p>` : "";
+    // (--w: about how wide the numeral is, in ems: a long one is set smaller, so that the engraving beside it has its room.)
+    const wide = [...numeral(s?.n ?? 0)].reduce((w, c) => w + (c === "I" ? 0.4 : c === "V" ? 0.75 : 0.8), 0.2);
+    return s ? `<p class="fp-num${date ? " fp-date" : ""}" style="--w:${date ? 0.1 : wide.toFixed(2)}">${date ?? numeral(s.n)}${armsHtml(s.lord.name, s.lord.cloth)}</p>` : "";
   }
 
   brief(s: MarchSiege, m: March, today: TodayPage | null = null) {

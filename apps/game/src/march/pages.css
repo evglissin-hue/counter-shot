@@ -135,6 +135,7 @@ body.unlit .fp-proof { opacity: 0.8; }
 /* The lord's arms, coloured in by hand on the printed page. */
 .fp-num .arms { height: calc(64 * var(--u)); width: auto; mix-blend-mode: multiply; transform: rotate(-2.5deg); }
 .fp-brief .fp-head { margin-bottom: calc(12 * var(--u)); }
+.fp-brief .fp-num:not(.fp-date) { font-size: min(calc(104 * var(--u)), calc(236 * var(--u) / var(--w))); }
 .fp-brief .fp-head .vig { width: calc(206 * var(--u)); flex: none; margin: calc(-6 * var(--u)) calc(-8 * var(--u)) calc(-14 * var(--u)) 0; }
 .fp-sheet h2, .fp-card h2 { font: 400 calc(60 * var(--u))/0.98 var(--display); letter-spacing: -0.008em; text-wrap: balance; }
 .fp-lord { font-style: italic; color: var(--press-dim); font-size: max(16px, calc(20 * var(--u))); line-height: 1.25; }
@@ -300,7 +301,7 @@ body.unlit .fp-proof { opacity: 0.8; }
   /* (An order shows its three honours without a scroll: the plate says the rest.) */
   .fp-brief .fp-head { margin-bottom: 6px; }
   .fp-brief .fp-head .vig, .fp-brief .fp-lord, .fp-week { display: none; }
-  .fp-num { font-size: 40px; }
+  .fp-brief .fp-num:not(.fp-date) { font-size: 40px; }
   .fp-date { font-size: 24px; }
   .fp-num .arms { height: 34px; }
   .fp-sheet h2 { font-size: 34px; }
@@ -359,7 +360,7 @@ body.unlit .fp-proof { opacity: 0.8; }
   .fp-nav .big { padding: 14px 20px 17px; }
   .fp-nav span { font-size: min(15.5px, 3.95vw); }
   .fp-foot { margin-top: calc(20 * var(--u)) !important; justify-content: space-between; gap: 6px 14px; font-size: min(15.5px, 4vw); }
-  .fp-num { font-size: calc(76 * var(--u)); }
+  .fp-brief .fp-num:not(.fp-date) { font-size: min(calc(76 * var(--u)), calc((100vw - 48px - 212 * var(--u)) / var(--w))); }
   .fp-num .arms { height: calc(52 * var(--u)); }
   .fp-date { font-size: calc(36 * var(--u)); }
   .fp-brief .fp-head .vig { width: calc(146 * var(--u)); }
