@@ -116,7 +116,7 @@ test("a storm's meter goes back while the defenders are the more, but it is not 
 });
 
 test("sudden death doubles income and speeds up every reload", () => {
-  const m = new Match(R, layout, { seed: 3, barracks: false, suddenDeathTick: 600 });
+  const m = new Match(R, layout, { seed: 3, barracks: false, suddenDeathTick: 600, pay: false });
   m.queue(0, Team.Player, { kind: "man", emplacement: 0 });
   for (let i = 0; i < 300; i++) m.step();
   const g0 = m.gold[1];
