@@ -314,7 +314,7 @@ export class GameRenderer implements GameRendererApi {
     this.scene.add(this.trails.root);
     this.blink = new Blink(this.time);
     this.scene.add(this.blink.mesh);
-    this.minions = new Minions();
+    this.minions = new Minions(this.time);
     this.minions.onSettled = this.settledBody;
     this.scene.add(this.minions.root);
     this.guns = new Guns(this.noise);
@@ -322,7 +322,7 @@ export class GameRenderer implements GameRendererApi {
     this.scene.add(this.guns.root);
     this.engines = new EngineModels(this.noise, this.guns.mats);
     this.scene.add(this.engines.root);
-    this.crews = new Crews();
+    this.crews = new Crews(this.minions.figures);
     this.scene.add(this.crews.root);
     this.decals = new Decals(this.time, this.noise);
     this.scene.add(this.decals.mesh);
@@ -2002,7 +2002,7 @@ export class GameRenderer implements GameRendererApi {
     this.clear.update(cam);
     this.mortarAim.update(cam);
     this.chalk.face(cam);
-    this.minions.step(dt, (x, z) => this.terrain.heightAt(x, z), cam);
+    this.minions.step(dt, (x, z) => this.terrain.heightAt(x, z), cam, this.insetPose);
     this.blood.step(this.now, this.stumpOf);
     this.decals.follow(this.stones, this.now);
     this.sky.follow(cam);
@@ -2298,6 +2298,7 @@ export class GameRenderer implements GameRendererApi {
       this.scene.add(l);
       this.scene.add(l.target);
     }
+    this.minions.setTier(this.tier);
     this.scatter.setHalfDensity(t.halfTrees);
     this.grass.setEnabled(t.tufts);
     this.meadow.setShare(t.meadow);

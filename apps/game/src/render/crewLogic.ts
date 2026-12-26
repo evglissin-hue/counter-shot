@@ -212,10 +212,17 @@ export interface Figure {
   carry: number;
   cp: V3;
   glow: number;
+  /** His walk between two places: which way he goes (the gun's frame), how much he is walking (0 stands, 1 in his stride), how many strides he has made, and how long they are (m). */
+  way: number;
+  pace: number;
+  strides: number;
+  long: number;
+  /** His hands over his ears (0 to 1): he waits for the shot like that, and keeps them there till it has gone. */
+  ears: number;
 }
 
 export function newFigure(): Figure {
-  return { role: 0, px: 0, pz: 0, py: 0, face: 0, lean: 0, crouch: 0, stride: 0, hw: 0, hl: [0, 0, 0], hr: [0, 0, 0], tool: 0, ta: [0, 0, 0], tb: [0, 0, 0], carry: 0, cp: [0, 0, 0], glow: 0 };
+  return { role: 0, px: 0, pz: 0, py: 0, face: 0, lean: 0, crouch: 0, stride: 0, hw: 0, hl: [0, 0, 0], hr: [0, 0, 0], tool: 0, ta: [0, 0, 0], tb: [0, 0, 0], carry: 0, cp: [0, 0, 0], glow: 0, way: 0, pace: 0, strides: 0, long: 1, ears: 0 };
 }
 
 export function newFigures(n = CREW_MEN): Figure[] {
@@ -231,6 +238,7 @@ function reset(f: Figure, role: number) {
   f.crouch = 0;
   f.stride = 0;
   f.lean = 0;
+  f.pace = f.strides = f.ears = 0;
   for (const v of [f.hl, f.hr, f.ta, f.tb, f.cp]) set3(v, 0, 0, 0);
 }
 
@@ -267,6 +275,15 @@ function track(keys: readonly Key[], s: number, f: Figure, lift: number) {
   f.py = lift * lerp(a[3], b[3], u);
   f.face = lerp(a[4], b[4], u);
   f.lean = lerp(a[5], b[5], u);
+  const dx = b[1] - a[1], dz = b[2] - a[2], far = Math.hypot(dx, dz);
+  if (far > 0.1) {
+    // He sets off and comes to a stand with both feet under him: a whole number of strides from place to place.
+    const t = b[0] > a[0] ? clamp01((s - a[0]) / (b[0] - a[0])) : 1, n = Math.max(1, Math.round(far / 1.15));
+    f.way = Math.atan2(dx, dz);
+    f.pace = Math.min(1, 6 * t * (1 - t)) * Math.min(1, far / 0.4);
+    f.strides = n * u;
+    f.long = far / n;
+  }
   if (posing) clearOfSight(posing, f);
 }
 
@@ -401,6 +418,11 @@ function gunnerMatch(f: Figure, g: CrewGun) {
   const touch = g.age < 0.5 ? 1 - sm((g.age - 0.08) / 0.4) : 0;
   const ready = 0.55 * sm((g.stage - 0.9) / 0.1);
   linstock(f, g, Math.max(touch, ready));
+}
+
+/** The gunner's mate has his fingers in his ears from when the gun is ready until its thunder has gone by. */
+function deaf(f: Figure, g: CrewGun) {
+  f.ears = Math.max(sm((g.stage - 0.97) / 0.03), g.age < 0 ? 0 : 1 - sm((g.age - 0.7) / 0.5)) * (1 - f.pace);
 }
 
 /** The flinch of the shot: the men lean away and crouch a little as it fires. */
@@ -548,6 +570,7 @@ function longTwo(g: CrewGun, out: Figure[]) {
     else if (inWin(s, 0.14, 0.3)) hold(f, CARTRIDGE);
     else if (inWin(s, 0.3, 0.34)) putIn(f, g, (s - 0.3) / 0.04, CARTRIDGE);
     else if (pushing) pushCheek(f, g, 1, pushZ);
+    else deaf(f, g);
     flinch(f, g, 0.25);
   }
 }
@@ -736,6 +759,7 @@ function mortarCrew(g: CrewGun, out: Figure[], men: number) {
     if (inWin(s, 0.3, 0.36)) fetch(f, P.box, g.propTurn, (s - 0.3) / 0.06, CARTRIDGE);
     else if (inWin(s, 0.36, 0.41)) hold(f, CARTRIDGE);
     else if (inWin(s, 0.41, 0.48)) putIn(f, g, (s - 0.41) / 0.07, CARTRIDGE);
+    else deaf(f, g);
     flinch(f, g, 0.25);
   }
   // The shell between the two: lifted from the crate (0.55 to 0.62), carried (to 0.7), raised into the muzzle (to 0.78).
@@ -798,7 +822,7 @@ function swivelCrew(g: CrewGun, out: Figure[], men: number) {
     l.lean = 0.3;
     turned(0.3, -0.3 - g.slide - 0.08 * k, g.turn, _p);
     bothHands(l, _p[0], g.drop + 0.02, _p[1], 0.08);
-  }
+  } else deaf(l, g);
   flinch(l, g, 0.25);
 }
 
