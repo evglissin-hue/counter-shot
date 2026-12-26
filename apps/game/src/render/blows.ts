@@ -154,7 +154,8 @@ export class Blows {
     const axis = UP.clone();
     this.sparks(now, dice, x, y + 0.4, z, axis, Math.round(22 + 16 * k), 9 + 7 * k, 1, 0.016);
     if (wet) return;
-    _t.setHex(v.stroke);
+    // (What powder throws is blackened by it.)
+    _t.setHex(v.stroke).multiplyScalar(of === "earth" ? 1 : 0.6);
     if (tint) _t.multiply(tint);
     const stroke = { kind: v.as, drag: 6.5, fall: v.fall * 0.8, foot: 0.22, colour: _t, wind: 0.25, floor: g - 0.05 };
     this.fan(now, dice, x, y + 0.2, z, axis, 15, 0.05, 0.8, stroke, r * 2.05, r * 0.55, 1.35);

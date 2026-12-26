@@ -80,7 +80,7 @@ export class Strokes {
     const uv: N = varying(vec2(q.x.mul(2), q.y.add(0.5)), "vStUv"), vAge: N = varying(vec2(age, E.y), "vStAge");
     const seen: N = cameraViewMatrix.mul(vec4(side, 0)).xy, turn: N = varying(seen.div(max(seen.length(), 0.001)), "vStTurn");
     const colour: N = varying(D, "vStColour");
-    const vA: N = varying(smoothstep(0, 0.03, t).mul(float(1).sub(smoothstep(0.7, 1, age))).mul(clear ? clear.fade(p) : 1), "vStA");
+    const vA: N = varying(smoothstep(0, 0.03, t).mul(float(1).sub(smoothstep(0.5, 1, age))).mul(clear ? clear.fade(p) : 1), "vStA");
     const near: N = flash ? varying(flash.at(mid), "vStFlash") : float(0);
     const sun: N = normalize(cameraViewMatrix.mul(vec4(sunDir, 0)).xyz);
     const b = strokeBillow(cell, uv.x, uv.y, turn, vAge.y, smoothstep(0.1, 1, vAge.x));

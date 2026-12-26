@@ -63,8 +63,8 @@ export function strokeBillow(cell: N, x: N, y: N, turn: N, side: N, worn: N): Bi
   const s: N = strokeAt(cell, x.mul(side), y);
   const nx: N = s.r.mul(2).sub(1).mul(side), ny: N = s.g.mul(2).sub(1);
   const normal: N = vec3(nx.mul(turn.x).sub(ny.mul(turn.y)), nx.mul(turn.y).add(ny.mul(turn.x)), sqrt(max(float(1).sub(nx.mul(nx)).sub(ny.mul(ny)), 0)));
-  const cut: N = worn.mul(0.84).add(0.06);
-  return { normal, light: s.b, body: smoothstep(cut, cut.add(0.3), s.a) };
+  const cut: N = worn.mul(0.62).add(0.05);
+  return { normal, light: s.b, body: smoothstep(cut, cut.add(worn.mul(0.36).add(0.26)), s.a) };
 }
 
 /**

@@ -5,6 +5,7 @@
 import * as THREE from "three/webgpu";
 import { Fn, abs, color, dot, float, normalView, positionGeometry, pow, smoothstep, texture, uniform, uv, vec2, vec3, vec4 } from "three/tsl";
 import { noAoNormal, type N } from "./tslUtils";
+import { WEATHER } from "./weather";
 
 const POOL = 4;
 const SPHERE_LIFE = 0.14;
@@ -61,7 +62,7 @@ export class Shock {
       rm.polygonOffsetFactor = -3;
       rm.polygonOffsetUnits = -3;
       // A dusty band, thick at its leading edge and torn by noise.
-      rm.colorNode = vec4(color(0x8c7f6c), 1.0);
+      rm.colorNode = vec4(color(0x9c8d76).mul(WEATHER.air), 1.0);
       rm.opacityNode = Fn(() => {
         const p: N = positionGeometry;
         const r: N = vec2(p.x, p.z).length();
