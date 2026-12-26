@@ -581,7 +581,7 @@ body.touch .gt-n { display: none; }
   .field:not(.at-table) .f-voice { position: absolute; left: 50%; top: calc(62px + var(--safe-t)); transform: translateX(-50%); width: min(520px, 62vw); }
   .field:not(.at-table) .f-top { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 6px 22px; width: max-content; max-width: 68vw; }
   .f-seals, .f-top .storm, .f-top .netline { flex: 0 0 100%; justify-content: center; text-align: center; }
-  .f-keeps ~ .f-order { font-size: 19px; }
+  .f-keeps:not([hidden]) ~ .f-order { font-size: 19px; }
   .field:not(.at-table) .f-hint { position: absolute; left: 50%; bottom: calc(80px + var(--safe-b)); transform: translateX(-50%); white-space: nowrap; }
   .field:not(.at-table) .f-rack { position: absolute; left: 50%; bottom: calc(24px + var(--safe-b)); transform: translateX(-50%); }
   @keyframes say { from { opacity: 0; } }
