@@ -5,7 +5,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import RD from "@dimforge/rapier3d-deterministic-compat";
-import { AI_LEVELS, buildLayout, crewPostXZ, GAME_LAYOUT, HOUSEHOLD, SLOTS_PER_CASTLE, StationKind, type AiName } from "@keepfall/content";
+import { AI_LEVELS, type AiName, buildLayout, crewPostXZ, GAME_LAYOUT, HILL_SLOT, HOUSEHOLD, SLOTS_PER_CASTLE, StationKind } from "@keepfall/content";
 import { isWorker, MinionState, type Household, type Rapier } from "@keepfall/sim";
 import { firstSlot, Match, Team, type MatchInput } from "@keepfall/rules";
 import { AiPlayer, standing } from "@keepfall/ai";
@@ -37,9 +37,10 @@ const lose = (h: Household, team: number, kind: StationKind, index: number, seat
   (h as unknown as Priv).lose(si, seat, 0);
 };
 const station = (h: Household, team: number, kind: StationKind, index: number) => h.stations.find((s) => s.team === team && s.kind === kind && s.index === index)!;
+/** The guns a castle's own household serves (the one on its hill has men of its own). */
 const armed = (m: Match, team: number) => {
   const out = [];
-  for (let i = firstSlot(team); i < firstSlot(team) + SLOTS_PER_CASTLE; i++) if (!m.emplacements[i].empty) out.push(m.emplacements[i]);
+  for (let i = firstSlot(team); i < firstSlot(team) + SLOTS_PER_CASTLE; i++) if (!m.emplacements[i].empty && i % SLOTS_PER_CASTLE !== HILL_SLOT) out.push(m.emplacements[i]);
   return out;
 };
 /** A crew's shots (both men), to give a gun a skill level. */
