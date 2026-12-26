@@ -5,12 +5,12 @@
 // drawn as great stones and logs are (greatStones.ts), only smaller.
 
 import * as THREE from "three/webgpu";
-import { CASTLE_SHAPE, wedgeOf, type CastleLayout, type Stone } from "@keepfall/content";
+import { CASTLE_SHAPE, wedgeOf, type CastleLayout } from "@keepfall/content";
 import { ROPED, boulderGeometry, boulderPaint, logGeometry } from "./greatStones";
 import { Riders, type Rider } from "./riders";
 import { faceOf, onFace, outOf } from "./trims";
 
-export interface GreatRider extends Rider {
+interface GreatRider extends Rider {
   hx: number;
   hy: number;
   hz: number;

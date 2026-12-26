@@ -77,8 +77,10 @@ export function boulderSize(layout: CastleLayout, s: Stone): [number, number, nu
 const STANDING = 2;
 /** Which of its faces look out of the wall: those along its own z, those along its x, or all four. */
 const LOOKS = { z: 0, x: 4, all: 8 } as const;
-/** A log's head is hewn to a point; it is lashed on with rope. */
-export const POINTED = 2, ROPED = 4;
+/** A log's head is hewn to a point. */
+const POINTED = 2;
+/** It is lashed on with rope. */
+export const ROPED = 4;
 
 /** What a great stone's instance says besides: its colour, and castle, stance and faces in one number. */
 export function boulderPaint(s: Stone): [number, number, number, number] {
