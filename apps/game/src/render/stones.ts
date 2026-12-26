@@ -23,6 +23,9 @@ import { TrimMesh } from "./trimMesh";
 import { castleTrims } from "./trims";
 import { FACE_LOOSE } from "./wearLogic";
 
+/** Added to a stone's faces where the walls are drawn: the rubble has it, so the wall leaves it out (masonry.ts). */
+const ELSEWHERE = 256;
+
 const KINDS: GroupKind[] = ["stone", "wedge", "wood", "plaster", "roof", "pole", "iron"];
 
 function kindOf(s: Stone): GroupKind {
@@ -414,7 +417,7 @@ export class StoneSet {
     const k = s * 4;
     const drawnThere = this.breakUp(id, g, s, faces >= FACE_LOOSE || (faces & this.ends[id]) !== 0);
     if (drawnThere) this.rubble.setWear(id, faces, soot, crack, dust);
-    a[k] = (faces % FACE_LOOSE) + (drawnThere ? FACE_LOOSE : 0);
+    a[k] = faces + (drawnThere ? ELSEWHERE : 0);
     a[k + 1] = soot;
     a[k + 2] = crack;
     a[k + 3] = dust;
@@ -468,10 +471,18 @@ export class StoneSet {
     return out;
   }
 
-  /** Keyframe (S3): every stone back as built, then the captured ones put where they were. */
+  /** Keyframe (S3): every stone back as built, then the captured ones put where they were, and what is broken of them drawn broken again. */
   restoreMoved(moved: Float32Array) {
     this.resetStones();
     this.updateBodies(moved, moved.length / 8);
+    // (By the wear they have: it may have been put back before them, for a keyframe lays its stones twice.)
+    for (const g of this.groups) {
+      if (g.kind !== "stone" && g.kind !== "wedge") continue;
+      for (let i = 0; i < g.count; i++) {
+        const [faces, soot, crack, dust] = g.wearArray.subarray(i * 4, i * 4 + 4);
+        if (faces > 0) this.setWear(g.ids[i], faces % ELSEWHERE, soot, crack, dust);
+      }
+    }
   }
 
   /** Push the touched instance ranges to the GPU (once per frame). */

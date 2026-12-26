@@ -481,6 +481,8 @@ export class GameRenderer implements GameRendererApi {
         },
         apply: (st, now) => {
           this.stones?.restoreMoved(st.moved);
+          // (The banners hang at once as those stones let them.)
+          if (this.stones) this.hangings?.update(this.stones, 1);
           // The trickle memory starts again: the same frames from here shed the same dust.
           this.prevTick.fill(-1);
           this.prevPos.fill(0);
