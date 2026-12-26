@@ -1,14 +1,13 @@
-// The geometry and materials of the guns (look round L1): cast bronze barrels turned from a profile, iron mortars and
-// swivels, worn carriages, breeching ropes, garlands of shot, powder boxes with their kegs and a linstock in its tub.
-// Pieces are built small and merged per material, so a gun is a handful of draws. Render only.
+// The geometry of the guns (look round L1): cast bronze barrels turned from a profile, iron mortars and swivels, worn
+// carriages, breeching ropes, garlands of shot, powder boxes with their kegs and a linstock in its tub. Pieces are built
+// small and merged per material (gunMaterials.ts), so a gun is a handful of draws. The gun you sit behind is made finer
+// (gunFine.ts). Render only.
 
 import * as THREE from "three/webgpu";
-import { atan, attribute, cameraPosition, clamp, color, float, fract, max, mix, normalWorld, positionLocal, positionWorld, pow, smoothstep, sqrt, step, texture, uv, varying, vec2, vec3, vertexColor } from "three/tsl";
-import { armsRelief } from "./heraldry";
-import { bumpNormal, noAoNormal, type N } from "./tslUtils";
-import { applyCloudShadow } from "./clouds";
-import { WEATHER } from "./weather";
+import { float, smoothstep, uv, vec3 } from "three/tsl";
+import { noAoNormal, type N } from "./tslUtils";
 import { mergeGeometries } from "./geometry";
+import { DECO, STUFF } from "./gunMaterials";
 
 type Geo = THREE.BufferGeometry;
 
@@ -17,10 +16,11 @@ export const RADIAL = 18;
 
 // --- geometry helpers --------------------------------------------------------------------------
 
-/** Position, normal and a vertex colour (white unless painted): what every gun piece carries, so any may merge with any. */
+/** Position, normal, a vertex colour (white unless painted) and how its grain lies: what every gun piece carries, so any may merge with any. */
 export function prep(g: Geo): Geo {
   if (g.attributes.uv) g.deleteAttribute("uv");
   if (!g.attributes.color) paint(g, 1, 1, 1);
+  if (!g.attributes.aGrain) g.setAttribute("aGrain", new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 4), 4));
   return g;
 }
 
@@ -40,21 +40,106 @@ export function merge(list: Geo[]): Geo | null {
   return mergeGeometries(
     list.map((g) => {
       const p = prep(g);
-      if (cast && !p.attributes.aDeco) p.setAttribute("aDeco", new THREE.BufferAttribute(new Float32Array(p.attributes.position.count * 2), 2));
+      if (cast && !p.attributes.aDeco) p.setAttribute("aDeco", new THREE.BufferAttribute(new Float32Array(p.attributes.position.count * 3), 3));
       return p;
     }),
   );
 }
 
+/** A number of its own (0..1) for a piece, by its measures and place: no two timbers have the same grain. */
+const own = (...k: number[]): number => {
+  let h = 0;
+  for (const v of k) h = Math.sin(h * 57.31 + v * 127.1 + 3.7) * 43758.5453 % 1;
+  return h - Math.floor(h);
+};
+
+/** Lay a timber's grain along one of its axes (0 x, 1 y, 2 z), as it is before it is turned: the faces across that axis are its sawn ends. */
+export function grain(g: Geo, axis: 0 | 1 | 2, piece: number): Geo {
+  const p = g.attributes.position, n = g.attributes.normal, a = new Float32Array(p.count * 4);
+  const at = (q: typeof p, i: number, k: number) => (k === 0 ? q.getX(i) : k === 1 ? q.getY(i) : q.getZ(i));
+  const b = (axis + 1) % 3, c = (axis + 2) % 3;
+  for (let i = 0; i < p.count; i++) {
+    const nb = at(n, i, b), nc = at(n, i, c), end = Math.abs(at(n, i, axis)) > 0.75;
+    // Round the timber the grain runs on from face to face, each a piece further on.
+    a.set(end ? [at(p, i, b), at(p, i, c), piece, STUFF.end] : [at(p, i, axis), (Math.abs(nb) > Math.abs(nc) ? at(p, i, c) + (nb > 0 ? 0.31 : 0.83) : at(p, i, b) + (nc > 0 ? 0 : 0.57)), piece, STUFF.side], i * 4);
+  }
+  g.setAttribute("aGrain", new THREE.BufferAttribute(a, 4));
+  return g;
+}
+/** The same for something round whose uv runs about it (u) and along it (v), `len` long and r across: a pole, a rope (kind: how it is drawn). */
+export function grainRound(g: Geo, len: number, r: number, piece: number, turned = false): Geo {
+  const uvs = g.attributes.uv, n = g.attributes.position.count, a = new Float32Array(n * 4);
+  for (let i = 0; i < n; i++) {
+    const u = uvs ? uvs.getX(i) : 0, v = uvs ? uvs.getY(i) : 0;
+    a.set([(turned ? u : v) * len + 0.01, r > 0 ? (turned ? v : u) * Math.PI * 2 * r : (turned ? v : u), piece, STUFF.side], i * 4);
+  }
+  g.setAttribute("aGrain", new THREE.BufferAttribute(a, 4));
+  return g;
+}
+
 export function box(w: number, h: number, d: number, x: number, y: number, z: number, ry = 0): Geo {
-  const g = new THREE.BoxGeometry(w, h, d);
+  const g = grain(new THREE.BoxGeometry(w, h, d), w >= h && w >= d ? 0 : h >= d ? 1 : 2, own(w, h, d, x, y, z));
+  if (ry) g.rotateY(ry);
+  g.translate(x, y, z);
+  return g;
+}
+
+/** A timber with its edges taken off, as every worn one has: `cut` m wide, and pale where it is worn (`edge`: how light). */
+export function block(w: number, h: number, d: number, x: number, y: number, z: number, cut = 0.009, edge = 1.3, ry = 0): Geo {
+  const X = w / 2, Y = h / 2, Z = d / 2, c = Math.min(cut, X * 0.4, Y * 0.4, Z * 0.4);
+  const pos: number[] = [], nor: number[] = [], col: number[] = [], idx: number[] = [];
+  const quad = (p: number[][], n: number[], t: number) => {
+    const o = pos.length / 3;
+    for (const q of p) {
+      pos.push(...q);
+      nor.push(...n);
+      col.push(t, t, t);
+    }
+    idx.push(o, o + 1, o + 2);
+    if (p.length > 3) idx.push(o, o + 2, o + 3);
+  };
+  // Each face pulled in from its edges, a slope along each edge, a small triangle on each corner. (Points of a face go round it as seen from outside.)
+  const H = [X, Y, Z], put = (k: number, a: number, i: number, u: number, j: number, v: number) => {
+    const q = [0, 0, 0];
+    q[k] = a;
+    q[i] = u;
+    q[j] = v;
+    return q;
+  };
+  for (let k = 0; k < 3; k++) {
+    const i = (k + 1) % 3, j = (k + 2) % 3;
+    for (const s of [-1, 1]) {
+      const n = [0, 0, 0], a = H[i] - c, b = H[j] - c;
+      n[k] = s;
+      const f = [put(k, s * H[k], i, -a, j, -b), put(k, s * H[k], i, a, j, -b), put(k, s * H[k], i, a, j, b), put(k, s * H[k], i, -a, j, b)];
+      quad(s > 0 ? f : f.reverse(), n, 1);
+    }
+    // The four edges along axis k.
+    for (const s of [-1, 1]) for (const t of [-1, 1]) {
+      const n = [0, 0, 0], L = H[k] - c;
+      n[i] = s * Math.SQRT1_2;
+      n[j] = t * Math.SQRT1_2;
+      const e = [put(k, -L, i, s * H[i], j, t * (H[j] - c)), put(k, L, i, s * H[i], j, t * (H[j] - c)), put(k, L, i, s * (H[i] - c), j, t * H[j]), put(k, -L, i, s * (H[i] - c), j, t * H[j])];
+      quad(s * t > 0 ? e.reverse() : e, n, edge);
+    }
+  }
+  for (const sx of [-1, 1]) for (const sy of [-1, 1]) for (const sz of [-1, 1]) {
+    const q = 1 / Math.sqrt(3), t = [[sx * X, sy * (Y - c), sz * (Z - c)], [sx * (X - c), sy * Y, sz * (Z - c)], [sx * (X - c), sy * (Y - c), sz * Z]];
+    quad(sx * sy * sz > 0 ? t : t.reverse(), [sx * q, sy * q, sz * q], edge);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3));
+  g.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
+  g.setIndex(idx);
+  grain(g, w >= h && w >= d ? 0 : h >= d ? 1 : 2, own(w, h, d, x, y, z));
   if (ry) g.rotateY(ry);
   g.translate(x, y, z);
   return g;
 }
 
 export function cyl(r0: number, r1: number, h: number, seg: number, x: number, y: number, z: number, open = false): Geo {
-  const g = new THREE.CylinderGeometry(r1, r0, h, seg, 1, open);
+  const g = grainRound(new THREE.CylinderGeometry(r1, r0, h, seg, 1, open), h, r0, own(r0, h, x, y, z));
   g.translate(x, y, z);
   return g;
 }
@@ -69,7 +154,7 @@ export function ball(r: number, x: number, y: number, z: number, seg = 10): Geo 
 export function rod(a: THREE.Vector3, b: THREE.Vector3, r: number, seg = 6): Geo {
   const d = new THREE.Vector3().subVectors(b, a);
   const len = Math.max(1e-4, d.length());
-  const g = new THREE.CylinderGeometry(r, r, len, seg, 1);
+  const g = grainRound(new THREE.CylinderGeometry(r, r, len, seg, 1), len, r, own(a.x, a.y, b.z, r));
   g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(Y, d.multiplyScalar(1 / len)));
   g.translate((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2);
   return g;
@@ -84,24 +169,24 @@ function tyre(r: number, w: number, x: number, y: number, z: number): Geo {
 }
 
 function truck(r: number, w: number, x: number, y: number, z: number): Geo {
-  const g = new THREE.CylinderGeometry(r - 0.004, r - 0.004, w, 14, 1);
+  const g = grain(new THREE.CylinderGeometry(r - 0.004, r - 0.004, w, 14, 1), 1, own(r, w, x, y, z));
   g.rotateZ(Math.PI / 2);
   g.translate(x, y, z);
   return g;
 }
 
 /** One point of a turned profile: its radius and z, how light its metal is (rubbed bright on a ring's crest, dark in a groove), and what is cast there. */
-interface Turn {
+export interface Turn {
   r: number;
   z: number;
   tone: number;
-  /** How far through a band of ornament it is (0 to 1), and which: 0 none, 1 leaves, 2 the arms. */
+  /** How far through a band of ornament it is (0 to 1), and which (DECO). */
   v: number;
   deco: number;
 }
 
-/** A turned shape about +Z. Where the profile bends sharply its edge is sharp; elsewhere it is smooth. */
-function turned(points: Turn[], seg: number): Geo {
+/** A turned shape about +Z. Where the profile bends sharply its edge is sharp; elsewhere it is smooth. `soot`: how much of the powder's black each place takes. */
+export function turned(points: Turn[], seg: number, soot: (x: number, y: number, z: number) => number = () => 0): Geo {
   const pos: number[] = [], nor: number[] = [], col: number[] = [], deco: number[] = [], idx: number[] = [];
   const n = points.length;
   /** Each length's own way out, as (radial, z). */
@@ -116,7 +201,7 @@ function turned(points: Turn[], seg: number): Geo {
       pos.push(x * r, y * r, p.z);
       nor.push(x * nr, y * nr, nz);
       col.push(p.tone, p.tone, p.tone);
-      deco.push(p.v, p.deco);
+      deco.push(p.v, p.deco, soot(x * r, y * r, p.z));
     }
     return at;
   };
@@ -138,19 +223,24 @@ function turned(points: Turn[], seg: number): Geo {
   g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3));
   g.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
-  g.setAttribute("aDeco", new THREE.Float32BufferAttribute(deco, 2));
+  g.setAttribute("aDeco", new THREE.Float32BufferAttribute(deco, 3));
   g.setIndex(idx);
   return g;
 }
 
-/** A shape in (z, y) extruded across x (centred on x0, thickness t). */
-function profileExtrude(points: Array<[number, number]>, t: number, x0: number): Geo {
+/** A shape in (z, y) extruded across x (centred on x0, thickness t), its grain along z. `cut`: how far its edges are taken off (0: sharp), and they are worn pale. */
+export function profileExtrude(points: Array<[number, number]>, t: number, x0: number, cut = 0): Geo {
   const s = new THREE.Shape(points.map(([z, y]) => new THREE.Vector2(z, y)));
-  const g = new THREE.ExtrudeGeometry(s, { depth: t, bevelEnabled: false, steps: 1 });
+  const g = new THREE.ExtrudeGeometry(s, cut > 0 ? { depth: t - 2 * cut, bevelEnabled: true, bevelThickness: cut, bevelSize: cut, bevelOffset: -cut, bevelSegments: 1, steps: 1 } : { depth: t, bevelEnabled: false, steps: 1 });
   // Shape x -> world z, shape y -> world y, depth -> world x.
   g.rotateY(-Math.PI / 2);
-  g.translate(x0 + t / 2, 0, 0);
-  return g;
+  g.translate(x0 + t / 2 - cut, 0, 0);
+  if (cut > 0) {
+    const n = g.attributes.normal, col = new Float32Array(n.count * 3);
+    for (let i = 0; i < n.count; i++) col.fill(Math.abs(n.getX(i)) > 0.2 && Math.abs(n.getX(i)) < 0.95 ? 1.3 : 1, i * 3, i * 3 + 3);
+    g.setAttribute("color", new THREE.BufferAttribute(col, 3));
+  }
+  return grain(g, 2, own(x0, t, points.length));
 }
 
 // --- the cast barrel ---------------------------------------------------------------------------
@@ -171,7 +261,7 @@ export function boreRadius(s: BarrelSpec): number {
 }
 
 /** Adds points to a profile. */
-class Profile {
+export class Profile {
   readonly pts: Turn[] = [];
   at(r: number, z: number, tone = 1): this {
     this.pts.push({ r, z, tone, v: 0, deco: 0 });
@@ -187,8 +277,8 @@ class Profile {
     return this.at(r * 0.985, z + w * 1.25, 0.5);
   }
   /** A length from (r0, z0) to (r1, z1) with ornament cast in it. */
-  band(kind: 1 | 2, r0: number, z0: number, r1: number, z1: number): this {
-    this.pts.push({ r: r0, z: z0, tone: 1, v: 0, deco: kind }, { r: r1, z: z1, tone: 1, v: 1, deco: kind });
+  band(kind: number, r0: number, z0: number, r1: number, z1: number, rows = 1): this {
+    for (let i = 0; i <= rows; i++) this.pts.push({ r: r0 + ((r1 - r0) * i) / rows, z: z0 + ((z1 - z0) * i) / rows, tone: 1, v: i / rows, deco: kind });
     return this;
   }
 }
@@ -208,16 +298,16 @@ function gunProfile(s: BarrelSpec): Turn[] {
   // The vent field, and a band of leaves before the first reinforce.
   const v1 = Math.min(z0 + 0.36 * k, Z(0.16)), v2 = v1 + 0.15 * k;
   p.at(r0 * 0.975, v1 - 0.03 * k).ring(v1, r0 * 0.965, 0.013 * k, r0 * 0.045);
-  p.band(1, r0 * 0.965, v1 + 0.02 * k, r0 * 0.955, v2).ring(v2 + 0.02 * k, r0 * 0.95, 0.01 * k, r0 * 0.035);
+  p.band(DECO.leaves, r0 * 0.965, v1 + 0.02 * k, r0 * 0.955, v2).ring(v2 + 0.02 * k, r0 * 0.95, 0.01 * k, r0 * 0.035);
   p.at(r0 * 0.93, Z(0.285));
   p.ring(Z(0.293), r0 * 0.93, 0.012, r0 * 0.05).at(r0 * 1.0, Z(0.301), 1.2).at(r0 * 1.0, Z(0.326), 1.15).at(r0 * 0.9, Z(0.331), 0.7).ring(Z(0.338), r0 * 0.85, 0.012, r0 * 0.05);
   // The second reinforce, with the arms on top of it, and its ring.
   const a0 = Z(0.455), a1 = Math.min(Z(0.555), a0 + 0.42);
-  p.at(r0 * 0.835, Z(0.352)).at(r0 * 0.798, a0 - 0.004).band(2, r0 * 0.798, a0, r0 * 0.768, a1).at(r0 * 0.767, a1 + 0.003);
+  p.at(r0 * 0.835, Z(0.352)).at(r0 * 0.798, a0 - 0.004).band(DECO.arms, r0 * 0.798, a0, r0 * 0.768, a1).at(r0 * 0.767, a1 + 0.003);
   p.at(r0 * 0.76, Z(0.558)).ring(Z(0.564), r0 * 0.76, 0.01, r0 * 0.045).at(r0 * 0.83, Z(0.571), 1.2).at(r0 * 0.83, Z(0.59), 1.15).at(r0 * 0.74, Z(0.594), 0.7);
   // The chase, tapering from a second band of leaves.
   const c0 = Math.max(r1 * 1.22, r0 * 0.7), b1 = Z(0.603) + 0.12 * k;
-  p.ring(Z(0.599), c0, 0.009, r0 * 0.035).band(1, c0 * 0.995, Z(0.604), c0 * 0.975, b1).at(c0 * 0.972, b1 + 0.003);
+  p.ring(Z(0.599), c0, 0.009, r0 * 0.035).band(DECO.leaves, c0 * 0.995, Z(0.604), c0 * 0.975, b1).at(c0 * 0.972, b1 + 0.003);
   p.at(r1 * 1.12, Z(0.86));
   p.ring(Z(0.875), r1 * 1.1, 0.012, r1 * 0.2);
   p.at(r1 * 1.0, Z(0.893));
@@ -248,11 +338,21 @@ function mortarProfile(s: BarrelSpec): Turn[] {
   return p.pts;
 }
 
+/** Where the vent is (z). */
+export const ventAt = (s: BarrelSpec, mortar = false): number => (mortar ? s.z0 + 0.25 : s.z0 + 0.2 * (s.r0 / 0.22));
+
+/** Where powder blackens a barrel: its last hand's breadth, all round, and about the vent, from where it blows back over the breech. */
+export const blackened = (s: BarrelSpec, vz: number) => (x: number, y: number, z: number): number => {
+  const mouth = Math.max(0, 1 - (s.z1 - z) / (0.3 * s.r1 * 6));
+  const dz = z - vz, vent = y > 0 ? Math.exp(-(x * x) / (s.r0 * s.r0 * 0.28) - (dz * dz) / (dz < 0 ? 0.045 : 0.014)) : 0;
+  return Math.max(mouth * mouth, vent * 0.9);
+};
+
 /** The barrel's pieces (about its pivot, along +Z): the cast body, the trunnions, a vent with its dark hole, the dark bore. All in one material's list. */
 export function barrelGeos(s: BarrelSpec, kind: "gun" | "mortar" | "swivel"): Geo[] {
   const out: Geo[] = [];
   const pts = kind === "mortar" ? mortarProfile(s) : gunProfile(s);
-  out.push(turned(pts, RADIAL));
+  out.push(turned(pts, RADIAL, blackened(s, ventAt(s, kind === "mortar"))));
   // Trunnions at the pivot, with shoulders.
   const trR = s.r0 * 0.38;
   const tr = new THREE.CylinderGeometry(trR, trR, s.r0 * 2 + 0.2, 10, 1);
@@ -277,7 +377,7 @@ export function barrelGeos(s: BarrelSpec, kind: "gun" | "mortar" | "swivel"): Ge
     }
   }
   // The vent, a raised field on top near the breech, with its hole.
-  const vz = kind === "mortar" ? s.z0 + 0.25 : s.z0 + 0.2 * (s.r0 / 0.22);
+  const vz = ventAt(s, kind === "mortar");
   const top = s.r0 * (kind === "mortar" ? 0.99 : 0.985);
   const vf = cyl(s.r0 * 0.2, s.r0 * 0.24, 0.03, 10, 0, top + 0.002, vz);
   out.push(vf);
@@ -304,31 +404,55 @@ export interface Carriage {
   quoinS: number;
 }
 
+/** The measures of a long gun's or a chain shot's carriage, plain or fine. `ch`: how high its trunnions are over the floor it stands on. */
+export function carriageShape(ch: number, chain: boolean, z0: number) {
+  const F = -ch, yT = -0.05, yB = F + 0.16, span = Math.max(0.1, yT - yB), wrF = 0.2, wrR = 0.17;
+  return {
+    /** The floor; the cheeks' top, their foot and the height between; the tops of their two steps down to the back. */
+    F, yT, yB, span, y1: yT - 0.28 * span, y2: yT - 0.55 * span,
+    zRear: chain ? -0.82 : -1.05, zFront: chain ? 0.72 : 0.85,
+    /** The trucks: radius and axle, front and rear. */
+    wrF, wrR, zWF: chain ? 0.28 : 0.3, zWR: chain ? -0.55 : -0.78,
+    /** The middle of a cheek, and how thick it is. */
+    CX: 0.3, CT: 0.12,
+    bedTop: F + wrR + 0.16, quoinS: z0 + (chain ? 0.3 : 0.33),
+  };
+}
+type CarriageShape = ReturnType<typeof carriageShape>;
+
+/** The eye bolts the breeching ropes are fast to (they go into `iron`), and the places on the floor they run to. */
+export function ropeBolts(C: CarriageShape, iron: Geo[]): Carriage["bolts"] {
+  const zb = C.zFront - 0.13, yb = (C.yB + C.yT) / 2, bolts: Carriage["bolts"] = [];
+  for (const sx of [-1, 1]) {
+    const eye = new THREE.TorusGeometry(0.03, 0.009, 5, 8);
+    eye.rotateY(Math.PI / 2);
+    eye.translate(sx * (C.CX + C.CT / 2 + 0.035), yb, zb);
+    iron.push(eye);
+    const shank = cyl(0.012, 0.012, 0.05, 6, 0, 0, 0);
+    shank.rotateZ(Math.PI / 2);
+    shank.translate(sx * (C.CX + C.CT / 2 + 0.01), yb, zb);
+    iron.push(shank);
+    bolts.push({ a: new THREE.Vector3(sx * (C.CX + C.CT / 2 + 0.06), yb, zb), b: new THREE.Vector3(sx * 0.82, C.F, 1.1) });
+  }
+  return bolts;
+}
+
 /**
  * A long gun's or chain shot's carriage: two cheeks of stepped profile, transoms, axletrees, four trucks with iron tyres,
  * iron cap squares over the trunnions, a stool bed. `ch` is the height of the trunnions over the floor it stands on.
  */
-export function carriageGeos(ch: number, chain: boolean, r0: number, z0: number): Carriage {
+export function carriageGeos(ch: number, chain: boolean, z0: number): Carriage {
   const wood: Geo[] = [];
   const iron: Geo[] = [];
-  const F = -ch;
-  const zRear = chain ? -0.82 : -1.05;
-  const zFront = chain ? 0.72 : 0.85;
-  const wrF = 0.2, wrR = 0.17;
-  const zWF = chain ? 0.28 : 0.3, zWR = chain ? -0.55 : -0.78;
-  const yT = -0.05;
-  const yB = F + 0.16;
-  const span = Math.max(0.1, yT - yB);
-  const y1 = yT - 0.28 * span, y2 = yT - 0.55 * span;
+  const C = carriageShape(ch, chain, z0);
+  const { F, zRear, zFront, wrF, wrR, zWF, zWR, yT, yB, span, y1, y2, CX, CT, bedTop } = C;
   const cheek: Array<[number, number]> = [[zFront, yB], [zFront, yT - 0.04], [zFront - 0.05, yT], [0.15, yT], [0.15, y1], [-0.3, y1], [-0.3, y2], [zRear + 0.33, y2], [zRear, yB + 0.1 * span], [zRear, yB]];
-  const CX = 0.3, CT = 0.12;
-  for (const sx of [-1, 1]) wood.push(profileExtrude(cheek, CT, sx * CX - CT / 2));
+  for (const sx of [-1, 1]) wood.push(profileExtrude(cheek, CT, sx * CX));
   // Transoms between the cheeks, an axletree under each pair of trucks, the stool bed under the breech.
   wood.push(box(0.5, 0.13, 0.14, 0, yT - 0.2 * span - 0.04, 0.5));
   wood.push(box(0.5, 0.12, 0.14, 0, y2 - 0.03, zRear + 0.2));
   wood.push(box(0.92, 0.12, 0.14, 0, F + wrF, zWF));
   wood.push(box(0.92, 0.11, 0.13, 0, F + wrR, zWR));
-  const bedTop = F + wrR + 0.16;
   wood.push(box(0.5, 0.1, 0.5, 0, bedTop - 0.05, zWR + 0.02));
   // Trucks, with iron tyres and linchpins.
   for (const sx of [-1, 1]) {
@@ -351,22 +475,7 @@ export function carriageGeos(ch: number, chain: boolean, r0: number, z0: number)
       iron.push(bh);
     }
   }
-  // The eye bolts the breeching ropes are fast to, and the ring bolts on the floor they run to.
-  const zb = zFront - 0.13;
-  const yb = (yB + yT) / 2;
-  const bolts: Carriage["bolts"] = [];
-  for (const sx of [-1, 1]) {
-    const eye = new THREE.TorusGeometry(0.03, 0.009, 5, 8);
-    eye.rotateY(Math.PI / 2);
-    eye.translate(sx * (CX + CT / 2 + 0.035), yb, zb);
-    iron.push(eye);
-    const shank = cyl(0.012, 0.012, 0.05, 6, 0, 0, 0);
-    shank.rotateZ(Math.PI / 2);
-    shank.translate(sx * (CX + CT / 2 + 0.01), yb, zb);
-    iron.push(shank);
-    bolts.push({ a: new THREE.Vector3(sx * (CX + CT / 2 + 0.06), yb, zb), b: new THREE.Vector3(sx * 0.82, F, 1.1) });
-  }
-  return { wood, iron, bolts, bedTop, quoinS: z0 + (chain ? 0.3 : 0.33) };
+  return { wood, iron, bolts: ropeBolts(C, iron), bedTop, quoinS: C.quoinS };
 }
 
 /** The quoin: a wedge of unit height, thick end forward, to be scaled to fit under the breech. */
@@ -388,7 +497,9 @@ export function platformGeos(h: number, out: number | null): { wood: Geo[]; iron
   const n = 11;
   for (let i = 0; i < n; i++) {
     const j = (i * 7) % 5, z = -L + (i + 0.5) * ((2 * L) / n);
-    wood.push(tone(box(2 * W + 0.1 - j * 0.022, PLANK, (2 * L) / n - 0.014, ((i * 3) % 4) * 0.012 - 0.018, -PLANK / 2 - (j % 2) * 0.006, z), 0.96 + ((i * 5) % 7) * 0.06));
+    const plank = block(2 * W + 0.1 - j * 0.022, PLANK, (2 * L) / n - 0.012, ((i * 3) % 4) * 0.012 - 0.018, -PLANK / 2 - (j % 2) * 0.006, z, 0.007, 1.22), c = plank.attributes.color as THREE.BufferAttribute, k = 0.94 + ((i * 5) % 7) * 0.05;
+    for (let v = 0; v < c.count; v++) c.setXYZ(v, c.getX(v) * k, c.getY(v) * k * 0.97, c.getZ(v) * k * 0.93);
+    wood.push(plank);
     for (const sx of [-1, 1]) iron.push(box(0.03, 0.014, 0.03, sx * (W - 0.14), 0.002, z));
   }
   // The timbers under them, laid log-cabin fashion down to the walk.
@@ -411,6 +522,110 @@ export function platformGeos(h: number, out: number | null): { wood: Geo[]; iron
       for (const [y, z] of [[y0, z1], [y0 - drop, z0]] as const) iron.push(box(0.215, 0.05, 0.215, sx * (W - 0.14), y, z));
     }
   }
+  return { wood, iron };
+}
+
+/** A basket of woven withies filled with earth, as gunners stand before them: r across, h high, its foot at (x, y, z); taller by what grows in it. */
+function gabion(x: number, y: number, z: number, r: number, h: number, which: number): Geo[] {
+  const out: Geo[] = [], wall = new THREE.CylinderGeometry(r, r, h, 16, 4, true), p = wall.attributes.position as THREE.BufferAttribute, uvs = wall.attributes.uv;
+  const n = p.count, g = new Float32Array(n * 4), col = new Float32Array(n * 3), lean = (which % 2 ? -1 : 1) * 0.04;
+  for (let i = 0; i < n; i++) {
+    const v = uvs.getY(i), a = uvs.getX(i) * Math.PI * 2 + which, swell = 1 + 0.07 * Math.sin(v * Math.PI) + 0.018 * Math.sin(a * 3 + which);
+    p.setXYZ(i, p.getX(i) * swell + lean * v * h, v * h, p.getZ(i) * swell);
+    g.set([uvs.getX(i) * Math.PI * 2 * r, v * h, which * 0.37, STUFF.wicker], i * 4);
+    // Paler at the rim, where it is dry; darker low down.
+    const t = 0.7 + 0.36 * v;
+    col.set([t, t * 0.98, t * 0.94], i * 3);
+  }
+  wall.setAttribute("aGrain", new THREE.BufferAttribute(g, 4));
+  wall.setAttribute("color", new THREE.BufferAttribute(col, 3));
+  out.push(wall);
+  // The earth, heaped a little over the rim's level and slumped to one side.
+  const soil = new THREE.CircleGeometry(r * 0.97, 14);
+  soil.rotateX(-Math.PI / 2);
+  const q = soil.attributes.position as THREE.BufferAttribute, e = new Float32Array(q.count * 4);
+  for (let i = 0; i < q.count; i++) {
+    const d = Math.hypot(q.getX(i), q.getZ(i)) / r;
+    q.setY(i, h - 0.055 + 0.075 * (1 - d) + 0.02 * Math.sin(i * 2.3 + which));
+    e.set([q.getX(i), q.getZ(i), which * 0.21, STUFF.earth], i * 4);
+  }
+  soil.computeVertexNormals();
+  soil.setAttribute("aGrain", new THREE.BufferAttribute(e, 4));
+  soil.translate(lean * h, 0, 0);
+  out.push(soil);
+  // The stakes it was woven round stand out at the top, no two alike.
+  for (let k = 0; k < 11; k++) {
+    const a = (k / 11) * Math.PI * 2 + 0.2, tall = 0.045 + 0.035 * own(k, which);
+    out.push(paint(rod(new THREE.Vector3(Math.sin(a) * r + lean * h, h - 0.05, Math.cos(a) * r), new THREE.Vector3(Math.sin(a) * r * 1.02 + lean * h, h + tall, Math.cos(a) * r * 1.02), 0.011, 5), 1.15, 1.12, 1.05));
+  }
+  // Grass has taken in it: a tuft of blades, seen from either side.
+  const pos: number[] = [], nor: number[] = [], c2: number[] = [], cx = lean * h + Math.cos(which * 2.1) * r * 0.45, cz = Math.sin(which * 2.1) * r * 0.45;
+  for (let k = 0; k < 13; k++) {
+    const a = own(k, which, 1) * 6.283, l = 0.07 + 0.09 * own(k, which, 2), bx = cx + Math.cos(a) * 0.05, bz = cz + Math.sin(a) * 0.05, tx = bx + Math.cos(a) * l * 0.7, tz = bz + Math.sin(a) * l * 0.7, sx = -Math.sin(a) * 0.013, sz = Math.cos(a) * 0.013, by = h - 0.03;
+    for (const s of [1, -1]) {
+      pos.push(bx - sx * s, by, bz - sz * s, bx + sx * s, by, bz + sz * s, tx, by + l, tz);
+      for (let i = 0; i < 3; i++) {
+        nor.push(0, 1, 0);
+        c2.push(...(i < 2 ? [0.07, 0.12, 0.025] : [0.2, 0.29, 0.07]));
+      }
+    }
+  }
+  const tuft = new THREE.BufferGeometry();
+  tuft.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  tuft.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3));
+  tuft.setAttribute("color", new THREE.Float32BufferAttribute(c2, 3));
+  const tg = new Float32Array((pos.length / 3) * 4);
+  for (let i = 3; i < tg.length; i += 4) tg[i] = STUFF.plain;
+  tuft.setAttribute("aGrain", new THREE.BufferAttribute(tg, 4));
+  out.push(tuft);
+  for (const o of out) o.translate(x, y, z);
+  return out;
+}
+
+/** A rope laid down in a flat coil, r across, at (x, y, z). */
+function coil(x: number, y: number, z: number, r: number): Geo[] {
+  const out: Geo[] = [];
+  for (let k = 0; k < 4; k++) {
+    const R = r - k * 0.036, t = new THREE.TorusGeometry(R, 0.017, 5, 16);
+    t.rotateX(Math.PI / 2);
+    t.translate(x + (k % 2) * 0.006, y + 0.016, z);
+    out.push(paint(t, 1.5 - k * 0.09, 1.32 - k * 0.08, 1.0 - k * 0.06));
+  }
+  return out;
+}
+
+/**
+ * Where a gun on a wall fires through: two baskets of earth on the platform's outriggers, one either side of its muzzle, low
+ * enough that they stand under the sight wherever it looks; what is handy at the front of the deck; and the black the powder
+ * has left there. In the platform's frame (its deck at y = 0), `h` and `out` as in `platformGeos`.
+ */
+export function batteryGeos(h: number, out: number | null): { wood: Geo[]; iron: Geo[] } {
+  const wood: Geo[] = [], iron: Geo[] = [], dim = (g: Geo, k: number) => paint(g, k, k * 0.97, k * 0.93);
+  const X = 1.44, Z = 0.74;
+  for (const z of [0.44, 1.02]) wood.push(dim(box(2 * X + 0.72, 0.15, 0.17, 0, -0.145, z), 0.82));
+  for (const sx of [-1, 1]) {
+    for (let k = 0; k < 3; k++) wood.push(dim(box(0.22, 0.055, 0.86, sx * (1.2 + k * 0.235), -0.04, Z - 0.01 + ((k + 1) % 2) * 0.02), 0.92 + k * 0.07));
+    if (out !== null) {
+      // Struts back to the wall's face, as under the deck.
+      const y1 = -0.2, y0 = y1 - 1.1, z0 = out + 0.08, z1 = 1.02, len = Math.hypot(y1 - y0, z1 - z0), s = box(0.13, len, 0.13, 0, 0, 0);
+      s.rotateX(Math.atan2(z1 - z0, y1 - y0));
+      s.translate(sx * (X + 0.02), (y0 + y1) / 2, (z0 + z1) / 2);
+      wood.push(dim(s, 0.8), dim(box(0.15, 0.95, 0.12, sx * (X + 0.02), y0 + 0.4, z0 - 0.02), 0.72));
+      iron.push(box(0.17, 0.045, 0.19, sx * (X + 0.02), y1 - 0.03, z1));
+    } else for (const z of [0.44, 1.02]) wood.push(dim(box(0.15, Math.max(0.05, h - 0.2), 0.15, sx * (X + 0.02), -0.2 - (h - 0.2) / 2, z), 0.78));
+    wood.push(...gabion(sx * X, -0.012, Z, sx > 0 ? 0.335 : 0.32, sx > 0 ? 0.5 : 0.545, sx > 0 ? 1 : 2));
+  }
+  // The spare sponge lies along the deck's edge with its head out over the front, a coil of rope and a few balls by the other basket.
+  const a = new THREE.Vector3(-0.93, 0.03, -1.15), b = new THREE.Vector3(-0.965, 0.045, 1.42);
+  wood.push(paint(rod(a, b, 0.019, 7), 1.15, 1.1, 1.0));
+  const fleece = new THREE.CapsuleGeometry(0.052, 0.17, 3, 9), n = fleece.attributes.position.count, fg = new Float32Array(n * 4);
+  for (let i = 3; i < fg.length; i += 4) fg[i] = STUFF.plain;
+  fleece.deleteAttribute("uv");
+  fleece.setAttribute("aGrain", new THREE.BufferAttribute(fg, 4));
+  fleece.rotateX(Math.PI / 2);
+  fleece.translate(-0.967, 0.06, 1.44);
+  wood.push(paint(fleece, 0.3, 0.27, 0.22));
+  for (const [x, y, z] of [[0.87, 0.078, 1.16], [0.7, 0.078, 1.13], [0.79, 0.078, 1.01], [0.785, 0.208, 1.1]] as const) iron.push(paint(ball(0.078, x, y, z, 12), 0.8, 0.76, 0.72));
   return { wood, iron };
 }
 
@@ -457,11 +672,14 @@ export function yokeGeos(): Geo[] {
 
 // --- breeching ropes ------------------------------------------------------------------------------
 
-const ROPE_R = 0.022;
+const ROPE_R = 0.021;
+/** Points along a rope, and its sides. */
+const ROPE_N = 13, ROPE_SIDES = 6;
 
 /**
- * Two breeching ropes: each from a bolt on a cheek forward and outward to a ring bolt on the floor, in two sagging
- * segments. The ropes' vertices are rewritten whenever the carriage moves (and only then); the ring bolts are fixed.
+ * Two breeching ropes: each from a bolt on a cheek forward and outward to a ring bolt on the floor. Slack, it hangs down
+ * and lies along the planks in a bend; when the gun has leapt back as far as it goes it is as taut as a bar, and hums. The
+ * ropes' vertices are written again whenever they move (and only then); the ring bolts are fixed.
  */
 export class Breeching {
   readonly mesh: THREE.Mesh;
@@ -472,23 +690,18 @@ export class Breeching {
   private length: number[];
   private floor: number;
   private last = NaN;
-  private s1 = new THREE.Vector3();
-  private s2 = new THREE.Vector3();
-  private s3 = new THREE.Vector3();
-  private s4 = new THREE.Vector3();
+  private hum = 0;
+  private line = new Float32Array(ROPE_N * 3);
   private t = new THREE.Vector3();
   private u = new THREE.Vector3();
   private v = new THREE.Vector3();
-  private a = new THREE.Vector3();
-  private m = new THREE.Vector3();
-  private b = new THREE.Vector3();
 
   constructor(bolts: Carriage["bolts"], maxBack: number, floor: number, material: THREE.Material) {
     this.bolts = bolts;
     this.floor = floor;
-    // Cut to just reach the ring bolts when the carriage is as far back as it goes, a little slack beyond.
-    this.length = bolts.map((bt) => 1.04 * Math.hypot(bt.a.x - bt.b.x, bt.a.y - bt.b.y, bt.a.z - maxBack - bt.b.z));
-    // 2 ropes x 3 rings x 4 vertices; the ring bolts follow.
+    // Cut to just reach the ring bolts when the carriage is as far back as it goes.
+    this.length = bolts.map((bt) => 1.004 * Math.hypot(bt.a.x - bt.b.x, bt.a.y - bt.b.y, bt.a.z - maxBack - bt.b.z));
+    // The ropes' vertices come first; the ring bolts follow.
     const ringBolts: Geo[] = bolts.map((bt) => {
       const g = new THREE.TorusGeometry(0.06, 0.012, 5, 10);
       g.rotateX(Math.PI / 2);
@@ -496,26 +709,23 @@ export class Breeching {
       return paint(g, 0.3, 0.3, 0.32);
     });
     for (const bt of bolts) ringBolts.push(paint(box(0.12, 0.012, 0.12, bt.b.x, floor + 0.006, bt.b.z), 0.3, 0.3, 0.32));
-    const fixed = merge(ringBolts)!;
-    const nRope = bolts.length * 12;
-    const nVert = nRope + fixed.attributes.position.count;
+    const fixed = merge(ringBolts)!, S = ROPE_SIDES + 1;
+    const nRope = bolts.length * ROPE_N * S, nVert = nRope + fixed.attributes.position.count;
     this.pos = new Float32Array(nVert * 3);
     this.nor = new Float32Array(nVert * 3);
-    const col = new Float32Array(nVert * 3);
-    for (let i = 0; i < nRope; i++) col.set([1, 0.9, 0.75], i * 3);
+    const col = new Float32Array(nVert * 3), lay = new Float32Array(nVert * 4);
+    const idx: number[] = [];
+    bolts.forEach((_, r) => {
+      for (let i = 0; i < ROPE_N; i++) for (let k = 0; k < S; k++) {
+        const o = (r * ROPE_N + i) * S + k;
+        col.set([1.05, 1, 0.92], o * 3);
+        lay.set([0.01 + (i / (ROPE_N - 1)) * this.length[r], k / ROPE_SIDES, r * 0.3, 0], o * 4);
+        if (i < ROPE_N - 1 && k < ROPE_SIDES) idx.push(o, o + S, o + 1, o + 1, o + S, o + S + 1);
+      }
+    });
     this.pos.set(fixed.attributes.position.array as Float32Array, nRope * 3);
     this.nor.set(fixed.attributes.normal.array as Float32Array, nRope * 3);
     col.set(fixed.attributes.color.array as Float32Array, nRope * 3);
-    const idx: number[] = [];
-    for (let r = 0; r < bolts.length; r++) {
-      for (let seg = 0; seg < 2; seg++) {
-        for (let k = 0; k < 4; k++) {
-          const a = r * 12 + seg * 4 + k, a2 = r * 12 + seg * 4 + ((k + 1) % 4);
-          const b = a + 4, b2 = a2 + 4;
-          idx.push(a, b, a2, a2, b, b2);
-        }
-      }
-    }
     const fi = fixed.index!;
     for (let i = 0; i < fi.count; i++) idx.push(fi.getX(i) + nRope);
     this.geo = new THREE.BufferGeometry();
@@ -526,6 +736,7 @@ export class Breeching {
     this.geo.setAttribute("position", pa);
     this.geo.setAttribute("normal", na);
     this.geo.setAttribute("color", new THREE.BufferAttribute(col, 3));
+    this.geo.setAttribute("aGrain", new THREE.BufferAttribute(lay, 4));
     this.geo.setIndex(idx);
     this.mesh = new THREE.Mesh(this.geo, material);
     this.mesh.frustumCulled = false;
@@ -534,42 +745,41 @@ export class Breeching {
     this.update(0);
   }
 
-  /** The carriage is `back` metres back: lay the ropes (nothing is done if it has not moved). */
-  update(back: number) {
-    if (Math.abs(back - this.last) < 1e-4) return;
+  /** The carriage is `back` metres back, and the ropes swing `hum` metres to and fro: lay them (nothing is done if neither has moved). */
+  update(back: number, hum = 0) {
+    if (Math.abs(back - this.last) < 1e-4 && Math.abs(hum - this.hum) < 1e-5) return;
     this.last = back;
+    this.hum = hum;
+    const P = this.line, N = ROPE_N, low = this.floor + ROPE_R;
     this.bolts.forEach((bt, r) => {
-      const a = this.a.set(bt.a.x, bt.a.y, bt.a.z - back);
-      const b = this.b.copy(bt.b);
-      const d = a.distanceTo(b);
-      const L = this.length[r];
-      const h = L > d ? Math.sqrt(Math.max(0, (L / 2) * (L / 2) - (d / 2) * (d / 2))) : 0;
-      const m = this.m.addVectors(a, b).multiplyScalar(0.5);
-      m.y = Math.max(this.floor + ROPE_R + 0.004, m.y - h);
-      const s1 = this.s1.subVectors(m, a), s2 = this.s2.subVectors(b, m);
-      const mid = this.s3.copy(s1).normalize().add(this.s4.copy(s2).normalize());
-      this.ring(r * 12, a, s1);
-      this.ring(r * 12 + 4, m, mid);
-      this.ring(r * 12 + 8, b, s2);
+      const az = bt.a.z - back, dx = bt.b.x - bt.a.x, dy = bt.b.y - bt.a.y, dz = bt.b.z - az, d = Math.hypot(dx, dy, dz), L = this.length[r];
+      // What it has to spare hangs in a curve; what would lie under the floor lies along it in a bend, outward.
+      const spare = L > d ? Math.sqrt(Math.max(0, L * L - d * d)) : 0, sag = spare * 0.75, out = Math.sign(bt.a.x);
+      for (let i = 0; i < N; i++) {
+        const u = i / (N - 1), k = 4 * u * (1 - u), y = bt.a.y + dy * u - sag * k + hum * k, under = Math.max(0, low - y);
+        P[i * 3] = bt.a.x + dx * u + out * (under * 0.55 + hum * 0.4 * k);
+        P[i * 3 + 1] = Math.max(low, y);
+        P[i * 3 + 2] = az + dz * u - Math.min(0.12, under * 0.3) * k;
+      }
+      for (let i = 0; i < N; i++) {
+        const a = Math.max(0, i - 1) * 3, b = Math.min(N - 1, i + 1) * 3;
+        this.ring((r * N + i) * (ROPE_SIDES + 1), i * 3, this.t.set(P[b] - P[a], P[b + 1] - P[a + 1], P[b + 2] - P[a + 2]).normalize());
+      }
     });
     (this.geo.attributes.position as THREE.BufferAttribute).needsUpdate = true;
     (this.geo.attributes.normal as THREE.BufferAttribute).needsUpdate = true;
   }
 
-  private ring(o: number, c: THREE.Vector3, dir: THREE.Vector3) {
-    const t = this.t.copy(dir).normalize();
+  private ring(o: number, c: number, t: THREE.Vector3) {
     const u = this.u.crossVectors(t, Y);
     if (u.lengthSq() < 1e-6) u.set(1, 0, 0);
     u.normalize();
-    const v = this.v.crossVectors(t, u).normalize();
-    for (let k = 0; k < 4; k++) {
-      const sx = k === 0 ? 1 : k === 2 ? -1 : 0;
-      const sy = k === 1 ? 1 : k === 3 ? -1 : 0;
-      const nx = u.x * sx + v.x * sy, ny = u.y * sx + v.y * sy, nz = u.z * sx + v.z * sy;
-      const i = (o + k) * 3;
-      this.pos[i] = c.x + nx * ROPE_R;
-      this.pos[i + 1] = c.y + ny * ROPE_R;
-      this.pos[i + 2] = c.z + nz * ROPE_R;
+    const v = this.v.crossVectors(t, u).normalize(), P = this.line;
+    for (let k = 0; k <= ROPE_SIDES; k++) {
+      const a = (k / ROPE_SIDES) * Math.PI * 2, ca = Math.cos(a), sa = Math.sin(a), nx = u.x * ca + v.x * sa, ny = u.y * ca + v.y * sa, nz = u.z * ca + v.z * sa, i = (o + k) * 3;
+      this.pos[i] = P[c] + nx * ROPE_R;
+      this.pos[i + 1] = P[c + 1] + ny * ROPE_R;
+      this.pos[i + 2] = P[c + 2] + nz * ROPE_R;
       this.nor[i] = nx;
       this.nor[i + 1] = ny;
       this.nor[i + 2] = nz;
@@ -745,117 +955,7 @@ export function glowGeometry(): Geo {
   return mergeGeometries([quad, bead]);
 }
 
-// --- materials ------------------------------------------------------------------------------------
-
-const vc = (): N => vertexColor();
-
-/** Texture coordinates fixed to the part (not the world), so a gun rolling back does not slide its grain. */
-function localUV(k: number): N {
-  return vec2(positionLocal.z.mul(1.7).add(positionLocal.x.mul(0.6)), positionLocal.y.mul(1.3).add(positionLocal.x.mul(0.45))).mul(k);
-}
-
-function rimOf(active: N, k = 0.12, base = 0.01): N {
-  const v: N = positionWorld.sub(cameraPosition).normalize();
-  const rim: N = pow(float(1).sub(normalWorld.dot(v.negate()).abs()), 3.0);
-  return color(0xb8c8d8).mul(rim.mul(k).add(base)).mul(active);
-}
-
-export function ironMaterial(noise: THREE.Texture, active: N): THREE.MeshStandardNodeMaterial {
-  const m = new THREE.MeshStandardNodeMaterial();
-  m.name = "gun-iron";
-  const n: N = texture(noise, localUV(0.9)).r;
-  // Rubbed bright on the rings, rust where the wet stands.
-  const tone: N = vc().r;
-  const col: N = mix(mix(color(0x2d2b2a), color(0x4b3123), smoothstep(0.55, 0.85, n).mul(0.6)), color(0x6a6a6c), smoothstep(1.04, 1.34, tone).mul(0.55)).mul(vc().rgb.min(1.0));
-  m.colorNode = col;
-  m.metalness = 0.65;
-  m.roughness = 0.5;
-  // The cold rim of the gun you ride, and a trace of the sky's bounce so iron in shade is not a hole in the picture.
-  m.emissiveNode = rimOf(active).add(vec3(0.011, 0.011, 0.012)).add(col.mul(WEATHER.air).mul(0.16));
-  applyCloudShadow(m, { snow: false, fire: 0.1 });
-  return m;
-}
-
-/**
- * Cast bronze: gold-brown where hands and ropes have rubbed it, dark and going green in the grooves and underneath; never a
- * mirror. Bands of leaves are cast in it, and on the top of the barrel the arms of the lord whose gun it is.
- */
-export function bronzeMaterial(noise: THREE.Texture, active: N): THREE.MeshStandardNodeMaterial {
-  const m = new THREE.MeshStandardNodeMaterial();
-  m.name = "gun-bronze";
-  const n: N = texture(noise, localUV(1.5)).r;
-  const fine: N = texture(noise, localUV(5.5)).g;
-  const P: N = positionLocal, tone: N = vc().r;
-  // What is cast here: a height over the plain metal, 0..1.
-  const deco: N = varying(attribute("aDeco", "vec2"), "vGunDeco");
-  const round: N = atan(P.x, P.y).div(6.2831853);
-  const leafAt: N = fract(round.mul(16)).sub(0.5).abs().mul(2), v: N = deco.x;
-  // Each leaf is broad at its foot and comes to a point, with a rib down it and a bead between it and the next.
-  const wide: N = sqrt(max(float(1).sub(v), 0)).mul(0.92);
-  const leaf: N = smoothstep(0.0, 0.14, wide.sub(leafAt)).mul(smoothstep(0.02, 0.12, leafAt).mul(0.4).add(0.6)).mul(smoothstep(0.0, 0.06, v)).mul(float(1).sub(smoothstep(0.9, 0.98, v)));
-  const isLeaf: N = step(0.5, deco.y).mul(step(deco.y, 1.5)), isArms: N = step(1.5, deco.y).mul(step(0.0, P.y));
-  const team: N = step(positionWorld.z, -75.0);
-  // The gunner reads the arms from behind the breech.
-  const badge: N = vec2(P.x.div(-0.23).add(0.5), v);
-  const arms: N = armsRelief(team, badge).mul(isArms);
-  const cast: N = leaf.mul(isLeaf).add(arms);
-  const ground: N = float(1).sub(isLeaf.mul(float(1).sub(leaf)).mul(0.4));
-  const base: N = mix(color(0x74603c), color(0x43382a), smoothstep(0.35, 0.8, n).mul(0.65)).mul(ground);
-  // Patina gathers on the down-facing side, in the grooves and wherever the noise is deep.
-  const low: N = smoothstep(0.15, -0.8, normalWorld.y);
-  const green: N = clamp(low.mul(0.5).add(smoothstep(0.62, 0.95, n).mul(0.32)).add(smoothstep(0.85, 1.0, fine).mul(0.1)).add(smoothstep(0.8, 0.45, tone).mul(0.55)), 0, 1);
-  // Rubbed bright: the crests of the rings and what stands up in relief.
-  const worn: N = clamp(smoothstep(1.02, 1.34, tone).add(cast.mul(0.75)), 0, 1).mul(fine.mul(0.5).add(0.6)).add(arms.mul(0.3));
-  const col: N = mix(mix(base, color(0x3a5038), green.mul(0.85)), color(0xb48d4c), worn.mul(0.8));
-  m.colorNode = col.mul(clamp(tone, 0.0, 1.0));
-  m.normalNode = bumpNormal(cast.mul(0.35).add(fine.mul(0.05)), float(1.0));
-  m.metalness = 0.7;
-  m.roughnessNode = mix(float(0.62), float(0.42), worn);
-  // A fainter rim than the iron's: looking down the barrel its top is seen at a graze, and a strong rim would wash the bronze out.
-  m.emissiveNode = rimOf(active, 0.03, 0).add(vec3(0.012, 0.008, 0.004).mul(tone)).add(col.mul(WEATHER.air).mul(0.07));
-  applyCloudShadow(m, { snow: false, fire: 0.1 });
-  return m;
-}
-
-/** Weathered timber: grey-brown, paler on worn top faces, grain along the part. */
-export function woodMaterial(noise: THREE.Texture): THREE.MeshStandardNodeMaterial {
-  const m = new THREE.MeshStandardNodeMaterial();
-  m.name = "gun-wood";
-  const g: N = texture(noise, vec2(positionLocal.x.add(positionLocal.z).mul(2.5), positionLocal.y.mul(0.4))).g;
-  const grain: N = texture(noise, vec2(positionLocal.z.mul(0.5).add(positionLocal.x.mul(0.3)), positionLocal.y.mul(5.0))).b;
-  const base: N = mix(color(0x342e27), color(0x575047), g.mul(0.7).add(grain.mul(0.25)).add(0.05));
-  const top: N = smoothstep(0.55, 0.95, normalWorld.y);
-  const col: N = mix(base, color(0x7d7465), top.mul(0.22)).mul(vc().rgb);
-  m.colorNode = col;
-  // A little of the sky's bounce, so a face turned from the sun is still timber and not a black shape.
-  m.emissiveNode = col.mul(WEATHER.air).mul(0.11);
-  m.roughness = 0.92;
-  m.metalness = 0;
-  applyCloudShadow(m, { snow: false, fire: 0.1 });
-  return m;
-}
-
-/** Hemp rope and the dark ring bolts (the vertex colour says which). */
-export function ropeMaterial(): THREE.MeshStandardNodeMaterial {
-  const m = new THREE.MeshStandardNodeMaterial();
-  m.name = "gun-rope";
-  m.colorNode = color(0x8d7650).mul(vc().rgb);
-  m.roughness = 1;
-  m.metalness = 0;
-  applyCloudShadow(m, { snow: false, fire: 0.1 });
-  return m;
-}
-
-/** The kegs' staves and hoops (the vertex colour darkens the hoops). */
-export function kegMaterial(): THREE.MeshStandardNodeMaterial {
-  const m = new THREE.MeshStandardNodeMaterial();
-  m.name = "gun-keg";
-  m.colorNode = color(0x4d3b27).mul(vc().rgb);
-  m.roughness = 0.85;
-  m.metalness = 0;
-  applyCloudShadow(m, { snow: false, fire: 0.1 });
-  return m;
-}
+// --- the slow match's glow -------------------------------------------------------------------------
 
 /** The slow match's glow: additive, warm orange, brightest at the middle of its quad. */
 export function glowMaterial(): THREE.MeshBasicNodeMaterial {

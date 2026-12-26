@@ -317,7 +317,7 @@ export class GameRenderer implements GameRendererApi {
     this.minions = new Minions();
     this.minions.onSettled = this.settledBody;
     this.scene.add(this.minions.root);
-    this.guns = new Guns(this.noise);
+    this.guns = new Guns(this.noise, this.sky);
     this.guns.groundAt = groundAt;
     this.scene.add(this.guns.root);
     this.engines = new EngineModels(this.noise, this.guns.mats);
@@ -2288,6 +2288,7 @@ export class GameRenderer implements GameRendererApi {
 
   private applyQuality() {
     const t = TIERS[this.tier];
+    this.guns.fineSides = this.tier === "low" ? 24 : 40;
     const l = this.sunFor(this.tier);
     if (this.sun !== l) {
       if (this.sun) {
