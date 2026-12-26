@@ -19,15 +19,21 @@ const SPAN = 2.4;
 type P3 = readonly [number, number, number];
 /** A crow's points: where each is in flight (in wingspans: x to a side, y up, z ahead), and where when the bird stands on the ground (m). Those with an x are on both sides of it. */
 const CROW = {
-  beak: [[0, 0, 0.3], [0, 0.38, 0.31]],
-  crown: [[0, 0.035, 0.2], [0, 0.45, 0.17]],
-  back: [[0, 0.035, -0.02], [0, 0.35, -0.03]],
-  belly: [[0, -0.04, 0.05], [0, 0.13, 0.05]],
-  flank: [[0.045, 0, 0.06], [0.085, 0.27, 0.05]],
-  tail: [[0.05, 0, -0.34], [0.045, 0.1, -0.34]],
-  shoulder: [[0, 0, 0.2], [0.075, 0.34, 0.08]],
-  hip: [[0, 0, -0.2], [0.09, 0.2, -0.08]],
-  tip: [[0.5, 0, -0.08], [0.04, 0.15, -0.37]],
+  beak: [[0, 0, 0.35], [0, 0.385, 0.33]],
+  crown: [[0, 0.03, 0.25], [0, 0.46, 0.19]],
+  nape: [[0, 0.035, 0.16], [0, 0.405, 0.07]],
+  throat: [[0, -0.02, 0.23], [0, 0.35, 0.19]],
+  cheek: [[0.028, 0.005, 0.23], [0.04, 0.4, 0.17]],
+  breast: [[0, -0.04, 0.14], [0, 0.24, 0.15]],
+  back: [[0, 0.035, -0.02], [0, 0.33, -0.06]],
+  belly: [[0, -0.045, 0.02], [0, 0.13, 0.03]],
+  flank: [[0.05, 0, 0.05], [0.09, 0.27, 0.05]],
+  tail: [[0.055, 0, -0.36], [0.05, 0.1, -0.35]],
+  shoulder: [[0.02, 0.01, 0.16], [0.07, 0.345, 0.1]],
+  hip: [[0.02, 0.01, -0.15], [0.085, 0.2, -0.05]],
+  wrist: [[0.24, 0, 0.17], [0.09, 0.32, 0.02]],
+  elbow: [[0.27, 0, -0.17], [0.08, 0.17, -0.15]],
+  tip: [[0.52, 0, -0.08], [0.035, 0.13, -0.39]],
   thigh: [[0, 0, 0], [0.025, 0.15, 0.04]],
   hock: [[0, 0, 0], [0.055, 0.15, 0]],
   foot: [[0, 0, 0], [0.045, -0.01, 0.05]],
@@ -35,18 +41,21 @@ const CROW = {
 type Point = keyof typeof CROW;
 /** Its faces on one side; the other side has the same. */
 const FACES: ReadonlyArray<readonly [Point, Point, Point]> = [
-  ["beak", "crown", "flank"], ["beak", "flank", "belly"], ["crown", "back", "flank"], ["back", "tail", "flank"], ["belly", "flank", "tail"],
-  ["shoulder", "hip", "tip"], ["thigh", "hock", "foot"],
+  ["beak", "crown", "cheek"], ["beak", "cheek", "throat"], ["crown", "nape", "cheek"], ["throat", "cheek", "breast"], ["cheek", "nape", "flank"], ["cheek", "flank", "breast"],
+  ["nape", "back", "flank"], ["back", "tail", "flank"], ["breast", "flank", "belly"], ["belly", "flank", "tail"],
+  ["shoulder", "hip", "elbow"], ["shoulder", "elbow", "wrist"], ["wrist", "elbow", "tip"], ["thigh", "hock", "foot"],
 ];
+/** The points that the wing beat lifts, and those that stay put when it bows. */
+const WING: readonly Point[] = ["wrist", "elbow", "tip"], LEG: readonly Point[] = ["thigh", "hock", "foot"];
 
-/** One crow: `position` in flight, `aStand` on the ground, `aWing` 1 at the tips of its wings and -1 on its legs. */
+/** One crow: `position` in flight, `aStand` on the ground, `aWing` 1 on its wings and -1 on its legs. */
 function crow(): Record<"position" | "aStand" | "aWing", THREE.BufferAttribute> {
   const fly: number[] = [], stand: number[] = [], wing: number[] = [];
   const put = (p: Point, side: number) => {
     const [f, s] = CROW[p];
     fly.push(f[0] * side, f[1], f[2]);
     stand.push(s[0] * side, s[1], s[2]);
-    wing.push(p === "tip" ? 1 : p === "thigh" || p === "hock" || p === "foot" ? -1 : 0);
+    wing.push(WING.includes(p) ? 1 : LEG.includes(p) ? -1 : 0);
   };
   for (const side of [-1, 1]) for (const f of FACES) for (const p of f) put(p, side);
   for (const p of ["back", "belly"] as const) {
