@@ -945,7 +945,7 @@ function headAndHat(m: Maker, b: Build, d: Detail) {
     const n = pick(6, 10, 18), faces: Face[] = [], top: V3 = [0.004, 0.141, -0.012];
     const edge = (k: number): V3 => {
       const a = (k / n) * Math.PI * 2, c = Math.cos(a), up = ease((c + 0.25) / 0.7);
-      return [Math.sin(a) * 0.097, 0.03 + 0.034 * up + (some && k % 2 ? 0.015 : 0), c * 0.112 - 0.002];
+      return [Math.sin(a) * 0.0915, 0.03 + 0.034 * up + (some && k % 2 ? 0.015 : 0), c * 0.1055 - 0.002];
     };
     const high = (k: number): V3 => {
       const a = ((k + 0.5) / n) * Math.PI * 2, r = some && k % 2 ? 1.05 : 0.97;
@@ -1079,8 +1079,8 @@ function worn(
   {
     const over = (y: number) => coatAt(rows, y).map((v) => v + (some ? 0.023 : 0.034));
     const bib = (y: number, half: number): [number, number, number, number] => [y, half, over(y)[0] / G, over(y)[1] / G];
-    const list = [bib(R + 0.08, 0.5), bib(R - 0.02, 0.62), bib(W + 0.05, 0.85), [W - 0.08, 1.0, 0.204, 0.186], [mix(K, H, 0.56), 0.92, 0.244, 0.25], [K + 0.03, 0.9, 0.246, 0.254]] as Array<[number, number, number, number]>;
-    const rings = (some ? list : [list[0], list[3], list[5]]).map(([y, , x, z]) => ({ y, x: x * G, z: z * G, oz: 0.01, p: of(SLOT.leather, y < H ? 0.92 : 1.05) })), half = (some ? list : [list[0], list[3], list[5]]).map((r) => r[1]);
+    const list = [bib(R + 0.08, 0.5), bib(R - 0.02, 0.62), bib(W + 0.11, 0.74), bib(W + 0.05, 0.85), [W - 0.08, 1.0, 0.204, 0.186], [mix(K, H, 0.56), 0.92, 0.244, 0.25], [K + 0.03, 0.9, 0.246, 0.254]] as Array<[number, number, number, number]>;
+    const rings = (some ? list : [list[0], list[4], list[6]]).map(([y, , x, z]) => ({ y, x: x * G, z: z * G, oz: 0.01, p: of(SLOT.leather, y < H ? 0.92 : 1.05) })), half = (some ? list : [list[0], list[4], list[6]]).map((r) => r[1]);
     // (Over whatever skirts he has.)
     const below = hung(0.82, K + 0.03, 0.4);
     m.add(drape(rings, pick(2, 4, 8), (i) => -half[i], (i) => half[i], of(SLOT.leather, 0.5)), (x, y, z) => (y > W ? trunk(x, y, z) : below(x, y, z)), { feature: FEATURE.apron, swell: stout, fold: 0.6, shine: 0.15 });
