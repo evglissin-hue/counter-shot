@@ -37,8 +37,10 @@ import {
   max,
   min,
   mix,
+  mrt,
   normalWorldGeometry,
   normalize,
+  output,
   positionWorld,
   pow,
   sign,
@@ -50,6 +52,7 @@ import {
   varying,
   vec2,
   vec3,
+  vec4,
 } from "three/tsl";
 import { DIST, MID_Z, STREAM, valleyGrid, valleyHeight } from "@keepfall/content";
 import { Rng } from "@keepfall/core";
@@ -477,7 +480,7 @@ export function makeTerrainMaterial({ style, noise, sky, wind }: TerrainCtx): TH
   const moles: N = smoothstep(0.66, 0.78, mid.b).mul(smoothstep(0.25, 0.6, cover.bare));
   // Rows on the hill's fields: the plough's furrows, and hay lying as it was raked.
   const plough: N = smoothstep(0.7, 0.8, cover.crop), mown: N = smoothstep(0.32, 0.42, cover.crop).mul(float(1).sub(plough));
-  const across: N = x.mul(0.92).add(z.mul(0.39)).add(mid.r.sub(0.5).mul(1.6));
+  const across: N = x.mul(0.92).add(z.mul(0.39)).add(mid.r.sub(0.5).mul(mix(0.45, 1.6, plough)));
   const rows: N = sin(across.mul(mix(1.5, 3.1, plough))).mul(float(1).sub(smoothstep(0.35, 1.2, fwidth(across).mul(mix(1.5, 3.1, plough)))));
 
   const colorFn = Fn(() => {
@@ -500,7 +503,7 @@ export function makeTerrainMaterial({ style, noise, sky, wind }: TerrainCtx): TH
       c.assign(mix(c, floor.mul(WEATHER.leaf), bladeEdge(woods, blade, 0.2).mul(0.94)));
     }
     // The hill's fields.
-    c.assign(mix(c, color(G.straw).mul(1.22).mul(WEATHER.grass).mul(rows.mul(0.13).add(turf.light.mul(0.4)).add(0.82)), mown));
+    c.assign(mix(c, mix(color(G.grass2).mul(1.15), color(G.straw).mul(1.18), smoothstep(-0.75, 0.55, rows)).mul(WEATHER.grass).mul(turf.light.mul(0.6).add(0.72)), mown));
     c.assign(mix(c, color(G.dirt).mul(0.82).mul(rows.mul(0.26).add(turf.earth.mul(0.7)).add(0.6)), plough));
     c.assign(mix(c, soil(color(G.dirt)).mul(0.86), bladeEdge(moles, blade, 0.16)));
     // Steep ground below the rock line: patches of bare soil and grey scree among the grass.
@@ -610,7 +613,7 @@ export function makeTerrainMaterial({ style, noise, sky, wind }: TerrainCtx): TH
       const against: N = pow(max(dot(v.negate(), sky.sunDir), 0), 3.0);
       const nap: N = grassy.mul(float(1).sub(woods)).mul(smoothstep(0.2, 0.75, sward.high)).mul(float(1).sub(WEATHER.snow)).mul(float(1).sub(WEATHER.wet.mul(0.4)));
       c.mulAssign(mix(vec3(1), vec3(1.22, 1.16, 0.98), along.mul(nap)));
-      c.mulAssign(mix(vec3(1), vec3(1.75, 1.62, 0.8), against.mul(nap)));
+      c.mulAssign(mix(vec3(1), vec3(1.55, 1.45, 0.82), against.mul(nap)));
     }
     // Snow: deep and blue in the hollows and in the lee of the tussocks, thin on their tops where straw comes through, worn to
     // slush where feet and wheels go, blown into a drift along the castles' walls.
@@ -653,9 +656,9 @@ export function makeTerrainMaterial({ style, noise, sky, wind }: TerrainCtx): TH
   // under snow; the fields have their rows, the road its two ruts. On top of that the strata and cracks of the rock, and a
   // fine grain close up.
   {
-    const body: N = grassy.mul(mix(float(0.27), float(0.52), cover.hay)).mul(float(1).sub(WEATHER.snow.mul(0.45))).add(earth.mul(0.1));
+    const body: N = grassy.mul(mix(float(0.27), float(0.48), cover.hay)).mul(smoothstep(12.0, 60.0, dist).mul(0.3).add(0.7)).mul(float(1).sub(WEATHER.snow.mul(0.45))).add(earth.mul(0.1));
     const sunk: N = routes.road.sub(0.95).add(fine.r.sub(0.5).mul(0.16)).div(0.26);
-    const lean: N = sward.slope.mul(body).add(vec2(0.92, 0.39).mul(cos(across.mul(mix(1.5, 3.1, plough))).mul(plough.mul(0.5).add(mown.mul(0.2))).mul(float(1).sub(smoothstep(60.0, 260.0, dist).mul(0.6))))).add(vec2(sunk.mul(exp(sunk.mul(sunk).negate())).mul(0.42).mul(sign(routes.beside)).mul(road), 0));
+    const lean: N = sward.slope.mul(body).add(vec2(0.92, 0.39).mul(cos(across.mul(mix(1.5, 3.1, plough))).mul(plough.mul(0.5).add(mown.mul(0.1))).mul(float(1).sub(smoothstep(60.0, 260.0, dist).mul(0.6))))).add(vec2(sunk.mul(exp(sunk.mul(sunk).negate())).mul(0.28).mul(sign(routes.beside)).mul(road), 0));
     const turned: N = transformNormalToView(normalize(up.sub(vec3(lean.x, 0, lean.y)))) as N;
     const h: N = rockMask.mul(strata.mul(0.6).sub(cracks.mul(0.8)).add(cragFine.g.mul(0.35))).add(moles.mul(0.5)).add(blade.mul(grassy.mul(0.34).add(0.1)).add(turf.earth.mul(0.2)).mul(close));
     mat.normalNode = bumpNormal(h, float(0.35).mul(float(1).sub(smoothstep(30.0, 120.0, dist))), turned);
@@ -681,6 +684,9 @@ export function makeMountainMaterial(style: StylePreset, sky: Sky): THREE.MeshSt
   const haze: N = mix(sky.hazeColor(dir), sky.skyColor(dir, false), smoothstep(2600.0, 3700.0, dist).mul(0.6).add(0.2));
   // Each ridge is a step paler than the one before it, and its foot is lost in the haze between them.
   const k: N = clamp(float(style.mountainHaze).sub(0.12).add(smoothstep(2100.0, 3700.0, dist).mul(0.2)).add(float(1).sub(smoothstep(40.0, 330.0, y)).mul(0.12)), 0.0, 0.95);
+  // So far off one step of the depth map is wider than a pixel, and the shade in corners (post.ts) would draw every step as a
+  // line across a slope. It is told that all of this faces the eye, where a step casts none.
+  (mat as THREE.Material & { mrtNode: N }).mrtNode = mrt({ output, normal: vec4(0.5, 0.5, 1, 1) });
   mat.emissiveNode = haze.mul(k);
   mat.colorNode = mix(color(style.mountain), color(top), snow).mul(float(1).sub(k));
   return mat;

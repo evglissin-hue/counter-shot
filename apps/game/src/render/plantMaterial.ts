@@ -131,8 +131,6 @@ export interface PlantLook {
   tremble?: number;
   /** It stands bare while snow lies: how many cells of its leaves' size the leaf sheet has across and up (treeShapes.BARE). */
   bare?: readonly [number, number];
-  /** 1 where this pixel of the plant is drawn (a tree handing over to its far card). */
-  visible?: () => N;
 }
 
 /** The material of one kind of plant. `sun`: the direction to the sun (a node). */
@@ -203,10 +201,7 @@ export function plantMaterial(L: PlantLook, wind: WindField, time: N, sun: N): T
   // --- its colour ---
   const stroke: N = texture(leafTexture(), vUv);
   const part: N = vLeaf.x, shade: N = vLeaf.y;
-  const cover: N = part.lessThan(0.5).or(stroke.a.greaterThan(0.5));
-  mat.maskNode = L.visible ? cover.and(L.visible().greaterThan(0.5)) : cover;
-  // The shadow map reaches the battlefield only, where no tree hands over to its card.
-  mat.maskShadowNode = cover;
+  mat.maskNode = part.lessThan(0.5).or(stroke.a.greaterThan(0.5));
   const leaves: N = Fn(() => {
     const k: N = shade.mul(RAMP.shade).add(stroke.r.sub(0.5).mul(RAMP.value)).add(stroke.g.sub(0.5).mul(RAMP.warm)).toVar();
     const c: N = mix(color(P.leafDark), color(P.leaf), smoothstep(RAMP.dark[0], RAMP.dark[1], k)).toVar();

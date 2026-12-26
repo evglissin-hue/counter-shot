@@ -118,8 +118,9 @@ export function makeStreamMaterial(style: StylePreset, sky: Sky, noise: THREE.Te
   const foamEdge: N = float(1).sub(smoothstep(-0.55, -0.05, edge.add(lap.sub(0.5).mul(0.5)))).mul(smoothstep(-0.9, -0.35, edge)).mul(smoothstep(0.35, 0.6, lap));
   const streaks: N = smoothstep(0.42, 0.75, texture(noise, vec2(along.add(flow.mul(1.3)).div(1.7), across.div(0.6))).g);
   const foam: N = clamp(foamEdge.mul(0.55).mul(streaks.mul(0.7).add(0.4)), 0, 1);
-  // Ice: a shelf along each bank with a broken rim, wider on some stretches than on others.
-  const ice: N = smoothstep(-1.25, -1.05, edge.add(n3.r.sub(0.5).mul(2.6)).add(lap.sub(0.5).mul(0.24)).add(n1.b.mul(0.12))).mul(smoothstep(0.5, 0.9, WEATHER.snow));
+  // Ice: a shelf along each bank with a broken rim, wider on some stretches than on others. It lies still, so it is read where it is and not where the water has got to.
+  const shelf: N = texture(noise, vec2(along.div(23.0), across.div(11.0).add(0.71))), chip: N = texture(noise, vec2(along, across).div(4.3).add(0.5));
+  const ice: N = smoothstep(-1.25, -1.05, edge.add(shelf.r.sub(0.5).mul(2.6)).add(chip.r.sub(0.5).mul(0.3)).add(chip.b.mul(0.12))).mul(smoothstep(0.5, 0.9, WEATHER.snow));
   const sideways: N = varying(attribute("aSide", "vec2"), "vSide");
   mat.colorNode = Fn(() => {
     const viewDir: N = toEye.div(dist).negate();
@@ -151,7 +152,7 @@ export function makeStreamMaterial(style: StylePreset, sky: Sky, noise: THREE.Te
     c.assign(mix(c, vec3(0.86, 0.9, 0.9), foam.mul(0.72)));
     // Grey ice with white cracks in it, and snow on it towards the bank.
     const crackle: N = float(1).sub(smoothstep(0.0, 0.05, texture(noise, vec2(along, across).div(6.5)).b));
-    c.assign(mix(c, mix(vec3(0.42, 0.55, 0.62), vec3(0.86, 0.9, 0.96), max(crackle.mul(0.6), smoothstep(-0.75, -0.2, edge.add(n1.r.sub(0.5).mul(0.7))))), ice.mul(0.94)));
+    c.assign(mix(c, mix(vec3(0.42, 0.55, 0.62), vec3(0.86, 0.9, 0.96), max(crackle.mul(0.6), smoothstep(-0.62, 0.0, edge.add(chip.r.sub(0.5).mul(0.8))))), ice.mul(0.94)));
     return c;
   })();
   mat.normalNode = transformNormalToView(normalize(mix(nrm, vec3(0, 1, 0), ice)));
@@ -203,8 +204,8 @@ export function makeFoamMaterial(noise: THREE.Texture, time: N): THREE.MeshStand
   const run: N = time.mul(FLOW * 1.6).add(f.w.mul(7));
   const rough: N = texture(noise, vec2(s.sub(run).div(2.6), t.div(1.5).add(f.w))).g, fine: N = texture(noise, vec2(s.sub(run.mul(1.3)).div(0.9), t.div(0.7))).r;
   const d: N = vec2(s, t).length().add(rough.sub(0.5).mul(0.22));
-  // Heaped up before it, thin at its sides; then two arms that spread and tremble as they go, and broken white between them.
-  const collar: N = float(1).sub(smoothstep(r.mul(0.96), r.add(0.36), d)).mul(float(1).sub(smoothstep(-0.9, 0.7, s.div(r.add(0.2)))).mul(0.65).add(0.35));
+  // Heaped up before it, thin and broken at its sides; then two arms that spread and tremble as they go, and broken white between them.
+  const collar: N = float(1).sub(smoothstep(r.mul(0.96), r.add(0.28), d)).mul(smoothstep(0.34, 0.6, rough.add(fine.sub(0.5).mul(0.6))).mul(0.65).add(0.35)).mul(float(1).sub(smoothstep(-0.9, 0.7, s.div(r.add(0.2)))).mul(0.65).add(0.35));
   const down: N = max(s, 0);
   const spread: N = r.mul(0.95).add(down.mul(0.2)).add(sin(down.mul(3.1).sub(run.mul(2))).mul(0.05));
   const fade: N = exp(down.mul(-0.5).div(r.add(0.55)));

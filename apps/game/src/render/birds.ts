@@ -1,19 +1,61 @@
-// Crows (look round L3.4): tiny dark flapping V shapes in one instanced mesh.
+// Crows (look round L3.4): small dark birds in one instanced mesh.
 // The flocks' behaviour (rest, rise at gunfire, wheel, settle) lives in
 // flocks.ts; this file draws them. The flap is in the vertex shader; the CPU
 // writes each bird's place and heading once a frame (a few dozen birds). They
 // thin out near the aim line and the crosshair (ClearView) and shrink away
 // close to the camera, so one never crosses the sight. On the ground they
-// stand with folded wings and peck.
+// stand with folded wings and peck: each point of the shape has two places,
+// one in flight and one on foot.
 
 import * as THREE from "three/webgpu";
-import { attribute, cameraPosition, float, length, positionGeometry, select, sin, smoothstep, vec3 } from "three/tsl";
+import { attribute, cameraPosition, cos, float, length, positionGeometry, select, sin, smoothstep, vec3 } from "three/tsl";
 import type { ClearView } from "./clearview";
 import { Flock, makeFlocks, type FlockSaved } from "./flocks";
 import type { N } from "./tslUtils";
 
 /** Wingspan scale: a crow is about a metre across; drawn a little larger so it reads as a speck at 100 m. */
 const SPAN = 2.4;
+
+type P3 = readonly [number, number, number];
+/** A crow's points: where each is in flight (in wingspans: x to a side, y up, z ahead), and where when the bird stands on the ground (m). Those with an x are on both sides of it. */
+const CROW = {
+  beak: [[0, 0, 0.3], [0, 0.38, 0.31]],
+  crown: [[0, 0.035, 0.2], [0, 0.45, 0.17]],
+  back: [[0, 0.035, -0.02], [0, 0.35, -0.03]],
+  belly: [[0, -0.04, 0.05], [0, 0.13, 0.05]],
+  flank: [[0.045, 0, 0.06], [0.085, 0.27, 0.05]],
+  tail: [[0.05, 0, -0.34], [0.045, 0.1, -0.34]],
+  shoulder: [[0, 0, 0.2], [0.075, 0.34, 0.08]],
+  hip: [[0, 0, -0.2], [0.09, 0.2, -0.08]],
+  tip: [[0.5, 0, -0.08], [0.04, 0.15, -0.37]],
+  thigh: [[0, 0, 0], [0.025, 0.15, 0.04]],
+  hock: [[0, 0, 0], [0.055, 0.15, 0]],
+  foot: [[0, 0, 0], [0.045, -0.01, 0.05]],
+} as const satisfies Record<string, readonly [P3, P3]>;
+type Point = keyof typeof CROW;
+/** Its faces on one side; the other side has the same. */
+const FACES: ReadonlyArray<readonly [Point, Point, Point]> = [
+  ["beak", "crown", "flank"], ["beak", "flank", "belly"], ["crown", "back", "flank"], ["back", "tail", "flank"], ["belly", "flank", "tail"],
+  ["shoulder", "hip", "tip"], ["thigh", "hock", "foot"],
+];
+
+/** One crow: `position` in flight, `aStand` on the ground, `aWing` 1 at the tips of its wings and -1 on its legs. */
+function crow(): Record<"position" | "aStand" | "aWing", THREE.BufferAttribute> {
+  const fly: number[] = [], stand: number[] = [], wing: number[] = [];
+  const put = (p: Point, side: number) => {
+    const [f, s] = CROW[p];
+    fly.push(f[0] * side, f[1], f[2]);
+    stand.push(s[0] * side, s[1], s[2]);
+    wing.push(p === "tip" ? 1 : p === "thigh" || p === "hock" || p === "foot" ? -1 : 0);
+  };
+  for (const side of [-1, 1]) for (const f of FACES) for (const p of f) put(p, side);
+  for (const p of ["back", "belly"] as const) {
+    put(p, 1);
+    put("tail", -1);
+    put("tail", 1);
+  }
+  return { position: new THREE.Float32BufferAttribute(fly, 3), aStand: new THREE.Float32BufferAttribute(stand, 3), aWing: new THREE.Float32BufferAttribute(wing, 1) };
+}
 
 export class Birds {
   readonly root = new THREE.Group();
@@ -30,14 +72,7 @@ export class Birds {
   constructor(time: N, clear: ClearView | null, flocks: Flock[] = makeFlocks()) {
     this.flocks = flocks;
     this.total = flocks.reduce((n, f) => n + f.birds.length, 0);
-    // One bird: a body line and two wings, a flat V (wing tips carry aWing 1, the flap moves them).
-    const pos = [0, 0, 0.2, 0, 0, -0.2, -0.5, 0, -0.08, 0, 0, 0.2, 0, 0, -0.2, 0.5, 0, -0.08];
-    const wing = [0, 0, 1, 0, 0, 1];
-    const g = new THREE.BufferGeometry();
-    g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
-    g.setAttribute("aWing", new THREE.Float32BufferAttribute(wing, 1));
-    this.geo.setAttribute("position", g.attributes.position);
-    this.geo.setAttribute("aWing", g.attributes.aWing);
+    for (const [name, a] of Object.entries(crow())) this.geo.setAttribute(name, a);
     this.aPos = new THREE.InstancedBufferAttribute(new Float32Array(this.total * 4), 4);
     this.aDir = new THREE.InstancedBufferAttribute(new Float32Array(this.total * 4), 4);
     this.aPos.setUsage(THREE.DynamicDrawUsage);
@@ -56,21 +91,20 @@ export class Birds {
     const lp: N = positionGeometry;
     // Flap: the tips beat up and down, the wing tilting with them.
     const beat: N = sin((time as N).mul(D.w).add(D.z));
-    const y: N = w.mul(beat.mul(0.34).add(0.04)).mul(lp.x.abs().mul(2));
-    // On the ground: wings folded up along its sides, and every few seconds a peck.
+    const y: N = lp.y.add(w.max(0).mul(beat.mul(0.34).add(0.04)).mul(lp.x.abs().mul(2)));
+    // On the ground: wings folded along its sides, and every few seconds it bows about its hips to peck.
     const sits: N = D.w.lessThan(0.5);
-    const peck: N = smoothstep(0.55, 0.95, sin((time as N).mul(1.7).add(D.z.mul(3))).mul(sin((time as N).mul(5.3).add(D.z))));
-    const back: N = float(0.24).sub(w.mul(0.17)).sub(lp.z.mul(peck.mul(0.9).sub(0.25)));
+    const peck: N = smoothstep(0.55, 0.95, sin((time as N).mul(1.7).add(D.z.mul(3))).mul(sin((time as N).mul(5.3).add(D.z)))).mul(select(w.lessThan(0), float(0), float(1.05)));
+    const st: N = attribute("aStand", "vec3"), over: N = st.y.sub(0.2);
+    const bow: N = vec3(st.x, over.mul(cos(peck)).sub(st.z.mul(sin(peck))).add(0.2), st.z.mul(cos(peck)).add(over.mul(sin(peck))));
     // Keep away from the lens and thin out near the aim line and the crosshair.
     const dist: N = length(P.xyz.sub(cameraPosition));
-    let vis: N = smoothstep(18, 55, dist);
+    let vis: N = select(sits, smoothstep(3, 9, dist), smoothstep(18, 55, dist));
     if (clear) vis = vis.mul(smoothstep(0.2, 0.6, clear.fade(P.xyz)));
-    const s: N = select(P.w.greaterThan(0.5), P.w.mul(vis), float(0));
+    const s: N = select(P.w.greaterThan(0.5), select(sits, float(1), P.w).mul(vis), float(0));
     const fx: N = D.x, fz: N = D.y;
-    const lx: N = lp.x.mul(select(sits, float(0.2), float(1)));
-    const wx: N = lx.mul(fz).add(lp.z.mul(fx));
-    const wz: N = lx.mul(fx.negate()).add(lp.z.mul(fz));
-    m.positionNode = vec3(P.x.add(wx.mul(s)), P.y.add(select(sits, back, y).mul(s)), P.z.add(wz.mul(s)));
+    const b: N = select(sits, bow, vec3(lp.x, y, lp.z));
+    m.positionNode = P.xyz.add(vec3(b.x.mul(fz).add(b.z.mul(fx)), b.y, b.z.mul(fz).sub(b.x.mul(fx))).mul(s));
     this.mat = m;
 
     this.mesh = new THREE.Mesh(this.geo, m);

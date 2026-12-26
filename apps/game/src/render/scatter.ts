@@ -5,11 +5,10 @@
 // is one instanced draw. Low quality draws half of each. Trees and bushes are
 // the shapes in treeShapes, drawn by plantMaterial: trees inside the
 // battlefield box as full models, beyond it as flat cards painted from the
-// same models (treeCards), all kinds of them in one draw; the model fades into
-// its card by a dither over TREE_FADE metres. Bushes, reeds, stones and logs
-// near the battlefield cast shadows of their own; a tree's shadow is thrown by
-// its card, turned to the sun. Every plant leans in the match's wind
-// (plantWind, WindField.bend) and takes the clouds' shade.
+// same models (treeCards), all kinds of them in one draw. Bushes, reeds,
+// stones and logs near the battlefield cast shadows of their own; a tree's
+// shadow is thrown by its card, turned to the sun. Every plant leans in the
+// match's wind (plantWind, WindField.bend) and takes the clouds' shade.
 
 import * as THREE from "three/webgpu";
 import {
@@ -29,6 +28,7 @@ import {
   vec2,
   vec3,
 } from "three/tsl";
+import { MID_Z } from "@keepfall/content";
 import { Rng } from "@keepfall/core";
 import { bladeEdge, turfAt } from "./groundPaint";
 import { shadeUnder, vnoise } from "./landCover";
@@ -42,9 +42,9 @@ import { applyCloudShadow } from "./clouds";
 import { WEATHER } from "./weather";
 import { plantLean } from "./plantWind";
 import { TWIG, plantGeometry, plantMaterial, type PlantLook, type PlantSpot } from "./plantMaterial";
-import { cardGeometry, cardMaterial, cardShadowMaterial, cardTexture, modelVisible, type CardSpot } from "./treeCards";
+import { cardGeometry, cardMaterial, cardShadowMaterial, cardTexture, type CardSpot } from "./treeCards";
 import { packCards, rasterCard, type CardCell, type CardImage } from "./treeRaster";
-import { BARE, TREE_KINDS, drawsAsCard, drawsAsModel, fallenLog, gorse, inWinter, shrub, stump, treeEdgeDistance, type Soup, type TreeKind } from "./treeShapes";
+import { BARE, TREE_KINDS, fallenLog, gorse, inWinter, isModel, shrub, stump, type Soup, type TreeKind } from "./treeShapes";
 import type { WindField } from "./windField";
 import { sharedCapacity } from "./instancing";
 
@@ -198,7 +198,9 @@ function throwsShadow(s: Spot): boolean {
 }
 
 /** The pine's needles, bluer than a spruce's, and its red stem. */
-const PINE = { leaf: 0x3f6349, leafLight: 0x7c965e, leafDark: 0x213c32, trunk: 0x85583f };
+const PINE = { leaf: 0x3f6349, leafLight: 0x7c965e, leafDark: 0x213c32, trunk: 0x74503d };
+/** What a tree that died standing has weathered to. */
+const SNAG = 0x70685d;
 
 /** The tint of one tree's leaves: each stand has its own, no two trees in it are quite alike, and here and there an oak is already turning. */
 function leafTint(species: TreeKind["species"], s: Spot): { r: number; g: number; b: number } {
@@ -284,11 +286,11 @@ export class Scatter {
   private build(style: StylePreset): StyleScatter {
     const out: StyleScatter = { meshes: [], fullCounts: [], materials: [], cards: [], cardCounts: [], textures: [] };
     const looks: Record<TreeKind["species"], PlantLook> = {
-      conifer: { name: `${style.name}-conifers`, colors: style.trees, height: 9.6, lean: 0.6, sprays: true, glow: 0.2 },
+      conifer: { name: `${style.name}-conifers`, colors: style.trees, height: 9.6, lean: 0.6, sprays: true, glow: 0.13 },
       pine: { name: `${style.name}-pines`, colors: PINE, height: 10.4, lean: 0.7, glow: 0.3 },
       broadleaf: { name: `${style.name}-broadleaf`, colors: style.broadleaf, height: 8.5, lean: 0.55, glow: 0.4, bare: BARE.broadleaf },
       birch: { name: `${style.name}-birch`, colors: style.birch, height: 8.4, lean: 0.85, glow: 0.45, tremble: 0.16, bare: BARE.birch },
-      dead: { name: `${style.name}-dead`, colors: style.trees, height: 6.4, lean: 0.3 },
+      dead: { name: `${style.name}-dead`, colors: { ...style.trees, trunk: SNAG }, height: 6.4, lean: 0.3 },
     };
     this.stand(style, looks, out);
 
@@ -367,7 +369,7 @@ export class Scatter {
     const cards: CardSpot[] = [], thrown: CardSpot[] = [], later: CardSpot[] = [];
     for (const kind of TREE_KINDS) {
       const look = looks[kind.species];
-      const mat = mats.get(kind.species) ?? plantMaterial({ ...look, visible: modelVisible }, this.wind, this.time, this.sunDir);
+      const mat = mats.get(kind.species) ?? plantMaterial(look, this.wind, this.time, this.sunDir);
       if (!mats.has(kind.species)) out.materials.push(mat);
       mats.set(kind.species, mat);
       const cell = sheet.cells.get(kind.id)!, bare: CardCell = sheet.cells.get(winter(kind.species)) ?? cell;
@@ -380,9 +382,9 @@ export class Scatter {
         return { x: t.x, y: t.y, z: t.z, sx: s.yaw > Math.PI ? -t.w : t.w, sy: t.h, r: t.r, g: t.g, b: t.b, cell, bare, lean: look.lean, snowAt: kind.species === "conifer" || kind.species === "pine" ? 0.07 : 0.16 };
       };
       const spots = this.trees.filter((s) => s.kind === kind.id);
-      const models = spots.filter((s) => drawsAsModel(treeEdgeDistance(s.x, s.z)));
+      const models = spots.filter((s) => isModel(s.x, s.z));
       this.plant(`trees-${style.name}-${kind.id}`, soups.get(kind.id)!, mat, models.map(tree), false, out);
-      for (const s of spots) if (drawsAsCard(treeEdgeDistance(s.x, s.z))) cards.push(card(s));
+      for (const s of spots) if (!isModel(s.x, s.z)) cards.push(card(s));
       // Low draws the first half of each kind: their shadows come first.
       models.forEach((s, i) => {
         if (throwsShadow(s)) (i < Math.ceil(models.length / 2) ? thrown : later).push(card(s));
@@ -397,9 +399,12 @@ export class Scatter {
       out.materials.push(mat);
       return mesh;
     };
-    // Dealt out again, so the first half of them is an even thinning of the woods.
+    // Dealt out again, so the first half of them (all that Low draws) is an even thinning of the woods. In each half those
+    // nearest the field come first: a wood is many deep, and what they hide is then not painted for nothing.
     cards.sort((a, b) => ownNumber(a.x, a.z, 2) - ownNumber(b.x, b.z, 2));
-    add("tree-cards", cardMaterial(`${style.name}-tree-cards`, tex, this.wind, this.time), cards, Math.ceil(cards.length / 2)).receiveShadow = true;
+    const half = Math.ceil(cards.length / 2), off = (c: CardSpot) => Math.hypot(c.x, c.z - MID_Z);
+    const dealt = [cards.slice(0, half), cards.slice(half)].flatMap((l) => l.sort((a, b) => off(a) - off(b)));
+    add("tree-cards", cardMaterial(`${style.name}-tree-cards`, tex, this.wind, this.time), dealt, half).receiveShadow = true;
     const shadows = add("tree-shadows", cardShadowMaterial(tex, this.sunDir), [...thrown, ...later], thrown.length);
     shadows.castShadow = true;
     shadows.layers.set(SHADOW_LAYER);

@@ -3,21 +3,17 @@ import assert from "node:assert/strict";
 import { MID_Z } from "@keepfall/content";
 import {
   BARE,
-  TREE_FADE,
   TREE_KINDS,
   TREE_NEAR_X,
   TREE_NEAR_Z,
   deadTree,
-  drawsAsCard,
-  drawsAsModel,
   fallenLog,
   gorse,
   inWinter,
+  isModel,
   shrub,
   spruce,
   stump,
-  treeCardShare,
-  treeEdgeDistance,
   triangleCount,
   type Soup,
   type TreeKind,
@@ -149,25 +145,9 @@ test("a card is painted as the material paints: dark in the shade, light at the 
   assert.ok(wood[0] > wood[2], `${wood}`);
 });
 
-test("the near and far split: a model inside the battlefield box, a card beyond it, both in the fade", () => {
-  assert.equal(treeEdgeDistance(0, MID_Z), 0);
-  assert.equal(treeEdgeDistance(TREE_NEAR_X, MID_Z + TREE_NEAR_Z), 0);
-  assert.equal(treeEdgeDistance(TREE_NEAR_X + 10, MID_Z), 10);
-  assert.ok(Math.abs(treeEdgeDistance(TREE_NEAR_X + 30, MID_Z + TREE_NEAR_Z + 40) - 50) < 1e-9);
-  for (const d of [0, 1, TREE_FADE / 2, TREE_FADE - 1]) assert.ok(drawsAsModel(d), `model at ${d}`);
-  assert.ok(!drawsAsModel(TREE_FADE) && !drawsAsModel(500));
-  assert.ok(!drawsAsCard(0) && drawsAsCard(0.01) && drawsAsCard(500));
-  // The crossfade: all model at the edge, all card at the end of the fade, monotone between.
-  assert.equal(treeCardShare(0), 0);
-  assert.equal(treeCardShare(TREE_FADE), 1);
-  let last = 0;
-  for (let d = 0; d <= TREE_FADE; d += 1) {
-    const c = treeCardShare(d);
-    assert.ok(c >= last);
-    last = c;
-  }
-  // Every tree is drawn as at least one of them: the two ranges overlap, never leave a gap.
-  for (let d = 0; d < 600; d += 0.5) assert.ok(drawsAsModel(d) || drawsAsCard(d), `at ${d}`);
+test("the near and far split: a model inside the battlefield box, a card beyond it, and none in between", () => {
+  assert.ok(isModel(0, MID_Z) && isModel(TREE_NEAR_X - 0.1, MID_Z + TREE_NEAR_Z - 0.1) && isModel(1 - TREE_NEAR_X, MID_Z - TREE_NEAR_Z + 1));
+  assert.ok(!isModel(TREE_NEAR_X, MID_Z) && !isModel(0, MID_Z - TREE_NEAR_Z) && !isModel(500, 500));
 });
 
 test("the far trees' pictures lie side by side on one sheet, and keep their cover as they grow small", () => {

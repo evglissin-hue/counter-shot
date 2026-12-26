@@ -24,22 +24,22 @@ let turfTex: THREE.DataTexture | null = null;
 let swardTex: THREE.DataTexture | null = null;
 let coverTex: THREE.DataTexture | null = null;
 
-/** A sheet of strokes that repeats over the land. */
-function sheetTexture(name: string, data: Uint8Array, size: number): THREE.DataTexture {
+/** A sheet of strokes that repeats over the land. `sharp`: how many times it is read along the line of sight where the ground is seen at its flattest. */
+function sheetTexture(name: string, data: Uint8Array, size: number, sharp: number): THREE.DataTexture {
   const t = new THREE.DataTexture(data, size, size, THREE.RGBAFormat, THREE.UnsignedByteType);
   t.name = name;
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.minFilter = THREE.LinearMipmapLinearFilter;
   t.magFilter = THREE.LinearFilter;
   t.generateMipmaps = true;
-  t.anisotropy = 8;
+  t.anisotropy = sharp;
   t.colorSpace = THREE.NoColorSpace;
   t.needsUpdate = true;
   return t;
 }
 
-const turfTexture = () => (turfTex ??= sheetTexture("turf-sheet", turfSheet(), TURF_SIZE));
-const swardTexture = () => (swardTex ??= sheetTexture("sward-sheet", swardSheet(), SWARD_SIZE));
+const turfTexture = () => (turfTex ??= sheetTexture("turf-sheet", turfSheet(), TURF_SIZE, 8));
+const swardTexture = () => (swardTex ??= sheetTexture("sward-sheet", swardSheet(), SWARD_SIZE, 4));
 
 /** The two cover maps side by side. */
 function coverTexture(): THREE.DataTexture {

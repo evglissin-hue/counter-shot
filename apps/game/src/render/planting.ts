@@ -187,7 +187,8 @@ export function placeReeds(): Spot[] {
   for (let x = -170; x <= 170; x += 0.55) {
     for (const side of [-1, 1]) {
       const r0 = rng.next(), r1 = rng.next(), r2 = rng.next(), r3 = rng.next(), r4 = rng.next();
-      const clump = vnoise(x / 9 + side * 13.7, 4.4) * 0.8 + vnoise(x / 2.3, side * 3.1) * 0.2;
+      // (The numbers are chosen so that each gunner has a stand of them by the middle bridge, on his own bank.)
+      const clump = vnoise(x / 9 + side * 81.2, 5.4) * 0.8 + vnoise(x / 2.3, side * 3.1) * 0.2;
       if (r0 > Math.max(0, (clump - 0.42) * 2.6)) continue;
       let skip = false;
       for (const b of BRIDGES) if (Math.abs(x - b.x) < b.width / 2 + 1.2) skip = true;

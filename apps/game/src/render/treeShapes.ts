@@ -55,33 +55,13 @@ export function triangleCount(s: Soup): number {
 
 // --- the near and far split ------------------------------------------------------
 
-/** The box round the battlefield inside which trees are full models (half width in x, half length in z from the field's middle). */
-export const TREE_NEAR_X = 98;
-export const TREE_NEAR_Z = 150;
-/** Beyond the box a model fades into its card over this many metres (a dithered crossfade, so nothing pops in the orbit). */
-export const TREE_FADE = 6;
+/** The box round the battlefield inside which trees are full models (half width in x, half length in z from the field's middle); beyond it they are flat cards. A tree is the one or the other for good, so none changes as the camera moves. */
+export const TREE_NEAR_X = 101;
+export const TREE_NEAR_Z = 153;
 
-/** How far (m) a point lies outside the battlefield box: 0 inside it. */
-export function treeEdgeDistance(x: number, z: number): number {
-  const dx = Math.max(0, Math.abs(x) - TREE_NEAR_X);
-  const dz = Math.max(0, Math.abs(z - MID_Z) - TREE_NEAR_Z);
-  return Math.hypot(dx, dz);
-}
-
-/** 0 (all model) to 1 (all card) at a distance outside the box. */
-export function treeCardShare(d: number): number {
-  const t = Math.min(1, Math.max(0, d / TREE_FADE));
-  return t * t * (3 - 2 * t);
-}
-
-/** A tree is drawn as a model when it is not wholly a card yet. */
-export function drawsAsModel(d: number): boolean {
-  return d < TREE_FADE;
-}
-
-/** A tree is drawn as a card once any of it is one. */
-export function drawsAsCard(d: number): boolean {
-  return d > 0;
+/** Does a tree at (x, z) stand near enough to be a model? */
+export function isModel(x: number, z: number): boolean {
+  return Math.abs(x) < TREE_NEAR_X && Math.abs(z - MID_Z) < TREE_NEAR_Z;
 }
 
 // --- small vectors ---------------------------------------------------------------

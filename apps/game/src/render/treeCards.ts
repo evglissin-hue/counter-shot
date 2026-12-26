@@ -4,43 +4,21 @@
 // sheet painted once at load (treeRaster), so all the woods on the hills, which
 // are seen only from afar, are one draw and two triangles a tree.
 //
-// The switch between model and card is a static split by distance from the
-// battlefield (treeShapes.treeEdgeDistance): inside the box a tree is a model;
-// beyond it the model fades out and the card fades in over TREE_FADE metres,
-// each a dither of the same noise so the two never both show or both miss, so
-// nothing pops when the camera orbits.
+// Which trees are cards goes by where they stand and nothing else
+// (treeShapes.isModel), so nothing pops when the camera orbits.
 //
 // A tree's shadow is thrown by such a card too, turned to the sun and seen by
 // the shadow map only: the same silhouette on the ground for a hundredth of
 // the triangles, and every crown keeps one lit side and one in shade.
 
 import * as THREE from "three/webgpu";
-import { Fn, abs, attribute, cameraPosition, dot, float, fract, max, mix, normalize, positionWorld, screenCoordinate, smoothstep, sqrt, step, texture, transformDirection, vec2, vec3, vec4, varying, cameraViewMatrix } from "three/tsl";
-import { MID_Z } from "@keepfall/content";
+import { Fn, abs, attribute, cameraPosition, dot, float, mix, normalize, smoothstep, step, texture, transformDirection, vec2, vec3, vec4, varying, cameraViewMatrix } from "three/tsl";
 import type { CardCell, CardSheet } from "./treeRaster";
-import { TREE_FADE, TREE_NEAR_X, TREE_NEAR_Z } from "./treeShapes";
 import { plantLean } from "./plantWind";
 import type { N } from "./tslUtils";
 import type { WindField } from "./windField";
 import { applyCloudShadow } from "./clouds";
 import { WEATHER } from "./weather";
-
-/** Interleaved gradient noise from the pixel position: a steady dither pattern, 0..1. */
-function ditherNoise(): N {
-  return fract(fract(dot(screenCoordinate, vec2(0.06711056, 0.00583715))).mul(52.9829189));
-}
-
-/** The share of a tree that has become a card (0..1) at a world xz: the node twin of treeCardShare. */
-function cardShareAt(xz: N): N {
-  const dx: N = max(abs(xz.x).sub(TREE_NEAR_X), 0);
-  const dz: N = max(abs(xz.y.sub(MID_Z)).sub(TREE_NEAR_Z), 0);
-  return smoothstep(0, TREE_FADE, sqrt(dx.mul(dx).add(dz.mul(dz))));
-}
-
-/** The model's fade-out: 1 where the model is drawn at this pixel, 0 where it has handed over to its card. Fragment stage. */
-export function modelVisible(): N {
-  return ditherNoise().greaterThanEqual(cardShareAt(positionWorld.xz)).select(1, 0);
-}
 
 export function cardTexture(sheet: CardSheet): THREE.DataTexture {
   const tex = new THREE.DataTexture(sheet.levels[0].data, sheet.width, sheet.height, THREE.RGBAFormat);
@@ -124,7 +102,6 @@ export function cardMaterial(name: string, tex: THREE.Texture, wind: WindField, 
   const at: N = origin.xyz.add(right.mul(lp.x.mul(abs(size.x)))).add(vec3(0, lp.y.mul(size.y), 0));
   const lean: N = plantLean(wind, time, vec2(origin.x, origin.z), lp.y, 1, float(1)).mul(origin.w);
   mat.positionNode = at.add(lean);
-  const vOrigin: N = varying(vec2(origin.x, origin.z), "vCardOrigin");
   const vTint: N = varying(vec4(attribute("aTint", "vec3"), size.z), "vCardTint");
   const vUp: N = varying(lp.y, "vCardUp");
   const tex4: N = texture(tex, varying(cardUv(lp, size), "vCardUv"));
@@ -134,8 +111,7 @@ export function cardMaterial(name: string, tex: THREE.Texture, wind: WindField, 
     const lit: N = smoothstep(vTint.w.mul(0.62), vTint.w.mul(1.5), dot(tex4.rgb, vec3(0.3, 0.6, 0.1)).mul(vUp.mul(0.5).add(0.75)));
     return mix(c, vec3(0.8, 0.86, 0.95), lit.mul(WEATHER.snow).mul(0.86));
   })();
-  // Alpha is the tree's coverage, cut by the dither that hands the tree over from its model.
-  mat.opacityNode = Fn(() => tex4.a.mul(ditherNoise().lessThan(cardShareAt(vOrigin)).select(1, 0)))();
+  mat.opacityNode = tex4.a;
   // A card is lit as the round crown it stands for: its normal turns from one side of the crown to the other and up over its top.
   const side: N = lp.x.mul(2.0);
   const vNor: N = varying(vec3(face.x.mul(0.62).add(right.x.mul(side).mul(0.75)), lp.y.mul(0.8).add(0.2), face.y.mul(0.62).add(right.z.mul(side).mul(0.75))), "vCardN");

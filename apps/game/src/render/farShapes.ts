@@ -98,8 +98,8 @@ class Site {
       for (let i = 0; i < sides; i++) {
         const t0 = (i / sides) * Math.PI * 2, t1 = ((i + 1) / sides) * Math.PI * 2;
         const at = (r: number, y: number, t: number): P3 => [a + Math.cos(t) * r, y, v + Math.sin(t) * r];
-        if (r1 < 0.01) this.face([at(r0, y0, t0), at(r0, y0, t1), at(0, y1, t0)].reverse() as P3[], color);
-        else this.face([at(r0, y0, t1), at(r0, y0, t0), at(r1, y1, t0), at(r1, y1, t1)], color);
+        if (r1 < 0.01) this.face([at(r0, y0, t0), at(r0, y0, t1), at(0, y1, t0)], color);
+        else this.face([at(r0, y0, t0), at(r0, y0, t1), at(r1, y1, t1), at(r1, y1, t0)], color);
       }
     }
   }

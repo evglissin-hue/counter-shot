@@ -12,7 +12,6 @@ import { placeBushes, placeRocks, sowTrees } from "../src/render/planting";
 import { SWARD_SIZE, swardSheet } from "../src/render/swardSheet";
 import { bridgeDistance, castleDistance, inFiringLane, landHeight, routeEdge, streamEdge } from "../src/render/valleyWays";
 
-
 test("the land's cover is the same from both castles where it is laid out, and even at its rim", () => {
   const a = newCover(), b = newCover();
   for (const [v0, v1, a0, a1] of [[100, 160, 60, 140], [30, 90, -110, -50]] as const) {
@@ -106,6 +105,16 @@ test("the farm, the mill and the church are whole, stand on the ground, and look
     const x = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
     assert.ok(x[0] * s.nor[a] + x[1] * s.nor[a + 1] + x[2] * s.nor[a + 2] >= -1e-6, `triangle ${t / 3}`);
   }
+  // Round things look out of themselves: no haycock is a hood one sees into.
+  const straw = [0, 1, 2].map((k) => ((0xcfae62 >> (16 - k * 8)) & 255) / 255), hay: number[] = [];
+  for (let i = 0; i < n; i++) if (straw.every((v, k) => Math.abs(v - s.paint[i * 4 + k]) < 1e-6)) hay.push(i);
+  assert.ok(hay.length > 500, `${hay.length} points of hay`);
+  let out = 0;
+  for (const i of hay) {
+    const near = hay.filter((j) => Math.hypot(s.pos[j * 3] - s.pos[i * 3], s.pos[j * 3 + 2] - s.pos[i * 3 + 2]) < 2.3), mid = (c: number) => near.reduce((q, j) => q + s.pos[j * 3 + c], 0) / near.length;
+    if ((s.pos[i * 3] - mid(0)) * s.nor[i * 3] + (s.pos[i * 3 + 2] - mid(2)) * s.nor[i * 3 + 2] > -0.05) out++;
+  }
+  assert.ok(out > hay.length * 0.97, `${out} of ${hay.length} look out`);
   for (const [x, y, z] of chimneys()) assert.ok(y > valleyHeight(x, z) + 6 && y < valleyHeight(x, z) + 14);
   for (const f of FIELDS) for (const [a, v] of f.corners) for (const [x, z] of bothSides(a, v)) assert.ok(castleDistance(x, z) > 40);
 });
