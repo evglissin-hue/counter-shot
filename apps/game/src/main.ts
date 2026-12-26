@@ -2168,6 +2168,8 @@ function beside(x: number, y: number, z: number, px: number, py: number, pz: num
 /** ... before a castle: from `a` radians off its front, r metres out and h up, looking at so many metres up it. */
 function plate(castle: 0 | 1, a: number, r: number, h: number, look = 7.5): CameraPose {
   const cz = castle === 0 ? 0 : -DIST, dir = castle === 0 ? -1 : 1;
+  // Over the words of a page held upright there is only a strip: a little further off, and so high up that the banner is in it. The walls grow out of the paper.
+  if (words[1] > 0) (r *= 1.2), (look = Math.max(12, 30 - (1 - words[1]) * 0.55 * r));
   return beside(Math.sin(a) * r, h, cz + dir * Math.cos(a) * r, 0, look, cz);
 }
 
@@ -2179,7 +2181,7 @@ const PLATES: Array<{ light: MoodId; at: (t: number) => CameraPose }> = [
   { light: "night", at: (t) => plate(0, 0.6 - t * 0.004, 66, 6, 10) },
   { light: "gold", at: (t) => plate(1, -0.72 + t * 0.004, 74, 28, 5) },
   // The middle bridge from the bank, where the two sides meet, and the brick castle beyond it.
-  { light: "noon", at: (t) => beside(-14 - t * 0.08, 4.2, -48, -4, 2.5, -90) },
+  { light: "noon", at: (t) => beside(-14 - t * 0.08, 4.2, -48, -4, words[1] > 0 ? 4.5 : 2.5, -90) },
   { light: "winter", at: (t) => plate(0, -0.62 + t * 0.004, 68, 9, 9) },
 ];
 /** The light of the picture behind a page: the plate's own, or on the page of choices the one that is being chosen. */
