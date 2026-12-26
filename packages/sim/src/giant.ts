@@ -1396,20 +1396,25 @@ export class Giant {
     if (this.mode === GiantMode.Still) return got;
     for (const m of men.list) {
       if (m.state !== MinionState.Upright || (m.x - c.x) * (m.x - c.x) + (m.z - c.z) * (m.z - c.z) > reach * reach) continue;
+      // (A man on his feet is a post to the engine, and he would trip over him.)
+      men.yielding(m);
+      const y0 = m.wave >= 0 ? m.y : this.ground.heightAt(m.x, m.z);
       let by = -1, most = S.speed * S.speed;
       for (let i = 0; i < N; i++) {
         const v = this.bodies[i].linvel(), fast = dot(v, v);
         if (fast < most) continue;
         // How far the man's middle line is from this part, seen from the part.
         const p = this.bodies[i].translation(), d = GIANT_PARTS[i], [hx, hy, hz] = d.box ?? [d.round![1], d.round![0] + d.round![1], d.round![1]];
-        const e = turned(conj(this.bodies[i].rotation()), vec(m.x - p.x, clamp(p.y, m.y + 0.3, m.y + 1.45) - p.y, m.z - p.z)), out = vec(past(abs(e.x) - hx), past(abs(e.y) - hy), past(abs(e.z) - hz));
+        const e = turned(conj(this.bodies[i].rotation()), vec(m.x - p.x, clamp(p.y, y0 + 0.3, y0 + 1.45) - p.y, m.z - p.z)), out = vec(past(abs(e.x) - hx), past(abs(e.y) - hy), past(abs(e.z) - hz));
         if (dot(out, out) > S.touch * S.touch) continue;
         by = i;
         most = fast;
       }
       if (by < 0) continue;
-      const v = this.bodies[by].linvel(), p = this.bodies[by].translation(), trodden = v.y < -S.speed && p.y > m.y;
+      const v = this.bodies[by].linvel(), p = this.bodies[by].translation(), trodden = v.y < -S.speed && p.y > y0;
       men.knock({ minion: m.id, vx: v.x * S.share, vy: trodden ? v.y : v.y * S.share + S.lift, vz: v.z * S.share, px: p.x, py: p.y, pz: p.z, extra: 0.6, cause: Cause.Masonry, wound: trodden ? { by: "burst", near: S.crush } : undefined }, tick);
+      // (And over what lies under his feet afterwards.)
+      for (const b of m.parts) b.collider(0).setCollisionGroups((b.collider(0).collisionGroups() & ~this.bit) >>> 0);
       got.push(m.id);
     }
     return got;
