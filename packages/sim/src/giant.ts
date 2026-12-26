@@ -76,11 +76,19 @@ const left = (f: V): V => vec(f.z, 0, -f.x);
 const HZ = 60, G = 9.81, DT = 1 / HZ;
 const N = GIANT_PARTS.length;
 const FEET = [Limb.FootL, Limb.FootR] as const;
+/** As long as a leg gets, a little bent. */
+const LEG = 3.09;
+/** Drawn out this far from hip to ankle, a leg pulls its foot out of the ground. */
+const TAUT = 3.145;
 const THIGH = 1.6, SHIN = 1.55, ANKLE = 0.5, HIP_X = 0.68, HIP_Y = -0.25;
 const SOLE = GIANT_PARTS[Limb.FootL].box!;
 /** A foot's middle from its ankle, in its own frame. */
 const FOOT_AT = vec(0, -0.25, 0.2);
 /** What of him his foot bears without his muscles: itself, and the leg that stands on it. */
+/** A foot in the air, a share of the way along: picked up first, carried over, set down last; and the line it is lifted from, from where it stood to where it goes. */
+const over = (s: number): number => smooth(s / 0.36) * smooth((1 - s) / 0.36);
+const rideAt = (from: number, to: number, s: number): number => from + (to - from) * (to > from ? smooth(s / 0.6) : smooth((s - 0.4) / 0.6));
+const along = (s: number): number => smooth((s - 0.04) / Giant.ALONG);
 /** The paces he may go at, as multiples of his own. */
 const PACES = [0.8, 0.9, 1, 1.12, 1.27, 1.5, 1.8, 2.1];
 const BORNE = GIANT_PARTS[Limb.FootL].mass + GIANT_PARTS[Limb.ShinL].mass + GIANT_PARTS[Limb.ThighL].mass / 2;
@@ -122,7 +130,7 @@ export class Giant {
   // for looking at
   P: V = vec(0, 0, 0); xi: V = vec(0, 0, 0); com: V = vec(0, 0, 0); F: V = vec(0, 0, 0);
   dbg: number[] = [];
-  static EXTRA = 0; static UP = 30; static GIVE = 0; static HELP = 0; static MODE = 1; static OWN = 0.5; static PF = 0.42; static PS = 0.24; static CF = 0.6; static CS = 0.33; static ANK = 1; static ZP = 5; static ZD = 11; static ZUP = 0.8; static SWING = 110; static GYRO = 200000; static WIDE = 0.4; static SOFT = 0.4;
+  static EXTRA = 4; static UP = 30; static GIVE = 0; static HELP = 0; static MODE = 1; static OWN = 0.5; static PF = 0.42; static PS = 0.24; static CF = 0.6; static CS = 0.33; static ANK = 1; static ZP = 5; static ZD = 11; static ZUP = 0.8; static SWING = 110; static GYRO = 200000; static WIDE = 0.4; static FIRM = 0.3; static LEVEL = 0.5; static CARE = 0.5; static STEER = 1; static PLANT = 1; static ALONG = 0.78; static LANDK = 0.2; static STK = 0.15; static ANKL = 0.3; static TWIST = 4;
 
   constructor(private R: Rapier, private world: World, private ground: Ground, x: number, z: number, yaw: number, readonly bit = 0x0020) {
     this.heading = yaw;
@@ -135,7 +143,9 @@ export class Giant {
       const at = add(vec(x, y0, z), turned(q, vec(d.at[0], d.at[1], d.at[2])));
       const b = world.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(at.x, at.y, at.z).setRotation(q).setCanSleep(false).setLinearDamping(0.02).setAngularDamping(0.1).setAdditionalSolverIterations(Giant.EXTRA));
       const cd = d.box ? R.ColliderDesc.cuboid(d.box[0], d.box[1], d.box[2]) : R.ColliderDesc.capsule(d.round![0], d.round![1]);
-      const c = world.createCollider(cd.setMass(d.mass).setFriction(0.9).setRestitution(0).setCollisionGroups(groups), b);
+      const foot = d.grip !== undefined && Giant.TWIST > 0;
+      if (foot) { const [hx, hy, hz] = d.box!, m = (d.mass / 3) * Giant.TWIST; cd.setMassProperties(d.mass, vec(0, 0, 0), vec(m * (hy * hy + hz * hz), m * (hx * hx + hz * hz), m * (hx * hx + hy * hy)), ONE); } else cd.setMass(d.mass);
+      const c = world.createCollider(cd.setFriction(d.grip ?? 0.8).setRestitution(0).setCollisionGroups(groups), b);
       this.bodies.push(b); this.colliders.push(c); this.own.add(c.handle);
       this.p.push(at); this.q.push({ ...q }); this.v.push(vec(0, 0, 0)); this.w.push(vec(0, 0, 0));
       m += d.mass;
@@ -231,17 +241,53 @@ export class Giant {
     return hit ? top - hit.timeOfImpact : this.ground.heightAt(x, z);
   }
 
-  /** How the ground lies under a foot put down here. */
-  private hold(x: number, z: number, yaw: number, near: number, into: Hold) {
+  /** How rough the ground is where the foot in the air comes down (m), and the last spot looked at. */
+  rough = 0;
+  private seen = { x: 1e9, z: 1e9, fixed: false };
+  /** How the ground lies under a foot put down here: how rough it is (m: how far the worst of it stands out of the flat). */
+  private hold(x: number, z: number, yaw: number, near: number, into: Hold): number {
     const f = front(yaw), l = left(f), a = 0.62, b = 0.36;
     const hf = this.floor(x + f.x * a, z + f.z * a, near), hb = this.floor(x - f.x * a, z - f.z * a, near), hl = this.floor(x + l.x * b, z + l.z * b, near), hr = this.floor(x - l.x * b, z - l.z * b, near), hc = this.floor(x, z, near);
     const sf = clamp((hf - hb) / (2 * a), -0.6, 0.6), sl = clamp((hl - hr) / (2 * b), -0.6, 0.6);
-    // It rests on the highest of what is under it.
     const mean = (hf + hb + hl + hr + hc) / 5;
-    let over = hc - mean;
-    for (const [h, s] of [[hf, sf * a], [hb, -sf * a], [hl, sl * b], [hr, -sl * b]] as const) if (h - s - mean > over) over = h - s - mean;
+    let over = -9, under = 9;
+    for (const h of [hc - mean, hf - sf * a - mean, hb + sf * a - mean, hl - sl * b - mean, hr + sl * b - mean]) { if (h > over) over = h; if (h < under) under = h; }
+    // It rests on the highest of what is under it.
     into.x = x; into.z = z; into.yaw = yaw; into.y = mean + clamp(over, 0, 1) * 0.6;
-    into.up = unit(vec(-f.x * sf - l.x * sl, 1, -f.z * sf - l.z * sl));
+    // (Loose stones he presses flatter than they lie.)
+    const flatter = over - under > 0.2 ? Giant.LEVEL : 1;
+    into.up = unit(vec((-f.x * sf - l.x * sl) * flatter, 1, (-f.z * sf - l.z * sl) * flatter));
+    const steep = dsqrt(sf * sf + sl * sl);
+    return over - under + steep * 0.3 + (steep > 0.4 ? (steep - 0.4) * 2.5 : 0);
+  }
+  private other: Hold = { x: 0, y: 0, z: 0, yaw: 0, up: vec(0, 1, 0) };
+  /**
+   * Where the foot in the air is to come down: at this spot, where his fall takes him; on bad ground on the best place near it,
+   * chosen once and kept to (his balance is then aimed at that place: `plan`). And how high it must go on the way.
+   */
+  private look(x: number, z: number, yaw: number) {
+    const s = this.seen, t = this.to;
+    if (s.fixed && (x - t.x) * (x - t.x) + (z - t.z) * (z - t.z) < 0.4) return;
+    const dx = x - s.x, dz = z - s.z;
+    if (!s.fixed && dx * dx + dz * dz < 0.02) { t.x = x; t.z = z; t.yaw = yaw; return; }
+    s.x = x; s.z = z; s.fixed = false;
+    const near = t.y;
+    let best = (this.rough = this.hold(x, z, yaw, near, t));
+    if (best > 0.2) {
+      s.fixed = true;
+      const f = front(yaw), l = left(f), out = this.stance ? 1 : -1;
+      for (const [a, b] of [[0.4, 0], [-0.4, 0], [0, 0.4], [0.35, 0.3], [-0.35, 0.3]] as const) {
+        const r = this.hold(x + f.x * a + l.x * b * out, z + f.z * a + l.z * b * out, yaw, near, this.other);
+        if (r + 0.12 < best) { best = r + 0.12; this.rough = r; const o = this.to; this.to = this.other; this.other = o; }
+      }
+    }
+    // Over what lies between, for the whole width of the foot and its toes.
+    const a = this.from, b = this.to, fx = b.x - a.x, fz = b.z - a.z, d = dsqrt(fx * fx + fz * fz) + 1e-6, ux = fx / d, uz = fz / d, top = a.y > b.y ? a.y : b.y;
+    this.lift = GIANT_GAIT.lift;
+    if (d > 0.5) for (const t of [0.2, 0.45, 0.7, 0.9]) for (const o of [-0.34, 0.34]) {
+      const h = this.floor(a.x + fx * t + ux * 0.6 + uz * o, a.z + fz * t + uz * 0.6 - ux * o, top) + 0.2 - rideAt(a.y, b.y, t), need = h / (over(t) > 0.35 ? over(t) : 0.35);
+      if (need > this.lift) this.lift = need < 1.7 ? need : 1.7;
+    }
   }
 
   /** A foot flat on ground that lies so, pointing that way. */
@@ -270,7 +316,7 @@ export class Giant {
       const nf = this.heading + this.veer, ff = front(nf), ll = left(ff), way = dot(cv, ff) * A.step, go = clamp(this.stride, way - 1, way + 1);
       const r2 = add(mul(ff, go * (1 + ahead)), mul(ll, sg * (W - inside))), uN = add(S, add(mul(ff, go), mul(ll, -sg * W)));
       const Jn = this.pass[Math.round(clamp(this.phase, 0, 1) * 60)], En = dexp(w0 * A.step * clamp(1 - this.phase, 0, 1));
-      const fy = this.footYaw[st], ux = front(fy), ul = left(ux), sure = this.sure(st), wide = Giant.WIDE;
+      const fy = this.footYaw[st], ux = front(fy), ul = left(ux), t = this.patch[st], wide = Giant.WIDE;
       // The spot he stands on, and where the next foot has to go down for it, at this pace.
       const plan = (rate: number): { P: V; u: V; f: number; l: number } => {
         const Er = dexp((w0 * A.step * clamp(1 - this.phase, 0, 1)) / rate), Jr = (Jn * Er) / En / rate;
@@ -278,8 +324,8 @@ export class Giant {
           const D = sub(sub(sub(mul(xi, Er), mul(p, Er - 1)), mul(sub(flat(feet[sw]), p), Jr)), S);
           return add(S, sub(D, mul(sub(r2, mul(D, J)), 1 / (E - J))));
         };
-        const miss = sub(land(S), uN), kP = (E - J) / E / (Er - 1 - Jr + 0.15), dP = mul(miss, kP);
-        const p = add(S, add(mul(ux, clamp(dot(dP, ux), -Giant.PF * sure - wide, Giant.PF * sure + wide)), mul(ul, clamp(dot(dP, ul), -Giant.PS * sure - wide, Giant.PS * sure + wide))));
+        const miss = sub(land(S), this.seen.fixed ? flat(this.to as V) : uN), kP = (E - J) / E / (Er - 1 - Jr + 0.15), dP = mul(miss, kP);
+        const p = add(S, add(mul(ux, clamp(dot(dP, ux), t[0] * 0.6 - wide, t[1] * 0.6 + wide)), mul(ul, clamp(dot(dP, ul), t[2] * 0.6 - wide, t[3] * 0.6 + wide))));
         const u = land(p), r = sub(u, S);
         return { P: p, u, f: dot(r, ff), l: dot(r, ll) * -sg };
       };
@@ -289,7 +335,7 @@ export class Giant {
       const rest = (1 - this.phase) * A.step, far = this.phase < A.both ? 4 : len(flat(sub(this.to as V, feet[sw]))) + 0.6, soon = dsqrt((6 * far) / Giant.SWING), fast = rest > 0.05 ? clamp(rest / soon, 1, 3) : 1;
       for (const r of PACES) {
         if (r > fast) break;
-        const q = plan(r), over = (x: number) => (x > 0 ? x : 0), out = over(q.f - A.reach) + over(-A.reach * 0.7 - q.f) + over(0.95 - q.l) + over(q.l - A.wide);
+        const q = plan(r), past = (x: number) => (x > 0 ? x : 0), out = past(q.f - A.reach) + past(-A.reach * 0.7 - q.f) + past(-A.cross - q.l) + past(q.l - A.wide);
         const cost = (q.l - W) * (q.l - W) + 0.15 * (q.f - go) * (q.f - go) + Giant.OWN * (r - 1) * (r - 1) + 0.25 * (r - this.rate) * (r - this.rate) + 6 * out * out;
         if (cost < best) { best = cost; pace = r; pl = q; }
       }
@@ -301,15 +347,15 @@ export class Giant {
         share[st] = k; share[sw] = 1 - k;
       } else { P = pl.P; share[st] = 1; }
       if (this.phase < 0.9) {
-        const rf = clamp(pl.f, -A.reach * 0.7, A.reach), rl = clamp(pl.l, 0.95, A.wide);
+        const rf = clamp(pl.f, -A.reach * 0.7, A.reach), rl = clamp(pl.l, -A.cross, A.wide);
         const u = add(S, add(mul(ff, rf), mul(ll, -sg * rl)));
-        this.hold(u.x, u.z, nf, this.to.y, this.to);
+        this.look(u.x, u.z, nf);
       }
       this.phase += (this.rate * DT) / A.step;
-      if ((this.phase >= 1 || (this.phase > 0.8 && this.load[sw] > 40000 && len(flat(sub(this.to as V, feet[sw]))) < 0.5)) && (this.grip[sw] > 0 || this.phase > 1.6)) {
+      if ((this.phase >= 1 || (this.phase > 0.82 && len(flat(sub(this.to as V, feet[sw]))) < 0.45)) && (this.grip[sw] > 0 || this.phase > 1.6)) {
         // It is down: that is the foot he stands on now.
         this.stance = sw; this.phase = 0; this.steps++;
-        this.heading = this.to.yaw; this.footYaw[sw] = this.to.yaw; this.lies[sw] = this.to.up;
+        this.heading = this.to.yaw; this.footYaw[sw] = this.to.yaw; this.lies[sw] = this.to.up; this.firm[sw] = this.rough < Giant.FIRM;
         this.lifted(st);
         this.choose(c);
         this.rate = 1 + (this.rate - 1) * 0.6;
@@ -323,7 +369,8 @@ export class Giant {
       if (restless) {
         const Ed = dexp(w0 * A.both * A.step), Jd = (J * Ed) / E;
         goal = mad(S, l, -sg * (inside * Ed - W * Jd));
-        if (len(sub(xi, goal)) < 0.25 && this.grip[st] > 0) { this.walking = true; this.phase = A.both; this.lifted(sw); this.stride = 0; this.choose(c); }
+        const e = sub(xi, goal);
+        if (abs(dot(e, l)) < 0.25 && abs(dot(e, f)) < 0.7 && this.grip[st] > 0) { this.walking = true; this.phase = A.both; this.lifted(sw); this.stride = 0; this.choose(c); }
       }
       const Pw = add(goal, mul(sub(xi, goal), 2.4));
       const ab = flat(sub(feet[1], feet[0])), k = clamp(dot(sub(Pw, flat(feet[0])), ab) / dot(ab, ab), 0, 1), on = mix(flat(feet[0]), flat(feet[1]), k);
@@ -342,12 +389,24 @@ export class Giant {
     const foot = (i: number) => this.p[FEET[i]];
     // How high he holds his hips: over the ground he stands on, or already over where he goes down to.
     const s = clamp((this.phase - A.both) / (1 - A.both), 0, 1), gs = sole[this.stance].y;
-    const under = this.walking ? gs + (this.to.y < gs && this.phase >= A.both ? (this.to.y - gs) * smooth((s - 0.25) / 0.75) : 0) : (sole[0].y + sole[1].y) / 2;
-    this.base += clamp(under - this.base, -1.6 * DT * this.rate, 1.3 * DT * this.rate);
+    const under = this.walking ? gs + (this.to.y < gs && this.phase >= A.both ? (this.to.y - gs) * smooth((s + 0.1) / 0.95) : 0) : (sole[0].y + sole[1].y) / 2;
+    this.base += clamp(under - this.base, -2.2 * DT * this.rate, 1.3 * DT * this.rate);
     const rise = this.walking ? A.bob * (this.phase >= A.both ? 2 * dsin(DPI * s) - 1 : -1) : 0;
     const pel = this.p[Limb.Pelvis], pv = this.v[Limb.Pelvis];
+    // ... and no higher than his legs reach, to where they stand and to where the next comes down.
+    let hips = this.base + ANKLE + A.hips - HIP_Y + rise - this.fright * 0.18;
+    for (const i of [0, 1]) {
+      const air = this.walking && i !== this.stance && this.phase >= A.both;
+      if (air && s < 0.25) continue;
+      // (By the time it lands he is that much further on.)
+      const hip = mad(add(pel, turned(this.q[Limb.Pelvis], vec(i ? -HIP_X : HIP_X, HIP_Y, 0))), cv, air ? ((1 - s) * (1 - A.both) * A.step) / this.rate : 0);
+      const at = air ? vec(this.to.x, this.to.y + ANKLE, this.to.z) : sub(foot(i), turned(this.q[FEET[i]], FOOT_AT)), d2 = (hip.x - at.x) * (hip.x - at.x) + (hip.z - at.z) * (hip.z - at.z);
+      if (!air && share[i] < 0.3) continue;
+      const most = at.y + dsqrt(clamp(LEG * LEG - d2, 1.6, LEG * LEG)) - HIP_Y;
+      if (most < hips) hips = most;
+    }
     // (He lets himself down and pushes himself up no faster than so: sprung up, he would leave the ground, and off it he has no hold on anything.)
-    const climb = clamp(Giant.ZP * (this.base + ANKLE + A.hips - HIP_Y + rise - this.fright * 0.18 - pel.y), -1.6, Giant.ZUP), av = clamp(Giant.ZD * (climb - pv.y), -6, 9);
+    const climb = clamp(Giant.ZP * (hips - pel.y), -2.4, Giant.ZUP), av = clamp(Giant.ZD * (climb - pv.y), -6, 9);
     P.y = share[0] * sole[0].y + share[1] * sole[1].y;
     this.P = P;
     const h = clamp(c.y - P.y, 2, 5), wh = (G + av) / h;
@@ -362,13 +421,13 @@ export class Giant {
     // What the ground under his feet cannot bear of it, the weight in his chest does (`gyro`): a turning moment, never a push: what moves him is the ground alone.
     let gyro = vec(0, 0, 0);
     {
-      const i = share[1] > 0.5 ? 1 : 0, ux = front(this.footYaw[i]), ul = left(ux), o = sub(P, flat(mix(foot(0), foot(1), share[1]))), sure = this.sure(i), pf = Giant.CF * sure, ps = Giant.CS * sure;
+      const i = share[1] > 0.5 ? 1 : 0, ux = front(this.footYaw[i]), ul = left(ux), o = sub(P, flat(mix(foot(0), foot(1), share[1]))), t = this.patch[i];
       const sp = both ? 1.2 * (share[0] < share[1] ? share[0] : share[1]) : 0;
       const pw = dot(T, ul), rw = dot(T, ux);
-      // The spot inside his foot nearest to the one he would like, and what that leaves over.
-      const a0 = clamp(dot(o, ux), -Giant.PF * sure, Giant.PF * sure), b0 = clamp(dot(o, ul), -Giant.PS * sure - sp, Giant.PS * sure + sp), da = dot(o, ux) - a0, db = dot(o, ul) - b0;
+      // The spot under his sole nearest to the one he would like, and what that leaves over.
+      const a0 = clamp(dot(o, ux), t[0] * 0.6, t[1] * 0.6), b0 = clamp(dot(o, ul), t[2] * 0.6 - sp, t[3] * 0.6 + sp), da = dot(o, ux) - a0, db = dot(o, ul) - b0;
       P = mad(mad(P, ux, -da), ul, -db); this.P = P;
-      const pitch = clamp(pw, N0 * (a0 - pf), N0 * (a0 + pf)), roll = clamp(rw, N0 * (-ps - sp - b0), N0 * (ps + sp - b0));
+      const pitch = clamp(pw, N0 * (a0 - t[1] * 0.85), N0 * (a0 - t[0] * 0.85)), roll = clamp(rw, N0 * (t[2] * 0.85 - sp - b0), N0 * (t[3] * 0.85 + sp - b0));
       const live = share[0] * this.grip[0] + share[1] * this.grip[1], most = Giant.GYRO * live;
       // (A push at a spot so far behind the one that would leave him upright turns him over it.)
       const lp = da * F.y, lr = -db * F.y;
@@ -400,14 +459,15 @@ export class Giant {
     // Legs.
     for (const i of [0, 1]) {
       if (this.walking && i !== this.stance && this.phase >= A.both) {
-        const a = this.from, b = this.to, sp = clamp((this.phase - A.both) / (1 - A.both), 0, 2), k = smooth(sp * 1.06);
-        const yaw = a.yaw + wrap(b.yaw - a.yaw) * smooth(sp), r = sp * (1 - sp), up = sp < 1 ? 16 * r * r * (A.lift - Giant.SOFT) + 4 * r * Giant.SOFT : -(sp - 1) * 0.8;
-        const ky = b.y > a.y ? smooth(sp / 0.65) : smooth((sp - 0.3) / 0.7);
+        const a = this.from, b = this.to, sp = clamp((this.phase - A.both) / (1 - A.both), 0, 2), k = along(sp);
+        // Something in the way: higher.
+        if (this.grip[i] > 0 && sp > 0.15 && sp < 0.8 && len(flat(sub(foot(i), b as V))) > 0.45) this.lift += this.lift < 2 ? 0.04 : 0;
+        const yaw = a.yaw + wrap(b.yaw - a.yaw) * smooth(sp), y = rideAt(a.y, b.y, sp) + over(sp) * this.lift - (sp > 1 ? (sp - 1) * 0.8 : 0);
         const n = unit(mix(a.up, b.up, k)), pitch = 0.5 * dsin(DPI * clamp(sp * 1.6, 0, 1)) * (1 - clamp(sp, 0, 1)) - 0.18 * smooth((sp - 0.6) / 0.35) * (1 - smooth((sp - 0.94) / 0.1));
         const q = qmul(this.flatOn(n, yaw), qx(pitch));
-        const at = mad(vec(a.x + (b.x - a.x) * k, a.y + (b.y - a.y) * ky + up, a.z + (b.z - a.z) * k), turned(q, vec(0, 1, 0)), SOLE[1]);
-        this.leg(i, sub(at, turned(q, FOOT_AT)), front(yaw), q, 1);
-      } else this.leg(i, sub(foot(i), turned(this.q[FEET[i]], FOOT_AT)), front(this.footYaw[i]), this.flatOn(this.lies[i], this.footYaw[i]), 0.35, Giant.ANK);
+        const at = mad(vec(a.x + (b.x - a.x) * k, y, a.z + (b.z - a.z) * k), turned(q, vec(0, 1, 0)), SOLE[1]);
+        { const down = sp > 0.6 && this.grip[i] > 0; this.leg(i, sub(at, turned(q, FOOT_AT)), front(yaw), q, down ? Giant.LANDK : 1, down ? Giant.ANKL : 1); }
+      } else this.leg(i, sub(foot(i), turned(this.q[FEET[i]], FOOT_AT)), front(this.footYaw[i]), this.flatOn(this.lies[i], this.footYaw[i]), Giant.STK, this.walking && i === this.stance && this.phase < 0.15 ? Giant.ANKL : Giant.ANK);
     }
     // Everything above.
     const sway = this.walking ? dcos(DPI * clamp(this.phase, 0, 1)) * (this.stance ? -1 : 1) : 0, amp = A.arms * clamp(this.stride / 1.5, 0.25, 1), out = this.fright;
@@ -436,42 +496,108 @@ export class Giant {
     return w.far > 0 || abs(w.off) > 0.12;
   }
   private choose(c: V) {
-    const A = GIANT_GAIT;
+    const A = GIANT_GAIT, h = this.heading;
     this.wish(c);
-    const { far, off } = this.way, best = clamp((far - 0.3) * 0.5, 0, A.speed * A.step) * clamp(1.4 - abs(off) * 0.9, 0.2, 1);
+    const { far, off } = this.way;
+    // He picks his way: of a few headings the one whose ground is the least steep, where his left foot goes and where his right one does, if it does not lead him too far off.
+    let to = off, step = 0;
+    if (far > 3 && Giant.STEER) {
+      const want = clamp(off, -0.9, 0.9);
+      let best = Infinity;
+      for (const d of [0, 0.35, -0.35, 0.7, -0.7, 1.05, -1.05]) {
+        const f = front(h + want + d), l = left(f);
+        let cost = abs(d) * 0.6 + abs(want + d) * 0.12, yl = this.floor(c.x + l.x * 0.7, c.z + l.z * 0.7, this.base), yr = this.floor(c.x - l.x * 0.7, c.z - l.z * 0.7, this.base), first = 0;
+        for (let m = 1.5; m <= 9 && m < far; m += 1.5) {
+          const x = c.x + f.x * m, z = c.z + f.z * m, nl = this.floor(x + l.x * 0.7, z + l.z * 0.7, yl), nr = this.floor(x - l.x * 0.7, z - l.z * 0.7, yr);
+          for (const steep of [abs(nl - yl) / 1.5, abs(nr - yr) / 1.5, abs(nl - nr) / 1.4]) if (steep > 0.4) { cost += (steep - 0.4) * 2; if (m < 4) first += steep - 0.4; }
+          yl = nl; yr = nr;
+        }
+        if (cost < best) { best = cost; to = want + d; step = first; }
+        if (d === 0 && cost < 0.2) break;
+      }
+    }
+    const best = clamp((far - 0.3) * 0.5, 0, A.speed * A.step) * clamp(1.4 - abs(to) * 0.9, 0.2, 1) * (1 - 0.5 * clamp((this.rough - 0.12) * 3, 0, 1)) * (1 - 0.4 * clamp(step * 2, 0, 1));
     this.stride = clamp(best, this.stride - 0.7, this.stride + 0.6);
     // (The foot in the air now can be turned out further than in, across the other.)
-    const outward = off > 0 === (this.stance === 1), most = outward ? A.turn : A.turn * 0.6;
-    this.veer = clamp(off, -most, most);
+    const outward = to > 0 === (this.stance === 1), most = outward ? A.turn : A.turn * 0.6;
+    this.veer = clamp(to, -most, most);
+    // Thrown sideways he turns the way he is going: forwards he can keep up with it.
+    const f = front(h), gx = this.xi.x - c.x, gz = this.xi.z - c.z, aside = gx * f.z - gz * f.x, on = gx * f.x + gz * f.z;
+    if (abs(aside) > 0.75) this.veer = clamp(wrap(yawTo(gx, gz) - h), -0.6, 0.6) * (on < -0.6 ? -0.5 : 1);
   }
 
   /** A foot leaves the ground from where it stands. */
   private lifted(i: number) {
     const p = this.p[FEET[i]], up = turned(this.q[FEET[i]], vec(0, 1, 0)), s = mad(p, up, -SOLE[1]);
     this.from = { x: s.x, y: s.y, z: s.z, yaw: this.footYaw[i], up };
+    this.seen.x = 1e9; this.seen.fixed = false;
+    this.pull(i);
   }
 
-  /** How surely a foot stands (1: flat on its ground; less the more it tips): tipping, it gets his weight in its middle, which presses it flat. */
-  private sure(i: number): number {
-    const u = turned(this.q[FEET[i]], vec(0, 1, 0));
-    return clamp(1.25 - len(sub(u, this.lies[i])) * 3.2, 0.1, 1);
+  /**
+   * A foot that has come to rest on firm ground under his weight has sunk in: it holds where it stands (a fixed body), until he
+   * lifts it, its leg is drawn taut or what is under it gives way. On loose stones it stays a body like any other.
+   */
+  readonly planted: [Body | null, Body | null] = [null, null];
+  private plant(i: number, on: Body) {
+    if (this.planted[i] || !Giant.PLANT) return;
+    this.planted[i] = on;
+    this.bodies[FEET[i]].setBodyType(this.R.RigidBodyType.Fixed, false);
   }
+  private pull(i: number) {
+    if (!this.planted[i]) return;
+    this.planted[i] = null;
+    const b = this.bodies[FEET[i]];
+    b.setBodyType(this.R.RigidBodyType.Dynamic, true);
+    b.recomputeMassPropertiesFromColliders();
+  }
+  /** Where his soles touch what they stand on: how far back, forward, to his right and left of the foot's middle (m). The push of a leg goes down inside that, or it would spin the foot round its own edge. */
+  readonly patch: [[number, number, number, number], [number, number, number, number]] = [[-0.7, 0.7, -0.4, 0.4], [-0.7, 0.7, -0.4, 0.4]];
   /** How the ground lies under each foot. */
   lies: [V, V] = [vec(0, 1, 0), vec(0, 1, 0)];
+  /** ... and is it one piece, rather than a heap of loose stones? */
+  firm: [boolean, boolean] = [true, true];
 
   /** After the world's step: what he stands on. */
   after() {
     for (const i of [0, 1]) {
-      let hit = 0, n = 0;
+      const on = this.planted[i], b = this.bodies[FEET[i]];
+      if (on) {
+        // Still standing on something, and not dragged off it?
+        const hip = add(this.bodies[Limb.Pelvis].translation(), turned(this.bodies[Limb.Pelvis].rotation(), vec(i ? -HIP_X : HIP_X, HIP_Y, 0))), d = sub(hip, sub(b.translation(), turned(b.rotation(), FOOT_AT)));
+        if (on.isFixed() && on.isEnabled() && dot(d, d) < TAUT * TAUT) { this.grip[i] = 1; continue; }
+        this.pull(i);
+      }
+      let hit = false, a0 = 9, a1 = -9, b0 = 9, b1 = -9, firm: Body | null = null, loose = false;
       const col = this.colliders[FEET[i]];
       this.world.contactPairsWith(col, (o) => {
         if (this.own.has(o.handle)) return;
-        this.world.contactPair(col, o, (m) => {
-          for (let k = 0; k < m.numContacts(); k++) if (m.contactDist(k) < 0.03) { hit = 1; n += m.contactImpulse(k); }
+        let touch = false;
+        this.world.contactPair(col, o, (m, flipped) => {
+          for (let k = 0; k < m.numContacts(); k++) {
+            if (m.contactDist(k) > 0.012) continue;
+            const c = flipped ? m.localContactPoint2(k) : m.localContactPoint1(k);
+            if (!c) continue;
+            touch = true;
+            if (c.z < a0) a0 = c.z; if (c.z > a1) a1 = c.z; if (c.x < b0) b0 = c.x; if (c.x > b1) b1 = c.x;
+          }
         });
+        if (!touch) return;
+        hit = true;
+        const p = o.parent();
+        if (p && p.isFixed()) firm = p; else loose = true;
       });
       this.grip[i] = hit ? clamp(this.grip[i] + 0.34, 0, 1) : clamp(this.grip[i] - 0.25, 0, 1);
-      this.load[i] = n * HZ;
+      if (!hit) continue;
+      const t = this.patch[i];
+      t[0] += (a0 - t[0]) * 0.5; t[1] += (a1 - t[1]) * 0.5; t[2] += (b0 - t[2]) * 0.5; t[3] += (b1 - t[3]) * 0.5;
+      // At rest on whatever it came down on, that is how the ground lies there.
+      const w = b.angvel(), v = b.linvel(), stands = !this.walking || i === this.stance;
+      if (this.firm[i] && w.x * w.x + w.z * w.z < 0.09) this.lies[i] = unit(mix(this.lies[i], turned(b.rotation(), vec(0, 1, 0)), 0.06));
+      if (stands && firm && !loose && this.grip[i] >= 1 && dot(w, w) < 0.5 && dot(v, v) < 0.12 && (!this.walking || this.phase > 0.06)) {
+        this.plant(i, firm);
+        t[0] = -0.7; t[1] = 0.7; t[2] = -0.4; t[3] = 0.4;
+      }
     }
   }
 }

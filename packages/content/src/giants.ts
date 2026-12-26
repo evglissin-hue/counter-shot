@@ -31,6 +31,8 @@ export interface GiantPart {
   /** Its middle, as he stands. */
   at: readonly [number, number, number];
   mass: number;
+  /** How it grips what it lies on (friction; stone: 0.8). */
+  grip?: number;
 }
 
 export const GIANT_PARTS: readonly GiantPart[] = [
@@ -45,10 +47,10 @@ export const GIANT_PARTS: readonly GiantPart[] = [
   { name: "handR", box: [0.36, 0.5, 0.42], at: [-1.7, 2.05, 0.05], mass: 450 },
   { name: "thighL", round: [0.5, 0.46], at: [0.68, 2.85, 0], mass: 1100 },
   { name: "shinL", round: [0.42, 0.42], at: [0.68, 1.275, 0], mass: 800 },
-  { name: "footL", box: [0.46, 0.25, 0.78], at: [0.68, 0.25, 0.2], mass: 700 },
+  { name: "footL", box: [0.46, 0.25, 0.78], at: [0.68, 0.25, 0.2], mass: 700, grip: 1.6 },
   { name: "thighR", round: [0.5, 0.46], at: [-0.68, 2.85, 0], mass: 1100 },
   { name: "shinR", round: [0.42, 0.42], at: [-0.68, 1.275, 0], mass: 800 },
-  { name: "footR", box: [0.46, 0.25, 0.78], at: [-0.68, 0.25, 0.2], mass: 700 },
+  { name: "footR", box: [0.46, 0.25, 0.78], at: [-0.68, 0.25, 0.2], mass: 700, grip: 1.6 },
 ];
 
 /** A joint: what it joins, where, a ball or a hinge (across, about x), and its muscle: how stiffly it holds a pose (N m a radian, and a radian a second) and the most it can pull (N m). */
@@ -115,14 +117,16 @@ export const GIANT_GAIT = {
   both: 0.24,
   /** How far apart his feet go down (their middles), and how high the one in the air is lifted. */
   width: 1.35,
-  lift: 0.55,
+  lift: 0.45,
   /** How high his hips ride over his ankles, and how much they rise and sink in a stride. */
   hips: 2.96,
   bob: 0.09,
   /** The longest step he can take to save himself. */
   reach: 2.7,
   /** ... and how far out to the side. */
-  wide: 2.3,
+  wide: 2.5,
+  /** ... and, when he must, how far across the foot he stands on. */
+  cross: 0.7,
   /** How far his arms swing (rad), and how much his chest turns against his hips. */
   arms: 0.42,
   twist: 0.12,
