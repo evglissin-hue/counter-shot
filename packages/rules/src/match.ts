@@ -186,6 +186,8 @@ export interface MatchOptions {
   forts?: [FortName, FortName];
   /** 5.4: which nation each side is (the enemy, you): its companies, its prices, its giants (nationOptions arms its castle too). Absent: neither is of any. */
   nations?: [NationName, NationName];
+  /** 5.4: giants may walk here (a match whose nations have any has them anyway; a siege's script may send some). */
+  giants?: boolean;
   /** Phase 5: gold is earned and spent (default). Without it nobody has any and nothing pays: the gunners' duel. What costs nothing (a gun put back on its mount) goes on. */
   gold?: boolean;
   /** The march: masonry already down when the match begins (ids, from ruinPieces). */
@@ -407,7 +409,8 @@ export class Match {
     const pay = opts.siege ? opts.siege.wagons !== undefined : opts.pay !== false && opts.gold !== false;
     if (pay && !opts.siege) for (const e of this.emplacements) if (e.id % SLOTS_PER_CASTLE === HILL_SLOT) delete e.empty;
     const buildings = [0, 1].flatMap((castle) => (opts.startBuildings?.[castle] ?? START_BUILDINGS).map((b) => ({ castle, ...b })));
-    this.world = new SandboxSim(R, layout, { seed: opts.seed, minions: 0, emplacements: this.emplacements, army: true, buildings, powder: opts.powder, ruin: opts.ruin, galleries: opts.galleries, breeze: opts.breeze, rain: opts.rain, sound: opts.sound, stones: opts.stones, pay });
+    const giants = opts.giants === true || (opts.siege?.giants?.length ?? 0) > 0 || (opts.nations ?? []).some((n) => NATIONS[n].giants !== null);
+    this.world = new SandboxSim(R, layout, { seed: opts.seed, minions: 0, emplacements: this.emplacements, army: true, buildings, powder: opts.powder, ruin: opts.ruin, galleries: opts.galleries, breeze: opts.breeze, rain: opts.rain, sound: opts.sound, stones: opts.stones, pay, giants });
     this.galleries = opts.galleries ?? [false, false];
     this.owner = this.emplacements.map(teamOf);
     this.economy = new Economy(this.world, this.gold, (emp) => this.owner[emp] ?? -1, opts.gold === false, pay && !opts.siege);
@@ -788,6 +791,9 @@ export class Match {
       let count = attacked ? units.length : room < units.length ? room : units.length;
       this.waves[team]++;
       const n = ++this.plotWaves[team][plot];
+      // 5.4: every so many companies one of the tall ones goes with them.
+      const G = this.nations[team]?.giants, nth = this.waves[team];
+      if (G && this.world.giants && nth >= G.from && (nth - G.from) % G.every === 0 && this.world.giants.alive(team) < G.most) this.world.giants.send(team, ROUTE_NAMES.indexOf(route), this.world.tick);
       // Side by side: the first in front of the gate, the next to its left and right, then further out.
       const offset = k === 0 ? 0 : (k & 1 ? -1 : 1) * 5.5 * ((k + 1) >> 1);
       k++;

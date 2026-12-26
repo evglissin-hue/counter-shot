@@ -1,0 +1,74 @@
+// How a giant serves (phase 5, 5.4): where he comes from, the way he goes and
+// what he does at the end of it. His own body is in giants.ts; who gets one
+// and how often is the nation's (nations.ts). Metres and ticks.
+
+import { CASTLE_SHAPE } from "./castle";
+import { BRIDGES, MID_Z, routeAt, type RouteName } from "./map";
+
+export const GIANT_DUTY = {
+  /** The most of them on their feet at once, both sides together, and the most heaps of stone left of dead ones (the oldest sinks away). */
+  most: 4,
+  heaps: 5,
+  /** How far beside a bridge he goes through the water: no bridge would bear him. */
+  ford: 3.4,
+  /** Where along the wall he sets to work, from the middle of it: between the gate and the tower. */
+  at: 6.5,
+  /** The wall's outer face, and where he stops behind it, from a castle's middle. */
+  face: 16,
+  inside: 12.5,
+  /** Men of the other side this near him take to their heels or turn on him (m). */
+  near: 9,
+  /** Where before the enemy's keep he sets to work on that: this far from the middle of its front. */
+  keepAt: 2.6,
+} as const;
+
+export interface GiantWay {
+  /** Where he stands up from behind his own castle, and which way he looks. */
+  from: { x: number; z: number; yaw: number };
+  /** By way of these to the enemy's wall. */
+  way: Array<{ x: number; z: number }>;
+  /** The spot on the wall's face he takes apart, and the way through it. */
+  wall: { x: number; z: number; yaw: number };
+  /** Where he goes when he is through, up the middle of the yard, and the spot on the keep's face he takes apart then. */
+  yard: Array<{ x: number; z: number }>;
+  keep: { x: number; z: number; yaw: number };
+}
+
+const PI = 3.141592653589793;
+
+/**
+ * A giant's way for a castle down a road. He comes round his own castle on the side the pay road does not use, joins the road
+ * before the gate, wades the stream beside the bridge and goes for the front wall on the side he came by (down the middle: on
+ * the side his own hill looks at).
+ */
+export function giantWay(castle: 0 | 1, route: RouteName): GiantWay {
+  // As its owner sees it: a to his left, u forward from the middle of the valley.
+  const s = castle === 1 ? 1 : -1, put = (a: number, u: number) => ({ x: s * a, z: s * u + MID_Z });
+  const bridge = BRIDGES.find((b) => b.name === route)!;
+  const side = route === "left" ? 1 : route === "right" ? -1 : -s;
+  // Along the road at u (forward), in the world.
+  const on = (u: number) => ({ x: routeAt(route, s * u)[0], z: s * u + MID_Z });
+  const x = bridge.x + side * (bridge.width / 2 + GIANT_DUTY.ford);
+  const way = [put(-27, -84), put(-27, -66), put(-21, -56)];
+  if (route === "centre") way.push(put(-9, -47), on(-38), on(-26));
+  else {
+    // The flank paths leave the road before the gate: the one on his own side at once, the other past the gate.
+    const own = x * s < 0;
+    if (own) way.push(put(-30, -46));
+    else way.push(put(0, -45), put(24, -43));
+    way.push(on(-34), on(-26));
+  }
+  way.push(on(-16), { x, z: s * -8.5 + bridge.z }, { x, z: s * 8.5 + bridge.z }, on(16), on(26));
+  const wx = side * GIANT_DUTY.at, goal = castle === 1 ? 0 : -150, wz = goal + (castle === 1 ? -GIANT_DUTY.face : GIANT_DUTY.face);
+  if (route === "centre") way.push(on(38));
+  else way.push(on(36), { x: side * 24, z: s * 45 + MID_Z });
+  way.push({ x: wx + side * 1.5, z: s * 50 + MID_Z });
+  const yaw = castle === 1 ? 0 : PI, inz = goal - s * GIANT_DUTY.inside, kx = side * GIANT_DUTY.keepAt;
+  return {
+    from: { ...put(-27, -100), yaw },
+    way,
+    wall: { x: wx, z: wz, yaw },
+    yard: [{ x: wx, z: inz }, { x: kx, z: inz + s * 1.2 }],
+    keep: { x: kx, z: goal + s * (CASTLE_SHAPE.keepZ - CASTLE_SHAPE.keepHalf), yaw },
+  };
+}

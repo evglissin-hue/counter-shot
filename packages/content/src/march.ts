@@ -166,6 +166,8 @@ export interface SiegeRules {
   hills?: [boolean, boolean];
   /** 5.3: what each castle is built as (the enemy's, yours). Left out: two Squares. */
   forts?: [FortName, FortName];
+  /** 5.4: giants, each with the time he comes (seconds), whose he is and the road he takes. */
+  giants?: Array<{ at: number; team: 0 | 1; route: RouteName }>;
 }
 
 /** What the page shows of the castle's machinery in this siege: nothing appears before the siege that teaches it. */

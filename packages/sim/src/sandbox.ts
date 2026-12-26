@@ -45,6 +45,7 @@ import { Organs } from "./organs";
 import { SWEEP, sweptMen, type ChainMove } from "./sweep";
 import { Household } from "./household";
 import { Hills } from "./hills";
+import { GIANT_STRIDE, Giants } from "./giants";
 import { BIT_STRIDE, OX_STRIDE, WAGON_STRIDE, Wagons } from "./wagons";
 import { Terrain } from "./terrain";
 import { Wind } from "./wind";
@@ -143,6 +144,8 @@ export interface SandboxOptions {
   stones?: [number, number];
   /** 5.2: pay comes by road (a match): there are wagons to send (Wagons). The gun hills are there wherever a gun stands on one (HILL_SLOT). */
   pay?: boolean;
+  /** 5.4: giants may come (Giants.send). */
+  giants?: boolean;
 }
 
 const MAX_STONES = 12000;
@@ -196,6 +199,8 @@ export class SandboxSim {
   /** 5.2: the wagons on the pay roads, and the gun hills (matches that have them). */
   readonly wagons: Wagons | null;
   readonly hills: Hills | null;
+  /** 5.4: the giants (matches whose nations have any: SandboxOptions.giants). */
+  readonly giants: Giants | null;
   /** Where each ball slot was before the last step (a shot's path through a gun, a chain's sweep). */
   private prevPos = new Float64Array(64 * 3);
   /** M3: which shot each ball slot carries now, what is known about each shot, and keep hits ([shot, castle] pairs) for the match to read. */
@@ -234,6 +239,7 @@ export class SandboxSim {
     fires: new Float32Array(640 * FIRE_STRIDE),
     engines: new Float32Array(4 * ENGINE_STRIDE),
     wagons: new Float32Array(12 * WAGON_STRIDE),
+    giants: new Float32Array(10 * GIANT_STRIDE),
     bits: new Float32Array(96 * BIT_STRIDE),
     oxen: new Float32Array(24 * OX_STRIDE),
   };
@@ -342,6 +348,7 @@ export class SandboxSim {
     // 5.2: the pay roads and the gun hills.
     this.wagons = this.army && opts.pay ? new Wagons(R, this.castle.world, this.minions, this.nav, this.army, emit, (x, y, z, burst, shot) => this.explode(x, y, z, burst, shot)) : null;
     this.hills = this.army && this.emplacements.some((e) => !e.empty && e.id % SLOTS_PER_CASTLE === HILL_SLOT) ? new Hills(this.minions, this.army, this.nav, this.mounts, this.emplacements, emit) : null;
+    this.giants = this.army && opts.giants ? new Giants(R, this.castle, this.minions, this.terrain, emit) : null;
     if (this.army) {
       this.army.wagons = this.wagons;
       this.army.hills = this.hills;
@@ -410,8 +417,10 @@ export class SandboxSim {
     }
     this.terrain.rebuild();
     this.notePositions();
+    this.giants?.before();
     this.castle.step();
     this.afterStep();
+    this.giants?.after(tick);
     this.specialists?.afterStep(tick);
     this.fire?.step(tick);
     this.smoke?.step(tick);
@@ -734,6 +743,8 @@ export class SandboxSim {
       const mid = this.minions.of(handle);
       const ball = castle.balls[bi];
       if (mid === undefined) {
+        // 5.4: a giant takes it as it comes.
+        if (this.giants?.ball(bi, handle)) continue;
         // A ladder against a wall: a shot knocks it off (a ball that left the world this step is gone).
         if (ball && ball.alive && this.ladders && this.ladders.isLadder(handle)) this.ladders.hitByBall(handle, ball.vx, ball.vy, ball.vz, ball.body.mass(), this.tick);
         else if (ball && ball.alive && this.wagons) {
@@ -1003,6 +1014,7 @@ export class SandboxSim {
     this.mounts.burst(x, y, z, E.radius, shot, this.tick);
     this.ladders?.blast(x, y, z, E.knock * 0.5, this.tick);
     this.wagons?.blast(x, y, z, E, shot, this.tick);
+    this.giants?.burst(x, y, z, E.radius / SHELL_BURST.radius);
     // M3: kegs set within its reach go off with it.
     this.specialists?.burstNear(x, y, z, E.radius * 1.3, shot, this.tick);
     // 3.3: a powder boy's keg within its radius is lit (it goes off if the burst throws him down).
@@ -1077,6 +1089,7 @@ export class SandboxSim {
     const wagonCount = this.wagons ? this.wagons.collect(b.wagons) : 0;
     const bitCount = this.wagons ? this.wagons.collectBits(b.bits) : 0;
     const oxCount = this.wagons ? this.wagons.collectOxen(b.oxen) : 0;
+    const giantCount = this.giants ? this.giants.collect(b.giants) : 0;
     const smoke = this.smoke && this.smoke.version !== this.smokeSent ? this.smoke.collect() : null;
     if (smoke) this.smokeSent = this.smoke!.version;
     return {
@@ -1094,6 +1107,8 @@ export class SandboxSim {
       wagonBitCount: bitCount,
       oxen: b.oxen.slice(0, oxCount * OX_STRIDE),
       oxCount,
+      giants: b.giants.slice(0, giantCount * GIANT_STRIDE),
+      giantCount,
       smoke,
       tick: this.tick,
       stones: b.stones.slice(0, stoneCount * STONE_STRIDE),
@@ -1150,6 +1165,7 @@ export class SandboxSim {
     this.engines?.hashInto(extra);
     this.wagons?.hashInto(extra);
     this.hills?.hashInto(extra);
+    this.giants?.hashInto(extra);
     this.household?.hashInto(extra);
     this.fire?.hashInto(extra);
     this.smoke?.hashInto(extra);

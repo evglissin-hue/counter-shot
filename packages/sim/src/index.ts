@@ -33,3 +33,4 @@ export * from "./mounts";
 export * from "./sweep";
 export * from "./sandbox";
 export * from "./session";
+export * from "./giants";
