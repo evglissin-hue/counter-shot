@@ -95,6 +95,11 @@ const BORNE = GIANT_PARTS[Limb.FootL].mass + GIANT_PARTS[Limb.ShinL].mass + GIAN
 
 export interface Ground { heightAt(x: number, z: number): number }
 
+/** A foot set down: on what, how long ago, how it touched and how it comes to lie. */
+interface Planted { on: Body; t: number; p: V; q: Q; p1: V; q1: Q }
+/** Ticks a foot takes to sink into its place. */
+const SINK = 6;
+
 /** Where a foot goes down: its middle on the ground, which way it points and how the ground lies there. */
 interface Hold { x: number; y: number; z: number; yaw: number; up: V }
 
@@ -299,6 +304,7 @@ export class Giant {
   /** Before the world's step: everything his muscles do. */
   before() {
     this.read();
+    this.sink();
     const A = GIANT_GAIT, M = this.mass, w0 = this.w0, E = this.E, J = this.pass[0];
     // His middle, how it goes, and where that takes it.
     let c = vec(0, 0, 0), cv = vec(0, 0, 0);
@@ -532,17 +538,25 @@ export class Giant {
     this.from = { x: s.x, y: s.y, z: s.z, yaw: this.footYaw[i], up };
     this.seen.x = 1e9; this.seen.fixed = false;
     this.pull(i);
+    this.spent[i] = false;
   }
 
   /**
-   * A foot that has come to rest on firm ground under his weight has sunk in: it holds where it stands (a fixed body), until he
-   * lifts it, its leg is drawn taut or what is under it gives way. On loose stones it stays a body like any other.
+   * A foot set down on firm ground sinks in under his weight: within a few ticks it lies as the ground lies, and then it holds
+   * where it stands, until he lifts it, its leg is drawn taut or what is under it gives way. On loose stones it stays a body
+   * like any other, and shifts with them.
    */
-  readonly planted: [Body | null, Body | null] = [null, null];
+  readonly planted: [Planted | null, Planted | null] = [null, null];
+  private spent: [boolean, boolean] = [false, false];
   private plant(i: number, on: Body) {
-    if (this.planted[i] || !Giant.PLANT) return;
-    this.planted[i] = on;
-    this.bodies[FEET[i]].setBodyType(this.R.RigidBodyType.Fixed, false);
+    const b = this.bodies[FEET[i]], p = b.translation(), q = b.rotation(), up = turned(q, vec(0, 1, 0)), f = turned(q, vec(0, 0, 1));
+    const yaw = yawTo(f.x, f.z), lie = this.other;
+    this.hold(p.x, p.z, yaw, p.y - SOLE[1], lie);
+    // (No further than it has come down on it: what stands out under its edge is trodden in.)
+    const n = unit(mix(lie.up, up, 0.15));
+    this.planted[i] = { on, t: 0, p: { ...p }, q: { ...q }, p1: mad(vec(p.x, lie.y, p.z), n, SOLE[1]), q1: this.flatOn(n, yaw) };
+    this.footYaw[i] = yaw; this.lies[i] = n;
+    b.setBodyType(this.R.RigidBodyType.KinematicPositionBased, true);
   }
   private pull(i: number) {
     if (!this.planted[i]) return;
@@ -550,6 +564,17 @@ export class Giant {
     const b = this.bodies[FEET[i]];
     b.setBodyType(this.R.RigidBodyType.Dynamic, true);
     b.recomputeMassPropertiesFromColliders();
+  }
+  /** Planted feet sink in. */
+  private sink() {
+    for (const i of [0, 1]) {
+      const s = this.planted[i];
+      if (!s || s.t >= SINK) continue;
+      const k = smooth(++s.t / SINK), b = this.bodies[FEET[i]], a = s.q, z = s.q1, d = a.x * z.x + a.y * z.y + a.z * z.z + a.w * z.w < 0 ? -1 : 1;
+      const q = { x: a.x + (z.x * d - a.x) * k, y: a.y + (z.y * d - a.y) * k, z: a.z + (z.z * d - a.z) * k, w: a.w + (z.w * d - a.w) * k }, l = 1 / dsqrt(q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w);
+      b.setNextKinematicTranslation(mix(s.p, s.p1, k));
+      b.setNextKinematicRotation({ x: q.x * l, y: q.y * l, z: q.z * l, w: q.w * l });
+    }
   }
   /** Where his soles touch what they stand on: how far back, forward, to his right and left of the foot's middle (m). The push of a leg goes down inside that, or it would spin the foot round its own edge. */
   readonly patch: [[number, number, number, number], [number, number, number, number]] = [[-0.7, 0.7, -0.4, 0.4], [-0.7, 0.7, -0.4, 0.4]];
@@ -565,8 +590,9 @@ export class Giant {
       if (on) {
         // Still standing on something, and not dragged off it?
         const hip = add(this.bodies[Limb.Pelvis].translation(), turned(this.bodies[Limb.Pelvis].rotation(), vec(i ? -HIP_X : HIP_X, HIP_Y, 0))), d = sub(hip, sub(b.translation(), turned(b.rotation(), FOOT_AT)));
-        if (on.isFixed() && on.isEnabled() && dot(d, d) < TAUT * TAUT) { this.grip[i] = 1; continue; }
+        if (on.on.isValid() && on.on.isFixed() && on.on.isEnabled() && dot(d, d) < TAUT * TAUT) { this.grip[i] = 1; continue; }
         this.pull(i);
+        this.spent[i] = true;
       }
       let hit = false, a0 = 9, a1 = -9, b0 = 9, b1 = -9, firm: Body | null = null, loose = false;
       const col = this.colliders[FEET[i]];
@@ -594,7 +620,8 @@ export class Giant {
       // At rest on whatever it came down on, that is how the ground lies there.
       const w = b.angvel(), v = b.linvel(), stands = !this.walking || i === this.stance;
       if (this.firm[i] && w.x * w.x + w.z * w.z < 0.09) this.lies[i] = unit(mix(this.lies[i], turned(b.rotation(), vec(0, 1, 0)), 0.06));
-      if (stands && firm && !loose && this.grip[i] >= 1 && dot(w, w) < 0.5 && dot(v, v) < 0.12 && (!this.walking || this.phase > 0.06)) {
+      void v;
+      if (stands && firm && !loose && !this.spent[i] && Giant.PLANT && (!this.walking || this.phase < 0.5)) {
         this.plant(i, firm);
         t[0] = -0.7; t[1] = 0.7; t[2] = -0.4; t[3] = 0.4;
       }
