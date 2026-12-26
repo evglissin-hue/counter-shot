@@ -7,8 +7,10 @@
 import { AI_LEVELS, DIFFICULTIES, DUEL, EVERY_SIEGE, ROADS, type Difficulty, type MarchSiege } from "@keepfall/content";
 import { MOOD_IDS, MOODS } from "../render/moods";
 import { armsHtml } from "./arms";
-import { castleArt, sealArt } from "./art";
+import { CAMP, sealArt } from "./art";
 import { capital, inWords, numeral, nextSiege, roadOf, roadOpen, sealsWon, unlocked, walked, type March, type News } from "./progress";
+import { roadMap, SHEETS } from "./roadMap";
+import { vignette } from "./vignettes";
 
 export type Page = "title" | "road" | "brief" | "end" | "skirmish" | "pause" | "gone";
 
@@ -57,85 +59,6 @@ export interface EndPage {
 }
 
 const hex = (n: number) => `#${n.toString(16).padStart(6, "0")}`;
-/** A sheet of the map for each road: what it is called, what is said of it, and where each castle stands along it (percent of the map's width and height). */
-interface Sheet {
-  name: string;
-  /** Before a seal is earned, and once every castle on it is down. */
-  begin: string;
-  over: string;
-  stops: Array<[number, number]>;
-  seed: number;
-  river: string;
-  /** Woods among the hills (0 to 1), and a river with no water in it. */
-  woods: number;
-  dry: boolean;
-}
-const SHEETS: Sheet[] = [
-  {
-    name: "The march",
-    begin: "Eight lords hold the valley road. We are going to the end of it.",
-    over: "Every castle on the road is down. Fight any of them again for the seals you missed.",
-    stops: [[8, 74], [21, 46], [34, 70], [46, 38], [58, 66], [70, 34], [82, 62], [93, 28]],
-    seed: 41,
-    river: "M548 -30C530 60 612 96 596 170s-88 96-70 170 66 80 50 150",
-    woods: 0.55,
-    dry: false,
-  },
-  {
-    name: "The dry year",
-    begin: "It has not rained since the Baron fell. Five castles, most of them kindling, and the ground like a skittle alley.",
-    over: "Every castle on this road is ash, or damp. Fight any of them again for the seals you missed.",
-    stops: [[10, 42], [29, 70], [48.5, 34], [69, 68], [89, 38]],
-    seed: 977,
-    river: "M250 -30C268 70 196 120 214 200s96 84 88 170-40 70-30 130",
-    woods: 0.2,
-    dry: true,
-  },
-  {
-    name: "The lean year",
-    begin: "There is not a thimble of powder left in the valley, so everybody has gone to look in the barn.",
-    over: "Every castle on this road has been knocked down by its own grandmother's engine, or ours. Fight any of them again for the seals you missed.",
-    stops: [[20, 62], [50, 36], [80, 64]],
-    seed: 311,
-    river: "M700 -30C690 60 640 110 662 190s70 90 40 180 20 80 10 130",
-    woods: 0.45,
-    dry: false,
-  },
-];
-
-/** The country beside the road: hills, woods and a river, scattered the same way every time and clear of the castles. */
-function country(sheet: Sheet): string {
-  const STOPS = sheet.stops;
-  let seed = sheet.seed;
-  const rnd = () => {
-    seed = (Math.imul(seed, 1103515245) + 12345) & 0x7fffffff;
-    return seed / 0x7fffffff;
-  };
-  const put: string[] = [];
-  // Clear of each castle, and of its name and seals under it.
-  const taken: Array<[number, number, number]> = STOPS.flatMap(([x, y]): Array<[number, number, number]> => [[x * 10, y * 4.6 + 12, 74], [x * 10, y * 4.6 + 84, 150]]);
-  const free = (x: number, y: number, r: number) => taken.every(([a, b, c]) => Math.hypot((x - a) * 1, (y - b) * 1.25) > c * 0.5 + r + 14);
-  for (let k = 0, tries = 0; k < 30 && tries < 900; tries++) {
-    const x = 14 + rnd() * 972, y = 34 + rnd() * 400;
-    const wood = rnd() < sheet.woods, r = wood ? 26 : 40;
-    if (!free(x, y, r)) continue;
-    taken.push([x, y, r * 1.5]);
-    k++;
-    if (wood) {
-      const n = 3 + Math.floor(rnd() * 4);
-      for (let i = 0; i < n; i++) {
-        const a = x + (i - n / 2) * 11 + rnd() * 5, b = y + rnd() * 9, h = 13 + rnd() * 6;
-        put.push(`M${a.toFixed(1)} ${b.toFixed(1)}v-4M${(a - 5).toFixed(1)} ${(b - 4).toFixed(1)}l5 ${(-h).toFixed(1)} 5 ${h.toFixed(1)}zM${(a + 1).toFixed(1)} ${(b - 5).toFixed(1)}l1.6 ${(-h * 0.55).toFixed(1)}M${(a + 2.6).toFixed(1)} ${(b - 5).toFixed(1)}l.4 ${(-h * 0.3).toFixed(1)}`);
-      }
-    } else {
-      const w = 26 + rnd() * 16, h = 11 + rnd() * 8;
-      put.push(`M${(x - w).toFixed(1)} ${y.toFixed(1)}q${(w * 0.75).toFixed(1)} ${(-h * 2).toFixed(1)} ${(w * 1.5).toFixed(1)} 0M${(x + 2).toFixed(1)} ${y.toFixed(1)}q${(w * 0.55).toFixed(1)} ${(-h * 1.4).toFixed(1)} ${(w * 1.1).toFixed(1)} 0`);
-      for (let i = 0; i < 4; i++) put.push(`M${(x - w * 0.18 + i * 5).toFixed(1)} ${(y - h * 0.86 + i * 2.4).toFixed(1)}l3 ${(h * 0.5).toFixed(1)}`);
-    }
-  }
-  return put.join("");
-}
-
 export class Front {
   readonly root = document.createElement("div");
   page: Page | null = null;
@@ -145,11 +68,18 @@ export class Front {
   private light = "day";
   /** The march as the road was last drawn with (another of its sheets is turned up without asking the page). */
   private known: March = {};
+  /** Draws the map under the castles again, at the size it is shown at now. */
+  private drawMap: (() => void) | null = null;
+  /** The last letter of the name has come down (once a visit). */
+  private fallen = false;
+  /** Where a page was last pressed (shares of the screen): the paint comes in from there. */
+  pressed: [number, number] = [0.2, 0.7];
 
-  constructor(host: HTMLElement, private on: (a: FrontAct) => void) {
+  constructor(private host: HTMLElement, private on: (a: FrontAct) => void) {
     this.root.className = "front";
     this.root.hidden = true;
     host.append(this.root);
+    window.addEventListener("resize", () => this.drawMap?.());
     this.root.addEventListener("click", (e) => {
       const b = (e.target as HTMLElement).closest<HTMLElement>("[data-do]");
       if (!b || b.hasAttribute("disabled")) return;
@@ -158,7 +88,8 @@ export class Front {
   }
 
   private press(b: HTMLElement) {
-    const act = b.dataset.do!;
+    const act = b.dataset.do!, at = b.getBoundingClientRect();
+    this.pressed = [(at.left + at.width / 2) / Math.max(1, innerWidth), (at.top + at.height / 2) / Math.max(1, innerHeight)];
     b.blur();
     if (act === "level" || act === "light") {
       if (act === "level") this.level = b.dataset.v as Difficulty;
@@ -176,6 +107,7 @@ export class Front {
 
   private open(page: Page, html: string) {
     this.page = page;
+    this.drawMap = null;
     this.root.className = `front fp-${page}`;
     this.root.innerHTML = html;
     this.root.hidden = false;
@@ -188,10 +120,31 @@ export class Front {
   hide() {
     if (!this.page) return;
     this.page = null;
+    this.drawMap = null;
     this.root.hidden = true;
     this.root.innerHTML = "";
     document.body.classList.remove("front-up");
     delete document.body.dataset.page;
+  }
+
+  /** The same, but the words are soaked away by the paint that comes in where you pressed. */
+  soak() {
+    const gone = this.root.cloneNode(true) as HTMLElement;
+    gone.classList.add("soaked");
+    gone.setAttribute("aria-hidden", "true");
+    gone.inert = true;
+    this.hide();
+    this.host.append(gone);
+    setTimeout(() => gone.remove(), 700);
+  }
+
+  /** The paper the words of this page take: a share of the screen's width on the left, or of its height at the foot (a phone held upright). */
+  room(): [number, number] {
+    const e = this.root.querySelector<HTMLElement>(".fp-sheet");
+    if (!e) return [0, 0];
+    const b = e.getBoundingClientRect(), w = Math.max(1, innerWidth), h = Math.max(1, innerHeight);
+    if (b.width > w * 0.9) return [0, Math.min(0.86, Math.max(0, (h - b.top - parseFloat(getComputedStyle(e).paddingTop)) / h))];
+    return [Math.min(0.7, (b.right - parseFloat(getComputedStyle(e).paddingRight)) / w), 0];
   }
 
   /** Something on the page changed while it is up (the world behind a brief is ready). */
@@ -206,49 +159,44 @@ export class Front {
     const next = EVERY_SIEGE.find((s) => s.id === nextSiege(m))!;
     const begun = EVERY_SIEGE.some((s) => m[s.id]?.won || (m[s.id]?.tries ?? 0) > 0);
     const over = EVERY_SIEGE.every((s) => m[s.id]?.won), on = SHEETS[over ? 0 : roadOf(next.id)].name;
+    const way = (act: string, name: string, note: string) => `<button data-do="${act}"><b>${name}</b><span>${note}</span></button>`;
     this.open(
       "title",
       `<div class="fp-sheet">
-        <h1 class="fp-mark">Keepfall</h1>
+        <h1 class="fp-mark${this.fallen ? "" : " falls"}">Keepfal<i>l</i></h1>
         <p class="fp-sub">${capital(inWords(EVERY_SIEGE.length))} castles, ${inWords(ROADS.length)} roads, and a great deal of powder</p>
         <nav class="fp-nav">
-          <button data-do="road" data-first><b>${begun ? on : "Begin the march"}</b><span>${over ? `All ${inWords(ROADS.length)} roads, with ${sealsWon(m)} of ${EVERY_SIEGE.length * 3} seals` : begun ? `Next: ${next.name}` : `A campaign in ${inWords(EVERY_SIEGE.length)} short sieges`}</span></button>
-          <button data-do="today"><b>Today's siege</b><span>${o.today.done ? o.today.best : o.today.line}</span></button>
-          <button data-do="duel"><b>A duel</b><span>Five minutes, and nothing but the guns</span></button>
-          <button data-do="skirmish"><b>Skirmish</b><span>A full match against a castle of your choosing</span></button>
-          <button data-do="online"><b>Against a friend</b><span>A duel or a full match, two screens</span></button>
-          <button data-do="practice"><b>The range</b><span>Every gun, nobody shooting back</span></button>
+          <button data-do="road" data-first><b class="big">${begun ? on : "Begin the march"}</b><span>${over ? `All ${inWords(ROADS.length)} roads, with ${sealsWon(m)} of ${EVERY_SIEGE.length * 3} seals` : begun ? `Next: ${next.name}` : `A campaign in ${inWords(EVERY_SIEGE.length)} short sieges`}</span></button>
+          ${way("today", "Today's siege", o.today.done ? o.today.best : o.today.line)}
+          ${way("duel", "A duel", "Five minutes, and nothing but the guns")}
+          ${way("skirmish", "Skirmish", "A full match, any castle you like")}
+          ${way("online", "Against a friend", "Either one, on two screens")}
+          ${way("practice", "The range", "Every gun, nobody shooting back")}
         </nav>
         <p class="fp-foot"><button data-do="settings">Settings<span class="has-keys"> and keys</span></button><button data-do="feats">Book of feats</button><button data-do="replay">Watch a replay</button><button data-do="sound">${o.sound ? "Sound on" : "Sound off"}</button></p>
       </div>`,
     );
+    this.fallen = true;
   }
 
   /** The road, or the sheet of it asked for (without one: the sheet the next siege is on). */
   road(m: March, sheet?: number) {
+    // A castle taken since the map was last looked at is coloured before your eyes.
+    const was = this.known, seen = Object.keys(was).length > 0;
     this.known = m;
     const next = nextSiege(m);
     const k = sheet !== undefined && ROADS[sheet] ? sheet : roadOf(next);
     const S = SHEETS[k], road = ROADS[k];
-    const all = walked(m, k);
-    const pts = S.stops.map(([x, y]) => [x * 10, y * 4.6]);
-    let d = `M -40 ${pts[0][1] + 34} C 0 ${pts[0][1] + 30}, 30 ${pts[0][1]}, ${pts[0][0]} ${pts[0][1]}`;
-    let trod = d;
-    for (let i = 1; i < pts.length; i++) {
-      const [ax, ay] = pts[i - 1], [bx, by] = pts[i];
-      const seg = ` C ${ax + 74} ${ay}, ${bx - 74} ${by}, ${bx} ${by}`;
-      d += seg;
-      if (unlocked(m, road[i].id)) trod += seg;
-    }
+    const all = walked(m, k), won = road.map((s) => !!m[s.id]?.won);
     const stops = road.map((s, i) => {
       const r = m[s.id], open = unlocked(m, s.id), here = s.id === next && !all;
       const [x, y] = S.stops[i];
-      return `<button class="stop${open ? "" : " shut"}${here ? " here" : ""}${r?.won ? " won" : ""}" style="left:${x}%;top:${y}%;--cloth:${hex(s.lord.cloth)}" data-do="siege" data-v="${s.id}" ${open ? "" : "disabled"} ${here || (all && i === road.length - 1) ? "data-first" : ""}>
-        ${castleArt(hex(s.lord.cloth), !!r?.won)}
-        <span class="stop-n">${numeral(s.n)}</span>
-        <span class="stop-name">${s.name}</span>
-        <span class="stop-lord">${s.lord.name}</span>
-        <span class="stop-seals">${open ? [0, 1, 2].map((k) => sealArt(!!r?.seals[k])).join("") : ""}</span>
+      // (The upper ones have their names over them, where the road does not go.)
+      const cls = `stop${open ? "" : " shut"}${here ? " here" : ""}${won[i] ? " won" : ""}${y < 56 ? " over" : ""}${won[i] && seen && !was[s.id]?.won ? " fresh" : ""}`;
+      return `<button class="${cls}" style="left:${x}%;top:${y}%;--cloth:${hex(s.lord.cloth)}" data-do="siege" data-v="${s.id}" ${open ? "" : "disabled"} ${here || (all && i === road.length - 1) ? "data-first" : ""}>
+        <span class="stop-art">${vignette(s)}${here ? CAMP : ""}</span>
+        <span class="stop-name"><i>${numeral(s.n)}</i> ${s.name}</span>
+        <span class="stop-seals">${won[i] || here ? s.rules.honours.map((h, q) => sealArt(!!r?.seals[q], h.kind, q)).join("") : ""}</span>
       </button>`;
     }).join("");
     this.open(
@@ -256,13 +204,20 @@ export class Front {
       `<div class="fp-map">
         <header><h2>${S.name}</h2><p>${all ? S.over : sealsWon(m, k) > 0 ? `${sealsWon(m, k)} of ${road.length * 3} seals so far` : S.begin}</p>
           <nav class="fp-sheets" aria-label="Roads">${SHEETS.map((q, i) => `<button data-do="sheet" data-v="${i}" aria-pressed="${i === k}">${q.name}</button>`).join("")}</nav></header>
-        <div class="map-sheet${S.dry ? " dry" : ""}">
-          <svg class="map-road" viewBox="0 0 1000 460" preserveAspectRatio="none" aria-hidden="true"><path d="${country(S)}" class="land"/><path d="${S.river}" class="river"/><path d="${d}" class="all"/><path d="${trod}" class="trod"/></svg>
-          ${stops}
-        </div>
+        <div class="map-sheet"><svg class="map-road" aria-hidden="true"></svg>${stops}</div>
         <footer><button class="quiet" data-do="title">Back</button>${roadOpen(m, k) ? "" : `<p class="fp-ahead"><span>This road begins where the one before it ends.</span> <button class="quiet" data-do="siege" data-v="${road[0].id}">Ride ahead all the same</button></p>`}</footer>
       </div>`,
     );
+    const svg = this.root.querySelector<SVGSVGElement>(".map-road")!, art = this.root.querySelector<HTMLElement>(".stop-art")!;
+    let size = "";
+    this.drawMap = () => {
+      const { clientWidth: w, clientHeight: h } = svg.parentElement!, wide = art.clientWidth;
+      if (size === `${w} ${h}` || !w || !h) return;
+      size = `${w} ${h}`;
+      svg.setAttribute("viewBox", `0 0 ${w} ${h}`);
+      svg.innerHTML = roadMap(S, w, h, wide, won, road.filter((s) => unlocked(m, s.id)).length);
+    };
+    this.drawMap();
   }
 
   /** The week behind you, a stroke for each day. */
@@ -270,17 +225,27 @@ export class Front {
     return `<ol class="fp-week" aria-label="This week">${w.map((d) => `<li class="${d.today ? "today" : ""}${d.shots === null ? " none" : ""}"><b>${d.shots ?? "&middot;"}</b><span>${d.date}</span></li>`).join("")}</ol>`;
   }
 
+  /** The three honours of a siege in a row, sealed or still to be. */
+  private seals(s: MarchSiege, got: (k: number) => boolean, o: { label: string; cls?: string; item?: (k: number) => string }): string {
+    return `<ul class="fp-seals ${o.cls ?? ""}" aria-label="${o.label}">${s.honours.map((h, k) => `<li class="${got(k) ? "got" : "not"}${o.item?.(k) ?? ""}" style="--k:${k}">${sealArt(got(k), s.rules.honours[k].kind, k)}<span>${h}</span></li>`).join("")}</ul>`;
+  }
+
+  /** What a page of a siege begins with: its number (or the day), and its lord's arms. */
+  private head(s: MarchSiege | null, date: string | null): string {
+    return s ? `<p class="fp-num${date ? " fp-date" : ""}">${date ?? numeral(s.n)}${armsHtml(s.lord.name, s.lord.cloth)}</p>` : "";
+  }
+
   brief(s: MarchSiege, m: March, today: TodayPage | null = null) {
     const r = today ? { seals: today.seals } : m[s.id];
     this.open(
       "brief",
       `<div class="fp-sheet" style="--cloth:${hex(s.lord.cloth)}">
-        <p class="fp-num${today ? " fp-date" : ""}">${today ? today.date : numeral(s.n)}${armsHtml(s.lord.name, s.lord.cloth)}</p>
+        <div class="fp-head${m[s.id]?.won ? " won" : ""}">${this.head(s, today?.date ?? null)}${vignette(s)}</div>
         <h2>${s.name}</h2>
         <p class="fp-lord">${s.lord.name}, ${s.lord.style}</p>
         <p class="fp-story">${s.brief}</p>
-        <dl class="fp-orders"><dt>Your order</dt><dd>${s.order}</dd>${today ? `<dt>Today</dt><dd>${today.best}</dd>` : `<dt>New to you</dt><dd>${s.toy}</dd>`}</dl>
-        <ul class="fp-seals" aria-label="Seals to earn">${s.honours.map((h, k) => `<li class="${r?.seals[k] ? "got" : ""}">${sealArt(!!r?.seals[k])}<span>${h}</span></li>`).join("")}</ul>
+        <dl class="fp-orders"><dt>Your order</dt><dd class="order">${s.order}</dd>${today ? `<dt>Today</dt><dd>${today.best}</dd>` : `<dt>New to you</dt><dd>${s.toy}</dd>`}</dl>
+        ${this.seals(s, (k) => !!r?.seals[k], { label: "Seals to earn" })}
         <p class="fp-go"><button class="big" data-do="field" data-first disabled>Take the field</button>${today ? '<button class="quiet" data-do="title">Back</button>' : '<button class="quiet" data-do="road">Back to the road</button>'}</p>
         ${today ? this.weekHtml(today.week) : ""}
       </div>`,
@@ -289,28 +254,22 @@ export class Front {
   }
 
   end(e: EndPage) {
-    const s = e.siege;
-    const seals = s
-      ? `<ul class="fp-seals stamped" aria-label="Seals">${s.honours.map((h, k) => {
-          const got = e.won && e.honours[k] === 1;
-          return `<li class="${got ? "got" : "not"}${e.news?.fresh[k] ? " fresh" : ""}" style="--k:${k}">${sealArt(got)}<span>${h}</span></li>`;
-        }).join("")}</ul>`
-      : "";
+    const s = e.siege, down = e.fallen[1], lost = e.fallen[0];
+    const figure = (n: string | number, what: string) => `<span><b>${n}</b><i>${what}</i></span>`;
     this.open(
       "end",
-      `<div class="fp-sheet" style="--cloth:${s ? hex(s.lord.cloth) : "#a3202a"}">
-        <p class="fp-num${e.today ? " fp-date" : ""}">${e.today ? e.today.date : s ? numeral(s.n) : ""}${s ? armsHtml(s.lord.name, s.lord.cloth) : ""}</p>
-        <h2>${e.title}</h2>
-        ${s ? `<p class="fp-lord">${s.name}</p>` : ""}
+      `<div class="fp-sheet${e.won ? " is-won" : ""}" style="--cloth:${s ? hex(s.lord.cloth) : "#a3202a"}">
+        <div class="fp-head">${this.head(s, e.today?.date ?? null)}${s && !e.today ? `<p class="fp-lord">${s.name}</p>` : ""}</div>
+        <h2${e.title.length > 11 ? ' class="long"' : ""}>${e.title}</h2>
         <p class="fp-story">${e.line}</p>
-        ${seals}
-        <p class="fp-tally"><span><b>${e.time}</b>${e.best}</span><span><b>${e.shots}</b>${e.shots === 1 ? "shot" : "shots"}</span>${e.fallen[0] + e.fallen[1] > 0 ? `<span><b>${e.fallen[1]}</b>of theirs down</span><span><b>${e.fallen[0]}</b>of ours</span>` : ""}</p>
-        ${e.bill ? `<p class="fp-bill">The butcher's bill: ${e.bill}.</p>` : ""}
-        ${e.feats.length ? `<p class="fp-new"><button data-do="feats">Book of feats</button> ${e.feats.map((f) => `<b>${f}</b>`).join(", ")}</p>` : ""}
+        ${s ? this.seals(s, (k) => e.won && e.honours[k] === 1, { label: "Seals", cls: "stamped", item: (k) => (e.news?.fresh[k] ? " fresh" : "") }) : ""}
+        <p class="fp-tally">${figure(e.time, e.best)}${figure(e.shots, e.shots === 1 ? "shot" : "shots")}${down + lost > 0 ? figure(down, `of theirs down, ${lost} of ours`) : ""}</p>
+        ${e.bill ? `<p class="fp-note">The butcher's bill: ${e.bill}.</p>` : ""}
+        ${e.feats.length ? `<p class="fp-note"><button data-do="feats">Book of feats</button>: ${e.feats.map((f) => `<b>${f}</b>`).join(", ")}</p>` : ""}
         ${e.last ? `<p class="fp-tip">${e.last}</p>` : ""}
         ${e.today?.share ? `<p class="fp-share"><span>${e.today.share}</span><button data-do="copy">Copy</button></p>` : ""}
         ${e.tip ? `<p class="fp-tip">${e.tip}</p>` : ""}
-        <p class="fp-go">${e.last ? '<button class="big" data-do="road" data-first>${e.more || "The road behind you"}</button><button class="quiet" data-do="again">Fight it again</button><button class="quiet" data-do="title">Leave the field</button>' : e.onward ? '<button class="big" data-do="next" data-first>Onward</button><button class="quiet" data-do="again">Fight it again</button>' : `<button class="big" data-do="again" data-first>${e.won ? "Fight it again" : "Once more"}</button>`}${e.last ? "" : s && !e.today ? '<button class="quiet" data-do="road">The road</button>' : '<button class="quiet" data-do="title">Leave the field</button>'}</p>
+        <p class="fp-go">${e.last ? `<button class="big" data-do="road" data-first>${e.more || "The road behind you"}</button><button class="quiet" data-do="again">Fight it again</button><button class="quiet" data-do="title">Leave the field</button>` : e.onward ? '<button class="big" data-do="next" data-first>Onward</button><button class="quiet" data-do="again">Fight it again</button>' : `<button class="big" data-do="again" data-first>${e.won ? "Fight it again" : "Once more"}</button>`}${e.last ? "" : s && !e.today ? '<button class="quiet" data-do="road">The road</button>' : '<button class="quiet" data-do="title">Leave the field</button>'}</p>
         ${e.today ? this.weekHtml(e.today.week) : ""}
         <p class="fp-foot">${e.film ? '<button data-do="film">Watch the film</button>' : e.replay ? '<button data-do="last">Watch the last blow</button>' : ""}<button data-do="photo">Take a picture</button><button data-do="numbers">All the numbers</button></p>
       </div>`,

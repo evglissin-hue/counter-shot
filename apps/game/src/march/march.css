@@ -32,146 +32,6 @@ body.front-up .field, body.front-up .side, body.front-up #msgs, body.front-up #f
 .side { position: absolute; right: 0; top: 0; }
 body:not(.at-table) .side { display: none; }
 
-/* ---- the plate behind the pages ---------------------------------------------- */
-#app { background: var(--paper); }
-body.unlit #scene, body.turning #scene { opacity: 0; }
-#scene { transition: opacity 1.1s ease; }
-
-.front { position: absolute; inset: 0; z-index: 40; color: var(--press); font: 19px/1.46 var(--fell); -webkit-font-smoothing: antialiased; }
-.front h1, .front h2, .front h3, .front p, .front dl, .front dd, .front ul { margin: 0; padding: 0; font-weight: 400; }
-.front ul { list-style: none; }
-.front button { font: inherit; color: inherit; background: none; border: 0; border-radius: 0; padding: 0; text-align: left; cursor: pointer; }
-.front button:hover { background: none; }
-.front button:focus-visible { outline: 2px solid var(--wax); outline-offset: 5px; border-radius: 2px; }
-/* In a list the red rule under the words says it. */
-.front .fp-nav button:focus-visible, .front .fp-list button:focus-visible { outline: none; }
-.front button[aria-pressed="true"] { background: none; color: inherit; }
-.front button[disabled] { cursor: default; }
-
-.fp-sheet { position: absolute; left: 0; top: 0; bottom: 0; width: min(690px, 60vw); box-sizing: border-box; padding: calc(clamp(26px, 6.4vh, 72px) + var(--safe-t)) clamp(60px, 9vw, 150px) calc(clamp(22px, 5vh, 56px) + var(--safe-b)) calc(clamp(24px, 6.4vw, 104px) + var(--safe-l)); overflow-y: auto; scrollbar-width: none; display: flex; flex-direction: column; justify-content: center; background: linear-gradient(90deg, rgba(243, 234, 212, 0.985) 0%, rgba(243, 234, 212, 0.97) 58%, rgba(243, 234, 212, 0.72) 80%, rgba(243, 234, 212, 0) 100%); animation: sheet 0.6s ease both; }
-.fp-sheet::-webkit-scrollbar { display: none; }
-@keyframes sheet { from { opacity: 0; transform: translateX(-14px); } }
-
-.fp-mark { font: 400 clamp(64px, 9.4vw, 138px)/0.86 var(--display); letter-spacing: -0.012em; margin-left: -0.05em !important; }
-.fp-sub { font-style: italic; font-size: clamp(18px, 1.6vw, 23px); color: var(--press-dim); margin: 14px 0 clamp(26px, 5.4vh, 58px) !important; }
-.fp-nav { display: grid; gap: clamp(12px, 2.1vh, 22px); justify-items: start; }
-.front .fp-nav button { display: grid; gap: 1px; }
-.fp-nav b { font: 400 clamp(27px, 2.5vw, 36px)/1.06 var(--display); }
-.fp-nav span { font-size: 17px; font-style: italic; color: var(--press-dim); }
-.fp-nav b, .fp-list button { background: linear-gradient(var(--wax), var(--wax)) 0 96% / 0 2px no-repeat; transition: background-size 0.25s ease; justify-self: start; }
-.fp-nav button:hover b, .fp-nav button:focus-visible b, .fp-list button:hover, .fp-list button:focus-visible { background-size: 100% 2px; }
-.fp-nav button:first-child b { color: var(--wax); }
-.fp-foot { margin-top: clamp(24px, 5vh, 54px) !important; display: flex; flex-wrap: wrap; gap: 6px 22px; font-size: 16px; color: var(--press-dim); }
-.front .fp-foot button:hover, .front .quiet:hover { color: var(--wax); }
-
-.fp-num { font: 400 clamp(38px, 4vw, 56px)/1 var(--display); color: var(--wax); display: flex; align-items: center; gap: 0.32em; }
-/* The lord's arms, coloured in by hand on the printed page. */
-.fp-num .arms { height: 1.12em; width: auto; mix-blend-mode: multiply; transform: rotate(-2.5deg); }
-.fp-num.fp-date .arms { height: 1.9em; }
-.fp-sheet h2, .fp-card h2 { font: 400 clamp(40px, 4.4vw, 64px)/0.98 var(--display); letter-spacing: -0.008em; text-wrap: balance; }
-.fp-sheet h3 { font: 400 20px/1.2 var(--display); margin: 24px 0 8px !important; color: var(--press-dim); }
-.fp-lord { font-style: italic; color: var(--press-dim); margin: 8px 0 0 !important; display: flex; align-items: center; gap: 9px; font-size: 20px; }
-.fp-story { margin: clamp(14px, 2.6vh, 26px) 0 0 !important; font-size: clamp(19px, 1.55vw, 22px); max-width: 31em; text-wrap: pretty; }
-.fp-orders { display: grid; grid-template-columns: max-content 1fr; gap: 5px 18px; margin: clamp(16px, 3vh, 30px) 0 0 !important; padding: 13px 0 14px !important; border-top: 1px solid rgba(28, 22, 16, 0.42); border-bottom: 1px solid rgba(28, 22, 16, 0.42); align-items: baseline; }
-.fp-orders dt { font-style: italic; color: var(--press-dim); font-size: 17px; }
-.fp-orders dd { font-size: 21px; line-height: 1.25; }
-.fp-seals { display: grid; gap: 7px; margin: clamp(14px, 2.4vh, 24px) 0 0 !important; }
-.fp-seals li { display: flex; align-items: center; gap: 12px; font-size: 18px; line-height: 1.2; color: var(--press-dim); }
-.fp-seals li.got { color: var(--press); }
-.art { display: inline-block; vertical-align: middle; }
-.art.seal { width: 30px; height: 30px; flex: none; }
-.fp-go { display: flex; align-items: center; gap: 30px; margin: clamp(20px, 3.8vh, 40px) 0 0 !important; flex-wrap: wrap; }
-.front .big { font: 400 27px/1 var(--display); color: var(--paper); background: var(--wax); padding: 13px 26px 15px; box-shadow: 0 0 0 1px #6f1219, 0 3px 0 #6f1219, 0 10px 22px rgba(60, 10, 14, 0.24); transition: transform 0.12s ease, box-shadow 0.12s ease, opacity 0.3s; }
-.front .big:hover { background: #b32a34; }
-.front .big:active { transform: translateY(2px); box-shadow: 0 0 0 1px #6f1219, 0 1px 0 #6f1219; }
-.front .big[disabled] { opacity: 0.42; }
-.front .quiet { font-size: 19px; font-style: italic; color: var(--press-dim); }
-
-/* The end: the seals stamped one after another, and a line of figures. */
-.fp-seals.stamped li.got .art { animation: stamp 0.42s cubic-bezier(0.2, 1.5, 0.4, 1) both; animation-delay: calc(0.5s + var(--k) * 0.34s); }
-.front.back .fp-seals.stamped li.got .art { animation: none; }
-.fp-seals.stamped li.not { opacity: 0.62; }
-.fp-seals li.fresh span::after { content: "new"; font: 400 14px/1 var(--display); color: var(--wax); margin-left: 10px; }
-@keyframes stamp { from { opacity: 0; transform: scale(2.3) rotate(-24deg); } }
-.fp-tally { display: flex; flex-wrap: wrap; gap: 8px 30px; margin: clamp(16px, 3vh, 28px) 0 0 !important; padding: 11px 0 12px !important; border-top: 1px solid rgba(28, 22, 16, 0.42); border-bottom: 1px solid rgba(28, 22, 16, 0.42); }
-.fp-tally span { font-size: 16px; font-style: italic; color: var(--press-dim); }
-.fp-tally b { font: 400 25px/1 var(--fell); font-style: normal; color: var(--press); margin-right: 7px; }
-/* What came off them (phase 5). */
-.fp-bill { margin: 9px 0 0 !important; font-size: 17px; font-style: italic; color: var(--press-dim); max-width: 32em; text-wrap: pretty; }
-/* What this battle put in the book of feats. */
-.fp-new { margin: 12px 0 0 !important; font-size: 17px; line-height: 1.35; max-width: 32em; text-wrap: pretty; }
-.fp-new b { font: 400 19px/1.2 var(--display); white-space: nowrap; }
-.front .fp-new button { font-style: italic; color: var(--press-dim); margin-right: 8px; }
-.front .fp-new button:hover { color: var(--wax); }
-/* Today's siege: its date, the line to send, the week behind you. */
-.fp-date { font-size: clamp(27px, 2.6vw, 36px); }
-.fp-share { display: flex; align-items: baseline; gap: 18px; margin: 16px 0 0 !important; max-width: 34em; }
-.fp-share span { user-select: text; -webkit-user-select: text; }
-.front .fp-share button { color: var(--wax); font: 400 21px/1.1 var(--display); border-bottom: 2px solid var(--wax); }
-.fp-week { list-style: none; display: flex; gap: 0; margin: clamp(18px, 3.4vh, 34px) 0 0; padding: 0; }
-.fp-week li { display: grid; justify-items: center; gap: 1px; width: 46px; padding: 2px 0 3px; border-left: 1px solid rgba(28, 22, 16, 0.22); }
-.fp-week li:last-child { border-right: 1px solid rgba(28, 22, 16, 0.22); }
-.fp-week b { font: 400 23px/1.05 var(--display); }
-.fp-week span { font: italic 400 14px/1 var(--fell); color: var(--press-dim); }
-.fp-week .none b { color: rgba(28, 22, 16, 0.4); }
-.fp-week .today b, .fp-week .today span { color: var(--wax); }
-.fp-tip { font-style: italic; margin: 16px 0 0 !important; max-width: 30em; }
-
-.fp-pick { display: flex; flex-wrap: wrap; gap: 6px 26px; }
-.front .fp-pick button { font: 400 25px/1.15 var(--display); padding: 0 0 3px; border-bottom: 2px solid transparent; color: var(--press-dim); display: grid; }
-.front .fp-pick button[aria-pressed="true"] { color: var(--wax); border-color: var(--wax); box-shadow: none; }
-.fp-pick small { font: italic 400 15px/1.1 var(--fell); }
-.fp-pick.lights button { font-size: 20px; }
-.fp-blurb { margin-top: 10px !important; font-style: italic; color: var(--press-dim); min-height: 2.9em; max-width: 29em; }
-
-/* The road: a strip map with eight castles on it. */
-.fp-map { position: absolute; inset: 0; background: radial-gradient(120% 100% at 50% 40%, rgba(244, 235, 214, 0.93), rgba(236, 224, 196, 0.985)); display: flex; flex-direction: column; padding: calc(clamp(18px, 4.6vh, 54px) + var(--safe-t)) calc(clamp(16px, 4vw, 68px) + var(--safe-r)) calc(clamp(14px, 3.4vh, 40px) + var(--safe-b)) calc(clamp(16px, 4vw, 68px) + var(--safe-l)); box-sizing: border-box; animation: rise 0.5s ease both; }
-@keyframes rise { from { opacity: 0; } }
-.fp-map header { display: flex; align-items: baseline; gap: 8px 30px; flex-wrap: wrap; }
-.fp-map h2 { font: 400 clamp(42px, 5vw, 74px)/0.95 var(--display); }
-.fp-map header p { flex: 1 1 260px; max-width: 46em; font-style: italic; color: var(--press-dim); font-size: 20px; line-height: 1.25; text-wrap: balance; }
-/* The roads, as the tabs of an atlas. */
-.fp-sheets { flex: none; display: flex; gap: 6px 22px; margin-left: auto; align-self: center; }
-.front .fp-sheets button { font: 400 21px/1 var(--display); color: var(--press-dim); padding: 6px 2px; border-bottom: 2px solid transparent; }
-.front .fp-sheets button[aria-pressed="true"] { color: var(--press); border-color: var(--wax); }
-.front .fp-sheets button:hover { color: var(--wax); }
-.map-sheet { position: relative; flex: 1; min-height: 0; margin: 10px 0 4px; }
-.map-road { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
-.map-road path { fill: none; stroke: var(--press); vector-effect: non-scaling-stroke; }
-.map-road .all { stroke-width: 1.4; stroke-dasharray: 2 7; stroke-linecap: round; opacity: 0.6; }
-.map-road .trod { stroke-width: 3; opacity: 0.9; }
-.map-road .land { stroke-width: 1.1; opacity: 0.42; stroke-linejoin: round; stroke-linecap: round; }
-.map-road .river { stroke-width: 7; opacity: 0.16; stroke-linecap: round; }
-.map-sheet.dry .river { stroke-width: 1.6; opacity: 0.5; stroke-dasharray: 9 7; }
-.front .stop:focus-visible { outline: none; }
-.stop:focus-visible .stop-name { text-decoration: underline; text-decoration-color: var(--wax); text-decoration-thickness: 2px; text-underline-offset: 4px; }
-.stop > span { text-shadow: 0 0 4px var(--paper), 0 0 7px var(--paper), 0 0 10px var(--paper), 0 0 14px var(--paper); }
-.front .stop { position: absolute; --castle: clamp(54px, 6.4vw, 96px); transform: translate(-50%, calc(var(--castle) * -0.86)); display: grid; justify-items: center; text-align: center; width: clamp(104px, 12.5vw, 178px); }
-.stop .castle { width: var(--castle); height: auto; transition: transform 0.2s ease; }
-.stop:not([disabled]):hover .castle { transform: translateY(-4px); }
-/* (The road stops short of a name, as on any map.) */
-.stop-name, .stop-lord { background: color-mix(in srgb, var(--paper) 88%, transparent); box-shadow: 0 0 7px 4px color-mix(in srgb, var(--paper) 88%, transparent); border-radius: 6px; }
-.stop-n { font: 400 25px/1 var(--display); color: var(--wax); margin-top: 3px; position: relative; }
-.stop-name { font: 400 clamp(17px, 1.55vw, 23px)/1.05 var(--display); }
-.stop-lord { font-style: italic; font-size: 15px; color: var(--press-dim); line-height: 1.15; margin-top: 2px; }
-.stop-seals { display: flex; gap: 2px; margin-top: 5px; min-height: 22px; }
-.stop-seals .art.seal { width: 21px; height: 21px; }
-.stop.won .castle { color: var(--press-dim); }
-.stop.shut { opacity: 0.4; }
-.stop.here .castle { filter: drop-shadow(0 0 0 var(--press)); }
-.stop.here::before { content: ""; position: absolute; left: 50%; top: calc(var(--castle) * 0.44); width: calc(var(--castle) * 1.5); aspect-ratio: 1; transform: translate(-50%, -50%); border-radius: 50%; border: 2px solid var(--wax); opacity: 0.85; animation: ring 2.4s ease-in-out infinite; }
-@keyframes ring { 50% { transform: translate(-50%, -50%) scale(1.07); opacity: 0.4; } }
-.fp-map footer { display: flex; justify-content: space-between; align-items: baseline; gap: 6px 26px; flex-wrap: wrap; }
-.fp-ahead { display: flex; align-items: baseline; gap: 6px 18px; flex-wrap: wrap; font-style: italic; color: var(--press-dim); font-size: 18px; }
-
-/* The pause card. */
-.fp-pause { display: grid; place-items: center; background: rgba(28, 22, 14, 0.42); }
-.fp-card { width: min(430px, calc(100vw - 40px)); box-sizing: border-box; max-height: calc(100dvh - 40px); overflow-y: auto; padding: 30px 40px 34px; background: var(--paper); box-shadow: 0 0 0 1px rgba(28, 22, 16, 0.6), 0 0 0 6px var(--paper), 0 0 0 7px rgba(28, 22, 16, 0.6), 0 26px 60px rgba(0, 0, 0, 0.45); animation: rise 0.18s ease both; }
-.fp-card h2 { font-size: 46px; }
-.fp-list { display: grid; gap: 11px; margin-top: 22px; justify-items: start; }
-.front .fp-list button { font: 400 25px/1.1 var(--display); padding-bottom: 3px; }
-.front .fp-list button:first-child { color: var(--wax); }
-
 /* ---- the field --------------------------------------------------------------- */
 .field { position: absolute; inset: 0; z-index: 12; pointer-events: none; color: #fbf4e2; font: 18px/1.3 var(--fell); text-shadow: 0 1px 2px rgba(10, 8, 5, 0.95), 0 0 14px rgba(10, 8, 5, 0.55); }
 .field button { pointer-events: auto; font: inherit; color: inherit; text-shadow: inherit; background: none; border-radius: 0; padding: 0; }
@@ -661,112 +521,16 @@ body.touch .gt-n { display: none; }
 }
 /* A phone on its side: the page's words keep to the left, tighter. */
 @media (max-height: 520px) {
-  .front { font-size: 16px; line-height: 1.34; }
-  .fp-sheet { width: min(560px, 66vw); padding: calc(14px + var(--safe-t)) 60px calc(12px + var(--safe-b)) calc(26px + var(--safe-l)); justify-content: safe center; }
-  .fp-mark { font-size: 62px; }
-  .fp-sub { margin: 6px 0 14px !important; font-size: 17px; }
-  .fp-title .fp-sheet { width: min(660px, 78vw); }
-  .fp-nav { gap: 9px 34px; grid-template-columns: repeat(2, max-content); }
-  .fp-nav b { font-size: 25px; }
-  .fp-week { display: none; }
-  .fp-nav span { font-size: 15px; }
-  .fp-foot { margin-top: 14px !important; gap: 4px 18px; font-size: 15px; }
-  .fp-num { font-size: 26px; }
-  .fp-sheet h2, .fp-card h2 { font-size: 34px; }
-  .fp-lord { font-size: 16px; margin-top: 3px !important; }
-  /* (An order must show its three seals without a scroll: the lord's own line gives way, his name is in the story.) */
-  .fp-brief .fp-lord { display: none; }
-  .fp-story { font-size: 16.5px; margin-top: 9px !important; }
-  .fp-story, .fp-tip { max-width: 44vw; }
-  .fp-orders { margin-top: 10px !important; padding: 7px 0 8px !important; max-width: 46vw; }
-  .fp-orders dd { font-size: 17.5px; }
-  .fp-orders dt { font-size: 15px; }
-  .fp-seals { margin-top: 9px !important; gap: 3px; }
-  .fp-seals li { font-size: 15.5px; }
-  .fp-brief .fp-orders { margin-top: 7px !important; padding: 5px 0 6px !important; }
-  .fp-brief .fp-seals { margin-top: 6px !important; }
-  .art.seal { width: 23px; height: 23px; }
-  .fp-tally { margin-top: 10px !important; padding: 7px 0 8px !important; }
-  .fp-tally b { font-size: 20px; }
-  .fp-bill { margin-top: 5px !important; font-size: 15px; }
-  .fp-sheet h3 { font-size: 17px; margin: 9px 0 3px !important; }
-  .fp-pick { gap: 3px 20px; }
-  .front .fp-pick button { font-size: 21px; }
-  .front .fp-pick.lights button { font-size: 17px; }
-  .fp-blurb { margin-top: 5px !important; font-size: 15.5px; max-width: 42vw; min-height: 2.7em; }
-  .fp-pick.lights { max-width: 50vw; }
-  .fp-go { margin-top: 8px !important; gap: 22px; }
-  .front .big { font-size: 22px; padding: 10px 20px 11px; }
-  .fp-map h2 { font-size: 36px; }
-  .fp-map header p { font-size: 16px; }
-  .front .stop { width: 112px; --castle: 46px; }
-  .stop-n { font-size: 17px; margin-top: 0; }
-  .stop-name { font-size: 15px; }
-  .stop-lord { display: none; }
-  .stop-seals { margin-top: 1px; min-height: 16px; }
-  .stop-seals .art.seal { width: 15px; height: 15px; }
-  .fp-card { padding: 18px 28px 20px; }
   #book .card { padding: 14px 26px 12px; gap: 6px; }
   #book .card h2 { font-size: 30px; }
   #book .card .actions { margin-top: 0; }
   #book .card button.primary { font-size: 20px; padding: 7px 18px 8px; }
-  .fp-list { grid-template-columns: auto auto; justify-content: start; gap: 9px 40px; margin-top: 14px; }
-  .front .fp-list button { font-size: 21px; }
   .field::before { height: 96px; }
   #msgs { top: 24% !important; }
   #build.wheel { bottom: calc(14px + var(--safe-b)); max-height: calc(100vh - 28px); max-height: calc(100dvh - 28px); }
 }
-/* A phone upright: the plate above, the words below it. */
-/* A low window on a laptop: the title's list whole, from its name to its foot. */
-@media (min-width: 641px) and (min-height: 521px) and (max-height: 830px) {
-  .fp-mark { font-size: 76px; }
-  .fp-sub { margin: 8px 0 22px !important; }
-  .fp-nav { gap: 11px; }
-  .fp-nav b { font-size: 27px; }
-  .fp-nav span { font-size: 16px; }
-  .fp-foot { margin-top: 22px !important; font-size: 15px; }
-}
-@media (min-width: 641px) and (min-height: 521px) and (max-height: 630px) {
-  .fp-nav { gap: 13px 40px; grid-template-columns: repeat(2, max-content); }
-}
 
 @media (max-width: 640px) and (min-height: 521px) {
-  .front { font-size: 18px; }
-  .fp-sheet { width: 100%; top: auto; max-height: 100%; justify-content: flex-start; padding: clamp(56px, 11vh, 96px) calc(24px + var(--safe-r)) calc(20px + var(--safe-b)) calc(24px + var(--safe-l)); background: linear-gradient(0deg, rgba(243, 234, 212, 0.99) 0%, rgba(243, 234, 212, 0.98) 76%, rgba(243, 234, 212, 0.8) 90%, rgba(243, 234, 212, 0) 100%); }
-  @keyframes sheet { from { opacity: 0; transform: translateY(16px); } }
-  .fp-mark { font-size: 21vw; }
-  .fp-sub { margin: 8px 0 22px !important; }
-  .fp-nav { gap: 11px; }
-  .fp-nav b { font-size: 27px; }
-  .fp-foot { margin-top: 22px !important; }
-  .fp-sheet h2 { font-size: 40px; }
-  .fp-num { font-size: 32px; }
-  .fp-story { font-size: 18.5px; margin-top: 12px !important; }
-  .fp-orders { margin-top: 14px !important; padding: 9px 0 10px !important; }
-  /* Three tabs across a phone held upright. */
-  .fp-sheets { width: 100%; margin-left: 0; gap: 6px 0; justify-content: space-between; }
-  .front .fp-sheets button { font-size: clamp(16px, 4.9vw, 21px); }
-  .fp-orders dd { font-size: 19px; }
-  /* (Four figures go two and two.) */
-  .fp-tally { display: grid; grid-template-columns: max-content max-content; gap: 5px 34px; }
-  .fp-seals { margin-top: 12px !important; gap: 5px; }
-  .fp-seals li { font-size: 17px; }
-  .art.seal { width: 26px; height: 26px; }
-  .fp-go { margin-top: 18px !important; gap: 12px 15px; }
-  .front .quiet { font-size: 17.5px; white-space: nowrap; }
-  .fp-map { overflow-y: auto; display: block; }
-  .map-sheet { height: auto; display: grid; gap: 4px; margin: 14px 0; }
-  .map-road { display: none; }
-  .front .stop { position: relative; left: auto !important; top: auto !important; transform: none; width: 100%; display: grid; grid-template-columns: 62px 50px minmax(0, 1fr) auto; grid-template-areas: "c n t s" "c n l s"; column-gap: 8px; align-items: center; justify-items: start; text-align: left; --castle: 56px; padding: 8px 0; border-bottom: 1px solid rgba(28, 22, 16, 0.18); }
-  .stop .castle { grid-area: c; }
-  .stop-n { grid-area: n; margin: 0; font-size: 22px; }
-  .stop-name, .stop-lord { background: none; box-shadow: none; }
-  .stop-name { grid-area: t; font-size: 21px; align-self: end; }
-  .stop-lord { grid-area: l; align-self: start; }
-  .stop-seals { grid-area: s; margin: 0; }
-  .stop.here::before { display: none; }
-  .stop.here .stop-name { color: var(--wax); }
-  .fp-map h2 { font-size: 46px; }
   .f-top { top: calc(54px + var(--safe-t)); max-width: calc(100vw - 96px); width: max-content; gap: 9px; }
   .f-order { font-size: 21px; flex-direction: column; gap: 8px; text-wrap: balance; }
   .field::before { height: 170px; }
@@ -782,15 +546,6 @@ body.touch .gt-n { display: none; }
   #feat-toast { top: calc(150px + var(--safe-t)) !important; max-width: 56vw; }
   #build.wheel { left: 12px; right: 12px; width: auto; bottom: calc(14px + var(--safe-b)); max-height: 74vh; }
 }
-/* (A small one: six ways on still end above the fold.) */
-@media (max-width: 640px) and (min-height: 521px) and (max-height: 700px) {
-  .fp-title .fp-sheet { padding-top: calc(26px + var(--safe-t)); }
-  .fp-title .fp-sub { margin: 6px 0 14px !important; font-size: 17px; }
-  .fp-title .fp-nav { gap: 7px; }
-  .fp-title .fp-nav b { font-size: 24px; }
-  .fp-title .fp-nav span { font-size: 15px; }
-  .fp-title .fp-foot { margin-top: 14px !important; }
-}
 
 /* On a phone held sideways the orders keep to one row, or there is no map left. */
 @media (max-height: 520px) {
@@ -801,21 +556,10 @@ body.touch .gt-n { display: none; }
   #command .seg.toggles button, #command .cmd-btn { font-size: 16.5px; }
 }
 
-/* On a phone the way on is always in reach: it keeps to the bottom of a page longer than the screen. */
-@media (max-height: 520px), (max-width: 640px) {
-  .fp-go { position: sticky; bottom: calc(-1 * (12px + var(--safe-b))); z-index: 1; padding: 8px 0 calc(12px + var(--safe-b)) 1px !important; background: linear-gradient(0deg, var(--paper) 78%, rgba(242, 232, 208, 0)); }
-  .fp-end .fp-go, .fp-brief .fp-go { flex-wrap: nowrap; }
-}
-@media (max-height: 520px) {
-  .fp-go { width: max-content; padding-right: 74px !important; background: linear-gradient(90deg, var(--paper) 72%, rgba(242, 232, 208, 0)); }
-}
 @media (max-width: 640px) and (min-height: 521px) {
   body.front-up #loading.center { left: 0; bottom: 62vh; }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .front *, .field * { animation: none !important; transition: none !important; }
-}
 
 /* What is said of building depends on who does it: the sergeant with the purse, or the captain by hand. */
 body.by-hand .purse-only, body:not(.by-hand) .hand-only { display: none; }

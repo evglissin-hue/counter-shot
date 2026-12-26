@@ -149,10 +149,12 @@ import { WorldLabels } from "./ui/worldLabels";
 import { EYE_KEY, fallShake, holdsClass, landing as fallLanding, structureWords } from "./eye";
 import { numberOf, placeOf } from "./march/rack";
 import "./march/march.css";
+import "./march/pages.css";
 import { dailyDay, dailyId, dailySiege, dayNumber, EVERY_SIEGE, honourHeld, marchSiege, ROADS, SIEGES, type MarchSiege, type SiegeShows } from "@keepfall/content";
 import { duelOptions, siegeOptions } from "@keepfall/rules";
 import { Field, type GunToken } from "./march/field";
 import { Front, type FrontAct, type TodayPage } from "./march/front";
+import { layPaper } from "./march/paper";
 import { bestLine, dateWords, dayLine, loadDays, recordDay, saveDays, shareLine, week } from "./march/today";
 import { reword, talkOf, Voice, type Line } from "./march/voice";
 import { Beats, muted, pressWords, type BeatCtx, type Fall } from "./march/beats";
@@ -4809,6 +4811,7 @@ function enterPhoto(page: "pause" | "end" | null = null): boolean {
   // The mouse is free for the panel, and a drag on the field looks round.
   input.dragLook = true;
   document.exitPointerLock?.();
+  renderer.setInk(photo.ink.amount, 0, { margin: [0, 0] });
   showPhotoLook(lookOf(photo.ink));
   if (kind === "match") {
     closeImpactCam();
@@ -4837,7 +4840,7 @@ function leavePhoto(restore = true) {
   document.body.classList.remove("photoing");
   $("photo").hidden = true;
   if (!restore) return;
-  renderer.setInk(ph.ink.amount, ph.page ? 0.4 : 0, { wash: ph.ink.wash, rule: ph.ink.rule, map: ph.ink.map });
+  renderer.setInk(ph.ink.amount, ph.page ? 0.4 : 0, { wash: ph.ink.wash, rule: ph.ink.rule, map: ph.ink.map, margin: ph.ink.margin });
   if (ph.kind === "replay" && player.playing) player.scrub(ph.tick);
   if (ph.page === "pause") {
     $("menu").hidden = false;
@@ -5379,6 +5382,7 @@ const bloods = new BloodWatch();
 const sallies = new SallyWatch();
 const hints = new Hints(marchStore);
 hints.on = keyHintsBox.checked;
+layPaper();
 const front = new Front($("app"), (a) => {
   if (a.do !== "field" && a.do !== "fight" && a.do !== "practice") sound.ui(["title", "road", "siege", "next", "skirmish", "duel", "today"].includes(a.do) ? "page" : "click");
   onFront(a);
@@ -5530,15 +5534,23 @@ function titlePage() {
 function openTitle() {
   if (mode !== "show") startMode("show");
   cover();
-  renderer.setInk(1, 0.7, { wash: 0, rule: 1, map: 0 });
   titlePage();
+  engrave(0.7);
 }
+
+/** The picture behind a page, engraved: all of it, or with some of its colour left about a point; its paper is bare where the page has its words. */
+function engrave(seconds: number, amount = 1, from?: [number, number]) {
+  renderer.setInk(amount, seconds, { wash: 0, rule: 1, map: 0, from, margin: front.room() });
+}
+window.addEventListener("resize", () => {
+  if (front.page && front.page !== "pause") engrave(0, renderer.inkSet.amount);
+});
 
 function openRoad() {
   if (mode !== "show") startMode("show");
   cover();
-  renderer.setInk(1, 0.7, { wash: 0, rule: 1, map: 0 });
   front.road(march);
+  engrave(0.7);
 }
 
 /** A siege's order: its castle, in its own light, drawn as a plate; the world stands still until you take the field. */
@@ -5547,17 +5559,18 @@ function openBrief(id: string) {
   if (!s) return;
   startMode("siege", undefined, undefined, id);
   cover();
-  renderer.setInk(1, 0, { wash: 0, rule: 1, map: 0 });
   plateAt = performance.now();
   const day = dailyDay(id);
   front.brief(s, march, day === null ? null : todayPage(day));
+  engrave(0);
 }
 
-/** Into the battle: the paint floods into the plate, and the sergeant says good morning. */
+/** Into the battle: the paint floods into the plate from where you pressed, and the sergeant says good morning. */
 let tookAt = 0;
 let actedAt = 0;
 function takeField(at = false) {
-  front.hide();
+  if (at) front.hide();
+  else front.soak();
   $("menu").hidden = true;
   $("choices").hidden = false;
   setPause(false);
@@ -5567,7 +5580,7 @@ function takeField(at = false) {
   beats.start(siege?.id ?? (duel && mode !== "watch" ? "duel" : mode === "versus" ? difficulty : mode === "online" ? "friend" : null));
   if (mode === "practice") voice.say("Every gun we own, and nobody shooting back. Take your time.", { prio: 1 });
   sound.ui("field");
-  renderer.setInk(0, at ? 0 : 1.6, { wash: 0, from: [0.62, 0.42] });
+  renderer.setInk(0, at ? 0 : 1.9, { wash: 0, from: front.pressed });
   // While the click that took the field still counts as one: a browser gives the mouse to nothing less.
   if (mode !== "watch") takeMouse();
 }
@@ -5588,7 +5601,7 @@ function again() {
 function lobby() {
   front.hide();
   if (mode !== "show") startMode("show");
-  renderer.setInk(1, 0.5, { wash: 0, rule: 1, map: 0 });
+  engrave(0.5);
   cover();
   $("choices").hidden = true;
   void online.open();
@@ -5816,7 +5829,8 @@ function endCard(info: MatchInfo, r: NonNullable<MatchInfo["result"]>, won: bool
     film: recorder.reel.length > 1 && mode !== "online",
   });
   plateAt = performance.now();
-  renderer.setInk(1, FIXED ? 0 : 1.5, { wash: 0, rule: 1, map: 0, from: [0.62, 0.45] });
+  // The colour drains out of the picture. What you have taken keeps some of it; what you have lost keeps none.
+  engrave(FIXED ? 0 : 1.7, won ? 0.8 : 1, front.room()[1] > 0 ? [0.5, 0.2] : [0.7, 0.45]);
   // Each seal earned is pressed home as it lands on the page (march.css, "stamp"): once, not each time the page comes back.
   const first = stampOnce.take(`${gen}:${r.tick}`);
   front.root.classList.toggle("back", !first);
@@ -5837,7 +5851,7 @@ function onShow(info: MatchInfo) {
     if (mode !== "show" || !showDone) return;
     const back = !$("menu-back").hidden;
     startMode("show");
-    renderer.setInk(1, 0, { wash: 0, rule: 1, map: 0 });
+    engrave(0);
     cover(back);
   }, 9000);
 }
@@ -6081,7 +6095,7 @@ function stageFrame(now: number, _dt: number, blocked: boolean) {
     const at = (team: number) => ({ x: 0, z: team === 0 ? 0 : -DIST, half: CASTLE_SHAPE.half + 4 });
     mapNames.set(table ? [{ text: "Our castle", ...at(ME) }, { text: foeName(), ...at(FOE) }] : []);
     frameTable();
-    renderer.setInk(table ? 1 : 0, table ? 0.55 : 0.4, { wash: table ? 0.95 : 0, rule: table ? 0.3 : 1, map: 1, from: [0.5, 0.5] });
+    renderer.setInk(table ? 1 : 0, table ? 0.55 : 0.4, { wash: table ? 0.95 : 0, rule: table ? 0.3 : 1, map: 1, from: [0.5, 0.5], margin: [0, 0] });
   }
   if (tableShown && (stageTick & 31) === 0) frameTable();
   // The plan of the valley shows while G is held (the war table is the better one).
