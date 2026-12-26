@@ -129,11 +129,11 @@ export class GroundMarksData {
     if (h > SCORCH_REACH) return 0;
     const lift = 1 - (0.5 * Math.max(0, h)) / SCORCH_REACH, r = Math.max(0.5, radius) * SCORCH_RADIUS_SHARE;
     // Earth is thrown out past the burnt ground, farthest along a handful of streaks.
-    this.splat(TRODDEN, x, z, r * 1.35, 0.8 * lift, 0.2, 0.9);
+    this.splat(TRODDEN, x, z, r * 1.4, 0.95 * lift, 0.2, 0.45);
     const n = 7 + Math.floor(cellHash(Math.round(x * 3), Math.round(z * 3), 5) * 4), turn = cellHash(Math.round(x * 5), Math.round(z * 5), 6) * 6.283;
     for (let k = 0; k < n; k++) {
-      const a = turn + ((k + (cellHash(k, n, 7) - 0.5) * 0.8) / n) * 6.283, far = r * (1.45 + 0.9 * cellHash(k, n, 8));
-      for (let d = r * 1.1; d < far; d += 0.9) this.splat(TRODDEN, x + Math.cos(a) * d, z + Math.sin(a) * d, 1.15, 0.55 * lift * (1 - (0.6 * (d - r)) / (far - r + 0.01)), 0.2, 1);
+      const a = turn + ((k + (cellHash(k, n, 7) - 0.5) * 0.8) / n) * 6.283, far = r * (1.6 + 1.1 * cellHash(k, n, 8));
+      for (let d = r * 1.1; d < far; d += 0.8) this.splat(TRODDEN, x + Math.cos(a) * d, z + Math.sin(a) * d, 1.2, 0.62 * lift * (1 - (0.55 * (d - r)) / (far - r + 0.01)), 0.2, 0.7);
     }
     return this.splat(SCORCH, x, z, r, lift, 0.2, 0.8);
   }

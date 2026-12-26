@@ -34,12 +34,12 @@ export class Sparks {
     const f = flight(A.xyz, B.xyz, C.x, C.y, float(0.42), t);
     const see: N = cameraPosition.sub(f.at), far: N = see.length(), speed: N = max(f.going.length(), 0.001), along: N = f.going.div(speed);
     const side: N = normalize(cross(along, see).add(vec3(0.0001, 0.0002, 0)));
-    // As long as the way it goes in a sixtieth of a second and a half; never thinner than a hair at any distance.
-    const wide: N = max(C.z, far.mul(0.00085)), long: N = wide.add(speed.mul(0.0125));
+    // As long as the way it goes in two sixtieths of a second; never thinner than a hair at any distance.
+    const wide: N = max(C.z, far.mul(0.0012)), long: N = wide.add(speed.mul(0.017));
     const q: N = positionGeometry.xy;
     m.positionNode = select(alive, f.at.add(along.mul(q.y.sub(0.5).mul(long).mul(2))).add(side.mul(q.x.mul(wide).mul(2))), vec3(0, -500, 0));
     const x: N = varying(q.x.mul(2), "vSkX"), y: N = varying(q.y.add(0.5), "vSkY"), heat: N = varying(C.w.mul(float(1).sub(age.mul(0.72))), "vSkHeat"), a: N = varying(float(1).sub(smoothstep(0.72, 1, age)), "vSkA");
-    m.colorNode = vec4(fireColour(heat).mul(heat.mul(3.1).add(0.3)), 1);
+    m.colorNode = vec4(fireColour(heat).mul(heat.mul(3.4).add(0.4)), 1);
     m.opacityNode = clamp(float(1).sub(smoothstep(0.25, 1, x.abs())).mul(smoothstep(0, 0.75, y)).mul(float(1).sub(smoothstep(0.93, 1, y))).mul(a), 0, 1);
     this.mesh = new THREE.Mesh(this.pool.geometry, m);
     this.mesh.name = "sparks";

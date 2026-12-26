@@ -34,13 +34,13 @@ export interface Voice {
 export const VOICES: Record<Struck, Voice> = {
   // Pale dust that bursts and hangs, hard grey chips with a spring in them.
   stone: { dust: 0xd9cdb4, stroke: 0xd3c6ac, star: 0xfff1d6, bits: { shades: [0xb4aa94, 0x9c927e, 0xc4baa2, 0x857b68], shape: [0.62, 0.42, 0.5], size: [0.06, 0.4], spring: 0.3 }, many: 52, sparks: 10, puff: 1, as: "brush", strokes: 16, reach: 5.8, fall: 3.6, veil: true },
-  brick: { dust: 0xc08a72, stroke: 0xb0705a, star: 0xffe0c4, bits: { shades: [0x8b4a36, 0x97533d, 0x7d4332, 0xb0644a], shape: [0.6, 0.36, 0.44], size: [0.06, 0.32], spring: 0.24 }, many: 56, sparks: 3, puff: 1, as: "brush", strokes: 16, reach: 5.4, fall: 3.8, veil: true },
+  brick: { dust: 0xb99a88, stroke: 0x9d7a6a, star: 0xffe4cc, bits: { shades: [0x8b4a36, 0x97533d, 0x7d4332, 0xb0644a], shape: [0.6, 0.36, 0.44], size: [0.06, 0.32], spring: 0.24 }, many: 56, sparks: 3, puff: 1, as: "brush", strokes: 16, reach: 5.4, fall: 3.8, veil: true },
   // Dark earth in a fountain, turf and clods that thud down and lie.
   earth: { dust: 0x9b8462, stroke: 0x3e372e, star: 0xe8cf9e, bits: { shades: [0x4a4034, 0x3a322a, 0x5c4f3f, 0x54702f], shape: [0.6, 0.5, 0.56], size: [0.05, 0.27], spring: 0.05 }, many: 40, sparks: 0, puff: 0.8, as: "jet", strokes: 11, reach: 5.6, fall: 9, veil: false },
   // Long splinters, clean inside and dark outside; hardly any dust.
   timber: { dust: 0xa89272, stroke: 0xa88a60, star: 0xffe6b0, bits: { shades: [0xc9a467, 0xb98f55, 0x7a6750, 0xd6b67c], shape: [0.055, 0.04, 0.62], size: [0.22, 1.05], spring: 0.22 }, many: 44, sparks: 0, puff: 0.5, as: "brush", strokes: 7, reach: 3.4, fall: 4, veil: false },
   // A clatter of thin slabs that slide down and break.
-  tile: { dust: 0xb08a78, stroke: 0x9c5a44, star: 0xffdcc0, bits: { shades: [0x9a4a36, 0xa8553c, 0x86402f, 0x6a4a44], shape: [0.5, 0.07, 0.4], size: [0.16, 0.42], spring: 0.3 }, many: 54, sparks: 0, puff: 0.6, as: "brush", strokes: 8, reach: 4, fall: 7, veil: false },
+  tile: { dust: 0xae9484, stroke: 0x8c6a5a, star: 0xffdcc0, bits: { shades: [0x9a4a36, 0xa8553c, 0x86402f, 0x6a4a44], shape: [0.5, 0.07, 0.4], size: [0.16, 0.42], spring: 0.3 }, many: 54, sparks: 0, puff: 0.6, as: "brush", strokes: 8, reach: 4, fall: 7, veil: false },
   plaster: { dust: 0xe0d3b6, stroke: 0xd6c8a8, star: 0xfff4dc, bits: { shades: [0xc6b797, 0xd8caac, 0xa99a7c, 0x6a5642], shape: [0.5, 0.2, 0.42], size: [0.06, 0.32], spring: 0.12 }, many: 42, sparks: 0, puff: 1.1, as: "brush", strokes: 13, reach: 4.8, fall: 3.6, veil: true },
   // It rings: sparks, and next to nothing else.
   iron: { dust: 0x8a857c, stroke: 0x9a9080, star: 0xffe2a8, bits: { shades: [0x34322f, 0x4a4640], shape: [0.5, 0.3, 0.4], size: [0.03, 0.1], spring: 0.35 }, many: 9, sparks: 34, puff: 0.35, as: "brush", strokes: 4, reach: 2.2, fall: 4, veil: false },

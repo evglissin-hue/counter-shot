@@ -1,15 +1,20 @@
 // The shock of a powder burst: the rim of a sphere of hot air that swells and
-// is gone in a blink, and a ring of dust that races out along the ground. A small pool, animated
-// on the CPU (a handful of uniforms per frame). Cosmetic only.
+// is gone in a blink, and a ring of dust that races out along the ground. And
+// the rings on the water where something fell in, which take their time. A
+// small pool, animated on the CPU (a handful of uniforms per frame). Cosmetic
+// only.
 
 import * as THREE from "three/webgpu";
 import { Fn, abs, color, dot, float, normalView, positionGeometry, pow, smoothstep, texture, uniform, uv, vec2, vec3, vec4 } from "three/tsl";
 import { noAoNormal, type N } from "./tslUtils";
 import { WEATHER } from "./weather";
 
-const POOL = 4;
+const POOL = 6;
 const SPHERE_LIFE = 0.14;
 const RING_LIFE = 0.5;
+/** A ring on the water: how long it is to be seen, and its foam. */
+const RIPPLE_LIFE = 1.7;
+const DUST = new THREE.Color(0x9c8d76), FOAM = new THREE.Color(0xdfe9ea);
 
 interface Slot {
   sphere: THREE.Mesh;
@@ -19,6 +24,9 @@ interface Slot {
   born: number;
   radius: number;
   ground: boolean;
+  colour: N;
+  /** Seconds its ring is there: a shock's or a ripple's. */
+  life: number;
 }
 
 export class Shock {
@@ -52,7 +60,7 @@ export class Shock {
       sphere.renderOrder = 12;
       sphere.frustumCulled = false;
 
-      const ringO = uniform(0);
+      const ringO = uniform(0), colour = uniform(DUST.clone());
       const rm = new THREE.MeshBasicNodeMaterial();
       rm.name = "shock-ring";
       rm.transparent = true;
@@ -62,7 +70,7 @@ export class Shock {
       rm.polygonOffsetFactor = -3;
       rm.polygonOffsetUnits = -3;
       // A dusty band, thick at its leading edge and torn by noise.
-      rm.colorNode = vec4(color(0x9c8d76).mul(WEATHER.air), 1.0);
+      rm.colorNode = vec4((colour as N).mul(WEATHER.air), 1.0);
       rm.opacityNode = Fn(() => {
         const p: N = positionGeometry;
         const r: N = vec2(p.x, p.z).length();
@@ -77,7 +85,7 @@ export class Shock {
       ring.renderOrder = 11;
       ring.frustumCulled = false;
       this.root.add(sphere, ring);
-      this.slots.push({ sphere, ring, sphereO, ringO, born: -100, radius: 1, ground: false });
+      this.slots.push({ sphere, ring, sphereO, ringO, born: -100, radius: 1, ground: false, colour, life: RING_LIFE });
     }
   }
 
@@ -88,24 +96,34 @@ export class Shock {
     s.born = now;
     s.radius = radius;
     s.ground = groundY !== null;
+    s.life = RING_LIFE;
+    s.colour.value.copy(DUST);
     s.sphere.position.set(x, y, z);
     s.ring.position.set(x, (groundY ?? y) + 0.25, z);
   }
 
+  /** A ring on the water at a height, that opens to about three times `radius`. */
+  ripple(now: number, x: number, y: number, z: number, radius: number) {
+    this.spawn(now, x, y, z, radius, y - 0.2);
+    const s = this.slots[(this.next + POOL - 1) % POOL];
+    s.life = RIPPLE_LIFE;
+    s.colour.value.copy(FOAM);
+  }
+
   update(now: number) {
     for (const s of this.slots) {
-      const t = now - s.born;
-      const sphereOn = t >= 0 && t < SPHERE_LIFE;
+      const t = now - s.born, water = s.life === RIPPLE_LIFE;
+      const sphereOn = !water && t >= 0 && t < SPHERE_LIFE;
       s.sphere.visible = sphereOn;
       if (sphereOn) {
         const u = t / SPHERE_LIFE;
         s.sphere.scale.setScalar(s.radius * (0.4 + 1.6 * (1 - (1 - u) * (1 - u))));
         s.sphereO.value = 0.22 * (1 - u) * (1 - u) * (1 - u);
       }
-      const ringOn = s.ground && t >= 0 && t < RING_LIFE;
+      const ringOn = s.ground && t >= 0 && t < s.life;
       s.ring.visible = ringOn;
       if (ringOn) {
-        const u = t / RING_LIFE;
+        const u = t / s.life;
         // Fast at first, then slowing as the dust drags.
         const grow = 1 - Math.pow(1 - u, 2.6);
         s.ring.scale.setScalar(s.radius * (0.6 + 2.6 * grow));

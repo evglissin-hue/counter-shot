@@ -378,6 +378,7 @@ export class GameRenderer implements GameRendererApi {
     this.collapse = new Collapse((kind, x, y, z, sc, dx, dy, dz) => this.bursts[kind].spawn(this.now, x, y, z, sc, dx, dy, dz));
     this.scene.add(this.collapse.root, this.eye.root);
     this.splashes = new Splashes(this.time, this.wind, this.sky.sunDir, this.noise, this.clear, glow);
+    this.splashes.column = (now, x, y, z, size) => this.blows.water(now, x, y, z, size);
     this.scene.add(this.splashes.root, this.marks.mesh);
     this.marker = this.buildMarker();
     this.scene.add(this.marker);
@@ -1461,7 +1462,7 @@ export class GameRenderer implements GameRendererApi {
 
   /** Everything of a blow that is drawn only while there is some of it: shown once out of sight, so its shaders are made while loading. */
   private get blowParts() {
-    return [...Object.values(this.bursts), this.strokes, this.debris, this.sparks, this.blink];
+    return [...Object.values(this.bursts), this.strokes, this.debris, this.sparks, this.blink, this.splashes];
   }
 
   private readonly stumpOf = (id: number, joint: number, side: 0 | 1, out: Float32Array) => this.minions.stumpAt(id, joint, side, out);
@@ -2007,8 +2008,7 @@ export class GameRenderer implements GameRendererApi {
     this.now += dt;
     this.time.value = this.now;
     this.sky.time.value = this.now;
-    for (const b of Object.values(this.bursts)) b.update(this.now);
-    for (const p of [this.strokes, this.debris, this.sparks, this.blink]) p.update(this.now);
+    for (const p of this.blowParts) p.update(this.now);
     this.windField.update(dt);
     updateClouds(this.windField.now.value.x, this.windField.now.value.y, dt);
     this.sky.driftClouds(this.windField.now.value.x, this.windField.now.value.y, dt);

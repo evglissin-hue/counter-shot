@@ -45,7 +45,7 @@ export interface Hit {
   tint?: THREE.Color;
 }
 
-const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _d = new THREE.Vector3(), _v = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), _c = new THREE.Color(), _t = new THREE.Color();
+const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _d = new THREE.Vector3(), _v = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), WATER = new THREE.Color(0xc4d2d4), _c = new THREE.Color(), _t = new THREE.Color();
 
 export class Blows {
   constructor(private readonly t: Tools) {}
@@ -168,6 +168,21 @@ export class Blows {
     if (ground === null) return;
     _t.setHex(v.dust).multiplyScalar(1.5);
     B.skirt.spawn(now, x, g + 0.25, z, r * 0.27, 0, 0.04, 0);
+  }
+
+  /** Something falls into the stream, `size` as splashes.ts has it (0.1 a pellet, 1 a ball, 2.6 a shell going off in it): a column that stands and falls back, a crown round its foot, a second thin spout where the water closes, and rings. */
+  water(now: number, x: number, y: number, z: number, size: number) {
+    const T = this.t, dice = new Dice((((x * 13.7 + z * 7.3 + now) % 1) + 1) % 1), s = Math.min(2.6, size);
+    const part = (off: number, reach: number, wide: number, life: number, after = 0) => {
+      const w = this.about(UP, off, dice.next() * 6.283);
+      T.strokes.lay(now, x + w.x * 0.2, y, z + w.z * 0.2, { kind: "jet", way: [w.x, w.y, w.z], reach, wide, life, drag: 5, fall: 9.8, foot: 0.05, colour: WATER, wet: 0.8, wind: 0.15, floor: y - 0.05, after }, dice.next());
+    };
+    const high = 0.7 + 4.4 * s;
+    for (let i = 0; i < (s < 0.3 ? 1 : 4); i++) part(dice.next() * 0.09, high * (0.7 + dice.next() * 0.5), 0.3 + 0.75 * s, 0.55 + 0.32 * s);
+    if (s < 0.3) return;
+    for (let i = 0; i < 7; i++) part(0.34 + dice.next() * 0.26, high * (0.34 + dice.next() * 0.2), 0.3 + 0.6 * s, 0.5 + 0.25 * s);
+    part(0.03, high * 0.55, 0.24 + 0.3 * s, 0.8, 0.28 + 0.08 * s);
+    T.shock.ripple(now, x, y + 0.02, z, 0.7 + 0.75 * s);
   }
 
   /** A fire shell breaks: more flame than blast, and burning pitch flung all round. */
