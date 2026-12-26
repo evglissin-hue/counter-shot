@@ -19,7 +19,7 @@ import type { N } from "./tslUtils";
 export const INSET_SCALE = 1 / 3;
 export const INSET_ASPECT = 16 / 9;
 /** The strip of paper, how far in the ruled line runs and how thick it is (CSS pixels). */
-const MOUNT = 3.5, RULE = 5.5, RULE_THICK = 1;
+const MOUNT = 2.5, RULE = 4.2, RULE_THICK = 0.8;
 
 export class Inset {
   readonly camera = new THREE.PerspectiveCamera(45, INSET_ASPECT, 0.3, 9000);
