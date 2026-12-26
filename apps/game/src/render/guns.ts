@@ -402,7 +402,7 @@ export class Guns {
   private model(g: Gun, kind: WeaponKind, len: number, drop: number, rootWood: Geo[], rootIron: Geo[]) {
     const { yaw, slide, pitch } = g;
     if (kind === "longGun" || kind === "chainShot") {
-      const chain = kind === "chainShot", spec = barrelSpec(kind, len);
+      const chain = kind === "chainShot", spec = barrelSpec(chain, len);
       // Carriage: cheeks, transoms, axletrees and four trucks, below the trunnions.
       const ch = Math.min(drop, CARRIAGE_DROP);
       const car = carriageGeos(ch, chain, spec.z0);
@@ -438,7 +438,7 @@ export class Guns {
       // Swivel gun: a short cast barrel in an iron yoke on a wooden post, tiller at the back.
       const tiller = new THREE.BoxGeometry(0.035, 0.035, 0.6);
       tiller.translate(0, 0, -0.72);
-      g.plain = [this.mesh(pitch, [...barrelGeos(SWIVEL(len), "swivel"), tiller], this.iron, true, g)!, this.mesh(yaw, yokeGeos(), this.iron, true, g)!];
+      g.plain = [this.mesh(pitch, [...barrelGeos(swivelSpec(len), "swivel"), tiller], this.iron, true, g)!, this.mesh(yaw, yokeGeos(), this.iron, true, g)!];
       rootWood.push(cyl(0.13, 0.1, drop - 0.22, 8, 0, -0.22 - (drop - 0.22) / 2, 0));
     }
   }
@@ -475,18 +475,22 @@ export class Guns {
     this.dress(g);
   }
 
-  /** The gun you take is drawn finely while it is yours, and as the others are when you leave it. */
+  /** The gun you take is drawn finely while it is yours, and as the others are when you leave it (a mortar's gunner never sees it: it has the one model). */
   private dress(g: Gun) {
-    const kind = g.em.weapon, yours = g.activeTarget > 0 && g.armed !== "" && g.plain.length > 0;
-    if (yours && !g.fine && kind === "swivel") {
-      const F = fineSwivel(SWIVEL(g.em.barrel));
-      g.fine = [this.mesh(g.pitch, F.iron, this.iron, true, g)!, this.mesh(g.pitch, F.wood, this.wood)!, this.mesh(g.yaw, F.yoke, this.iron, true, g)!];
-    } else if (yours && !g.fine) {
-      const chain = kind === "chainShot", spec = barrelSpec(kind as "longGun" | "chainShot", g.em.barrel), car = fineCarriage(Math.min(g.em.y - g.floorY!, CARRIAGE_DROP), chain, spec.r0, spec.z0);
-      g.fine = [this.mesh(g.pitch, fineBarrel(spec, chain, g.em.id % GUN_NAMES.length, this.fineSides), this.bronze, true, g)!, this.mesh(g.slide, car.wood, this.wood)!, this.mesh(g.slide, car.iron, this.iron, true, g)!];
-    }
+    const yours = g.activeTarget > 0 && g.armed !== "" && g.plain.length > 0;
+    if (yours) g.fine ??= this.finest(g);
     for (const o of g.plain) o.visible = !yours;
     for (const o of g.fine ?? []) o.visible = yours;
+  }
+
+  private finest(g: Gun): THREE.Object3D[] {
+    const { weapon: kind, barrel, id } = g.em, { pitch, slide, yaw } = g;
+    if (kind === "swivel") {
+      const F = fineSwivel(swivelSpec(barrel));
+      return [this.mesh(pitch, F.iron, this.iron, true, g)!, this.mesh(pitch, F.wood, this.wood)!, this.mesh(yaw, F.yoke, this.iron, true, g)!];
+    }
+    const chain = kind === "chainShot", spec = barrelSpec(chain, barrel), car = fineCarriage(Math.min(g.em.y - g.floorY!, CARRIAGE_DROP), chain, spec.r0, spec.z0);
+    return [this.mesh(pitch, fineBarrel(spec, chain, id % GUN_NAMES.length, this.fineSides), this.bronze, true, g)!, this.mesh(slide, car.wood, this.wood)!, this.mesh(slide, car.iron, this.iron, true, g)!];
   }
 
   /** Rotating about local X by -pitch lifts the barrel (+Z) towards +Y; a shot's kick adds to it; the quoin follows the breech. */
@@ -535,6 +539,11 @@ export class Guns {
     stageFire(g.st, WEAPONS[g.em.weapon].reload);
     this.applyKick(g);
     return { kind: g.em.weapon, active: g.activeTarget > 0 };
+  }
+
+  /** Another battle: every gun is cold, and scoured. */
+  scour() {
+    for (const g of this.guns) g.st.shots = g.st.heat = 0;
   }
 
   /** The page's reload array: ticks left per match emplacement id. A gun with ticks left has begun its reload. */
@@ -800,12 +809,12 @@ export class Guns {
   }
 }
 
-/** A swivel's measures. */
-const SWIVEL = (len: number): BarrelSpec => ({ r0: 0.075, r1: 0.055, z0: -0.45, z1: len, flare: 1.3 });
-
-/** A bronze gun's measures. */
-function barrelSpec(kind: "longGun" | "chainShot", len: number): BarrelSpec {
-  return kind === "chainShot" ? { r0: 0.24, r1: 0.17, z0: -0.7, z1: len, flare: 1.45 } : { r0: 0.22, r1: 0.13, z0: -1.2, z1: len, flare: 1.25 };
+/** The barrels' measures: a swivel's, a chain shot's gun and a long gun. */
+function swivelSpec(len: number): BarrelSpec {
+  return { r0: 0.075, r1: 0.055, z0: -0.45, z1: len, flare: 1.3 };
+}
+function barrelSpec(chain: boolean, len: number): BarrelSpec {
+  return chain ? { r0: 0.24, r1: 0.17, z0: -0.7, z1: len, flare: 1.45 } : { r0: 0.22, r1: 0.13, z0: -1.2, z1: len, flare: 1.25 };
 }
 
 function kindRestPitch(kind: WeaponKind): number {

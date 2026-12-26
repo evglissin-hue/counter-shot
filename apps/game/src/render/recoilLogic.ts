@@ -107,7 +107,7 @@ export function newStage(): StageState {
 }
 
 /** What a shot adds to a gun's heat, and the seconds in which it loses two thirds of it: one that fires as fast as it is loaded is hot after four or five. */
-export const HEAT_SHOT = 0.27, HEAT_FADE = 28;
+const HEAT_SHOT = 0.27, HEAT_FADE = 28;
 /** How black a gun is after so many shots (0..1): most of it comes with the first half dozen. */
 export function sootOf(shots: number): number {
   return 1 - Math.exp(-shots / 5);

@@ -1241,6 +1241,7 @@ export class GameRenderer implements GameRendererApi {
     this.decals.clear();
     this.blood.clear();
     this.engines.sweep();
+    this.guns.scour();
     this.minions.clear();
     this.splashes.clear();
     this.marks.clear();
