@@ -2182,6 +2182,8 @@ const PLATES: Array<{ light: MoodId; at: (t: number) => CameraPose }> = [
   { light: "noon", at: (t) => beside(-14 - t * 0.08, 4.2, -48, -4, 2.5, -90) },
   { light: "winter", at: (t) => plate(0, -0.62 + t * 0.004, 68, 9, 9) },
 ];
+/** The light of the picture behind a page: the plate's own, or on the page of choices the one that is being chosen. */
+const plateLight = (): MoodId => (front.page !== "skirmish" ? PLATES[plateNo % PLATES.length].light : front.light === "day" ? "gold" : (front.light as MoodId));
 function titlePose(now: number): CameraPose {
   if (!plateSince) plateSince = now;
   return PLATES[plateNo % PLATES.length].at((now - plateSince) / 1000);
@@ -2196,7 +2198,7 @@ function turnPlates(now: number) {
     plateTurning = 0;
     plateNo++;
     plateSince = now;
-    renderer.setMood(PLATES[plateNo % PLATES.length].light);
+    renderer.setMood(plateLight());
     document.body.classList.remove("turning");
   }
 }
@@ -5386,7 +5388,7 @@ const hints = new Hints(marchStore);
 hints.on = keyHintsBox.checked;
 layPaper();
 const front = new Front($("app"), (a) => {
-  if (a.do !== "field" && a.do !== "fight" && a.do !== "practice") sound.ui(["title", "road", "siege", "next", "skirmish", "duel", "today"].includes(a.do) ? "page" : "click");
+  if (a.do !== "field" && a.do !== "fight" && a.do !== "practice" && a.do !== "light") sound.ui(["title", "road", "siege", "next", "skirmish", "duel", "today"].includes(a.do) ? "page" : "click");
   onFront(a);
 });
 $("charge").remove();
@@ -5495,7 +5497,7 @@ function dress(m: Mode, replay?: ReplayFile) {
   talks = talkOf(s);
   renderer.setColours(s ? { stone: [s.lord.stone, undefined], cloth: [s.lord.cloth, undefined], arms: [armsOf(s.lord.name), undefined] } : {});
   document.documentElement.style.setProperty("--foe", setFoeColour(s?.lord.cloth));
-  renderer.setMood((s ? s.mood : m === "show" ? PLATES[plateNo % PLATES.length].light : m === "versus" && light !== "day" ? light : "gold") as MoodId, 0);
+  renderer.setMood((s ? s.mood : m === "show" ? plateLight() : m === "versus" && light !== "day" ? light : "gold") as MoodId, 0);
   moodTurned = false;
   dayAtTick = -1e9;
   needsOf();
@@ -5535,9 +5537,9 @@ function titlePage() {
 
 function openTitle() {
   if (mode !== "show") startMode("show");
-  else renderer.setMood(PLATES[plateNo % PLATES.length].light, 0.8);
   cover();
   titlePage();
+  renderer.setMood(plateLight(), 0.8);
   engrave(0.7);
 }
 
@@ -5639,8 +5641,7 @@ function onFront(a: FrontAct) {
     case "today":
       return openBrief(dailyId(today()));
     case "light":
-      // The picture behind the page is seen in the light that is being chosen.
-      return renderer.setMood(a.light === "day" ? "gold" : (a.light as MoodId), 0.8);
+      return renderer.setMood(plateLight(), 0.8);
     case "copy":
       return copyShare();
     case "field":
@@ -5661,6 +5662,7 @@ function onFront(a: FrontAct) {
       const lines: Record<string, string> = {};
       for (const d of DIFFICULTIES) lines[d] = recordLine(rec[d]);
       front.skirmish(rec.squire.wins > 0 ? difficulty : "squire", lines, asDuel);
+      renderer.setMood(plateLight(), 0.8);
       return engrave(0);
     }
     case "fight":

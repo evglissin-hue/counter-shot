@@ -201,7 +201,7 @@ export class Ink {
         const thr: N = clamp(r.mul(0.72).add(stain.mul(0.9)).add(0.14), 0.08, 1.3);
         const q: N = float(1).sub(u.amount).mul(1.8);
         const wet: N = smoothstep(thr.sub(0.05), thr.add(0.04), q);
-        const pool: N = wet.mul(float(1).sub(smoothstep(thr.add(0.0), thr.add(0.13), q)));
+        const pool: N = wet.mul(float(1).sub(smoothstep(thr, thr.add(0.13), q)));
         const gone: N = smoothstep(thr.add(0.14), thr.add(0.46), q);
         const sheet: N = mix(paper, paper.mul(hue), max(u.wash.mul(g1.mul(0.35).add(0.82)), wet.mul(0.94))).mul(float(1).sub(pool.mul(0.2)));
         const plate: N = mix(sheet, u.ink, line.mul(g2.mul(0.3).add(0.74))).toVar();

@@ -25,9 +25,8 @@ export interface TodayPage {
 }
 
 export type FrontAct =
-  | { do: "road" | "title" | "skirmish" | "duel" | "online" | "practice" | "replay" | "feats" | "settings" | "field" | "resume" | "again" | "leave" | "save" | "surrender" | "numbers" | "sound" | "last" | "film" | "next" | "today" | "copy" | "photo" }
+  | { do: "road" | "title" | "skirmish" | "duel" | "online" | "practice" | "replay" | "feats" | "settings" | "field" | "resume" | "again" | "leave" | "save" | "surrender" | "numbers" | "sound" | "last" | "film" | "next" | "today" | "copy" | "photo" | "light" }
   | { do: "siege"; id: string }
-  | { do: "light"; light: string }
   | { do: "fight"; level: Difficulty; light: string; duel: boolean };
 
 export interface EndPage {
@@ -67,7 +66,8 @@ export class Front {
   private level: Difficulty = "squire";
   /** The page of choices is for a duel. */
   private duelling = false;
-  private light = "day";
+  /** The light chosen for a match ("day": as the day turns). */
+  light = "day";
   /** The march as the road was last drawn with (another of its sheets is turned up without asking the page). */
   private known: March = {};
   /** Draws the map under the castles again, at the size it is shown at now. */
@@ -99,7 +99,7 @@ export class Front {
       this.root.querySelectorAll<HTMLElement>(`[data-do="${act}"]`).forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
       const blurb = this.root.querySelector(".fp-blurb");
       if (act === "level" && blurb) blurb.textContent = this.blurb();
-      if (act === "light") this.on({ do: "light", light: this.light });
+      if (act === "light") this.on({ do: "light" });
       return;
     }
     if (act === "sheet") return this.road(this.known, Number(b.dataset.v));
