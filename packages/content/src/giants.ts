@@ -201,16 +201,16 @@ export const GIANT_HANDS = {
   /** How far from the wall's face he stands (his middle, m), how wide a way he makes (to each side of him, m), and how much of it he leaves standing: he steps over that. */
   stand: 1.8,
   half: 2.1,
-  sill: 1.3,
+  sill: 0.9,
   /** Ticks to reach for a piece, to lift it out and to swing it round behind him; how far behind his shoulder he lets it go (m); and how long the other hand waits. */
   reach: 58,
   lift: 30,
   swing: 80,
   away: 1.2,
   turn: 84,
-  /** How many of its neighbours come loose with the piece he pulls out, and how fast they topple inwards (m/s). */
+  /** How many of its neighbours come loose with the piece he pulls out, and how fast he shoves them in over the wall (m/s). */
   tears: 2,
-  shove: 2.5,
+  shove: 5,
   /** How far out of balance, or out of his place, he lets himself be before he takes a step (as many times as when he only stands). */
   stands: 1.5,
   /** How long after his work his arms still push against nothing (ticks): until he is through. */
