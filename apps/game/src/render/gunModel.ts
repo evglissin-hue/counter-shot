@@ -616,7 +616,8 @@ export function batteryGeos(h: number, out: number | null): { wood: Geo[]; iron:
     } else for (const z of [0.38, 0.94]) wood.push(dim(box(0.15, Math.max(0.05, h - 0.2), 0.15, sx * (X + 0.02), -0.2 - (h - 0.2) / 2, z), 0.78));
     wood.push(...gabion(sx * X, -0.012, Z, sx > 0 ? 0.335 : 0.32, sx > 0 ? 0.42 : 0.44, sx > 0 ? 1 : 2));
   }
-  // The spare sponge lies along the deck's edge with its head out over the front, a coil of rope and a few balls by the other basket.
+  // The spare sponge lies along the deck's edge with its head out over the front; a coil of rope and a few balls stand at the front either side of the barrel.
+  wood.push(...coil(-0.55, 0, 1.12, 0.155));
   const a = new THREE.Vector3(-0.93, 0.03, -1.15), b = new THREE.Vector3(-0.965, 0.045, 1.42);
   wood.push(paint(rod(a, b, 0.019, 7), 1.15, 1.1, 1.0));
   const fleece = new THREE.CapsuleGeometry(0.052, 0.17, 3, 9), n = fleece.attributes.position.count, fg = new Float32Array(n * 4);
@@ -626,7 +627,7 @@ export function batteryGeos(h: number, out: number | null): { wood: Geo[]; iron:
   fleece.rotateX(Math.PI / 2);
   fleece.translate(-0.967, 0.06, 1.44);
   wood.push(paint(fleece, 0.3, 0.27, 0.22));
-  for (const [x, y, z] of [[0.87, 0.078, 1.16], [0.7, 0.078, 1.13], [0.79, 0.078, 1.01], [0.785, 0.208, 1.1]] as const) iron.push(paint(ball(0.078, x, y, z, 12), 0.8, 0.76, 0.72));
+  for (const [x, y, z] of [[0.64, 0.078, 1.2], [0.475, 0.078, 1.17], [0.565, 0.078, 1.05], [0.56, 0.206, 1.14]] as const) iron.push(paint(ball(0.078, x, y, z, 12), 0.8, 0.76, 0.72));
   return { wood, iron };
 }
 
