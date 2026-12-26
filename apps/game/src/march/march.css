@@ -21,7 +21,7 @@
   --safe-l: env(safe-area-inset-left, 0px);
   --safe-r: env(safe-area-inset-right, 0px);
   /* A page's own unit (a nine hundredth of the screen's height) and where its words begin. */
-  --u: clamp(0.6px, 0.1111dvh, 1.14px);
+  --u: clamp(0.6px, 0.1111dvh, 1.35px);
   --pad-l: calc(clamp(24px, 6.4vw, 104px) + var(--safe-l));
   --ink-1: rgba(28, 22, 16, 0.62);
   --ink-2: rgba(28, 22, 16, 0.3);

@@ -94,9 +94,10 @@ export class Ink {
   node(painted: N, scene: N, depth: N): N {
     const u = this.u;
     const noise = this.noise;
-    // Ruled lines across `coord` (metres), `unit` metres to a pixel, about `gap` pixels apart, as heavy as `dark` (0..1).
+    // Ruled lines across `coord` (metres), `unit` metres to a pixel of the page (a nine hundredth of its height: a fine screen
+    // shows the same plate, only sharper), about `gap` of them apart, as heavy as `dark` (0..1), their edges `soft` wide.
     // The pitch steps by halves with distance; every other line thins away before a step, so nothing jumps.
-    const ruled = (coord: N, unit: N, dark: N, gap: number): N => {
+    const ruled = (coord: N, unit: N, dark: N, gap: number, soft: N): N => {
       const lev: N = log2(max(unit.mul(gap), 1e-5));
       const f: N = fract(lev);
       const p: N = exp2(floor(lev));
@@ -105,7 +106,7 @@ export class Ink {
       const odd: N = fract(k.mul(0.5)).greaterThan(0.25);
       const away: N = abs(phase.sub(k)).mul(p).div(unit);
       const half: N = dark.mul(gap * 0.47).mul(select(odd, float(1).sub(f), float(1)));
-      return float(1).sub(smoothstep(half.sub(0.7), half.add(0.7), away)).mul(smoothstep(0.02, 0.1, dark));
+      return float(1).sub(smoothstep(half.sub(soft), half.add(soft), away)).mul(smoothstep(0.02, 0.1, dark));
     };
     return Fn(() => {
       const out: N = vec3(painted.rgb).toVar();
@@ -114,7 +115,8 @@ export class Ink {
       const at: N = vec2(screenCoordinate).toVar();
       const size: N = vec2(screenSize).toVar();
       If(u.amount.greaterThan(0.001), () => {
-        const scale: N = max(size.y.div(900.0), 0.7);
+        const scale: N = max(size.y.div(900.0), 0.7).toVar();
+        const soft: N = float(0.7).div(max(scale, 0.85));
         const d0: N = depth.sample(uv).r.toVar();
         const b: N = u.far.sub(u.near).div(u.far.mul(u.near));
         const inv: N = max(float(1).div(u.near).sub(b.mul(d0)), 1e-6).toVar();
@@ -168,18 +170,18 @@ export class Ink {
         const side: N = vec3(fwd.z, 0, fwd.x.negate());
         const gA: N = normalize(mix(vec3(0, 1, 0), fwd.add(vec3(0, -1.1, 0)), flat));
         const gB: N = normalize(mix(vec3(0.62, 0.78, 0.0).add(vec3(0, 0, 0.55)), side.add(fwd.mul(0.8)).add(vec3(0, 0.7, 0)), flat));
-        const unit = (g: N): N => dist.mul(u.pixel).div(max(length(g.sub(ray.mul(dot(g, ray)))), 0.05));
+        const unit = (g: N): N => dist.mul(u.pixel).mul(scale).div(max(length(g.sub(ray.mul(dot(g, ray)))), 0.05));
         const wob: N = texture(noise, wp.xz.div(23.0).add(wp.y.mul(0.03))).g.sub(0.5);
         // A line swells and thins along its length, as the hand leans on the burin. No set of lines is ever so heavy that no paper
         // shows between them: what is darker is crossed, and what is darkest crossed again.
         const lean: N = wob.mul(0.9).add(1.0);
-        const a1: N = ruled(dot(wp, gA).add(wob.mul(dist.mul(0.006))), unit(gA), dark.mul(0.66).mul(lean), 5.0);
-        const a2: N = ruled(dot(wp, gB), unit(gB), clamp(dark.sub(0.4).mul(1.05), 0.0, 0.62), 5.4);
+        const a1: N = ruled(dot(wp, gA).add(wob.mul(dist.mul(0.006))), unit(gA), dark.mul(0.66).mul(lean), 5.0, soft);
+        const a2: N = ruled(dot(wp, gB), unit(gB), clamp(dark.sub(0.4).mul(1.05), 0.0, 0.62), 5.4, soft);
         const near: N = max(a1, a2);
         // The sky: level ruling, a little unsteady, heavier under the clouds.
         const sy: N = at.y.div(scale).add(texture(noise, uv.mul(vec2(1.3, 0.7))).r.sub(0.5).mul(3.0));
         const sk: N = clamp(float(1).sub(smoothstep(0.34, 0.86, l)), 0.0, 1.0).mul(0.56).mul(u.rule).mul(cut);
-        const skyLine: N = ruled(sy, float(1), sk, 5.0);
+        const skyLine: N = ruled(sy, float(1), sk, 5.0, soft);
         const drawn: N = max(outline.mul(0.95).mul(smoothstep(0.08, 0.45, cut)), seam.mul(0.72).mul(smoothstep(0.25, 0.75, cut)));
         const line: N = clamp(max(drawn, mix(near, skyLine, sky)), 0.0, 1.0).toVar();
         const shade: N = near.toVar();
