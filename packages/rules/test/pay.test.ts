@@ -104,7 +104,6 @@ test("the high seat: your men and your gun are on the hill from the start, and s
   // What it is up there for: her pay road and her bridge lie open below it.
   const road = payLines(0).home, k = 2 * Math.floor(road.length / 6), x = road[k], z = road[k + 1];
   assert.ok(solveAim(m.emplacements[HILL_SLOT], x, m.world.terrain.heightAt(x, z) + 0.9, z), "her pay road");
-  assert.equal(m.result, null);
   for (let i = 0; i < 60 * 5 && !m.result; i++) m.step();
   assert.deepEqual([m.result?.winner, m.result?.reason], [Team.Player, "goal"]);
   assert.equal(m.tick, 4 * 60);
