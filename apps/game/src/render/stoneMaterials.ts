@@ -37,10 +37,10 @@ import {
 } from "three/tsl";
 import type { WedgeSpec } from "@keepfall/content";
 import type { StylePreset } from "./styles";
-import { N, aaLine, boxUV, qrot } from "./tslUtils";
+import { N, aaLine, boxUV, qrot, until } from "./tslUtils";
 import { applyCloudShadow } from "./clouds";
 import { WEATHER } from "./weather";
-import { masonry } from "./masonry";
+import { masonry, stoneTexture } from "./masonry";
 import { emberGlow, wearFinish, wearVarying } from "./wearShading";
 
 export type GroupKind = "stone" | "wedge" | "wood" | "plaster" | "roof" | "pole" | "iron";
@@ -254,30 +254,29 @@ function roof(ctx: Ctx): THREE.MeshStandardNodeMaterial {
   const I = applyInstancing(mat);
   const p: N = I.vLocal;
   const n: N = I.vN;
-  const slopeSign: N = I.vCol.w;
   const top: N = n.y.greaterThan(0.5);
-  const up: N = p.z.mul(slopeSign);
-  const rowH = 0.3;
-  const rc: N = up.div(rowH).add(40.0);
-  const row: N = floor(rc);
-  const fr: N = fract(rc);
-  const colW = 0.32;
-  const cc: N = p.x.div(colW).add(row.mul(0.5)).add(40.0);
-  const colId: N = floor(cc);
-  const fc: N = fract(cc);
+  const up: N = p.z.mul(I.vCol.w);
+  // Shingles in rows, half a one on from row to row, each hanging a little lower or higher over the one below than its neighbour.
+  const ROW = 0.3, WIDE = 0.32;
+  const rows: N = up.div(ROW).add(40.0), low: N = floor(rows);
+  const columns = (row: N): N => p.x.div(WIDE).add(row.mul(0.5)).add(40.0);
+  const chance = (row: N, k: number): N => hash(row.mul(31.0).add(floor(columns(row))).add(I.vShade.mul(1000.0)).add(k));
+  const edge: N = chance(low.add(1), 0).mul(0.26).oneMinus(), over: N = step(edge, fract(rows));
+  const row: N = low.add(over), along: N = fract(columns(row));
   const wear: N = wearVarying();
   mat.colorNode = Fn(() => {
     const c: N = I.vCol.rgb.toVar();
-    const tileVar = hash(row.mul(31.0).add(colId).add(I.vShade.mul(1000.0))).sub(0.5);
-    {
-      const g = texture(noise, vec2(p.x, up).mul(0.9)).g;
-      // Lighter at each tile's lower lip, shadowed under the next row.
-      const lip = mix(1.08, 0.66, smoothstep(0.0, 1.0, fr));
-      const seamV = aaLine(float(0.5).sub(abs(fc.sub(0.5))).mul(colW), 0.012);
-      const t = float(1).add(tileVar.mul(0.22)).add(g.sub(0.5).mul(0.18));
-      const tiled = c.mul(lip).mul(t).mul(float(1).sub(seamV.mul(0.45)));
-      c.assign(select(top, tiled, c.mul(0.6)));
-    }
+    const dab: N = texture(stoneTexture(), vec2(p.x.mul(0.62), up.mul(0.42)).add(chance(row, 5).mul(3.7))).r.sub(0.5);
+    // Each its own tone, a few of them dark; its foot catches the light, and it lies in the shade of the one above it.
+    const tone: N = chance(row, 11), shaded: N = smoothstep(0.0, 0.42, edge.sub(fract(rows))).mul(0.5).add(0.5);
+    const lit: N = float(1).add(tone.sub(0.5).mul(0.34)).sub(step(0.9, tone).mul(0.22)).add(dab.mul(0.6)).add(until(0.02, 0.16, fract(rows).sub(edge)).mul(over).mul(0.14));
+    const seam: N = aaLine(float(0.5).sub(abs(along.sub(0.5))).mul(WIDE), 0.011);
+    c.mulAssign(lit.mul(mix(shaded, 1.0, over)).mul(float(1).sub(seam.mul(0.5))));
+    // Moss where the wet stays, thickest down by the eaves and in the joints.
+    const wet: N = texture(noise, vec2(p.x.mul(0.31), up.mul(0.23)).add(I.vShade.mul(5.0))).g;
+    const moss: N = smoothstep(0.52, 0.72, wet.add(dab.mul(0.22)).add(seam.mul(0.06)).sub(up.mul(0.035)));
+    c.assign(mix(c, color(style.stone.mossColor).mul(dab.mul(0.8).add(0.8)), moss.mul(0.45)));
+    c.assign(select(top, c, I.vCol.rgb.mul(0.6)));
     return wearFinish(c, wear, noise, own(I, vec2(p.x, up)));
   })();
   mat.roughness = 0.7;

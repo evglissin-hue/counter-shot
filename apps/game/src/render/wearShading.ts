@@ -85,22 +85,6 @@ export function dustOver(c: N, dust: N, fine: N): N {
 }
 
 /**
- * Hairline cracks across a face, growing in number and length with `crack`.
- * Drawn as contours of a noise field measured in pixels, so a crack stays a
- * line or two wide at 150 m in the sight and a hairline close by.
- */
-export function crackLines(noise: THREE.Texture, uv: N, crack: N, shade: N): N {
-  const field: N = texture(noise, uv.mul(0.62).add(vec2(shade.mul(7.3), 0.21))).r;
-  const gateN: N = texture(noise, uv.mul(0.17).add(0.43)).g;
-  const px = (d: N): N => d.div(max(fwidth(field), 1e-4));
-  const l1: N = float(1).sub(smoothstep(0.35, 1.0, px(abs(field.sub(0.5)))));
-  const l2: N = float(1).sub(smoothstep(0.35, 1.0, px(abs(field.sub(0.64))))).mul(smoothstep(0.35, 0.6, crack));
-  const reach: N = crack.mul(0.95);
-  const gate: N = float(1).sub(smoothstep(reach, reach.add(0.12), gateN)).mul(smoothstep(0.0, 0.05, crack));
-  return max(l1, l2).mul(gate);
-}
-
-/**
  * The cracks burnt timber breaks up in: crooked, a stride or so apart, finer ones between (0..1, 1 in a crack). `at`: metres on
  * the face (shifted from piece to piece, or a row of like boards would all break alike).
  */

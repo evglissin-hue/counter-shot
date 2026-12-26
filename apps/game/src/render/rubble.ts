@@ -1,7 +1,9 @@
 // What is left of a wall. A block that has left its place is no longer drawn
 // as a block (stones.ts lets it go to this file): it is half a dozen lumps of
 // raw stone that still fit together while a tower leans, and fall apart as it
-// comes down, so a heap is a heap of stone and not of boxes. And for every
+// comes down, so a heap is a heap of stone and not of boxes. A block that
+// stands at the edge of a breach is drawn the same way, with some of its lumps
+// gone, so the wall that is left ends ragged. And for every
 // block that lies on the ground, or was knocked to dust, there are splinters
 // about where it fell or stood: broken walls stand in their own rubble.
 //
@@ -154,7 +156,7 @@ export class Rubble {
     this.heaps.geometry = this.chips[fine ? 0 : 1];
   }
 
-  /** A stone that has left its place, where it is now. False: there is no room for it here, and it stays a block. */
+  /** A stone that is broken, where it is now. False: there is no room for it here, and it stays a block. */
   take(id: number, x: number, y: number, z: number, qx: number, qy: number, qz: number, qw: number): boolean {
     this.heap(id, x, y, z);
     if (y < -500) {

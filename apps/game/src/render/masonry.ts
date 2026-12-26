@@ -26,6 +26,7 @@ import {
   cameraViewMatrix,
   clamp,
   color,
+  cos,
   cross,
   diffuseColor,
   float,
@@ -46,6 +47,7 @@ import {
   positionWorld,
   select,
   sign,
+  sin,
   smoothstep,
   step,
   texture,
@@ -61,7 +63,7 @@ import { CRENEL } from "./dressing";
 import { STONE_SHEET_SIZE, STONE_SHEET_SPAN, stoneSheet } from "./stoneSheet";
 import type { StylePreset } from "./styles";
 import { qrot, until, type N } from "./tslUtils";
-import { WEAR_CHIPS, crackLines, dustOver, faceBits, sootOver } from "./wearShading";
+import { WEAR_CHIPS, dustOver, faceBits, sootOver } from "./wearShading";
 import { WEATHER } from "./weather";
 
 let sheetTex: THREE.DataTexture | null = null;
@@ -159,10 +161,15 @@ function broken(wedge: WedgeSpec): { drawn: Drawn; n: N } {
   const turn: N = vec3(sx, sy, sx.mul(sy));
   const fit = (v: N): N => select(isWedge, vec3(v.x.mul(v.z.mul(W.half).add(W.mid).add(W.rc)).mul(W.tan), v.y.mul(W.hy), v.z.mul(W.half).add(W.mid)), v.mul(iSz.xyz));
   const at: N = fit(positionGeometry.mul(turn)), mid: N = fit(lump.xyz.mul(turn)), n: N = normalGeometry.mul(turn);
-  const loose: N = iSz.w;
   const chance = (q: number): N => fract(iPS.w.mul(q).add(lump.w.mul(0.618034)).add(q * 0.37)).sub(0.5);
+  // At the edge of a breach it still stands: its lumps are shaken on the side that is bare, and some of them have gone with its neighbour.
+  const wear: N = attribute("iWear", "vec4").x, bare = (bit: number): N => mod(floor(wear.add(0.5).div(2 ** bit)), 2);
+  const way: N = lump.xyz.mul(turn);
+  const toBare: N = max(max(bare(0).mul(way.x), bare(1).mul(way.x.negate())), max(bare(2).mul(way.y), max(bare(4).mul(way.z), bare(5).mul(way.z.negate())))).mul(step(wear, 127.5));
+  const gone: N = step(0.14, toBare).mul(step(chance(53.9), 0.02));
+  const loose: N = max(iSz.w, smoothstep(-0.2, 0.6, toBare).mul(0.4));
   const spin: N = normalize(vec4(vec3(chance(41.3), chance(67.9), chance(29.1)).mul(loose).mul(0.75), 1));
-  const local: N = mid.mul(loose.mul(0.05).add(1)).add(qrot(spin, at.sub(mid).mul(loose.mul(-0.07).add(1)))).add(vec3(chance(13.7), chance(19.3), chance(23.9)).mul(loose).mul(0.24));
+  const local: N = mid.mul(loose.mul(0.05).add(1)).add(qrot(spin, at.sub(mid).mul(loose.mul(-0.07).add(1)).mul(gone.oneMinus()))).add(vec3(chance(13.7), chance(19.3), chance(23.9)).mul(loose).mul(0.24));
   return { drawn: { local, ...faceOf(at, n, iSz.xyz, W, isWedge), torn: attribute("aTorn", "float") }, n };
 }
 
@@ -282,7 +289,8 @@ export function masonry(style: StylePreset, wedge: WedgeSpec, noise: THREE.Textu
 
   // Where a ball has struck and the stone held (its cracks say how hard): a scar of raw stone, dished and star-edged.
   const hurt: N = clamp(wear.z, 0, 1).mul(old).mul(upright);
-  const scar: N = until(0, 0.1, length(vec2(fu.sub(r(11.3).sub(0.5).mul(hu)), fv.sub(r(23.9).sub(0.5).mul(hv)).mul(1.35))).sub(hurt.mul(0.3).add(0.04)).add(crumble.mul(0.3))).mul(smoothstep(0.06, 0.2, hurt));
+  const hit: N = vec2(fu.sub(r(11.3).sub(0.5).mul(hu)), fv.sub(r(23.9).sub(0.5).mul(hv)));
+  const scar: N = until(0, 0.1, length(hit.mul(vec2(1, 1.35))).sub(hurt.mul(0.4).add(0.04)).add(crumble.mul(0.3))).mul(smoothstep(0.06, 0.2, hurt));
 
   // --- the light on it ------------------------------------------------------------------
   // A corner that has gone turns its face, and so does a lump that has rolled over: the slope is that of the piece as it is drawn.
@@ -293,7 +301,7 @@ export function masonry(style: StylePreset, wedge: WedgeSpec, noise: THREE.Textu
   const isCut: N = brick.oneMinus().mul(old);
   const grain: N = vec2(dabs.g, dabs.b).sub(0.5).mul(mix(mix(float(0.55), float(1.05), rough), float(1.25), max(fresh, scar)));
   const cant: N = mix(vec2(r1.sub(0.5), r3.sub(0.5)).mul(rough), vec2(chanceB.sub(0.5), chanceC.sub(0.5)).mul(0.8), brick).mul(old).mul(0.15);
-  const bent: N = grain.mul(brick.mul(old).mul(0.6).oneMinus()).add(cant).add(lean.mul(slope).mul(isCut)).mul(hole.oneMinus()).mul(room.mul(-0.7).add(1));
+  const bent: N = grain.mul(brick.mul(old).mul(0.6).oneMinus()).add(cant).add(lean.mul(slope).mul(isCut)).sub(hit.mul(scar).mul(0.8)).mul(hole.oneMinus()).mul(room.mul(-0.7).add(1));
   const lit: N = normalize(flat.add(alongU.mul(bent.x)).add(alongV.mul(bent.y)));
   mat.normalNode = normalize(transformDirection(qrot(q, lit), cameraViewMatrix));
 
@@ -366,14 +374,18 @@ export function masonry(style: StylePreset, wedge: WedgeSpec, noise: THREE.Textu
     const fill: N = mix(vec3(0.27, 0.235, 0.185), raw.mul(lump.g.sub(0.5).mul(2.2).add(0.92)), lumps);
     const core: N = smoothstep(SKIN - 0.03, SKIN + 0.03, deep.add(crumble.mul(0.12))).mul(yes(max(hu, hv).greaterThan(0.55)));
     c.assign(mix(c, mix(raw, fill, core), fresh));
-    c.assign(mix(c, raw.mul(1.15), scar.mul(0.85)));
+    c.assign(mix(c, raw.mul(clamp(length(hit).mul(1.6).add(0.75), 0, 1.2)), scar.mul(0.9)));
 
     // Chipped arrises (High and Ultra): raw stone in the light.
     const chip: N = smoothstep(0.17, 0.27, crumble).mul(until(0.03, 0.085, edge)).mul(joint.oneMinus()).mul(WEAR_CHIPS).mul(isCut).mul(clamp(float(0.03).div(px), 0, 1));
     c.assign(mix(c, c.mul(vec3(1.34, 1.3, 1.2)), chip));
-    // Hairline cracks, readable at a distance.
-    const crack: N = crackLines(noise, vec2(fu, fv).add(vec2(shade.mul(37.13), fract(shade.mul(91.7)).mul(17.0))), wear.z, shade);
-    c.mulAssign(crack.mul(wear.z.mul(0.4).add(0.55)).mul(0.8).oneMinus());
+    // Cracks run out from there, crooked, never thinner than the eye can follow from the guns; and the joints about it have opened.
+    const crack = (k: number, bend: N): N => {
+      const a: N = r(k).add(k).mul(3.1416 / 3), off: N = abs(hit.x.mul(sin(a)).add(hit.y.mul(cos(a))).add(bend.sub(0.5).mul(0.3)).add(crumble.mul(0.035)));
+      return until(px.mul(0.5), px.mul(1.3).add(0.011), off).mul(until(hurt.mul(0.45), hurt.mul(1.5), length(hit)));
+    };
+    const cracks: N = max(max(crack(0, lump.r), crack(1, lump.g)), crack(2, lump.b)).mul(smoothstep(0.1, 0.3, hurt));
+    c.mulAssign(max(cracks, max(joint, bJoint.mul(brick)).mul(smoothstep(0.05, 0.4, hurt))).mul(0.78).oneMinus());
     // Scorch (patchy char, heaviest on faces turned up) and the dust that has settled.
     c.assign(sootOver(c, wear.y, lump.g.mul(0.6).add(lump.r.mul(0.4)), dabs.r));
     c.assign(dustOver(c, wear.w, dabs.r));

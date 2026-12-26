@@ -89,9 +89,11 @@ export class StoneSet {
   readonly trims: TrimMesh[];
   /** Everything that rides on a stone: the trimmings, and what else is fixed to the walls (ride). */
   private riders: Riders[] = [];
-  /** Masonry that has left its place is drawn there, broken up; per stone id, whether it is. */
+  /** Masonry that has left its place is drawn there, broken up, and so is what still stands at the edge of a breach; per stone id, whether it is. */
   readonly rubble: Rubble;
   private broken: Uint8Array;
+  /** Per stone id, the faces (wearLogic.ts) that are the edge of a breach once they are bare: a block's two ends along its wall, and its top. */
+  private ends: Uint8Array;
   /** How many of the keeps' stones are gone (0: nobody can see into a room). */
   keepsOpen = 0;
 
@@ -102,6 +104,8 @@ export class StoneSet {
     this.noise = noise;
     const n = layout.stones.length;
     this.broken = new Uint8Array(n);
+    this.ends = new Uint8Array(n);
+    for (const s of layout.stones) if (s.part === "wall" || s.part === "tower" || s.part === "keep") this.ends[s.id] = 4 | (s.shape === "wedge" || s.hz > s.hx ? 3 : 48);
     this.rubble = new Rubble(layout, (id) => this.lookOf(id));
     this.root.add(this.rubble.root);
     this.groupOf = new Uint8Array(n).fill(255);
@@ -246,7 +250,7 @@ export class StoneSet {
     return { size: [a[o], a[o + 1], a[o + 2], 0], color: a.subarray(o + 4, o + 8), home: g.home.array.slice(k, k + 4) as Float32Array, open: g.open.array.slice(k, k + 4) as Float32Array };
   }
 
-  /** Masonry that has left its place goes over to the rubble; what the masons put back comes home. Whether it is drawn there. */
+  /** Masonry that has broken goes over to the rubble; what the masons put back comes home. Whether it is drawn there. */
   private breakUp(id: number, g: Group, slot: number, loose: boolean): boolean {
     const keep = this.layout.stones[id].part === "keep" ? 1 : 0;
     if (!loose || (g.kind !== "stone" && g.kind !== "wedge")) {
@@ -408,9 +412,9 @@ export class StoneSet {
     const s = this.slotOf[id];
     const a = g.wearArray;
     const k = s * 4;
-    const drawnThere = this.breakUp(id, g, s, faces >= FACE_LOOSE);
+    const drawnThere = this.breakUp(id, g, s, faces >= FACE_LOOSE || (faces & this.ends[id]) !== 0);
     if (drawnThere) this.rubble.setWear(id, faces, soot, crack, dust);
-    a[k] = drawnThere ? faces : faces % FACE_LOOSE;
+    a[k] = (faces % FACE_LOOSE) + (drawnThere ? FACE_LOOSE : 0);
     a[k + 1] = soot;
     a[k + 2] = crack;
     a[k + 3] = dust;
