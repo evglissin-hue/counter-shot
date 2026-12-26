@@ -6,16 +6,17 @@
 // hangs from the arm's end, upright.
 
 import * as THREE from "three/webgpu";
-import { vertexColor } from "three/tsl";
+import { normalLocal, positionLocal, texture, vertexColor } from "three/tsl";
 import { CATAPULT, foreOf, isEngine, TREBUCHET, type EngineKind } from "@keepfall/content";
 import { ENGINE_HEAP, ENGINE_STRIDE, EnginePhase, PROJECTILE_STRIDE, ProjectileKind } from "@keepfall/sim";
 import { applyCloudShadow } from "./clouds";
 import { ENGINE_SPLITS, WINCH_TURNS, wound } from "./crewLogic";
 import { alongTo, boulderGeometry, catapultGeos, GREAT_HEAP, rockMaterial, rubbleGeos, trebuchetGeos, type EngineGeos } from "./engineModel";
-import { merge } from "./gunModel";
+import { grainRound, merge, paint, rod } from "./gunModel";
 import { newCrewInfo, type Guns } from "./guns";
-import { smooth01 } from "./recoilLogic";
+import { smooth01, springBeam } from "./recoilLogic";
 import { TEAM_RGB } from "./teams";
+import { boxUV } from "./tslUtils";
 
 const X_AXIS = new THREE.Vector3(1, 0, 0);
 /** Stones in flight or lying about at once: a trebuchet's, and a catapult's. */
@@ -66,6 +67,11 @@ interface Machine {
   full: number;
   charge: number;
   phase: number;
+  /** How far its arm is bent (m, ten metres out), and how fast that changes; the arm's own speed as last seen (rad/s), and whether it was still speeding up. */
+  flex: number;
+  flexV: number;
+  spin: number;
+  gaining: boolean;
   /** Knocked out: how far it has gone over (0: it stands, 1: it lies there), in time; `over` makes a fall of it. */
   wreck: number;
   /** Where great stones are counted: how many lie beside it, as they are drawn (the last of them rolls into its place). */
@@ -79,6 +85,8 @@ export interface EngineState {
   full: number;
   charge: number;
   wreck: number;
+  flex: number;
+  flexV: number;
 }
 
 /** All the engines, and how many thrown stones lay about the field. */
@@ -93,6 +101,16 @@ function inCup(i: number, out: THREE.Vector3): THREE.Vector3 {
   const layer = Math.floor(i / 6), k = i - layer * 6, row = Math.floor(k / 3);
   return out.set(((k % 3) - 1) * r * 2.05, 0.12 + r + layer * 1.9 * r, cz + (row ? 1 : -1) * r * 1.02);
 }
+
+/**
+ * An arm is a mast, and bends like one. How far it is bent while it is held drawn down (m, ten metres out), how much its
+ * long end lags behind as it is flung round (m for each rad/s of speed it gains a second), the most it can bend, and how
+ * fast it springs and how soon it is still again.
+ */
+const BEND = {
+  trebuchet: { held: -0.24, lag: 0.075, most: 0.42, rate: 15, still: 1.7 },
+  catapult: { held: -0.5, lag: 0.011, most: 1.5, rate: 38, still: 4.5 },
+} as const;
 
 /** Seconds a machine takes to go over, the share of them after which it is on the ground, and seconds to haul it up. */
 const FALL = 0.95, DOWN = 0.7, HAUL = 1.8;
@@ -118,6 +136,8 @@ export class EngineModels {
   private small: THREE.InstancedMesh;
   /** Engines that came down on the ground since the page last looked: x, y, z and how big, four numbers each. */
   readonly crashes: number[] = [];
+  /** Engines whose arm has just been brought up short, so that the whole frame jumps on its sills: x, y, z and how big. */
+  readonly jumps: number[] = [];
   private turns = new Map<number, { q: THREE.Quaternion; x: number; y: number; z: number; seen: number; big: boolean; still: number }>();
   /** Stones the match has done with, that lie where they came down (great ones only where nobody fetches them). */
   private left: Record<"great" | "small", { mesh: THREE.InstancedMesh; n: number }>;
@@ -137,7 +157,7 @@ export class EngineModels {
     applyCloudShadow(this.cloth, { snow: false, fire: 0.1 });
     this.leather = new THREE.MeshStandardNodeMaterial();
     this.leather.name = "engine-pouch";
-    this.leather.color = new THREE.Color(0x4a3524);
+    this.leather.colorNode = vertexColor().rgb.mul(texture(noise, boxUV(positionLocal, normalLocal).mul(1.4)).g.mul(0.7).add(0.6));
     this.leather.side = THREE.DoubleSide;
     this.leather.roughness = 0.95;
     applyCloudShadow(this.leather, { snow: false, fire: 0.1 });
@@ -275,22 +295,18 @@ export class EngineModels {
     if (big) {
       const g = new THREE.CylinderGeometry(0.035, 0.035, 1, 5, 1);
       g.rotateX(Math.PI / 2);
-      sling = new THREE.InstancedMesh(ropePaint(g), M.rope, (POINTS - 1) * 2);
+      sling = new THREE.InstancedMesh(ropePaint(g, TREBUCHET.sling / (POINTS - 1)), M.rope, (POINTS - 1) * 2);
       sling.castShadow = true;
       sling.frustumCulled = false;
       frame.add(sling);
-      // Half a shell of hide about the stone, open towards the rope (+z, the way it is pulled).
-      const cap = new THREE.SphereGeometry(TREBUCHET.stone.radius * 1.05, 14, 6, 0, Math.PI * 2, Math.PI * 0.56, Math.PI * 0.44);
-      cap.rotateX(-Math.PI / 2);
-      cap.scale(0.78, 1, 1);
-      pouch = new THREE.Mesh(cap, this.leather);
+      pouch = new THREE.Mesh(pouchGeometry(TREBUCHET.stone.radius), this.leather);
       pouch.castShadow = true;
       frame.add(pouch);
     }
     {
       const g = new THREE.CylinderGeometry(big ? 0.045 : 0.022, big ? 0.045 : 0.022, 1, 5, 1);
       g.rotateX(Math.PI / 2);
-      haul = new THREE.Mesh(ropePaint(g), M.rope);
+      haul = new THREE.Mesh(ropePaint(g, big ? 5 : 2.5), M.rope);
       haul.castShadow = true;
       frame.add(haul);
     }
@@ -301,6 +317,7 @@ export class EngineModels {
     return {
       id, kind, root, turn, arm, box, winch, winchAt: new THREE.Vector3(...G.winchAt), fill, held, heap, sling, pouch, haul, pennon, staff: new THREE.Vector3(...G.staff),
       rope: new Float32Array(POINTS * 3), was: new Float32Array(POINTS * 3), laid: false,
+      flex: BEND[kind].held, flexV: 0, spin: 0, gaining: false,
       armLast: big ? Math.PI / 2 : CATAPULT.stop, boxLast: 0, armNow: loaded, boxNow: 0, full: 0.4, charge: 0.4, phase: EnginePhase.Rest, wreck: 0, lying: -1,
     };
   }
@@ -331,7 +348,7 @@ export class EngineModels {
       const i = this.rowOf(m.id), D = this.data;
       const seen = guns.crewInfo(m.id, this.info, 2), stage = guns.stage(m.id), out = guns.isOut(m.id);
       m.phase = i >= 0 && D ? D[i + 1] : EnginePhase.Rest;
-      const loaded = big ? -TREBUCHET.back : 0, S = ENGINE_SPLITS[m.kind];
+      const loaded = big ? -TREBUCHET.back : 0, S = ENGINE_SPLITS[m.kind], armWas = m.armNow;
       let held = 0;
       if (i >= 0 && D && m.phase !== EnginePhase.Rest) {
         m.turn.rotation.y = D[i + 2];
@@ -370,6 +387,7 @@ export class EngineModels {
         f.scale.y = 0.35 + 1.45 * Math.max(0, Math.min(1, m.full));
       }
       const drawn = stage >= 1 ? 1 : wound(m.kind, stage);
+      this.spring(m, dt, m.phase !== EnginePhase.Rest, drawn, dt > 0 ? (m.armNow - armWas) / dt : 0);
       m.winch.rotation.x = -drawn * WINCH_TURNS[m.kind] * Math.PI * 2;
       const stones = i >= 0 && D && big ? D[i + ENGINE_HEAP] : -1;
       this.hold(m, i, held, stones === 0 ? 0 : stage, S.load);
@@ -377,6 +395,26 @@ export class EngineModels {
       if (m.sling) this.whip(m, held > 0 || (m.phase === EnginePhase.Rest && stage >= S.load[1]), dt);
       this.rein(m, stage >= S.wind[0] && m.phase === EnginePhase.Rest && !out, big);
       this.fly(m, now, wind);
+    }
+  }
+
+  /** The arm bends: held down it is a drawn bow, flung round its end lags behind, brought up short it whips on, and it takes a while to be still. */
+  private spring(m: Machine, dt: number, thrown: boolean, drawn: number, spin: number) {
+    const B = BEND[m.kind];
+    if (dt > 0 && dt <= 0.25) {
+      const gain = thrown ? (spin - m.spin) / dt : 0, to = Math.max(-B.most, Math.min(B.most, thrown ? -gain * B.lag : B.held * drawn));
+      // Brought up short: the box at the bottom of its fall, the arm against its beam.
+      if (thrown && m.gaining && gain < -4) this.jumps.push(m.root.position.x, m.root.position.y, m.root.position.z, m.kind === "trebuchet" ? 1 : 0.5);
+      m.gaining = thrown && (gain > 1 || (m.gaining && gain >= -4));
+      springBeam(m, to, B.rate, B.still, B.most * 1.4, dt);
+    }
+    m.spin = thrown ? spin : 0;
+    for (const o of m.arm.children) {
+      const p = (o as THREE.Mesh).geometry.attributes.position as THREE.BufferAttribute, straight = (o.userData.straight ??= Float32Array.from({ length: p.count }, (_, i) => p.getY(i))) as Float32Array;
+      if (Math.abs(m.flex - ((o.userData.flex as number | undefined) ?? 0)) < 5e-4) continue;
+      o.userData.flex = m.flex;
+      for (let i = 0; i < p.count; i++) p.setY(i, straight[i] + bent(m.flex, p.getZ(i)));
+      p.needsUpdate = true;
     }
   }
 
@@ -402,7 +440,9 @@ export class EngineModels {
           _a.set(3.4 * (1 - t), TREBUCHET.stone.radius + 0.34 * Math.sin(Math.min(1, t * 1.25) * Math.PI) * (t > 0.55 ? 1 : 0.4), LIES - 1.1 * (1 - t));
           shown = true;
         } else if (!big && u * n > k) {
-          inCup(k, _a).applyAxisAngle(X_AXIS, m.arm.rotation.x);
+          inCup(k, _a);
+          _a.y += bent(m.flex, _a.z);
+          _a.applyAxisAngle(X_AXIS, m.arm.rotation.x);
           _a.y += m.arm.position.y;
           shown = true;
         }
@@ -431,7 +471,7 @@ export class EngineModels {
   /** The sling: a rope from the arm's tip to the stone, or to nothing (the end that is still made fast) once the stone has gone. */
   private whip(m: Machine, stone: boolean, dt: number) {
     const P = m.rope, W = m.was, N = POINTS, len = TREBUCHET.sling / (N - 1);
-    _a.set(0, 0, -TREBUCHET.long).applyAxisAngle(X_AXIS, m.arm.rotation.x);
+    _a.set(0, bent(m.flex, -TREBUCHET.long), -TREBUCHET.long).applyAxisAngle(X_AXIS, m.arm.rotation.x);
     _a.y += m.arm.position.y;
     if (stone) {
       m.held.getMatrixAt(0, _m);
@@ -506,7 +546,8 @@ export class EngineModels {
     if (!on) return;
     _a.copy(m.winchAt);
     _a.y += big ? 0.2 : 0.1;
-    _b.set(0, big ? -0.18 : -0.1, big ? -6.6 : -2.7).applyAxisAngle(X_AXIS, m.arm.rotation.x);
+    const at = big ? -6.6 : -2.7;
+    _b.set(0, (big ? -0.18 : -0.1) + bent(m.flex, at), at).applyAxisAngle(X_AXIS, m.arm.rotation.x);
     _b.y += m.arm.position.y;
     _d.subVectors(_b, _a);
     const l = _d.length() || 1e-6;
@@ -535,7 +576,7 @@ export class EngineModels {
   }
 
   captureState(): EnginesState {
-    return { list: this.list.map((m) => ({ armLast: m.armLast, boxLast: m.boxLast, full: m.full, charge: m.charge, wreck: m.wreck })), left: [this.left.great.n, this.left.small.n] };
+    return { list: this.list.map((m) => ({ armLast: m.armLast, boxLast: m.boxLast, full: m.full, charge: m.charge, wreck: m.wreck, flex: m.flex, flexV: m.flexV })), left: [this.left.great.n, this.left.small.n] };
   }
 
   restoreState(state: EnginesState | undefined) {
@@ -550,6 +591,8 @@ export class EngineModels {
       if (!m) return;
       Object.assign(m, s);
       m.boxNow = 0;
+      m.spin = 0;
+      m.gaining = false;
       m.laid = false;
     });
   }
@@ -578,8 +621,29 @@ export class EngineModels {
 
 const _e = new THREE.Euler();
 
-/** A rope's rod, painted (the rope material wants a vertex colour). */
-function ropePaint(g: THREE.BufferGeometry): THREE.BufferGeometry {
+/** How far a bent arm is off the straight, z metres along it (its short end and its iron hardly give). */
+const bent = (flex: number, z: number): number => (z < 0 ? flex * z * z * 0.01 : 0);
+
+/**
+ * What a great stone lies in, r its radius: a cradle of hide about the side it is flung by (-z, away from the rope), hemmed
+ * with cord, and a net of cords from the hem in to where the sling's two ropes meet (+z).
+ */
+function pouchGeometry(r: number): THREE.BufferGeometry {
+  const R = r * 1.09, hide = new THREE.SphereGeometry(R, 16, 6, 0, Math.PI * 2, Math.PI * 0.52, Math.PI * 0.48), HIDE = [0.058, 0.034, 0.019] as const, CORD = [0.4, 0.3, 0.16] as const;
+  hide.rotateX(Math.PI / 2);
+  const out = [paint(hide, ...HIDE)], hem = new THREE.TorusGeometry(R, 0.026, 5, 20);
+  hem.translate(0, 0, -R * 0.06);
+  out.push(paint(hem, ...CORD));
+  for (let k = 0; k < 8; k++) {
+    const a = ((k + 0.5) / 8) * Math.PI * 2, from = new THREE.Vector3(Math.cos(a) * R, Math.sin(a) * R, -R * 0.06), over = new THREE.Vector3(Math.cos(a) * R * 0.76, Math.sin(a) * R * 0.76, R * 0.7);
+    out.push(paint(rod(from, over, 0.017, 5), ...CORD), paint(rod(over, new THREE.Vector3(Math.sign(Math.cos(a)) * R * 0.44, 0, R * 1.6), 0.017, 5), ...CORD));
+  }
+  return merge(out)!;
+}
+
+/** A rope's rod, painted (the rope material wants a vertex colour, and to know how its strands lie; `len`: metres of rope its length stands for). */
+function ropePaint(g: THREE.BufferGeometry, len: number): THREE.BufferGeometry {
+  grainRound(g, len, 0, 0);
   g.deleteAttribute("uv");
   g.setAttribute("color", new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 3).fill(1), 3));
   return g;

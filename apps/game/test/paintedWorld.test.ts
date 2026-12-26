@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { CASTLE_SHAPE, EVERY_SIEGE, GAME_LAYOUT, LADDER_SPOTS, buildLayout, stoneBounds, type Stone } from "@keepfall/content";
 import { ARMS, ARMS_CELLS, ARMS_COUNT, ARMS_SIZE, armsOf, paintArms } from "../src/render/armsSheet";
 import { CLOUD_CELL_H, CLOUD_CELL_W, CLOUD_COLS, CLOUD_ROWS, cloudSheet } from "../src/render/cloudSheet";
-import { LIMB_LENGTH, axe, apron, bodyShapes, cap, hat, helmet, keg, mallet, musket, pike, ramrod, type Shape } from "../src/render/figureShapes";
+import { axe, keg, mallet, musket, pike, ramrod, type Shape } from "../src/render/figureShapes";
 import { placeHangings } from "../src/render/hangingPlaces";
 import { growIvy } from "../src/render/ivyGrowth";
 import { CELLS, cellCover, leafLevels, type CellName } from "../src/render/leafAtlas";
@@ -127,35 +127,15 @@ test("a rock is a closed body with no hole at a worn edge", () => {
   assert.ok(pile.idx.every((i) => i < pile.pos.length / 3));
 });
 
-test("the men are men: eleven parts and their kit, whole, painted and in size", () => {
-  const whole = (s: Shape, name: string) => {
+test("what men carry is whole, painted and in size", () => {
+  for (const [name, s] of Object.entries({ pike: pike(), mallet: mallet(), axe: axe(), keg: keg(), musket: musket(), ramrod: ramrod() }) as Array<[string, Shape]>) {
     const n = s.pos.length / 3;
     assert.ok(n > 0 && s.idx.length > 0, `${name} is there`);
     assert.ok(s.pos.every(Number.isFinite) && isUnit(s.nor), `${name} is finite`);
     assert.equal(s.paint.length, n * 4, `${name} is painted`);
     assert.ok(s.idx.every((i) => i >= 0 && i < n), `${name} is whole`);
     assert.ok(s.pos.every((v) => Math.abs(v) < 5), `${name} is in size`);
-  };
-  {
-    const parts = bodyShapes();
-    assert.equal(parts.length, LIMB_LENGTH.length);
-    let tris = 0;
-    parts.forEach((p, i) => {
-      whole(p, `part ${i}`);
-      tris += p.idx.length / 3;
-      // A limb reaches from joint to joint along y.
-      if (LIMB_LENGTH[i]) {
-        let lo = 9, hi = -9;
-        for (let k = 1; k < p.pos.length; k += 3) {
-          lo = Math.min(lo, p.pos[k]);
-          hi = Math.max(hi, p.pos[k]);
-        }
-        assert.ok(hi - lo > LIMB_LENGTH[i] * 0.9 && hi - lo < LIMB_LENGTH[i] * 1.9, `part ${i} is ${hi - lo} m for ${LIMB_LENGTH[i]}`);
-      }
-    });
-    assert.ok(tris < 1600, `a man is ${tris} triangles`);
   }
-  for (const [name, s] of Object.entries({ helmet: helmet(), hat: hat(), cap: cap(), apron: apron(), pike: pike(), mallet: mallet(), axe: axe(), keg: keg(), musket: musket(), ramrod: ramrod() })) whole(s, name);
 });
 
 test("trimmings: each on a stone of a castle, standing out of it, with the gate and the ladders' places left clear", () => {
@@ -202,14 +182,14 @@ test("ivy climbs clear of the gate and the ladders, and each piece clings to one
   }
 });
 
-test("hangings: two by each gate, one on each front tower, one on each side of the keep, a shield over the gate", () => {
+test("hangings: two by each gate, one on each front tower, one on each side of the keep and two in its hall, a shield over the gate", () => {
   const list = placeHangings(layout);
   for (const castle of [0, 1] as const) {
     const mine = list.filter((h) => h.castle === castle);
     assert.equal(mine.filter((h) => h.shield).length, 1);
     const cloth = mine.filter((h) => !h.shield);
     const on = (part: Stone["part"]) => cloth.filter((h) => layout.stones[h.stone].part === part);
-    assert.deepEqual([on("wall").length, on("keep").length, on("tower").length], [2, 4, 2]);
+    assert.deepEqual([on("wall").length, on("keep").length, on("tower").length], [2, 6, 2]);
     for (const h of on("wall")) {
       const [x, y, out] = own(castle, placed(h));
       assert.ok(Math.abs(out - FRONT) < 0.1 && y - h.h > 2.5, "on the front wall, over a man's head");

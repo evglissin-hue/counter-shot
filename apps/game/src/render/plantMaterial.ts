@@ -20,6 +20,8 @@ import {
   cos,
   cross,
   dot,
+  float,
+  fract,
   max,
   min,
   mix,
@@ -28,6 +30,7 @@ import {
   pow,
   sin,
   smoothstep,
+  step,
   texture,
   transformDirection,
   varying,
@@ -35,14 +38,17 @@ import {
   vec3,
   vec4,
 } from "three/tsl";
-import { ATLAS_H, ATLAS_W, leafLevels } from "./leafAtlas";
+import { ATLAS_H, ATLAS_W, CELLS, leafLevels } from "./leafAtlas";
 import { applyCloudShadow } from "./clouds";
 import { plantLean } from "./plantWind";
 import { RAMP, type PlantColors } from "./treeRaster";
-import type { Soup } from "./treeShapes";
+import { SHED, type Soup } from "./treeShapes";
 import type { N } from "./tslUtils";
 import { WEATHER } from "./weather";
 import { WIND_MAX, type WindField } from "./windField";
+
+/** Bare twigs in winter. */
+export const TWIG = 0x5d5044;
 
 let sheet: THREE.DataTexture | null = null;
 
@@ -123,8 +129,8 @@ export interface PlantLook {
   open?: number;
   /** How far a leaf trembles (radians at a full wind). */
   tremble?: number;
-  /** 1 where this pixel of the plant is drawn (a tree handing over to its far card). */
-  visible?: () => N;
+  /** It stands bare while snow lies: how many cells of its leaves' size the leaf sheet has across and up (treeShapes.BARE). */
+  bare?: readonly [number, number];
 }
 
 /** The material of one kind of plant. `sun`: the direction to the sun (a node). */
@@ -159,6 +165,9 @@ export function plantMaterial(L: PlantLook, wind: WindField, time: N, sun: N): T
   const ox: N = leaf.x.mul(c).sub(leaf.y.mul(s)), oy: N = leaf.x.mul(s).add(leaf.y.mul(c));
   const span: N = max(leaf.xy.length(), 1e-4);
   let off: N = right.mul(ox).add(up.mul(oy)).add(back.mul(span.mul(0.2))).mul(size.x.add(size.y).mul(0.5));
+  const winter: N = step(0.5, WEATHER.snow);
+  // Bare, a tree has lost many of its clusters, and the rest are twigs (treeShapes.inWinter).
+  if (L.bare) off = off.mul(max(float(1).sub(winter), step(SHED, fract(lp.x.mul(7.31).add(lp.y.mul(3.17)).add(lp.z.mul(5.73))))));
   let swell: N = right.mul(leaf.x).add(up.mul(leaf.y)).div(span).mul(0.8);
   if (L.sprays) {
     // A spray: across its branch, square to the line of sight.
@@ -179,7 +188,12 @@ export function plantMaterial(L: PlantLook, wind: WindField, time: N, sun: N): T
   // --- the light on it ---
   // Leaves lean to the sky a little more than the crown's own round, so its underside takes the light that comes through from above.
   const vN: N = varying(turn(attribute("normal", "vec3")).add(swell.add(vec3(0, 0.32, 0)).mul(leaf.z)), "vPlantN");
-  const vUv: N = varying(attribute("uv", "vec2"), "vPlantUv");
+  let uv: N = attribute("uv", "vec2");
+  if (L.bare) {
+    const T = CELLS.twigs, own: N = fract(uv.mul(vec2(L.bare[0], L.bare[1])));
+    uv = mix(uv, vec2(own.x.mul(T.w).add(T.x).div(ATLAS_W), float(1).sub(float(T.y + T.h).sub(own.y.mul(T.h)).div(ATLAS_H))), winter.mul(leaf.z));
+  }
+  const vUv: N = varying(uv, "vPlantUv");
   const vLeaf: N = varying(leaf.zw, "vPlantLeaf");
   const vTint: N = varying(attribute("aTint", "vec3"), "vPlantTint");
   mat.normalNode = transformDirection(normalize(vN) as N, cameraViewMatrix);
@@ -187,10 +201,7 @@ export function plantMaterial(L: PlantLook, wind: WindField, time: N, sun: N): T
   // --- its colour ---
   const stroke: N = texture(leafTexture(), vUv);
   const part: N = vLeaf.x, shade: N = vLeaf.y;
-  const cover: N = part.lessThan(0.5).or(stroke.a.greaterThan(0.5));
-  mat.maskNode = L.visible ? cover.and(L.visible().greaterThan(0.5)) : cover;
-  // The shadow map reaches the battlefield only, where no tree hands over to its card.
-  mat.maskShadowNode = cover;
+  mat.maskNode = part.lessThan(0.5).or(stroke.a.greaterThan(0.5));
   const leaves: N = Fn(() => {
     const k: N = shade.mul(RAMP.shade).add(stroke.r.sub(0.5).mul(RAMP.value)).add(stroke.g.sub(0.5).mul(RAMP.warm)).toVar();
     const c: N = mix(color(P.leafDark), color(P.leaf), smoothstep(RAMP.dark[0], RAMP.dark[1], k)).toVar();
@@ -198,17 +209,23 @@ export function plantMaterial(L: PlantLook, wind: WindField, time: N, sun: N): T
     c.mulAssign(stroke.r.mul(RAMP.stroke).add(1 - RAMP.stroke * 0.5));
     // The season's tint and the tree's own are on the leaves only.
     c.mulAssign(WEATHER.leaf.mul(vTint));
-    if (P.flower !== undefined) c.assign(mix(c, color(P.flower).mul(stroke.r.mul(0.8).add(0.55)), stroke.b));
+    if (P.flower !== undefined) c.assign(mix(c, color(P.flower).mul(stroke.r.mul(0.8).add(0.55)).mul(float(1).sub(WEATHER.snow.mul(0.6))), stroke.b));
+    if (L.bare) c.assign(mix(c, color(TWIG).mul(stroke.r.mul(1.5).add(0.25)), WEATHER.snow));
     return c;
   })().toVar();
   mat.colorNode = Fn(() => {
     const wood: N = color(P.trunk).mul(stroke.r.mul(RAMP.wood[1]).add(RAMP.wood[0])).mul(shade.mul(0.6).add(0.5));
-    return mix(wood, leaves, part);
+    const c: N = mix(wood, leaves, part).toVar();
+    // Snow lies on the boughs' upper sides and out at their ends; in under them, and on the lee of the stem, the tree stays dark.
+    const held: N = shade.mul(0.5).add(stroke.r.sub(0.5).mul(1.15)).add(normalize(vN).y.mul(0.42));
+    const lies: N = mix(smoothstep(0.62, 0.9, normalize(vN).y), smoothstep(0.5, 0.78, held), part);
+    return mix(c, vec3(0.84, 0.885, 0.965), lies.mul(WEATHER.snow).mul(0.92));
   })();
   // Light that comes from all round through a crown (leaves in the shade are never black), and a low sun showing through the leaves before it.
   const eye: N = normalize(positionWorld.sub(cameraPosition));
   const through: N = pow(max(dot(eye, sun), 0), 5).mul(L.glow ?? 0);
-  mat.emissiveNode = (mat.colorNode as N).mul(WEATHER.air.mul(0.1).add(WEATHER.sun.mul(through.mul(part)).mul(smoothstep(0.35, 0.95, shade).mul(0.75).add(0.25))));
-  applyCloudShadow(mat);
+  // What comes through a leaf is greener and deeper than what comes back off it.
+  mat.emissiveNode = (mat.colorNode as N).mul(WEATHER.air.mul(0.1).add(WEATHER.sun.mul(vec3(0.72, 0.8, 0.3)).mul(through.mul(part)).mul(smoothstep(0.35, 0.95, shade).mul(0.75).add(0.25))));
+  applyCloudShadow(mat, { snow: false });
   return mat;
 }

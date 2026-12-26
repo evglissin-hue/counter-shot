@@ -10,7 +10,6 @@ import {
   exp2,
   float,
   floor,
-  fract,
   fwidth,
   length,
   max,
@@ -21,7 +20,6 @@ import {
   positionWorld,
   select,
   smoothstep,
-  step,
   texture,
   uniform,
   varying,
@@ -57,7 +55,7 @@ export function faceBits(wear: N, localN: N): { fresh: N; isNew: N } {
   const axis: N = select(xDom, float(0), select(yDom, float(2), float(4)));
   const idx: N = axis.add(select(comp.lessThan(0), float(1), float(0)));
   const fresh: N = mod(floor(wear.x.add(0.5).div(exp2(idx))), 2);
-  const isNew: N = step(63.5, wear.x);
+  const isNew: N = mod(floor(wear.x.add(0.5).div(64)), 2);
   return { fresh, isNew };
 }
 
@@ -82,22 +80,6 @@ export function dustOver(c: N, dust: N, fine: N): N {
   const up: N = smoothstep(0.3, 0.9, normalWorld.y);
   const k: N = clamp(dust.mul(up.mul(0.85).add(0.12)).mul(fine.mul(0.3).add(0.8)).mul(0.62), 0, 0.6);
   return mix(c, DUST, k);
-}
-
-/**
- * Hairline cracks across a face, growing in number and length with `crack`.
- * Drawn as contours of a noise field measured in pixels, so a crack stays a
- * line or two wide at 150 m in the sight and a hairline close by.
- */
-export function crackLines(noise: THREE.Texture, uv: N, crack: N, shade: N): N {
-  const field: N = texture(noise, uv.mul(0.62).add(vec2(shade.mul(7.3), 0.21))).r;
-  const gateN: N = texture(noise, uv.mul(0.17).add(0.43)).g;
-  const px = (d: N): N => d.div(max(fwidth(field), 1e-4));
-  const l1: N = float(1).sub(smoothstep(0.35, 1.0, px(abs(field.sub(0.5)))));
-  const l2: N = float(1).sub(smoothstep(0.35, 1.0, px(abs(field.sub(0.64))))).mul(smoothstep(0.35, 0.6, crack));
-  const reach: N = crack.mul(0.95);
-  const gate: N = float(1).sub(smoothstep(reach, reach.add(0.12), gateN)).mul(smoothstep(0.0, 0.05, crack));
-  return max(l1, l2).mul(gate);
 }
 
 /**

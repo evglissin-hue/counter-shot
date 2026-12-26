@@ -1,23 +1,51 @@
-// A crew at every gun (look round L1): men at their work, drawn so a reload can be read without the bar. Figures on the
-// page only (milestone 3.6 makes real crews later). They have the proportions and shapes of the men (figureShapes.ts), in
-// waistcoat and shirt sleeves, a soft cap in their side's colour and a leather apron; the staff (sponge one end,
-// rammer the other) and the linstock are thin poles, the match a small glow. What each man does is `crewLogic`'s (a pure
-// function of the gun's stage, carriage and shot age); this file turns it into bones and draws them, instanced: one mesh
-// per part for every crew. It keeps no state of its own, so a keyframe needs no part for it.
+// A crew at every gun (look round L1): men at their work, drawn so a reload can be read without the bar. They are the
+// household's men (milestone 3.6): the gunner in his side's coat and a hat, with the match, and his mate in shirt
+// sleeves, leather and a cap; the staff (sponge one end, rammer the other) and the linstock are thin poles, the match a
+// small glow. What each man does is `crewLogic`'s (a pure function of the gun's stage, carriage and shot age); this file
+// stands him up in it (figurePose.ts: his steps from place to place, his back, where he looks, what his hands close on)
+// and adds him to the page's men (figureModel.ts), who are all drawn together. It keeps no state of its own, so a
+// keyframe needs no part for it.
 
 import * as THREE from "three/webgpu";
 import { vertexColor } from "three/tsl";
 import { isEngine } from "@keepfall/content";
-import { CREW_STRIDE, MINION_PARTS } from "@keepfall/sim";
-import { figureMaterial, shapeGeometry } from "./figureModel";
-import { LIMB_LENGTH, apron, bodyShapes, cap } from "./figureShapes";
+import { CREW_STRIDE } from "@keepfall/sim";
+import { GUNNER, MATE, dressMan, newDress, type Dress } from "./figureDress";
+import type { Figures } from "./figureModel";
+import {
+  POSE_N,
+  P_ANK_L,
+  P_ANK_R,
+  P_CHE_A,
+  P_CURL_L,
+  P_CURL_R,
+  P_FOOT_L,
+  P_FOOT_R,
+  P_GRIP_L,
+  P_GRIP_R,
+  P_HAND_L,
+  P_HAND_R,
+  P_HEAD_A,
+  P_PEL,
+  P_PEL_A,
+  P_POLE_L,
+  P_POLE_R,
+  P_SCALE,
+  P_SHRUG_L,
+  P_SHRUG_R,
+  P_SKIRT,
+  P_TOR_A,
+  Skeleton,
+  XF_N,
+} from "./figurePose";
+import { MAN } from "./figureShapes";
 import { applyCloudShadow } from "./clouds";
 import { mergeGeometries } from "./geometry";
 import { glowGeometry, glowMaterial } from "./gunModel";
 import { markInstances, sharedCapacity } from "./instancing";
 import { newCrewInfo, type CrewInfo, type Guns } from "./guns";
-import { CREW_MEN, HIDE_NEAR, LINSTOCK, LINSTOCK_TOOL, NO_CARRY, POLE, SHELL, STAFF, CARTRIDGE, liftOf, newCrewGun, newFigures, poseCrew, type CrewGun, type Figure } from "./crewLogic";
-import { partColour } from "./minions";
+import { CREW_MEN, HIDE_NEAR, LINSTOCK, LINSTOCK_TOOL, NO_CARRY, NO_TOOL, POLE, SHELL, STAFF, CARTRIDGE, headOf, liftOf, newCrewGun, newFigures, poseCrew, type CrewGun, type Figure } from "./crewLogic";
+import { cheering, hash01, sizeOf, stepAt, type Rig, type Step } from "./minionRig";
 import { TEAM_RGB } from "./teams";
 
 /** Figures drawn at most: nine guns a castle, of two men. */
@@ -26,25 +54,18 @@ export const MAX_MEN = MAX_GUNS * CREW_MEN;
 /** Share of the gun's turn the crew's frame follows (the platform does not turn, so they turn only a little with the gun). */
 export const FRAME_FOLLOW = 0.3;
 
-const NP = 11;
-/** The household's dress (minions.ts). */
-const HOUSEHOLD_DRESS = 3;
-const APRON = 0x6b4a30;
 const POLE_COLOR = 0x8a6e4a;
 const SPONGE_COLOR = 0x8a8068;
 const IRON = 0x2f2f2d;
 const BAG = 0xb7a98a;
-
-// Proportions: the same as the rig (minionRig.ts).
-const THIGH = 0.42, SHIN = 0.47, UPPER = 0.27, FORE = 0.25;
-const PELVIS_Y = 0.935, HIP_X = 0.1, HIP_DROP = 0.05, SPINE = 0.3, SHOULDER_X = 0.235, SHOULDER_UP = 0.19, SOLE = 0.012;
+/** The crews' men have looks of their own, apart from the ids of the men on the field. */
+const LOOKS = 40000;
 
 const _c = new THREE.Color();
 const lin = (hex: number): [number, number, number] => {
   _c.setHex(hex);
   return [_c.r, _c.g, _c.b];
 };
-const C_APRON = lin(APRON), C_BREECH = [0x5a4a39, 0x47413b, 0x66553f].map(lin);
 
 type V3 = [number, number, number];
 const v3 = (): V3 => [0, 0, 0];
@@ -62,15 +83,16 @@ export function crewYaw(baseYaw: number, yaw: number): number {
 // Scratch.
 const _m4 = new THREE.Matrix4();
 const _q = new THREE.Quaternion();
-const _q2 = new THREE.Quaternion();
 const _p = new THREE.Vector3();
 const _s = new THREE.Vector3();
 const _a = new THREE.Vector3();
 const _y = new THREE.Vector3(0, 1, 0);
 const _one = new THREE.Vector3(1, 1, 1);
 const _id = new THREE.Quaternion();
-const _qT = new THREE.Quaternion();
-const _qP = new THREE.Quaternion();
+const _step: Step = { z: 0, y: 0, pitch: 0 };
+
+const clamp = (v: number, a: number, b: number) => (v < a ? a : v > b ? b : v);
+const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 
 export class Crews {
   readonly root = new THREE.Group();
@@ -78,9 +100,6 @@ export class Crews {
   cost = 0;
   /** Men drawn this frame. */
   men = 0;
-  private parts: THREE.InstancedMesh[] = [];
-  private cap: THREE.InstancedMesh;
-  private apron: THREE.InstancedMesh;
   private staff: THREE.InstancedMesh;
   private linstock: THREE.InstancedMesh;
   private glow: THREE.InstancedMesh;
@@ -96,27 +115,18 @@ export class Crews {
   private nShot = 0;
   private now = 0;
   private camQ = new THREE.Quaternion();
-  // Bones (world), per figure, reused.
-  private fl = v3();
-  private fr = v3();
-  private pel = v3();
-  private tor = v3();
-  private head = v3();
-  private sl = v3();
-  private sr = v3();
-  private hl = v3();
-  private hr = v3();
-  private kl = v3();
-  private kr = v3();
-  private el = v3();
-  private er = v3();
-  private hipl = v3();
-  private hipr = v3();
+  private readonly skeleton = new Skeleton(MAN);
+  private readonly P = new Float32Array(POSE_N);
+  private readonly X = new Float32Array(XF_N);
+  private dresses = new Map<number, Dress>();
+  private dressedIn = "";
   private ph = v3();
+  private pb = v3();
+  private readonly head = v3();
 
-  constructor() {
+  /** `figures`: the men of the page, which the crews join each frame; `rig`: the men on the field, whose cheers they take up. */
+  constructor(private readonly figures: Figures, private readonly rig: Rig) {
     this.root.name = "crews";
-    const cloth = figureMaterial("crew-cloth");
     const tool = new THREE.MeshStandardNodeMaterial();
     applyCloudShadow(tool);
     tool.name = "crew-tool";
@@ -128,24 +138,18 @@ export class Crews {
     iron.color = new THREE.Color(IRON);
     iron.metalness = 0.55;
     iron.roughness = 0.5;
-    this.mats.push(cloth, tool, iron);
-    const mk = (name: string, geo: THREE.BufferGeometry, mat: THREE.Material, n: number, colors: boolean) => {
-      // Room past one uniform block, so the parts on one material share its programs (see instancing.ts).
+    this.mats.push(tool, iron);
+    const mk = (name: string, geo: THREE.BufferGeometry, mat: THREE.Material, n: number) => {
+      // Room past one uniform block, so the things on one material share its programs (see instancing.ts).
       const m = new THREE.InstancedMesh(geo, mat, sharedCapacity(n));
       m.name = name;
       m.count = 0;
       m.frustumCulled = false;
       m.castShadow = true;
       m.receiveShadow = true;
-      if (colors) m.setColorAt(0, _c.setRGB(1, 1, 1));
       this.root.add(m);
       return m;
     };
-    const shapes = bodyShapes().map(shapeGeometry);
-    for (let i = 0; i < NP; i++) this.parts.push(mk(`crew-${MINION_PARTS[i].name}`, shapes[i], cloth, MAX_MEN, true));
-    // A soft cap in the team's colour, and a leather apron (a hanging sheet).
-    this.cap = mk("crew-cap", shapeGeometry(cap()), cloth, MAX_MEN, true);
-    this.apron = mk("crew-apron", shapeGeometry(apron()), cloth, MAX_MEN, true);
     // The staff: from its head (local y 0) to its butt (y = POLE): a drum of sponge or rammer at the head end.
     const shaft = new THREE.CylinderGeometry(0.026, 0.03, POLE, 6, 1);
     shaft.deleteAttribute("uv");
@@ -155,7 +159,7 @@ export class Crews {
     drum.translate(0, 0.1, 0);
     paintGeo(shaft, lin(POLE_COLOR));
     paintGeo(drum, lin(SPONGE_COLOR));
-    this.staff = mk("crew-staff", mergeGeometries([shaft, drum]), tool, MAX_MEN, false);
+    this.staff = mk("crew-staff", mergeGeometries([shaft, drum]), tool, MAX_MEN);
     // The linstock: a pole from its burning tip (y 0) to its butt, a forked head.
     const lp = new THREE.CylinderGeometry(0.017, 0.02, LINSTOCK, 5, 1);
     lp.deleteAttribute("uv");
@@ -169,7 +173,7 @@ export class Crews {
     };
     const lg = mergeGeometries([lp, prong(1), prong(-1)]);
     paintGeo(lg, lin(POLE_COLOR));
-    this.linstock = mk("crew-linstock", lg, tool, MAX_GUNS, false);
+    this.linstock = mk("crew-linstock", lg, tool, MAX_GUNS);
     // The match's glow (the guns' own look: a bead and a camera facing glow).
     const glowMat = glowMaterial();
     this.mats.push(glowMat);
@@ -184,10 +188,10 @@ export class Crews {
     bagGeo.deleteAttribute("uv");
     bagGeo.rotateX(Math.PI / 2);
     paintGeo(bagGeo, lin(BAG));
-    this.bag = mk("crew-cartridge", bagGeo, tool, MAX_GUNS, false);
+    this.bag = mk("crew-cartridge", bagGeo, tool, MAX_GUNS);
     const ball = new THREE.SphereGeometry(0.085, 10, 8);
     ball.deleteAttribute("uv");
-    this.shot = mk("crew-shot", ball, iron, MAX_GUNS * 2, false);
+    this.shot = mk("crew-shot", ball, iron, MAX_GUNS * 2);
     this.root.visible = true;
   }
 
@@ -201,11 +205,14 @@ export class Crews {
     const cam = camera.position;
     this.camQ.copy(camera.quaternion);
     this.now = now;
-    let nm = 0;
+    this.men = 0;
     this.nStaff = 0;
     this.nLin = 0;
     this.nBag = 0;
     this.nShot = 0;
+    const wear = `${TEAM_RGB[0].join()},${TEAM_RGB[1].join()}`;
+    if (wear !== this.dressedIn) this.dresses.clear();
+    this.dressedIn = wear;
     const n = Math.min(MAX_GUNS, guns.count());
     for (let k = 0; k < n; k++) {
       const id = guns.idAt(k);
@@ -230,16 +237,9 @@ export class Crews {
       const men = poseCrew(g, this.figs);
       const team = teamOfGun(info.z);
       const cy = Math.cos(yawC), sy = Math.sin(yawC);
-      for (let i = 0; i < men; i++) {
-        if (nm >= MAX_MEN) break;
-        nm = this.drawMan(this.figs[i], nm, id * CREW_MEN + i, team, info.x, info.floorY, info.z, cy, sy, yawC, now, cam);
-      }
+      for (let i = 0; i < men && this.men < MAX_MEN; i++) this.drawMan(this.figs[i], id * CREW_MEN + i, i, team, info, cy, sy, yawC, cam);
     }
-    this.men = nm;
-    for (const m of [...this.parts, this.cap, this.apron]) {
-      m.count = nm;
-      markInstances(m);
-    }
+    if (this.men) this.figures.flush();
     this.staff.count = this.nStaff;
     this.linstock.count = this.nLin;
     this.glow.count = this.nLin;
@@ -250,164 +250,165 @@ export class Crews {
   }
 
   /** A gun-frame point (x, y from the floor, z) into the world, with the crew's frame turned `yaw`. */
-  private world(o: V3, x: number, y: number, z: number, ox: number, oy: number, oz: number, cy: number, sy: number) {
-    o[0] = ox + x * cy + z * sy;
-    o[1] = oy + y;
-    o[2] = oz - x * sy + z * cy;
+  private world(o: V3, p: V3, g: CrewInfo, cy: number, sy: number) {
+    o[0] = g.x + p[0] * cy + p[2] * sy;
+    o[1] = g.floorY + p[1];
+    o[2] = g.z - p[0] * sy + p[2] * cy;
   }
 
-  private drawMan(f: Figure, k: number, id: number, team: number, ox: number, oy: number, oz: number, cy: number, sy: number, yawC: number, now: number, cam: THREE.Vector3): number {
-    const phi = yawC + f.face;
-    const fx = Math.sin(phi), fz = Math.cos(phi);
-    const lx = Math.cos(phi), lz = -Math.sin(phi);
-    // A little life: breathing and sway, by the renderer's clock.
-    const sway = 0.02 * Math.sin(now * 1.3 + id * 1.9) + 0.012 * Math.sin(now * 2.7 + id * 0.7);
-    const lean = f.lean + sway;
-    const crouch = f.crouch;
-    // Feet.
-    const cx = ox + f.px * cy + f.pz * sy, cz = oz - f.px * sy + f.pz * cy;
-    const fy = oy + f.py;
-    const half = f.stride / 2;
-    set(this.fl, cx + lx * 0.1 + fx * half, fy + SOLE, cz + lz * 0.1 + fz * half);
-    set(this.fr, cx - lx * 0.1 - fx * half, fy + SOLE, cz - lz * 0.1 - fz * half);
-    // Pelvis, torso, head.
-    const pyH = PELVIS_Y - crouch;
-    const sl = Math.sin(lean), cl = Math.cos(lean);
-    set(this.pel, cx + fx * (0.22 * sl + 0.04 * crouch), fy + pyH, cz + fz * (0.22 * sl + 0.04 * crouch));
-    const sx = fx * sl, sz = fz * sl; // spine direction: up, leaned forward
-    set(this.tor, this.pel[0] + sx * SPINE, this.pel[1] + cl * SPINE, this.pel[2] + sz * SPINE);
-    set(this.head, this.tor[0] + sx * 0.4, this.tor[1] + cl * 0.4, this.tor[2] + sz * 0.4);
-    // Quaternions: yaw, then lean about the left axis.
-    _q.setFromAxisAngle(_y, phi);
-    _a.set(1, 0, 0);
-    _q2.setFromAxisAngle(_a, lean);
-    const qTor = _qT.copy(_q).multiply(_q2);
-    _q2.setFromAxisAngle(_a, lean * 0.4);
-    const qPel = _qP.copy(_q).multiply(_q2);
-    // Shoulders and hips.
-    const ux = sx, uy = cl, uz = sz;
-    set(this.sl, this.tor[0] + ux * SHOULDER_UP + lx * SHOULDER_X, this.tor[1] + uy * SHOULDER_UP, this.tor[2] + uz * SHOULDER_UP + lz * SHOULDER_X);
-    set(this.sr, this.tor[0] + ux * SHOULDER_UP - lx * SHOULDER_X, this.tor[1] + uy * SHOULDER_UP, this.tor[2] + uz * SHOULDER_UP - lz * SHOULDER_X);
-    set(this.hipl, this.pel[0] + lx * HIP_X, this.pel[1] - HIP_DROP, this.pel[2] + lz * HIP_X);
-    set(this.hipr, this.pel[0] - lx * HIP_X, this.pel[1] - HIP_DROP, this.pel[2] - lz * HIP_X);
-    // Hands: the work, or hanging.
-    const w = f.hw;
-    this.hands(f, w, ox, oy, oz, cy, sy, fx, fz, lx, lz);
+  private drawMan(f: Figure, id: number, seat: number, team: number, g: CrewInfo, cy: number, sy: number, yawC: number, cam: THREE.Vector3) {
     // Hide a man whose head comes near the camera.
-    const dxh = this.head[0] - cam.x, dyh = this.head[1] - cam.y, dzh = this.head[2] - cam.z;
-    if (dxh * dxh + dyh * dyh + dzh * dzh < HIDE_NEAR * HIDE_NEAR) return k;
-    // Legs (the knees bend forward), arms (the elbows bend down and out).
-    this.ik(this.hipl, this.fl, THIGH, SHIN, fx, 0, fz, this.kl);
-    this.ik(this.hipr, this.fr, THIGH, SHIN, fx, 0, fz, this.kr);
-    const kl = this.kl, kr = this.kr;
-    this.ik(this.sl, this.hl, UPPER, FORE, -fx * 0.3 + lx * 0.8, -1, -fz * 0.3 + lz * 0.8, this.el);
-    this.ik(this.sr, this.hr, UPPER, FORE, -fx * 0.3 - lx * 0.8, -1, -fz * 0.3 - lz * 0.8, this.er);
-    // His own skin and cloth from his id.
-    const look = (id * 7 + 3) % 3;
-    const col = (part: number) => partColour(part, team, HOUSEHOLD_DRESS, look);
-    const parts = this.parts;
-    // pelvis, torso, head
-    put(parts[0], k, this.pel, qPel, 1, 1, 1, C_BREECH[look]);
-    put(parts[1], k, this.tor, qTor, 1, 1, 1, col(1));
-    put(parts[2], k, this.head, qTor, 1, 1, 1, col(2));
-    // arms: upper (shoulder to elbow), lower (elbow to hand)
-    this.limb(parts[3], k, this.sl, this.el, 3, phi, col(3));
-    this.limb(parts[4], k, this.el, this.hl, 4, phi, col(4));
-    this.limb(parts[5], k, this.sr, this.er, 5, phi, col(5));
-    this.limb(parts[6], k, this.er, this.hr, 6, phi, col(6));
-    // legs
-    this.limb(parts[7], k, this.hipl, kl, 7, phi, C_BREECH[look]);
-    this.limb(parts[8], k, kl, this.fl, 8, phi, col(8));
-    this.limb(parts[9], k, this.hipr, kr, 9, phi, C_BREECH[look]);
-    this.limb(parts[10], k, kr, this.fr, 10, phi, col(10));
-    // cap and apron
-    _p.set(this.head[0] + ux * 0.05, this.head[1] + uy * 0.05, this.head[2] + uz * 0.05);
-    this.cap.setMatrixAt(k, _m4.compose(_p, qTor, _one));
-    setColor(this.cap, k, TEAM_RGB[team & 1], 0.8);
-    _p.set(this.pel[0] + ux * 0.14 + fx * 0.17, this.pel[1] + uy * 0.14, this.pel[2] + uz * 0.14 + fz * 0.17);
-    // Hangs from the chest: its long side along the spine, a little forward of the belly.
-    this.apron.setMatrixAt(k, _m4.compose(_p, qTor, _one));
-    setColor(this.apron, k, C_APRON, 1);
-    // Tools and cargo.
-    this.tools(f, ox, oy, oz, cy, sy);
-    return k + 1;
+    headOf(f, this.head);
+    this.world(this.ph, this.head, g, cy, sy);
+    const dx = this.ph[0] - cam.x, dy = this.ph[1] - cam.y, dz = this.ph[2] - cam.z;
+    if (dx * dx + dy * dy + dz * dz < HIDE_NEAR * HIDE_NEAR) return;
+    this.men++;
+    const look = LOOKS + id;
+    const size = 0.4 + 0.6 * sizeOf(look, 0);
+    this.pose(f, look, size, cheering(this.rig.time - this.rig.cheerAt[team ? 1 : 0], look) * (1 - f.pace));
+    this.P[P_SCALE] = size;
+    this.skeleton.solve(this.P, 0, g.x + f.px * cy + f.pz * sy, g.floorY + f.py, g.z - f.px * sy + f.pz * cy, yawC + f.face, this.X, 0);
+    let d = this.dresses.get(look + team * 1e6);
+    if (!d) this.dresses.set(look + team * 1e6, (d = dressMan(look, seat ? MATE : GUNNER, TEAM_RGB[team & 1], newDress())));
+    this.figures.add(this.X, 0, d, 0, null);
+    this.tools(f, g, cy, sy);
   }
 
-  /** Hands: the work's, blended with hanging by the figure's hand weight. */
-  private hands(f: Figure, w: number, ox: number, oy: number, oz: number, cy: number, sy: number, fx: number, fz: number, lx: number, lz: number) {
-    // Hanging: down at the sides, a little forward.
-    const hang = (s: V3, side: number, o: V3) => {
-      o[0] = s[0] + lx * side * 0.03 + fx * 0.06;
-      o[1] = s[1] - (UPPER + FORE) * 0.96;
-      o[2] = s[2] + lz * side * 0.03 + fz * 0.06;
+  /** A man's pose from what the drill says of him: his steps, his back, where he looks, and what his hands are at; `cheer`: how far he is carried away by good news. */
+  private pose(f: Figure, id: number, size: number, cheer: number) {
+    const P = this.P, t = this.now, h = hash01(id, 3), h2 = hash01(id, 5);
+    P.fill(0);
+    const c = Math.cos(f.face), s = Math.sin(f.face);
+    // Which way he goes, in his own frame; he may well walk backwards or crabwise with his eyes on his work.
+    const wx = Math.sin(f.way) * c - Math.cos(f.way) * s, wz = Math.sin(f.way) * s + Math.cos(f.way) * c, pace = f.pace, L = Math.max(0.5, f.long) / size;
+    const ph = f.strides - Math.floor(f.strides), swing = Math.cos(Math.PI * 2 * ph), list = Math.sin(Math.PI * 2 * ph);
+    // Standing he eases from one leg to the other.
+    const ease = f.hw || f.stride ? 0 : clamp(Math.sin(t * 0.36 + id) * 3, -1, 1) * (1 - pace) * (1 - f.ears * 0.7);
+    const breath = Math.sin(t * 1.6 + id * 1.9), sway = 0.018 * Math.sin(t * 1.3 + id * 1.9) + 0.01 * Math.sin(t * 2.7 + id * 0.7);
+    const lean = f.lean + sway + 0.05 * pace + 0.04, half = f.stride / 2;
+    let y = MAN.hip + 0.014 - f.crouch - 0.02 * pace - 0.02 * Math.abs(half) - 0.05 * Math.max(0, f.lean) - 0.05 * f.ears;
+    P[P_PEL] = 0.04 * ease + 0.02 * list * pace;
+    const pz = -0.16 * Math.sin(Math.max(0, f.lean)) - 0.1 * f.crouch;
+    for (const side of [1, -1]) {
+      const a = side > 0 ? P_ANK_L : P_ANK_R, k = side > 0 ? P_FOOT_L : P_FOOT_R, slack = Math.max(0, -side * ease);
+      const uu = (((ph + (side > 0 ? 0 : 0.5)) % 1) + 1) % 1;
+      const back = wz < -0.2;
+      stepAt(back ? (((0.62 - uu) % 1) + 1) % 1 : uu, 0.62, L, 0, _step);
+      const along = _step.z;
+      const x = side * (0.13 + 0.04 * slack), z = side * half + 0.08 * slack + (f.hw ? side * 0.05 : 0);
+      P[a] = mix(x, side * 0.09 + wx * (back ? -along : along) * (back ? -1 : 1), pace);
+      P[a + 1] = mix(MAN.ankle, _step.y, pace);
+      P[a + 2] = mix(z, wz * (back ? -along : along) * (back ? -1 : 1), pace);
+      P[k] = mix(0, _step.pitch, pace);
+      P[k + 1] = side * (0.18 + 0.25 * slack) * (1 - pace * 0.5) + (f.stride && side < 0 ? -0.35 : 0);
+      // No higher than the leg that carries him can reach.
+      const lx = P[P_PEL] + side * MAN.hipX - P[a], lz = pz - P[a + 2], r = (MAN.hip - MAN.ankle) * 0.992;
+      if (uu < 0.62 || pace < 0.05) y = Math.min(y, P[a + 1] + Math.sqrt(Math.max(0.01, r * r - lx * lx - lz * lz)) + 0.03);
+    }
+    // His work, in his own frame.
+    const mine = (p: V3, o: V3) => {
+      const dx = p[0] - f.px, dz = p[2] - f.pz;
+      o[0] = dx * c - dz * s;
+      o[1] = p[1] - f.py;
+      o[2] = dx * s + dz * c;
     };
-    const a: V3 = v3(), b: V3 = v3();
-    hang(this.sl, 1, a);
-    hang(this.sr, -1, b);
-    if (w > 0) {
-      this.world(this.hl, f.hl[0], f.hl[1], f.hl[2], ox, oy, oz, cy, sy);
-      this.world(this.hr, f.hr[0], f.hr[1], f.hr[2], ox, oy, oz, cy, sy);
-      for (let i = 0; i < 3; i++) {
-        this.hl[i] = a[i] + (this.hl[i] - a[i]) * w;
-        this.hr[i] = b[i] + (this.hr[i] - b[i]) * w;
+    const l = this.ph, r = this.pb;
+    mine(f.hl, l);
+    mine(f.hr, r);
+    const to = f.hw ? clamp(Math.atan2((l[0] + r[0]) / 2, Math.max(0.15, (l[2] + r[2]) / 2)), -0.8, 0.8) : 0;
+    const hips = (-0.1 * swing * pace + 0.08 * ease) + to * 0.2 + Math.atan2(wx, Math.abs(wz) + 0.4) * 0.35 * pace, chest = 0.12 * swing * pace * (1 - f.hw) - 0.06 * ease + to * 0.55;
+    P[P_PEL + 1] = y;
+    P[P_PEL + 2] = pz;
+    P[P_PEL_A] = hips;
+    P[P_PEL_A + 1] = 0.05 * list * pace + 0.07 * ease;
+    P[P_PEL_A + 2] = lean * 0.45;
+    P[P_TOR_A] = mix(hips, chest, 0.45);
+    P[P_TOR_A + 1] = 0.0;
+    P[P_TOR_A + 2] = lean * 0.75;
+    P[P_CHE_A] = chest;
+    P[P_CHE_A + 1] = -0.03 * list * pace - 0.06 * ease;
+    P[P_CHE_A + 2] = lean + 0.05 * h + 0.1 * f.ears;
+    // Eyes on his work; with nothing in hand, on the gun or the far castle.
+    const gaze = 0.35 * Math.sin(t * 0.31 + id * 2.3) * (1 - pace);
+    P[P_HEAD_A] = f.hw ? to * 0.9 : gaze + chest * 0.5;
+    P[P_HEAD_A + 1] = 0.04 * ease;
+    P[P_HEAD_A + 2] = (f.hw ? 0.16 : 0.03) + lean * 0.1 + 0.22 * f.ears + 0.02 * breath;
+    P[P_SKIRT] = -0.06 * pace;
+    P[P_SHRUG_L] = P[P_SHRUG_R] = 0.004 * breath + 0.045 * f.ears + 0.03 * cheer;
+    if (cheer > 0) {
+      const hop = Math.max(0, Math.sin(t * 5.4 + id)) * 0.06 * cheer;
+      P[P_PEL + 1] += hop;
+      P[P_ANK_L + 1] += hop;
+      P[P_ANK_R + 1] += hop;
+      P[P_HEAD_A + 2] -= 0.28 * cheer;
+    }
+    // Arms: hanging and swinging, or at the work.
+    const w = f.hw, along: V3 = [f.tb[0] - f.ta[0], f.tb[1] - f.ta[1], f.tb[2] - f.ta[2]], shaft = f.tool !== NO_TOOL;
+    const ax = along[0] * c - along[2] * s, az = along[0] * s + along[2] * c, al = Math.hypot(ax, along[1], az) || 1;
+    for (const side of [1, -1]) {
+      const S = this.skeleton;
+      S.shoulder(P, side);
+      const hi = side > 0 ? P_HAND_L : P_HAND_R, pi = side > 0 ? P_POLE_L : P_POLE_R, gi = side > 0 ? P_GRIP_L : P_GRIP_R, ci = side > 0 ? P_CURL_L : P_CURL_R, p = side > 0 ? l : r;
+      const a = -side * swing * 0.38 * pace + 0.08, b = 0.3 + 0.2 * h2, up = MAN.upperArm, fore = MAN.foreArm + 0.055;
+      let x = S.rx + side * 0.06, yh = S.ry - Math.cos(a) * up - Math.cos(a + b) * fore, z = S.rz + Math.sin(a) * up + Math.sin(a + b) * fore;
+      let px = side * 0.3, py = -Math.sin(a) - 0.1, pzz = -1;
+      if (w > 0) {
+        x = mix(x, p[0], w);
+        yh = mix(yh, p[1], w);
+        z = mix(z, p[2], w);
+        px = side * 0.8;
+        py = -1;
+        pzz = -0.3;
       }
-    } else {
-      set(this.hl, a[0], a[1], a[2]);
-      set(this.hr, b[0], b[1], b[2]);
+      if (f.ears > 0) {
+        // Flat hands over his ears, elbows out.
+        const e = f.ears, hx = 0.115 * MAN.headSize, hy = MAN.head - MAN.neck;
+        x = mix(x, side * (hx + 0.01) + P[P_PEL] * 0.5, e);
+        yh = mix(yh, S.ry + (MAN.neck - MAN.shoulder) + hy - 0.02, e);
+        z = mix(z, S.rz + 0.05 + 0.1 * e, e);
+        px = mix(px, side, e);
+        py = mix(py, -0.25, e);
+        pzz = mix(pzz, 0.25, e);
+      }
+      if (cheer > 0 && w < 0.5) {
+        // Both fists in the air, up and down.
+        const pump = 0.5 + 0.5 * Math.sin(t * 5.4 + id + side * 0.6);
+        x = mix(x, S.rx + side * 0.09, cheer);
+        yh = mix(yh, S.ry + 0.3 + 0.16 * pump, cheer);
+        z = mix(z, S.rz + 0.1, cheer);
+        px = mix(px, side, cheer);
+        py = mix(py, -0.4, cheer);
+        pzz = mix(pzz, 0.1, cheer);
+      }
+      P[hi] = x;
+      P[hi + 1] = yh;
+      P[hi + 2] = z;
+      P[pi] = px;
+      P[pi + 1] = py;
+      P[pi + 2] = pzz;
+      P[ci] = mix(mix(0.3, shaft ? 0.95 : 0.28, w) * (1 - 0.8 * f.ears), 0.95, w < 0.5 ? cheer : 0);
+      if (shaft && w > 0) {
+        // Closed on the pole, thumbs towards its butt or its head as his arm comes to it.
+        const k = (ax * 0.2 + along[1] + az * 0.4) / al < 0 ? -1 : 1;
+        P[gi] = (ax / al) * k;
+        P[gi + 1] = (along[1] / al) * k;
+        P[gi + 2] = (az / al) * k;
+        P[gi + 3] = w;
+      } else if (w > 0 && f.carry !== NO_CARRY) {
+        // Two hands about a bag, a ball or a shell: the palms to it.
+        P[gi] = 0;
+        P[gi + 1] = 0.55;
+        P[gi + 2] = 0.83;
+        P[gi + 3] = w * 0.8;
+      }
     }
   }
 
-  /** Two-bone reach: from `a` towards `t` with bones l1 and l2, the middle joint pushed along (px, py, pz); the target is held at the reach if it is too far. Fills `m`. */
-  private ik(a: V3, t: V3, l1: number, l2: number, px: number, py: number, pz: number, m: V3) {
-    let dx = t[0] - a[0], dy = t[1] - a[1], dz = t[2] - a[2];
-    let d = Math.hypot(dx, dy, dz);
-    const max = (l1 + l2) * 0.999;
-    if (d > max) {
-      // Too far: the hand stops at the reach (the target moves).
-      const s = max / d;
-      t[0] = a[0] + dx * s;
-      t[1] = a[1] + dy * s;
-      t[2] = a[2] + dz * s;
-      dx *= s;
-      dy *= s;
-      dz *= s;
-      d = max;
-    }
-    if (d < 1e-4) d = 1e-4;
-    const ux = dx / d, uy = dy / d, uz = dz / d;
-    const aa = (l1 * l1 - l2 * l2 + d * d) / (2 * d);
-    const h = Math.sqrt(Math.max(0, l1 * l1 - aa * aa));
-    // The pole with its part along the bone taken out.
-    const dp = px * ux + py * uy + pz * uz;
-    let qx = px - ux * dp, qy = py - uy * dp, qz = pz - uz * dp;
-    const ql = Math.hypot(qx, qy, qz) || 1;
-    qx /= ql;
-    qy /= ql;
-    qz /= ql;
-    m[0] = a[0] + ux * aa + qx * h;
-    m[1] = a[1] + uy * aa + qy * h;
-    m[2] = a[2] + uz * aa + qz * h;
-  }
-
-  /** A limb's part laid between two joints, `a` the one nearer the body: its own +y back towards the body and its front the way the man faces (`phi`), as the soldiers' limbs lie. */
-  private limb(mesh: THREE.InstancedMesh, k: number, a: V3, b: V3, part: number, phi: number, col: [number, number, number]) {
-    const dx = a[0] - b[0], dy = a[1] - b[1], dz = a[2] - b[2];
-    const len = Math.hypot(dx, dy, dz) || 1e-4;
-    const c = Math.cos(phi), s = Math.sin(phi);
-    // Turned in the man's own frame first (so a foot points forward whichever way he stands), then with him.
-    _a.set((dx * c - dz * s) / len, dy / len, (dx * s + dz * c) / len);
-    _q2.setFromUnitVectors(_y, _a);
-    _q.setFromAxisAngle(_y, phi).multiply(_q2);
-    _p.set((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2);
-    mesh.setMatrixAt(k, _m4.compose(_p, _q, _s.set(1, len / LIMB_LENGTH[part], 1)));
-    setColor(mesh, k, col, 1);
-  }
-
-  private tools(f: Figure, ox: number, oy: number, oz: number, cy: number, sy: number) {
-    const a = this.ph, b = this.pel;
+  private tools(f: Figure, g: CrewInfo, cy: number, sy: number) {
+    const a = this.ph, b = this.pb;
     if (f.tool === STAFF || f.tool === LINSTOCK_TOOL) {
-      this.world(a, f.ta[0], f.ta[1], f.ta[2], ox, oy, oz, cy, sy);
-      this.world(b, f.tb[0], f.tb[1], f.tb[2], ox, oy, oz, cy, sy);
+      this.world(a, f.ta, g, cy, sy);
+      this.world(b, f.tb, g, cy, sy);
       _a.set(b[0] - a[0], b[1] - a[1], b[2] - a[2]).normalize();
       _q.setFromUnitVectors(_y, _a);
       _p.set(a[0], a[1], a[2]);
@@ -423,11 +424,11 @@ export class Crews {
       }
     }
     if (f.carry !== NO_CARRY) {
-      this.world(a, f.cp[0], f.cp[1], f.cp[2], ox, oy, oz, cy, sy);
+      this.world(a, f.cp, g, cy, sy);
       _p.set(a[0], a[1], a[2]);
       if (f.carry === CARTRIDGE) {
         if (this.nBag < MAX_GUNS) {
-          _q.setFromAxisAngle(_y, Math.atan2(a[0] - ox, a[2] - oz));
+          _q.setFromAxisAngle(_y, Math.atan2(a[0] - g.x, a[2] - g.z));
           this.bag.setMatrixAt(this.nBag++, _m4.compose(_p, _q, _one));
         }
       } else if (this.nShot < MAX_GUNS * 2) {
@@ -437,32 +438,12 @@ export class Crews {
   }
 
   dispose() {
-    for (const m of [...this.parts, this.cap, this.apron, this.staff, this.linstock, this.glow, this.bag, this.shot]) {
+    for (const m of [this.staff, this.linstock, this.glow, this.bag, this.shot]) {
       m.geometry.dispose();
       m.dispose();
     }
     for (const m of this.mats) m.dispose();
   }
-}
-
-function set(o: V3, x: number, y: number, z: number) {
-  o[0] = x;
-  o[1] = y;
-  o[2] = z;
-}
-
-/** A part at a joint with this orientation. */
-function put(mesh: THREE.InstancedMesh, k: number, p: V3, q: THREE.Quaternion, sx: number, sy: number, sz: number, col: [number, number, number]) {
-  _p.set(p[0], p[1], p[2]);
-  mesh.setMatrixAt(k, _m4.compose(_p, q, _s.set(sx, sy, sz)));
-  setColor(mesh, k, col, 1);
-}
-
-function setColor(mesh: THREE.InstancedMesh, k: number, c: [number, number, number], mul: number) {
-  const a = mesh.instanceColor!.array as Float32Array;
-  a[k * 3] = c[0] * mul;
-  a[k * 3 + 1] = c[1] * mul;
-  a[k * 3 + 2] = c[2] * mul;
 }
 
 /** Vertex colours for a merged geometry. */

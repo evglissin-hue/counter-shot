@@ -1,7 +1,8 @@
 // Post processing per quality tier: GTAO (high, ultra), bloom (medium and
-// up), tone mapping, anti-aliasing (FXAA on low and medium, SMAA on high and
-// ultra), the mood's grade (saturation, contrast, lift and gain, vignette,
-// grain) and last the engraver (ink.ts), which can draw the picture as a plate.
+// up), the picture's own curve from light to paint (film), anti-aliasing (FXAA
+// on low and medium, SMAA on high and ultra), the mood's grade (saturation,
+// contrast, lift and gain, vignette, grain) and last the engraver (ink.ts),
+// which can draw the picture as a plate.
 
 import * as THREE from "three/webgpu";
 import {
@@ -9,6 +10,10 @@ import {
   clamp,
   unpackRGBToNormal,
   packNormalToRGB,
+  max,
+  pow,
+  select,
+  toneMappingExposure,
   dot,
   float,
   hash,
@@ -19,7 +24,6 @@ import {
   normalView,
   output,
   pass,
-  renderOutput,
   sample,
   screenCoordinate,
   screenSize,
@@ -71,6 +75,49 @@ export const TIERS: Record<QualityTier, TierSettings> = {
 
 /** The muted picture setting: less colour, a little more grain (for those who liked it grim). */
 const MUTED = { saturation: 0.72, grain: 0.02 };
+
+/** Nothing in the picture is brighter than white by more than this: a burst or a flame at its hottest. */
+const HOTTEST = 3.2;
+
+/**
+ * The scene's light at the mood's exposure, with what is brighter than white held back: it nears HOTTEST and never passes
+ * it, and it keeps its hue. So a burst glows orange and does not burn a hole in the picture, and the bloom it feeds stays a glow.
+ */
+export function held(scene: N): N {
+  return Fn(() => {
+    const c: N = max(vec3(scene.rgb), 0.0).mul(toneMappingExposure as N).toVar();
+    const peak: N = max(max(c.r, c.g), max(c.b, 1e-4));
+    const over: N = max(peak.sub(1.0), 0.0);
+    const top: N = over.div(over.div(HOTTEST - 1).add(1.0)).add(1.0);
+    return vec4(c.mul(select(peak.greaterThan(1.0), top.div(peak), float(1.0))), scene.a);
+  })();
+}
+
+/** Where the curve's middle lies (this much light comes out at half), and how steep it is. */
+const MIDDLE = 0.19;
+const STEEP = 1.05;
+
+/** No colour comes pure off a palette: this much of its own grey is in each. */
+const GREY = 0.07;
+
+/**
+ * From light to paint: one S from black to white, straight to what the screen is given (display colours). Taken channel by
+ * channel it gives bright things a pale hot heart but bleaches them; taken by the brightest channel alone it keeps every
+ * hue but looks like enamel. A painter does half of each.
+ */
+export function film(light: N): N {
+  return Fn(() => {
+    const c: N = mix(light.rgb, vec3(dot(light.rgb, vec3(0.2126, 0.7152, 0.0722))), GREY).toVar();
+    const curve = (x: N): N => {
+      const p: N = pow(max(x, 1e-5).div(MIDDLE), STEEP);
+      return p.div(p.add(1.0)).mul(1.03);
+    };
+    const peak: N = max(max(c.r, c.g), max(c.b, 1e-4)).toVar();
+    const each: N = curve(c);
+    const whole: N = pow(c.div(peak), vec3(1 / 2.2)).mul(curve(peak));
+    return vec4(mix(each, whole, 0.5), light.a);
+  })();
+}
 
 /**
  * The mood's grade (saturation, contrast, lift and gain, vignette, grain) applied after
@@ -172,9 +219,9 @@ export class Post {
       this.aoNode = aoPass;
       this.disposables.push(aoPass);
       const aoTex: N = aoPass.getTextureNode();
-      colorNode = vec4(sceneColor.rgb.mul(mix(float(1), aoTex.r, this.u.aoStrength)), sceneColor.a);
+      colorNode = held(vec4(sceneColor.rgb.mul(mix(float(1), aoTex.r, this.u.aoStrength)), sceneColor.a));
     } else {
-      colorNode = glassed;
+      colorNode = held(glassed);
     }
     if (tier.bloom) {
       const b: N = bloom(colorNode, this.bloomStrength, style.bloom.radius, style.bloom.threshold);
@@ -182,7 +229,7 @@ export class Post {
       this.disposables.push(b);
       colorNode = colorNode.add(b);
     }
-    const toned: N = renderOutput(colorNode);
+    const toned: N = film(colorNode);
     const aa: N = tier.aa === "smaa" ? smaa(toned) : fxaa(toned);
     this.disposables.push(aa);
     const graded: N = this.grade.node(aa, screenUV);

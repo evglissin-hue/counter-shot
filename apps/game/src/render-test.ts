@@ -133,7 +133,8 @@ function craterPatch(cx: number, cz: number, radius: number, depth: number): Ter
       const x = TERRAIN_GRID.x0 + (i0 + i) * TERRAIN_GRID.cell;
       const z = TERRAIN_GRID.z0 + (j0 + j) * TERRAIN_GRID.cell;
       const d = Math.hypot(x - cx, z - cz) / radius;
-      h[j * ni + i] = d < 1 ? -depth * (1 - d * d) + 0.25 * d * d : d < 1.5 ? 0.25 * (1 - (d - 1) / 0.5) : 0;
+      // (Heights are the ground's own, as the simulation sends them.)
+      h[j * ni + i] = r.groundAt(x, z) + (d < 1 ? -depth * (1 - d * d) + 0.25 * d * d : d < 1.5 ? 0.25 * (1 - (d - 1) / 0.5) : 0);
     }
   }
   return { i0, j0, ni, nj, h };

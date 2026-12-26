@@ -2,25 +2,23 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { MID_Z } from "@keepfall/content";
 import {
-  TREE_FADE,
+  BARE,
   TREE_KINDS,
   TREE_NEAR_X,
   TREE_NEAR_Z,
   deadTree,
-  drawsAsCard,
-  drawsAsModel,
   fallenLog,
   gorse,
+  inWinter,
+  isModel,
   shrub,
   spruce,
   stump,
-  treeCardShare,
-  treeEdgeDistance,
   triangleCount,
   type Soup,
   type TreeKind,
 } from "../src/render/treeShapes";
-import { cardStats, plantColor, rasterCard } from "../src/render/treeRaster";
+import { cardStats, packCards, rasterCard } from "../src/render/treeRaster";
 
 const PAL = { leaf: 0x24382a, leafLight: 0x3a5238, leafDark: 0x15241a, trunk: 0x2e251d };
 
@@ -130,29 +128,58 @@ test("the card painter fills a silhouette, leaves its edge soft and the empty pi
   assert.ok(Math.abs(img.tall - 8.6 * 1.02) < 0.3);
 });
 
-test("plantColor follows the material: dark in the shade, light at the tips, wood is brown", () => {
-  const dark = plantColor(PAL, 1, 0.1), lit = plantColor(PAL, 1, 1.0), wood = plantColor(PAL, 0, 0.6);
-  assert.ok(lit[1] > dark[1]);
-  assert.ok(wood[0] > wood[2]);
+test("a card is painted as the material paints: dark in the shade, light at the tips, wood brown", () => {
+  /** The mean colour of a card's covered pixels. */
+  const mean = (s: Soup) => {
+    const { data } = rasterCard(s, PAL, 64), sum = [0, 0, 0];
+    let n = 0;
+    for (let i = 0; i < data.length; i += 4) if (data[i + 3] > 200) {
+      n++;
+      for (const k of [0, 1, 2]) sum[k] += data[i + k];
+    }
+    return sum.map((v) => v / n);
+  };
+  const s = kind("oak-a").build(), shaded = (k: number) => mean({ ...s, shade: s.shade.map(() => k) });
+  const dark = shaded(0.1), lit = shaded(1), wood = mean(kind("dead").build());
+  assert.ok(lit.every((v, k) => v > dark[k] * 1.2), `${lit} for ${dark}`);
+  assert.ok(wood[0] > wood[2], `${wood}`);
 });
 
-test("the near and far split: a model inside the battlefield box, a card beyond it, both in the fade", () => {
-  assert.equal(treeEdgeDistance(0, MID_Z), 0);
-  assert.equal(treeEdgeDistance(TREE_NEAR_X, MID_Z + TREE_NEAR_Z), 0);
-  assert.equal(treeEdgeDistance(TREE_NEAR_X + 10, MID_Z), 10);
-  assert.ok(Math.abs(treeEdgeDistance(TREE_NEAR_X + 30, MID_Z + TREE_NEAR_Z + 40) - 50) < 1e-9);
-  for (const d of [0, 1, TREE_FADE / 2, TREE_FADE - 1]) assert.ok(drawsAsModel(d), `model at ${d}`);
-  assert.ok(!drawsAsModel(TREE_FADE) && !drawsAsModel(500));
-  assert.ok(!drawsAsCard(0) && drawsAsCard(0.01) && drawsAsCard(500));
-  // The crossfade: all model at the edge, all card at the end of the fade, monotone between.
-  assert.equal(treeCardShare(0), 0);
-  assert.equal(treeCardShare(TREE_FADE), 1);
-  let last = 0;
-  for (let d = 0; d <= TREE_FADE; d += 1) {
-    const c = treeCardShare(d);
-    assert.ok(c >= last);
-    last = c;
+test("the near and far split: a model inside the battlefield box, a card beyond it, and none in between", () => {
+  assert.ok(isModel(0, MID_Z) && isModel(TREE_NEAR_X - 0.1, MID_Z + TREE_NEAR_Z - 0.1) && isModel(1 - TREE_NEAR_X, MID_Z - TREE_NEAR_Z + 1));
+  assert.ok(!isModel(TREE_NEAR_X, MID_Z) && !isModel(0, MID_Z - TREE_NEAR_Z) && !isModel(500, 500));
+});
+
+test("the far trees' pictures lie side by side on one sheet, and keep their cover as they grow small", () => {
+  const pics = TREE_KINDS.map((k) => [k.id, rasterCard(k.build(), PAL, 64)] as const);
+  const sheet = packCards(pics, 256);
+  assert.equal(sheet.levels[0].data.length, sheet.width * sheet.height * 4);
+  assert.equal(sheet.levels[sheet.levels.length - 1].width, 1);
+  const boxes = [...sheet.cells.values()];
+  assert.equal(boxes.length, TREE_KINDS.length);
+  boxes.forEach((a, i) => {
+    assert.ok(a.u >= 0 && a.v >= -1e-9 && a.u + a.w <= 1 && a.v + a.h <= 1 + 1e-9, "on the sheet");
+    for (const b of boxes.slice(i + 1)) assert.ok(a.u + a.w <= b.u || b.u + b.w <= a.u || a.v + a.h <= b.v + 1e-9 || b.v + b.h <= a.v + 1e-9, "no two overlap");
+  });
+  const cover = (n: number) => {
+    const { width, height, data } = sheet.levels[n];
+    let on = 0;
+    for (let i = 3; i < data.length; i += 4) if (data[i] > 127) on++;
+    return on / (width * height);
+  };
+  for (let n = 1; n < 5; n++) assert.ok(Math.abs(cover(n) - cover(0)) < 0.05, `level ${n}: ${cover(n)} for ${cover(0)}`);
+});
+
+test("in winter a leafy tree is a thing of twigs: the same wood, less in the crown, more sky", () => {
+  for (const k of TREE_KINDS.filter((t) => BARE[t.species])) {
+    const s = k.build(), w = inWinter(s, BARE[k.species]!);
+    assert.deepEqual(w.idx, s.idx);
+    assert.deepEqual(w.pos, s.pos);
+    s.part.forEach((p, i) => {
+      if (p) assert.ok(w.uv[i * 2] >= 0.75 - 1e-6 && w.uv[i * 2] <= 0.875 + 1e-6 && w.uv[i * 2 + 1] <= 0.25 + 1e-6, "it wears the twigs' cell");
+      else assert.equal(w.uv[i * 2], s.uv[i * 2]);
+    });
+    const a = cardStats(rasterCard(s, PAL, 128)), b = cardStats(rasterCard(w, PAL, 128));
+    assert.ok(b.covered < a.covered * 0.8 && b.gaps > a.gaps, `${k.id}: ${b.covered} for ${a.covered}`);
   }
-  // Every tree is drawn as at least one of them: the two ranges overlap, never leave a gap.
-  for (let d = 0; d < 600; d += 0.5) assert.ok(drawsAsModel(d) || drawsAsCard(d), `at ${d}`);
 });

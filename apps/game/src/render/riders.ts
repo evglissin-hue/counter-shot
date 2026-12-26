@@ -6,6 +6,7 @@
 
 import * as THREE from "three/webgpu";
 import type { CastleLayout } from "@keepfall/content";
+import { FACE_NEW } from "./wearLogic";
 
 export interface Rider {
   stone: number;
@@ -98,7 +99,7 @@ export class Riders<T extends Rider = Rider> {
     if (from === to) return;
     for (let i = from; i < to; i++) {
       const k = i * 4;
-      this.scars[k] = faces >= 64 ? 64 : 0;
+      this.scars[k] = faces & FACE_NEW;
       this.scars[k + 1] = soot;
       this.scars[k + 2] = crack;
       this.scars[k + 3] = dust;
