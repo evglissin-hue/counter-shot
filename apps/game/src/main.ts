@@ -5546,9 +5546,12 @@ function engrave(seconds: number, amount = 1, from?: [number, number]) {
   words = front.page ? front.room() : front.room(document.querySelector("#menu .card"));
   renderer.setInk(amount, seconds, { wash: 0, rule: 1, map: 0, from, margin: words });
 }
-window.addEventListener("resize", () => {
+/** The words have been set again: the screen was turned, or their type has come. */
+const refit = () => {
   if (front.page && front.page !== "pause") engrave(0, renderer.inkSet.amount);
-});
+};
+window.addEventListener("resize", refit);
+void document.fonts?.ready.then(refit);
 
 function openRoad() {
   if (mode !== "show") startMode("show");
@@ -5657,7 +5660,8 @@ function onFront(a: FrontAct) {
       const asDuel = a.do === "duel", rec = loadRecords()[asDuel ? "duels" : "levels"];
       const lines: Record<string, string> = {};
       for (const d of DIFFICULTIES) lines[d] = recordLine(rec[d]);
-      return front.skirmish(rec.squire.wins > 0 ? difficulty : "squire", lines, asDuel);
+      front.skirmish(rec.squire.wins > 0 ? difficulty : "squire", lines, asDuel);
+      return engrave(0);
     }
     case "fight":
       difficulty = a.level;
