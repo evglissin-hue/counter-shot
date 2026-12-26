@@ -17,7 +17,7 @@
 // Deterministic: Rapier's own arithmetic, and + - * / with core's sine and
 // square root. What the engine reports is used in the engine's own order.
 
-import { GIANT_CRASH, GIANT_GAIT, GIANT_HANDS, GIANT_HURT, GIANT_JOINTS, GIANT_PARTS, GIANT_POISE, GIANT_SWEEP, Joints, Limb } from "@keepfall/content";
+import { GIANT_CRASH, GIANT_GAIT, GIANT_HANDS, GIANT_HURT, GIANT_JOINTS, GIANT_PARTS, GIANT_POISE, GIANT_SWEEP, GIANT_THROW, Joints, Limb } from "@keepfall/content";
 import { DPI, dcos, dsin, dsqrt } from "@keepfall/core";
 import type { CastleSim, Rapier } from "./castleSim";
 import { Cause, MinionState, type Minions } from "./minions";
@@ -165,9 +165,12 @@ interface Hold { x: number; y: number; z: number; yaw: number; up: V }
 /** A foot set down (or a knee): on what, how long ago, how it touched and how it comes to lie. */
 interface Planted { on: Body | null; part: number; t: number; p: V; q: Q; p1: V; q1: Q }
 
-/** What a hand is about: nothing, reaching for a piece, lifting it out, swinging it away. */
-const enum Busy { Free = 0, Reach = 1, Lift = 2, Swing = 3 }
+/** What a hand is about: nothing; at a wall reaching for a piece, lifting it out, swinging it away; with a boulder bending for it, heaving it up, holding it, winding up and throwing, swinging on. */
+const enum Busy { Free = 0, Reach = 1, Lift = 2, Swing = 3, Stoop = 4, Heave = 5, Hold = 6, Wind = 7, Follow = 8 }
 interface Hand { at: Busy; t: number; id: number; joint: Joint | null; stone: Body | null; groups: number; from: V; to: V }
+
+/** What left his hand: an ordinary shot from then on. */
+export interface Hurled { x: number; y: number; z: number; vx: number; vy: number; vz: number; radius: number; mass: number }
 
 export class Giant {
   readonly bodies: Body[] = [];
@@ -262,6 +265,17 @@ export class Giant {
   readonly hands: Hand[] = [0, 1].map(() => ({ at: Busy.Free, t: 0, id: -1, joint: null, stone: null, groups: 0, from: vec(0, 0, 0), to: vec(0, 0, 0) }));
   /** How many pieces he has pulled out. */
   pulled = 0;
+  /** The boulder he has in his hand, or has dropped (null: none; the page draws it). */
+  boulder: Body | null = null;
+  /** What left his hand in this tick, or null. */
+  thrown: Hurled | null = null;
+  /** What it was asked to fly at. */
+  private asked = vec(0, 0, 0);
+  /** Ticks in which the stone he has just thrown passes him by. */
+  private flown = 0;
+  /** How far his trunk is turned (to his left) and leaned (forward) for a throw. */
+  private twist = 0;
+  private lean = 0;
   /** How far he bends for what he reaches for (0 to 1), and what he weighs with what he carries. */
   private bent = 0;
   private laden = 0;
@@ -675,7 +689,8 @@ export class Giant {
       return;
     }
     if (this.mode === GiantMode.Kneel && this.since > GIANT_HURT.kneel && this.planted[this.stance]) this.rise();
-    this.work();
+    const low = this.work(), down = this.lob();
+    this.stoop(low < down ? low : down);
     this.balance(c, cv);
   }
 
@@ -922,7 +937,7 @@ export class Giant {
   /** Everything above his hips. */
   private upper() {
     const A = GIANT_GAIT, sway = this.walking ? dcos(DPI * clamp(this.phase, 0, 1)) * (this.stance ? -1 : 1) : 0, amp = A.arms * clamp(this.stride / 1.5, 0.25, 1), out = this.fright;
-    this.pose(Joints.Waist, qmul(qy(-sway * A.twist), qx(0.05 + out * 0.1 + this.bent * GIANT_HANDS.stoop)));
+    this.pose(Joints.Waist, qmul(qy(-sway * A.twist + this.twist), qx(0.05 + out * 0.1 + this.bent * GIANT_HANDS.stoop + this.lean)));
     this.pose(Joints.Neck, qmul(qy(sway * A.twist * 0.8), qx(0.05)));
     for (const i of [0, 1]) {
       this.bodies[i ? Limb.UpperArmR : Limb.UpperArmL].resetTorques(false);
@@ -976,7 +991,7 @@ export class Giant {
     if (stone) bears(stone.translation(), stone.mass());
     let e = qmul(upper, conj(this.q[first]));
     if (e.w < 0) e = { x: -e.x, y: -e.y, z: -e.z, w: -e.w };
-    const H = GIANT_HANDS, w = sub(this.w[first], this.w[Limb.Chest]);
+    const H = this.hands[i].at === Busy.Wind ? GIANT_THROW : GIANT_HANDS, w = sub(this.w[first], this.w[Limb.Chest]);
     T = add(T, mul(sub(mul(vec(e.x, e.y, e.z), 2 * H.stiff), mul(w, 1.8 * dsqrt(H.stiff))), I));
     const l = len(T), most = H.strength;
     if (l > most) T = mul(T, most / l);
@@ -1032,8 +1047,8 @@ export class Giant {
     }
   }
 
-  /** What his hands do at a wall, a tick. */
-  private work() {
+  /** What his hands do at a wall, a tick. How low he reaches (9: not at all). */
+  private work(): number {
     const W = this.job, castle = this.castle, H = GIANT_HANDS;
     let low = 9;
     if (W && castle && this.mode === GiantMode.Up && !this.walking && this.goal && (this.goal.x - this.middle.x) * (this.goal.x - this.middle.x) + (this.goal.z - this.middle.z) * (this.goal.z - this.middle.z) < 1 && abs(wrap(W.yaw - this.heading)) < 0.25) {
@@ -1059,7 +1074,7 @@ export class Giant {
     }
     for (const i of [0, 1]) {
       const h = this.hands[i];
-      if (h.at === Busy.Free) continue;
+      if (h.at === Busy.Free || h.at >= Busy.Stoop) continue;
       h.t++;
       const f = front(this.heading), l = mul(left(f), i ? -1 : 1), hand = this.p[i ? Limb.HandR : Limb.HandL], s = this.place(h.id, castle!), hy = castle!.layout.stones[h.id].hy, back = W ? past((s.x - W.x) * f.x + (s.z - W.z) * f.z - 0.55) : 0;
       if (h.at === Busy.Reach) {
@@ -1094,8 +1109,146 @@ export class Giant {
       }
     }
     if (this.slim > 0 && --this.slim === 0) this.slip(false);
+    return low;
+  }
+
+  /** He bends for what is low, and straightens again. */
+  private stoop(low: number) {
     const want = low < 9 ? clamp((4.6 - (low - this.base)) / 3, 0, 1) : 0;
     this.bent += clamp(want - this.bent, -0.025, 0.025);
+  }
+
+  // ---- A boulder ----
+
+  /** The hand he throws with (-1: he has none left). */
+  private get throws(): number {
+    return this.whole[Limb.HandR] ? 1 : this.whole[Limb.HandL] ? 0 : -1;
+  }
+
+  /** Is there a boulder in his hand? And can he throw it this moment? */
+  get loaded(): boolean {
+    return this.throws >= 0 && this.hands[this.throws].at === Busy.Hold;
+  }
+  get ready(): boolean {
+    return this.loaded && this.mode === GiantMode.Up && !this.walking;
+  }
+
+  /** Bend for a boulder and heave it to the shoulder. False: he cannot now, or has one. */
+  load(): boolean {
+    const i = this.throws;
+    if (i < 0 || this.mode !== GiantMode.Up || this.walking || this.job || this.hands[i].at !== Busy.Free) return false;
+    const T = GIANT_THROW, f = front(this.heading), l = mul(left(f), i ? -1 : 1), mid = mix(this.p[Limb.FootL], this.p[Limb.FootR], 0.5), h = this.hands[i];
+    if (this.boulder) this.world.removeRigidBody(this.boulder);
+    const x = mid.x + f.x * 1.9 + l.x * 1.2, z = mid.z + f.z * 1.9 + l.z * 1.2;
+    // (Half in the ground: he breaks it out.)
+    this.boulder = this.world.createRigidBody(this.R.RigidBodyDesc.fixed().setTranslation(x, this.ground.heightAt(x, z) + T.radius * 0.5, z));
+    this.world.createCollider(this.R.ColliderDesc.ball(T.radius).setMass(T.mass).setFriction(0.8).setCollisionGroups(0), this.boulder);
+    h.at = Busy.Stoop;
+    h.t = 0;
+    h.from = { ...this.p[i ? Limb.HandR : Limb.HandL] };
+    return true;
+  }
+
+  /**
+   * Throw what he holds, at this speed: it leaves his hand GIANT_THROW.wind ticks from now, from about `leaves()`. False: he has
+   * nothing to throw, is not standing, or faces another way (`face` first).
+   */
+  hurl(vx: number, vy: number, vz: number): boolean {
+    const T = GIANT_THROW, v = dsqrt(vx * vx + vy * vy + vz * vz);
+    if (!this.ready || abs(wrap(yawTo(vx, vz) - this.heading)) > T.aside) return false;
+    this.asked = mul(vec(vx, vy, vz), v > T.most ? T.most / v : 1);
+    const h = this.hands[this.throws];
+    h.at = Busy.Wind;
+    h.t = 0;
+    h.from = { ...h.to };
+    return true;
+  }
+
+  /** Turn on the spot until he faces this way. */
+  face(yaw: number) {
+    const mid = mix(this.p[Limb.FootL], this.p[Limb.FootR], 0.5);
+    if (abs(wrap(yaw - this.heading)) > 0.12) this.walk([{ x: mid.x, z: mid.z, yaw }]);
+  }
+
+  /** Where a stone will leave him, thrown this way from where he stands. */
+  leaves(yaw = this.heading): V {
+    const [r, up, on] = GIANT_THROW.from, i = this.throws, f = front(yaw), l = left(f), mid = mix(this.p[Limb.FootL], this.p[Limb.FootR], 0.5), y = this.ground.heightAt(mid.x, mid.z);
+    return add(vec(mid.x, y + up, mid.z), add(mul(l, i ? -r : r), mul(f, on)));
+  }
+
+  /** The boulder, a tick. How low he reaches for it (9: not at all). */
+  private lob(): number {
+    const T = GIANT_THROW, i = this.throws, h = i < 0 ? null : this.hands[i], b = this.boulder;
+    this.thrown = null;
+    if (this.flown > 0) this.flown--;
+    let twist = 0, lean = 0, low = 9;
+    if (h && b && h.at >= Busy.Stoop) {
+      h.t++;
+      const f = front(this.heading), l = mul(left(f), i ? -1 : 1), sh = this.shoulder(i), hand = this.p[i ? Limb.HandR : Limb.HandL], g = i ? -1 : 1;
+      const put = (out: number, up: number, on: number) => add(sh, add(mul(l, out), add(mul(f, on), vec(0, up, 0))));
+      const held = put(0.5, 0.9, 0.9);
+      if (h.at === Busy.Stoop) {
+        const p = b.translation(), top = vec(p.x, p.y + T.radius + 0.3, p.z), k = smooth(h.t / T.stoop), d = sub(hand, top);
+        h.to = mix(h.from, top, k);
+        low = top.y;
+        if (h.t >= T.stoop && (dot(d, d) < 0.35 || h.t > T.stoop * 2)) {
+          this.grasp(i, b);
+          h.at = Busy.Heave;
+          h.t = 0;
+          h.from = { ...h.to };
+        }
+      } else if (h.at === Busy.Heave) {
+        // Up before him, and in to the shoulder.
+        const k = smooth(h.t / T.heave);
+        h.to = mix(mix(h.from, put(0.3, -1.2, 2.4), k), mix(put(0.3, -1.2, 2.4), held, k), k);
+        low = h.from.y + (4.6 - h.from.y) * clamp(k * 2, 0, 1);
+        if (h.t >= T.heave) h.at = Busy.Hold;
+      } else if (h.at === Busy.Hold) h.to = held;
+      else if (h.at === Busy.Wind) {
+        // Back over the shoulder, and then over it with all he has.
+        const far = put(0.7, 1.7, -2.4), end = put(-0.1, 2.2, 3.4), k = smooth(h.t / T.back), s = clamp((h.t - T.back) / (T.wind - T.back), 0, 1), over = put(0.3, 4.2, 0.2);
+        h.to = s > 0 ? mix(mix(far, over, s), mix(over, end, s), s) : mix(h.from, far, k);
+        twist = g * (s > 0 ? -0.5 + 1.1 * smooth(s * 1.3) : -0.5 * k);
+        lean = s > 0 ? -0.25 + 0.6 * smooth(s * 1.2) : -0.25 * k;
+        if (h.t >= T.wind) this.release(i, b);
+      } else {
+        const k = smooth(h.t / T.follow);
+        h.to = mix(h.from, put(0.2, -2.6, 1.6), k);
+        lean = 0.35 * (1 - k);
+        twist = g * 0.6 * (1 - k);
+        if (h.t >= T.follow) this.letGo(i);
+      }
+    }
+    this.twist += clamp(twist - this.twist, -0.09, 0.09);
+    this.lean += clamp(lean - this.lean, -0.05, 0.05);
+    return low;
+  }
+
+  /** The hand closes on the boulder. */
+  private grasp(i: number, b: Body) {
+    const h = this.hands[i], hand = this.bodies[i ? Limb.HandR : Limb.HandL], p = hand.translation(), q = hand.rotation();
+    b.setBodyType(this.R.RigidBodyType.Dynamic, true);
+    b.recomputeMassPropertiesFromColliders();
+    h.joint = this.world.createImpulseJoint(this.R.JointData.fixed(vec(0, 0, 0), ONE, sub(p, b.translation()), q), hand, b, true);
+    h.joint.setContactsEnabled(false);
+    h.stone = b;
+    h.groups = ((0xffff << 16) | 0xffff) >>> 0;
+  }
+
+  /** It leaves his hand: as it was asked to, and a little as his arm really went; what that takes beyond what his arm gave it already pushes him back. */
+  private release(i: number, b: Body) {
+    const T = GIANT_THROW, h = this.hands[i], f = front(this.heading), l = mul(left(f), i ? -1 : 1), v = b.linvel(), p = b.translation(), calm = add(mul(l, T.hand[0]), add(mul(f, T.hand[2]), vec(0, T.hand[1], 0)));
+    const out = mad(this.asked, sub(v, calm), T.feel), push = mul(sub(out, v), -T.mass);
+    this.thrown = { x: p.x, y: p.y, z: p.z, vx: out.x, vy: out.y, vz: out.z, radius: T.radius, mass: T.mass };
+    this.letGo(i, false);
+    this.world.removeRigidBody(b);
+    this.boulder = null;
+    this.bodies[Limb.Chest].applyImpulse(mul(push, 0.7), true);
+    this.bodies[Limb.Pelvis].applyImpulse(mul(push, 0.3), true);
+    h.at = Busy.Follow;
+    h.t = 0;
+    h.from = { ...h.to };
+    this.flown = 30;
   }
 
   /** While he works at a wall, and as he goes through it, nothing of him but his feet pushes against anything: a knee or an elbow on it would throw him over. (What strikes him still does.) */
@@ -1236,6 +1389,7 @@ export class Giant {
 
   /** A ball has struck a part of him: its speed before the step and after it. What it goes on with: half, through what it takes off; next to nothing from stone that holds. */
   struck(part: number, before: V, now: V, mass: number, at: V): V {
+    if (this.flown > 0 && mass > GIANT_THROW.mass / 2) return before;
     const m = len(before) * mass, off = this.cracks[part] + m * 0.55 > HOLDS[part], thin = part !== Limb.Chest && part !== Limb.Pelvis, on = mul(before, off && thin ? 0.45 : thin ? 0.12 : 0.02), torn = this.torn;
     this.strike(part, mul(sub(before, on), mass), at, mul(sub(before, now), mass));
     if (this.torn === torn || !thin) return on;
@@ -1470,5 +1624,6 @@ export class Giant {
   /** He leaves the world. */
   free() {
     for (const b of this.bodies) this.world.removeRigidBody(b);
+    if (this.boulder) this.world.removeRigidBody(this.boulder);
   }
 }

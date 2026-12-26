@@ -239,3 +239,29 @@ export const GIANT_SWEEP = {
   lift: 1.5,
   crush: 0.5,
 } as const;
+
+/** He throws: a boulder out of the ground at his feet, heaved to his shoulder, swung over it. */
+export const GIANT_THROW = {
+  /** The boulder: the trebuchet's stone. */
+  radius: 0.56,
+  mass: 2000,
+  /** Ticks to bend for it, and to heave it to his shoulder. */
+  stoop: 70,
+  heave: 80,
+  /** From the order to the moment it leaves his hand (ticks): always the same. For so much of that he winds up, the rest is the swing. */
+  wind: 72,
+  back: 40,
+  /** ... and how long his arm swings on after it. */
+  follow: 46,
+  /** The most his arm gives a stone (m/s), and how far to a side of where he faces he can throw (rad). */
+  most: 24,
+  aside: 0.6,
+  /** Where the stone leaves him when all goes well, from the middle between his feet: to his right, up, on (m). */
+  from: [1.1, 8.6, 2.2],
+  /** ... and how fast his hand goes then (m/s, to his right, up, on); of what a blow or a stumble makes of that, so much goes into the throw. */
+  hand: [0, 2, 9],
+  feel: 0.35,
+  /** How hard his shoulder drives the arm in a throw, and the most it can (as GIANT_HANDS). */
+  stiff: 140,
+  strength: 7.0e5,
+} as const;
