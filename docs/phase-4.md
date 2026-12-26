@@ -47,7 +47,7 @@ Its seals (first, second, and the time for the third): magazine 6 and 3 shells, 
 - The war table is the overview drawn as a hand coloured map; orders, roads and repairs lie on it, and the household is a muster roll at its side.
 - The three seals lie under the order while you fight: wax while it is still yours to keep, a ring for one still to be done, struck once lost. On the pages each has what it is for pressed into it (`art.ts`).
 - A page is set in one unit (a nine hundredth of the screen's height), so it is whole on any screen without scrolling. It has one red block, the way on; a title page has its contents under that.
-- Each siege has an engraving of its own (`vignettes.ts`, cut by `engrave.ts`), on its order and on the map of its road (`roadMap.ts`). All of it is bare print until the castle is taken; then the colourist has been there. The map is a leaf turned over the picture.
+- Each siege has an engraving of its own (`vignettes.ts`, cut by `engrave.ts`), on its order and on the map of its road (`roadMap.ts`). All of it is bare print until the castle is taken; then the colourist has been there. The map is a leaf turned over the picture, and lays itself out by how many castles its road has (`lay`).
 - At the guns everything is chalk of one weight and three sizes of type, with a line under whatever fills (a gun loading, the gold, a count), and what has not changed for six seconds goes quiet.
 - The title turns slow plates of two AI castles at war.
 - A replay of a siege is shown in its own light and colours, with its order and seals at the top.
