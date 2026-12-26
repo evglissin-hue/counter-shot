@@ -79,7 +79,7 @@ function leaves(b: Mason) {
 // The Cairn
 
 /** A great stone takes two blows, and a blast gets half as far into it. */
-const ROCK = { material: "stone", look: "boulder", tough: 2, hard: 1.4 } as const;
+const ROCK = { material: "stone", look: "boulder", tough: 2, hard: 1.15 } as const;
 /** The heights of the layers of its walls (m): the heaviest at the foot. Five metres of them make the gate's height. */
 const LAYERS = [1.5, 1.5, 1, 1, 1, 1, 1];
 
@@ -154,10 +154,10 @@ function cairn(b: Mason) {
   for (const w of WALLS) battlements(-END, END, (a0, a1) => inWall(b, w, a0, a1, WALL_TOP, WALL_TOP + 0.7 + b.rng.next() * 0.5, 0.42, 1, { ...ROCK, tough: undefined, part: "merlon", course: WALL_COURSE }));
   leaves(b);
   for (const [x, z] of [[-T, -T], [T, -T], [-T, T], [T, T]] as const) {
-    ring(b, "tower", x, z, CAIRN_TOWER.ring, middle(CAIRN_TOWER), CAIRN_TOWER.count, 0.5, TOWER_TOP, () => ({ tough: 2, hard: 1.4 }));
+    ring(b, "tower", x, z, CAIRN_TOWER.ring, middle(CAIRN_TOWER), CAIRN_TOWER.count, 0.5, TOWER_TOP, () => ({ tough: 2, hard: 1.15 }));
     standing(b, x, z, TOWER_R - 0.34, 9, TOWER_TOP, TOWER_COURSE);
   }
-  ring(b, "keep", 0, KEEP_Z, CAIRN_KEEP.ring, middle(CAIRN_KEEP), CAIRN_KEEP.count, 0.5, KEEP_TOP, (y) => ({ tough: 2, hard: y < STOREYS[0] ? 3 : 2 }));
+  ring(b, "keep", 0, KEEP_Z, CAIRN_KEEP.ring, middle(CAIRN_KEEP), CAIRN_KEEP.count, 0.5, KEEP_TOP, (y) => ({ tough: 2, hard: y < STOREYS[0] ? 2 : 1.4 }));
   roundFloors(b, CAIRN_KEEP.rIn, 2);
   standing(b, 0, KEEP_Z, KEEP_HALF - 0.36, 12, KEEP_TOP, KEEP_COURSE, { hard: 2 });
 }
