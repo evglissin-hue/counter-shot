@@ -30,7 +30,7 @@ body.unlit #scene, body.turning #scene { opacity: 0; }
 .fp-sheet > * { flex: none; }
 
 /* A leaf is turned: the words come up out of the paper one after another, wet, and dry. */
-.fp-sheet > * { animation: dry 0.55s ease-out both; animation-delay: calc(var(--n, 0) * 0.045s); }
+.fp-sheet > * { animation: dry 0.55s ease-out backwards; animation-delay: calc(var(--n, 0) * 0.045s); }
 .fp-sheet > :nth-child(2) { --n: 1; }
 .fp-sheet > :nth-child(3) { --n: 2; }
 .fp-sheet > :nth-child(4) { --n: 3; }
@@ -40,14 +40,16 @@ body.unlit #scene, body.turning #scene { opacity: 0; }
 .front.still .fp-sheet > * { animation: none; }
 @keyframes dry { from { opacity: 0; filter: blur(2.5px); transform: translateY(calc(5 * var(--u))); } 45% { opacity: 1; } }
 /* The paint comes in where you pressed, and the words are under it. */
-.front.soaked, .front.turned { pointer-events: none; }
-.front.soaked *, .front.turned * { animation: none !important; }
+.front.soaked, .front.turned, .front.under { pointer-events: none; }
+.front.soaked *, .front.turned *, .front.under * { animation: none !important; }
 .front.soaked { animation: soak 0.5s ease-in both; }
 @keyframes soak { to { opacity: 0; filter: blur(3px); } }
 /* The map is a leaf of its own, hinged at the left of the screen: turned over the picture, and back. */
 .front.turned { z-index: 41; }
-.front.under { z-index: 39; pointer-events: none; }
+.front.under { z-index: 39; }
+.front.under .fp-map::after { display: none; }
 .front.turned .fp-map { animation: turn 0.42s cubic-bezier(0.5, 0, 0.8, 0.6) reverse both !important; }
+.front.turned .fp-map::after { animation: turn-shade 0.42s ease-in reverse both; }
 @keyframes turn { from { transform: perspective(2200px) rotateY(-90deg); } to { transform: perspective(2200px) rotateY(0deg); } }
 @keyframes turn-shade { from { opacity: 1; } to { opacity: 0; } }
 
@@ -198,8 +200,8 @@ body.unlit .fp-proof { opacity: 0.8; }
 .fp-blurb { margin-top: calc(9 * var(--u)) !important; font-style: italic; color: var(--press-dim); min-height: 2.84em; max-width: 29em; }
 
 /* ---- the road: a map, with its castles standing along it --------------------------------- */
-.fp-map { position: absolute; inset: 0; box-sizing: border-box; background: var(--grain, none), radial-gradient(120% 100% at 50% 40%, rgba(245, 237, 217, 0.975), rgba(236, 224, 196, 0.99)); display: flex; flex-direction: column; padding: calc(42 * var(--u) + var(--safe-t)) calc(clamp(26px, 4.2vw, 70px) + var(--safe-r)) calc(30 * var(--u) + var(--safe-b)) calc(clamp(26px, 4.2vw, 70px) + var(--safe-l)); transform-origin: 0 50%; animation: turn 0.55s cubic-bezier(0.25, 0.1, 0.25, 1) both; }
-.fp-map::after { content: ""; position: absolute; z-index: 2; inset: 0; background: linear-gradient(90deg, rgba(28, 22, 16, 0.1), rgba(28, 22, 16, 0.5)); pointer-events: none; animation: turn-shade 0.55s ease-out both; }
+.fp-map { position: absolute; inset: 0; box-sizing: border-box; background: var(--grain, none), radial-gradient(120% 100% at 50% 40%, rgba(245, 237, 217, 0.975), rgba(236, 224, 196, 0.99)); display: flex; flex-direction: column; padding: calc(42 * var(--u) + var(--safe-t)) calc(clamp(26px, 4.2vw, 70px) + var(--safe-r)) calc(30 * var(--u) + var(--safe-b)) calc(clamp(26px, 4.2vw, 70px) + var(--safe-l)); transform-origin: 0 50%; animation: turn 0.55s cubic-bezier(0.25, 0.1, 0.25, 1) backwards; }
+.fp-map::after { content: ""; position: absolute; z-index: 2; inset: 0; background: linear-gradient(90deg, rgba(28, 22, 16, 0.1), rgba(28, 22, 16, 0.5)); pointer-events: none; opacity: 0; animation: turn-shade 0.55s ease-out backwards; }
 @keyframes rise { from { opacity: 0; } }
 /* The neat line round the sheet. */
 .fp-map::before { content: ""; position: absolute; inset: calc(12px + var(--safe-t)) calc(12px + var(--safe-r)) calc(12px + var(--safe-b)) calc(12px + var(--safe-l)); border: 2.5px solid var(--press); box-shadow: inset 0 0 0 3px #f2e8d0, inset 0 0 0 4px var(--ink-1); opacity: 0.8; pointer-events: none; }
@@ -227,7 +229,7 @@ body.unlit .fp-proof { opacity: 0.8; }
 .map-road .trod { stroke-dasharray: none; stroke-width: 7.4; opacity: 1; }
 .map-road .bridge path:first-child { fill: #f2e9d2; }
 .map-road .bridge path:last-child { stroke: currentColor; stroke-width: 1.1; }
-.front .stop { --w: clamp(88px, 11.4vw, 172px); position: absolute; width: calc(var(--w) * 1.16); transform: translate(-50%, calc(var(--w) * -0.61)); display: flex; flex-direction: column; align-items: center; text-align: center; }
+.front .stop { --w: clamp(88px, 11.4vw, 232px); position: absolute; width: calc(var(--w) * 1.16); transform: translate(-50%, calc(var(--w) * -0.61)); display: flex; flex-direction: column; align-items: center; text-align: center; }
 .front .stop.over { flex-direction: column-reverse; transform: translate(-50%, calc(var(--w) * 0.122 - 100%)); }
 .front .stop:focus-visible { outline: none; }
 .stop-art { position: relative; width: var(--w); transition: transform 0.2s ease; }
@@ -249,7 +251,7 @@ body.unlit .fp-proof { opacity: 0.8; }
 
 /* ---- the pause: a slip of paper --------------------------------------------------------- */
 .fp-pause { display: grid; place-items: center; background: rgba(28, 22, 14, 0.42); }
-.fp-card { width: min(430px, calc(100vw - 40px)); box-sizing: border-box; max-height: calc(100dvh - 40px); overflow-y: auto; padding: calc(32 * var(--u)) 42px calc(36 * var(--u)); background: var(--grain, none), var(--paper); box-shadow: var(--slip), 0 26px 60px rgba(0, 0, 0, 0.45); animation: rise 0.18s ease both; }
+.fp-card { width: min(430px, calc(100vw - 40px)); box-sizing: border-box; max-height: calc(100dvh - 40px); overflow-y: auto; padding: calc(32 * var(--u)) 42px calc(36 * var(--u)); background: var(--grain, none), var(--paper); box-shadow: var(--slip), 0 26px 60px rgba(0, 0, 0, 0.45); animation: rise 0.18s ease backwards; }
 .fp-card h2 { font-size: max(34px, calc(50 * var(--u))); }
 .fp-card .fp-lord { margin-top: calc(6 * var(--u)) !important; }
 .fp-card .fp-story { margin-top: calc(6 * var(--u)) !important; }
