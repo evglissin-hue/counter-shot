@@ -53,6 +53,9 @@ import {
   type CastleLayout,
   type Emplacement,
   type FortName,
+  NATIONS,
+  type Nation,
+  type NationName,
   type MixName,
   type RepairKind,
   type RouteName,
@@ -181,6 +184,8 @@ export interface MatchOptions {
   pay?: boolean;
   /** 5.3: what each castle is built as (the enemy's, yours): the layout the match is made with must be of these (content layoutFor). Absent: two Squares. */
   forts?: [FortName, FortName];
+  /** 5.4: which nation each side is (the enemy, you): its companies, its prices, its giants (nationOptions arms its castle too). Absent: neither is of any. */
+  nations?: [NationName, NationName];
   /** Phase 5: gold is earned and spent (default). Without it nobody has any and nothing pays: the gunners' duel. What costs nothing (a gun put back on its mount) goes on. */
   gold?: boolean;
   /** The march: masonry already down when the match begins (ids, from ruinPieces). */
@@ -362,6 +367,8 @@ export class Match {
   /** M3: gold coming in (income, bounties, masonry, trick shots) and going out, and what is built and bought. */
   readonly economy: Economy;
   readonly estate: Estate;
+  /** 5.4: what nation each side is (null: none). */
+  readonly nations: readonly [Nation | null, Nation | null];
   /** 5.2: when wagons set out and what they bring (null: pay does not come by road). */
   readonly pay: PayRoads | null;
   private inputs = new Map<number, Array<{ team: Team; input: MatchInput }>>();
@@ -406,7 +413,8 @@ export class Match {
     this.economy = new Economy(this.world, this.gold, (emp) => this.owner[emp] ?? -1, opts.gold === false, pay && !opts.siege);
     this.pay = pay ? new PayRoads(this.world, this.economy, !opts.siege, opts.powder !== false) : null;
     if (opts.gold === false) this.gold[0] = this.gold[1] = 0;
-    this.estate = new Estate(this.world, this.economy, this.emplacements, (emp) => this.owner[emp] ?? -1);
+    this.nations = opts.nations ? [NATIONS[opts.nations[0]], NATIONS[opts.nations[1]]] : [null, null];
+    this.estate = new Estate(this.world, this.economy, this.emplacements, (emp) => this.owner[emp] ?? -1, this.nations);
     this.plan = opts.plan !== false;
     this.rotate = opts.rotate !== false;
     this.guns = this.emplacements.map((e) => {

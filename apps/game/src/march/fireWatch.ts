@@ -44,6 +44,12 @@ export class FireWatch {
 
   constructor(private layout: CastleLayout) {}
 
+  /** 5.3: other castles stand there now. */
+  setLayout(layout: CastleLayout) {
+    this.layout = layout;
+    this.reset();
+  }
+
   reset() {
     this.last.clear();
     this.ours = this.most = this.doused = 0;

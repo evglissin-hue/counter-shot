@@ -26,3 +26,4 @@ export * from "./wounds";
 export * from "./engines";
 export * from "./duel";
 export * from "./giants";
+export * from "./nations";

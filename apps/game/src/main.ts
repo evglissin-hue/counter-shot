@@ -17,8 +17,8 @@ import {
   HILL_SLOT,
   type Difficulty,
   BUILDING_KINDS,
-  buildLayout,
-  GAME_LAYOUT,
+  layoutFor,
+  type CastleLayout,
   KEEP_STOREYS,
   MATCH_EMPLACEMENTS,
   MID_Z,
@@ -110,6 +110,7 @@ import {
   shotsGone,
   updateImpactCam,
 } from "./impactCam";
+import { fortsOf } from "./fortsOf";
 import { BOY_STRIDE, EARN_STRIDE, type FromWorker, type MasonInfo, type MatchInfo, type MatchSetup, type Mode, type RegisterInfo, type StructureInfo, type ToWorker } from "./protocol";
 import { bearWhy, MarkChips, newestMark, SalvoKeys, salvoLine } from "./marks";
 import { Online, type OnlineStart } from "./online";
@@ -182,9 +183,10 @@ const send = (m: ToWorker) => {
 };
 const input = new Input(canvas);
 const sound = new Sound();
-const layout = buildLayout(1, GAME_LAYOUT);
+/** The castles that stand there: a siege or a match between nations may have others (raise). */
+let layout = layoutFor();
 /** 3.4: the keeps and towers of both castles (castle c's keep is c * 5), where they stand and what the owner calls them. */
-const STRUCTS = structureList(layout);
+let STRUCTS = structureList(layout);
 /** 3.4: the mason's eye on the page: the structures as last reported, what to show, the labels. */
 const eyeHud = new EyeHud(renderer, document.getElementById("eye-labels") as HTMLElement, (t, ms) => showNote(t, ms));
 // Quality pass: the picture settings (brightness, Gritty or Vivid), stored and given to the renderer before its first frame;
@@ -373,7 +375,9 @@ function choosePurse(line: PurseLine) {
 const timeline = new Timeline(layout);
 /** Track S1: what happened that was worth showing, and the player's book of feats (see moments.ts, feats.ts). */
 const moments = new Moments({
-  layout,
+  get layout() {
+    return layout;
+  },
   clock: () => clock(),
   me: () => ME,
   gun: (emp) => {
@@ -632,7 +636,7 @@ let ride: Ride | null = null;
  * after it comes down. One shot's tally is open at a time: firing again shows
  * the open one, so nothing is counted twice.
  */
-const everMoved = new Uint8Array(layout.stones.length);
+let everMoved = new Uint8Array(layout.stones.length);
 interface Tally {
   /** The shot and the gun (its match id) that fired it. */
   shot: number;
@@ -2918,6 +2922,19 @@ function masonryAtStart() {
   renderer.setRuins(begun.ruin);
   renderer.setGalleries(begun.galleries);
 }
+/** 5.3: the castles of the match about to begin, in place of the last ones: everything on the page that knows a stone by its number is told. */
+function raise(next: CastleLayout) {
+  if (next === layout) return;
+  layout = next;
+  STRUCTS = structureList(layout);
+  everMoved = new Uint8Array(layout.stones.length);
+  timeline.setLayout(layout);
+  player.setLayout();
+  soundscape.setLayout(layout);
+  fires.setLayout(layout);
+  moments.survey();
+  if (rendererReady) renderer.setLayout(layout, ALL_EMP);
+}
 /** Start (or restart) a mode: the worker builds a fresh world for it. Online, `net` says which castle is yours and the host's seed. */
 function startMode(m: Mode, net?: OnlineStart, replay?: ReplayFile, siegeId?: string, asDuel = false) {
   const first = mode === null;
@@ -2995,6 +3012,7 @@ function startMode(m: Mode, net?: OnlineStart, replay?: ReplayFile, siegeId?: st
     send({ t: "reset", gen, mode: m, seed, minions: MINIONS, setup, replay });
   }
   // M3: a match starts with its emplacements as built (empty slots empty); your guns are your castle's eight.
+  raise(layoutFor(fortsOf(m, setup, replay)));
   const built = siege ? siegeOptions(siege.rules, seed, layout) : m === "watch" && replay ? replay.setup.opts : duel ? duelOptions(seed) : null;
   // (The range is as it is. A match says which of its places are empty as soon as it runs.)
   (m === "practice" ? RANGE_EMPLACEMENTS : MATCH_EMPLACEMENTS).forEach((e, i) => Object.assign(ALL_EMP[i], e, { upgrade: undefined, empty: m === "practice" ? e.empty : undefined }, built?.emplacements?.[i] ?? {}));
@@ -5012,7 +5030,9 @@ $("end-back").addEventListener("click", () => endPage());
 
 const player = new ReplayPlayer(
   {
-    layout,
+    get layout() {
+      return layout;
+    },
     capture: () => renderer.capture(),
     apply: (k) => renderer.apply(k),
     clock: () => renderer.clock,

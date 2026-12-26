@@ -54,7 +54,7 @@ export class Soundscape {
   private shoutDebt = 0;
   private crowIn = 18 + Math.random() * 25;
   /** Gate leaves (centres), which are timber. */
-  private gates: Array<[number, number, number]>;
+  private gates: Array<[number, number, number]> = [];
   /** Which castle is yours and which the enemy's (set by match()). */
   private me = 1;
   private foe = 0;
@@ -85,10 +85,19 @@ export class Soundscape {
   /** The side of the stream each marching man was last seen on (+1 towards +z), to tell one crossing. */
   private sides = new Map<number, number>();
 
+  private layout!: CastleLayout;
+
   constructor(
     private sound: Sound,
-    private layout: CastleLayout,
+    layout: CastleLayout,
   ) {
+    this.setLayout(layout);
+  }
+
+  /** The castles that stand there (5.3: a match may bring others). */
+  setLayout(layout: CastleLayout) {
+    this.layout = layout;
+    this.keepsSet = false;
     this.gates = layout.stones.filter((s) => s.part === "gate").map((s) => [s.x, s.y, s.z]);
     for (const o of layout.organs ?? []) {
       const kind = ORGAN_KINDS[o.organ];

@@ -36,7 +36,7 @@ import {
 } from "@keepfall/content";
 import type { Rng } from "@keepfall/core";
 import { Order, PlotState, StaticState } from "@keepfall/sim";
-import { firstSlot, type Match, type MatchInput } from "@keepfall/rules";
+import { firstSlot, priceOf, type Match, type MatchInput } from "@keepfall/rules";
 import * as V from "./view";
 
 /** 3.3: the building kind number of a magazine, and the stock under which it buys powder. */
@@ -79,7 +79,8 @@ export class Steward {
     /** For tools: a plan to follow instead of the level's own. */
     plan?: AiStep[],
   ) {
-    this.plan = [...(plan ?? AI_PLANS[difficulty])]; // its own copy: a step that must wait can be put behind the next one
+    const own = m.nations[team]?.plans;
+    this.plan = [...(plan ?? (own && difficulty !== "tutor" ? own[difficulty] : AI_PLANS[difficulty]))]; // its own copy: a step that must wait can be put behind the next one
     // Its castle as it finds it (M5 audit: taking over a friend's castle mid-match, it assumed Advance and every repair on).
     this.order = m.army.order[team] as Order;
     this.repairs = { ...m.repairs[team] };
@@ -148,7 +149,7 @@ export class Steward {
         if (s.state !== PlotState.Ruined || s.kind !== kind) continue;
         if (kind === MAGAZINE && this.hasMagazine()) continue; // a team holds one: a ruin beside it stays a ruin
         const k = BUILDING_KINDS[kind];
-        if (this.gold >= Math.round(BUILDINGS[k].cost * BUILDING_REBUILD)) {
+        if (this.gold >= Math.round(priceOf(this.m.nations[team], k) * BUILDING_REBUILD)) {
           this.send(tick, { kind: "build", plot: p, building: k });
           if (kind === MAGAZINE) this.magAskedAt = Math.max(this.magAskedAt, tick);
         }
@@ -300,7 +301,7 @@ export class Steward {
 
   /** Gold a step costs now, or -1 while it cannot be done yet. */
   private cost(s: AiStep): number {
-    if (s.kind === "build") return BUILDINGS[s.building].cost;
+    if (s.kind === "build") return priceOf(this.m.nations[this.team], s.building);
     if (s.kind === "buy") return WEAPON_COST[s.weapon];
     return this.m.estate.foundry(this.team) ? UPGRADES[s.upgrade].cost : -1;
   }

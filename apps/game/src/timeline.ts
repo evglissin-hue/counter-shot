@@ -99,7 +99,7 @@ export class Timeline {
   private prevProj = new Float32Array(MAX_BALLS * PROJECTILE_STRIDE);
   private prevCount = 0;
   /** Per stone: position and rotation as of the last applied frame (x, y, z, qx, qy, qz, qw). */
-  private stoneNow: Float32Array;
+  private stoneNow!: Float32Array;
   private nextIndex = new Map<number, number>();
   /** No frame applied since the last reset: the clock jumps to the first frames instead of easing. */
   private fresh = true;
@@ -121,10 +121,17 @@ export class Timeline {
   readonly wagonBits = new Moving(96, BIT_STRIDE, [2, 3, 4], 5, -1, 1);
   readonly oxen = new Moving(24, OX_STRIDE, [1, 2, 3, 5], -1, 4);
   /** Loose stones to draw between frames now (STONE_STRIDE each). */
-  readonly stones: Float32Array;
+  stones!: Float32Array;
   stoneCount = 0;
+  private layout!: CastleLayout;
 
-  constructor(private layout: CastleLayout) {
+  constructor(layout: CastleLayout) {
+    this.setLayout(layout);
+  }
+
+  /** Other castles stand there now (5.3): forget everything about the old ones. */
+  setLayout(layout: CastleLayout) {
+    this.layout = layout;
     this.stoneNow = new Float32Array(layout.stones.length * 7);
     this.stones = new Float32Array(layout.stones.length * STONE_STRIDE);
     this.reset();
