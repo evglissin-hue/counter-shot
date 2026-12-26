@@ -103,7 +103,7 @@ export class Siege {
     readonly rules: SiegeRules,
   ) {
     const g = rules.goal;
-    this.need = "count" in g ? g.count : g.kind === "hold" ? g.seconds : 1;
+    this.need = "count" in g ? g.count : g.kind === "hold" || g.kind === "hill" ? g.seconds : 1;
     this.gateLeaves = m.world.castle.layout.stones.filter((s) => s.castle === 1 && s.part === "gate").map((s) => s.id);
     this.theirGate = m.world.castle.layout.stones.filter((s) => s.castle === 0 && s.part === "gate").map((s) => s.id);
     this.waves = [...rules.waves].sort((a, b) => a.at - b.at);
@@ -202,6 +202,13 @@ export class Siege {
         won = this.done >= g.count;
         // Too many have come home for what is still to come to be enough.
         spent = W.at.length - n.home[W.castle] < g.count;
+        break;
+      }
+      case "hill": {
+        const holder = w.hills?.status(1).holder ?? -1;
+        this.done = Math.min(g.seconds, Math.floor(tick / 60));
+        spent = holder === 0;
+        won = tick >= g.seconds * 60 && holder === 1;
         break;
       }
       default:

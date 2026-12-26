@@ -3659,7 +3659,7 @@ function onMatch(info: MatchInfo) {
     // The bell of a duel: three strokes.
     if (duel && r.reason === "time") for (let k = 0; k < 3; k++) sound.bell(147, 0.55, k * 1.3);
     if (duel && r.winner !== -1 && r.reason !== "surrender") voice.say(r.winner === ME ? (r.reason === "time" ? "That is the bell, and ours is still the better castle." : "Down it comes! That is the match, captain.") : r.reason === "time" ? "The bell. Theirs by a nose." : "That was our banner, captain. Well. It was old.", { prio: 3, tone: r.winner === ME ? "good" : "bad", key: "won", ms: 5200 });
-    if (r.winner === ME && siege) voice.say(siege.rules.goal.kind === "hold" ? "That is the bell. They are going home." : r.reason === "storm" ? "The yard is ours!" : r.reason === "keep" ? "Down it comes!" : "That is that. Well shot, captain.", { prio: 3, tone: "good", key: "won", ms: 5200 });
+    if (r.winner === ME && siege) voice.say(siege.rules.goal.kind === "hold" || siege.rules.goal.kind === "hill" ? "That is the bell. They are going home." : r.reason === "storm" ? "The yard is ours!" : r.reason === "keep" ? "Down it comes!" : "That is that. Well shot, captain.", { prio: 3, tone: "good", key: "won", ms: 5200 });
     if ((mode === "versus" || mode === "guided" || mode === "siege") && r.winner !== -1 && (r.reason === "keep" || r.reason === "storm")) {
       endFlow = { tick: r.tick, at: clock(), clip: null };
       showNote("The last blow", 6000);
@@ -6180,7 +6180,7 @@ function stageFrame(now: number, _dt: number, blocked: boolean) {
     on: on || (looking && !front.page && !blocked) || (mode !== null && mode !== "show" && mode !== "watch" && !front.page && (estate.wheelOpen || endFlow !== null || !!info?.result) && !!$("end").hidden && !!$("menu").hidden),
     view: looking ? "sight" : view,
     order: dressed ? dressed.order : duel ? "The first banner down has lost" : mode === "practice" ? "The range" : "",
-    goal: !st || !goal ? null : goal.kind === "towers" || goal.kind === "guns" || goal.kind === "wagons" ? { kind: "pips", done: st.done, need: st.need } : goal.kind === "hold" ? { kind: "clock", left: Math.max(0, st.need - tick / 60), share: Math.min(1, tick / 60 / st.need) } : goal.kind === "burn" || goal.kind === "kills" ? { kind: "share", done: Math.min(st.done, st.need), need: st.need, of: goal.kind === "burn" ? "fire" : "men", going: goal.kind === "burn" ? fires.burning[FOE] : 0 } : null,
+    goal: !st || !goal ? null : goal.kind === "towers" || goal.kind === "guns" || goal.kind === "wagons" ? { kind: "pips", done: st.done, need: st.need } : goal.kind === "hold" || goal.kind === "hill" ? { kind: "clock", left: Math.max(0, st.need - tick / 60), share: Math.min(1, tick / 60 / st.need) } : goal.kind === "burn" || goal.kind === "kills" ? { kind: "share", done: Math.min(st.done, st.need), need: st.need, of: goal.kind === "burn" ? "fire" : "men", going: goal.kind === "burn" ? fires.burning[FOE] : 0 } : null,
     keeps: keepsOn ? [{ floors: keepsShown[ME], sound: floorShown[ME], name: "Ours" }, { floors: keepsShown[FOE], sound: floorShown[FOE], name: "Theirs" }] : null,
     // (A duel's runs down to the bell.)
     clock: duel ? clockText(Math.ceil(bellIn(info?.result ? info.result.tick : tick)) * 60) : clockText(info?.result ? info.result.tick : tick),

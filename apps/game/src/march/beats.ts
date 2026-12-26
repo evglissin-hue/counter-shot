@@ -142,15 +142,13 @@ export const BEATS: Record<string, Beat[]> = {
     { id: "p-last", when: (c) => c.info.road?.home[c.foe] === 2, prio: 3, tone: "bad", say: "Two of them home. We need every one that is left, captain." },
   ],
   seat: [
-    { id: "hello", when: (c) => c.t > 0.6, prio: 2, ms: 6500, say: "Mind the edge. From up here we see her castle from the side, and her gunners cannot see us." },
-    { id: "h-foot", when: (c) => c.t > 9 && c.shots < 3, prio: 1, say: "Two towers on this side of it. The feet, captain, as always." },
-    { id: "h-come", when: (c) => c.t > 24, prio: 2, say: "Here come the first of them, over the bridge and up the hill. The lads will hold the top." },
-    { id: "h-ours", when: (c) => c.t > 44, prio: 1, tone: "good", say: "Six more of ours are on the road behind us." },
-    { id: "one", when: (c) => done(c) === 1, prio: 3, tone: "good", say: "One down. She will have felt that through the bench." },
-    { id: "h-path", when: (c) => c.t > 104, prio: 1, say: "A ball down the path does wonders, if you have one to spare." },
-    { id: "h-many", when: (c) => c.t > 200, prio: 2, say: "That is everybody she has. After these there is only her to come up." },
-    { id: "h-back", when: (c) => c.info.road?.hills?.[c.me].holder === c.foe, prio: 2, say: "They have the hill. There is a gun on our own wall yet, and her towers have not moved." },
-    ...RANGING,
+    { id: "hello", when: (c) => c.t > 0.6, prio: 2, ms: 6500, say: "Mind the edge. That is her road over there, and those are her people, coming to complain." },
+    { id: "h-road", when: (c) => c.t > 10, prio: 1, ms: 6500, say: "Two abreast, and straight at us. Get them on the road, captain. On the hill it is pikes." },
+    { id: "h-pay", when: (c) => c.t > 22, prio: 1, say: "And that is her pay, down on the left of it. You can not see that from the castle half so well." },
+    { id: "h-ours", when: (c) => c.t > 40, prio: 1, tone: "good", say: "More of ours are on the road behind us. Whoever is missing up here, they will make up." },
+    { id: "h-low", when: (c) => c.t > 58, prio: 1, say: "Under the crest she will not point low enough. That part of it is the lads' affair." },
+    { id: "h-many", when: (c) => c.t > 104, prio: 2, say: "Two dozen, one lot behind the other. She is quite upset." },
+    { id: "bell", when: (c) => !!siege(c) && siege(c)!.need - done(c) <= 30 && siege(c)!.need - done(c) > 0, prio: 2, say: "Half a minute to the bell." },
   ],
   daily: [
     // One of these each day, in turn.
