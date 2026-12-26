@@ -17,9 +17,10 @@
 // Deterministic: Rapier's own arithmetic, and + - * / with core's sine and
 // square root. What the engine reports is used in the engine's own order.
 
-import { GIANT_CRASH, GIANT_GAIT, GIANT_HANDS, GIANT_HURT, GIANT_JOINTS, GIANT_PARTS, GIANT_POISE, Joints, Limb } from "@keepfall/content";
+import { GIANT_CRASH, GIANT_GAIT, GIANT_HANDS, GIANT_HURT, GIANT_JOINTS, GIANT_PARTS, GIANT_POISE, GIANT_SWEEP, Joints, Limb } from "@keepfall/content";
 import { DPI, dcos, dsin, dsqrt } from "@keepfall/core";
 import type { CastleSim, Rapier } from "./castleSim";
+import { Cause, MinionState, type Minions } from "./minions";
 
 type World = InstanceType<Rapier["World"]>;
 type Body = ReturnType<World["createRigidBody"]>;
@@ -506,8 +507,9 @@ export class Giant {
     // A point on the way is done with when he is near it, or nearer the next one than it is. (Before a wall he is to take down he stops.)
     const passes = this.route.length > 0 && !this.job;
     while (passes && this.route.length && (away(this.goal, c.x, c.z) < 3 || away(this.route[0], c.x, c.z) < away(this.route[0], this.goal.x, this.goal.z))) this.goal = this.route.shift()!;
-    const d = away(this.goal, c.x, c.z);
-    if (d > (this.slim > 0 && !this.walking ? 0.7 * GIANT_HANDS.stands : 0.7)) {
+    // (At work, with a stone at arm's length, his middle strays: what counts then is where his feet stand.)
+    const at = this.slim > 0 && !this.walking ? mix(this.p[Limb.FootL], this.p[Limb.FootR], 0.5) : c, d = away(this.goal, at.x, at.z);
+    if (d > 0.7) {
       to.far = d + (passes ? 10 : 0);
       to.see = d;
       to.off = wrap(yawTo(this.goal.x - c.x, this.goal.z - c.z) - this.heading);
@@ -1071,11 +1073,11 @@ export class Giant {
         h.from = { ...h.to };
       } else {
         // Out to the side and round behind him.
-        const k = clamp(h.t / H.swing, 0, 1), sh = this.shoulder(i), side = add(sh, add(mul(l, 2.6), add(mul(f, 0.2), vec(0, 2.2, 0)))), behind = add(sh, add(mul(l, 1.4), add(mul(f, -2.8), vec(0, -0.8, 0))));
+        const k = clamp(h.t / H.swing, 0, 1), sh = this.shoulder(i), side = add(sh, add(mul(l, 2.6), add(mul(f, 0.2), vec(0, 2.2, 0)))), behind = add(sh, add(mul(l, 2), add(mul(f, -2), vec(0, 0.2, 0))));
         h.to = mix(mix(h.from, side, k), mix(side, behind, k), k);
         // (Not before it is clear of the wall: the two would burst apart.)
         if (h.stone && dot(sub(hand, sh), f) < -H.away) this.letGo(i, false);
-        if (h.t >= H.swing && (!h.stone || h.t > H.swing * 3)) this.letGo(i);
+        if (!h.stone || h.t > H.swing * 3) this.letGo(i);
       }
     }
     if (this.slim > 0 && --this.slim === 0) this.arms(true);
@@ -1310,6 +1312,11 @@ export class Giant {
     // At rest on whatever it came down on, that is how the ground lies there.
     if (this.firm[i] && w.x * w.x + w.z * w.z < 0.09) this.lies[i] = unit(mix(this.lies[i], turned(b.rotation(), UP), 0.06));
     const stands = !this.walking || (i === this.stance && this.phase < 0.5);
+    // (Standing, a foot that was drawn off the ground takes hold again as soon as its leg has some slack.)
+    if (this.spent[i] && !this.walking) {
+      const P = this.bodies[Limb.Pelvis], d = sub(add(P.translation(), turned(P.rotation(), vec(i ? -HIP.x : HIP.x, HIP.y, HIP.z))), sub(b.translation(), turned(b.rotation(), FOOT_AT)));
+      this.spent[i] = dot(d, d) > LEG * LEG;
+    }
     if (stands && firm && !loose && !this.spent[i] && this.numb[i] <= 0) this.plant(i, under);
   }
 
@@ -1380,14 +1387,48 @@ export class Giant {
     if (any) castle.supportNow();
   }
 
+  /**
+   * Men too near him, after the step: what moves of him sweeps them off their feet, and what comes down on them treads on them. He
+   * does not so much as notice. Which men he got.
+   */
+  sweep(men: Minions, tick: number): number[] {
+    const S = GIANT_SWEEP, got: number[] = [], c = this.middle, reach = this.mode === GiantMode.Dead ? S.far : S.near;
+    if (this.mode === GiantMode.Still) return got;
+    for (const m of men.list) {
+      if (m.state !== MinionState.Upright || (m.x - c.x) * (m.x - c.x) + (m.z - c.z) * (m.z - c.z) > reach * reach) continue;
+      let by = -1, most = S.speed * S.speed;
+      for (let i = 0; i < N; i++) {
+        const v = this.bodies[i].linvel(), fast = dot(v, v);
+        if (fast < most) continue;
+        // How far the man's middle line is from this part, seen from the part.
+        const p = this.bodies[i].translation(), d = GIANT_PARTS[i], [hx, hy, hz] = d.box ?? [d.round![1], d.round![0] + d.round![1], d.round![1]];
+        const e = turned(conj(this.bodies[i].rotation()), vec(m.x - p.x, clamp(p.y, m.y + 0.3, m.y + 1.45) - p.y, m.z - p.z)), out = vec(past(abs(e.x) - hx), past(abs(e.y) - hy), past(abs(e.z) - hz));
+        if (dot(out, out) > S.touch * S.touch) continue;
+        by = i;
+        most = fast;
+      }
+      if (by < 0) continue;
+      const v = this.bodies[by].linvel(), p = this.bodies[by].translation(), trodden = v.y < -S.speed && p.y > m.y;
+      men.knock({ minion: m.id, vx: v.x * S.share, vy: trodden ? v.y : v.y * S.share + S.lift, vz: v.z * S.share, px: p.x, py: p.y, pz: p.z, extra: 0.6, cause: Cause.Masonry, wound: trodden ? { by: "burst", near: S.crush } : undefined }, tick);
+      got.push(m.id);
+    }
+    return got;
+  }
+
   // ---- For the hash and the page ----
 
   hashInto(out: number[]) {
-    out.push(this.mode, this.since, this.heading, this.stance, this.phase, this.rate, this.walking ? 1 : 0, this.stride, this.veer, this.drive, this.care, this.base, this.fright, this.torn, this.knee, this.hurt[0] ? 1 : 0, this.hurt[1] ? 1 : 0, this.numb[0], this.numb[1], this.lost, this.rest, ...this.grip, ...this.cracks);
-    for (const h of [this.from, this.to]) out.push(h.x, h.y, h.z, h.yaw);
+    const yes = (b: boolean) => (b ? 1 : 0);
+    out.push(this.mode, this.since, this.heading, this.stance, this.phase, this.rate, yes(this.walking), this.steps, this.stride, this.veer, this.drive, this.care, this.base, this.lift, this.rough, this.fright, this.torn, this.mass, this.knee, this.lost, this.rest, this.bent, this.slim, this.pulled, this.broke);
+    out.push(...this.grip, ...this.numb, ...this.footYaw, ...this.hurt.map(yes), ...this.firm.map(yes), ...this.spent.map(yes), ...this.cracks);
+    for (const h of [this.from, this.to]) out.push(h.x, h.y, h.z, h.yaw, h.up.x, h.up.z);
+    for (const s of this.planted) out.push(s ? s.t : -1);
+    for (const h of this.hands) out.push(h.at, h.t, h.id, h.to.x, h.to.y, h.to.z);
+    if (this.goal) out.push(this.goal.x, this.goal.z, this.route.length);
+    if (this.job) out.push(this.job.x, this.job.z, this.job.yaw);
     for (const b of this.bodies) {
-      const p = b.translation(), q = b.rotation(), v = b.linvel();
-      out.push(p.x, p.y, p.z, q.x, q.y, q.z, q.w, v.x, v.y, v.z);
+      const p = b.translation(), q = b.rotation(), v = b.linvel(), w = b.angvel();
+      out.push(p.x, p.y, p.z, q.x, q.y, q.z, q.w, v.x, v.y, v.z, w.x, w.y, w.z);
     }
   }
 

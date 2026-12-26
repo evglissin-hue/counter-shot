@@ -203,11 +203,11 @@ export const GIANT_HANDS = {
   half: 2.1,
   sill: 0.9,
   /** Ticks to reach for a piece, to lift it out and to swing it round behind him; how far behind his shoulder he lets it go (m); and how long the other hand waits. */
-  reach: 58,
-  lift: 30,
-  swing: 80,
-  away: 1.2,
-  turn: 84,
+  reach: 52,
+  lift: 26,
+  swing: 70,
+  away: 0.8,
+  turn: 76,
   /** How many of its neighbours come loose with the piece he pulls out, and how fast he shoves them in over the wall (m/s). */
   tears: 2,
   shove: 5,
@@ -222,4 +222,18 @@ export const GIANT_HANDS = {
   /** How hard a shoulder at work turns the arm to where it should be (its turn, squared; rad a second), and the most it can (N m). */
   stiff: 45,
   strength: 4.5e5,
+} as const;
+
+/** Men in his way. */
+export const GIANT_SWEEP = {
+  /** What of him goes slower than this (m/s) hurts nobody, and how near it must come to a man's middle line (m). */
+  speed: 0.8,
+  touch: 0.35,
+  /** Only men this near his middle are looked at (m): on his feet, and as he falls. */
+  near: 6,
+  far: 9,
+  /** What of its speed a man takes over, how fast he is lifted besides (m/s), and how badly one is hurt who is trodden on (as a burst: 0 to 1). */
+  share: 0.9,
+  lift: 1.5,
+  crush: 0.5,
 } as const;
