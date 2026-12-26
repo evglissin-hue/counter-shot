@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import RD from "@dimforge/rapier3d-deterministic-compat";
-import { buildLayout, GAME_LAYOUT, HILL_SLOT, hillAt, Load, marchSiege, MATCH, MID_Z, PAY, type SiegeRules } from "@keepfall/content";
+import { buildLayout, GAME_LAYOUT, HILL_SLOT, hillAt, Load, marchSiege, MATCH, MID_Z, PAY, payLines, type SiegeRules } from "@keepfall/content";
 import { CartState, solveAim, Spin, type Rapier } from "@keepfall/sim";
 import { duelOptions, GUIDED_OPTIONS, Match, siegeOptions, Team } from "@keepfall/rules";
 
@@ -95,14 +95,27 @@ test("the pay wagon: once too many are home it is lost", () => {
   m.free();
 });
 
-test("the high seat: your men and your gun are on the hill from the start, and it reaches her towers", () => {
-  const m = siege("seat", { waves: [] });
-  const H = m.world.hills!;
+test("the high seat: your men and your gun are on the hill from the start, and still being there at the bell wins it", () => {
+  const m = siege("seat", { waves: [], goal: { kind: "hill", seconds: 4 } }), H = m.world.hills!;
   for (let i = 0; i < 30; i++) m.step();
   assert.ok(H.ready(HILL_SLOT));
-  assert.equal(m.world.wagons, null, "nobody is paid here");
-  const e = m.emplacements[HILL_SLOT];
-  assert.ok(solveAim(e, -14, 6, -14) && solveAim(e, -14, 6, 14), "both towers on that side");
-  assert.ok(Math.abs(e.z - MID_Z) > 15);
+  assert.equal(H.status(1).holder, 1);
+  assert.ok(Math.abs(m.emplacements[HILL_SLOT].z - MID_Z) > 15);
+  // What it is up there for: her pay road and her bridge lie open below it.
+  const road = payLines(0).home, k = 2 * Math.floor(road.length / 6), x = road[k], z = road[k + 1];
+  assert.ok(solveAim(m.emplacements[HILL_SLOT], x, m.world.terrain.heightAt(x, z) + 0.9, z), "her pay road");
+  assert.equal(m.result, null);
+  for (let i = 0; i < 60 * 5 && !m.result; i++) m.step();
+  assert.deepEqual([m.result?.winner, m.result?.reason], [Team.Player, "goal"]);
+  assert.equal(m.tick, 4 * 60);
+  m.free();
+});
+
+test("the high seat: nobody up there, and the first of her companies to come by has the hill and the siege", () => {
+  const m = siege("seat", { hills: [false, false], garrison: [4, 0], gunnery: [false, false], waves: [{ at: 0, team: 0, route: "right", units: Array.from({ length: 8 }, () => "pikeman" as const), file: 2 }], goal: { kind: "hill", seconds: 170 } });
+  for (let i = 0; i < 60 * 170 && !m.result; i++) m.step();
+  assert.deepEqual([m.result?.winner, m.result?.reason], [Team.Enemy, "goal"]);
+  assert.ok(m.tick < 120 * 60, `taken at ${(m.tick / 60).toFixed(0)} s`);
+  assert.equal(m.world.hills!.status(1).holder, 0);
   m.free();
 });
