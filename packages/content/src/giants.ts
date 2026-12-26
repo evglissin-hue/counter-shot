@@ -219,6 +219,8 @@ export const GIANT_CRASH = {
 export const GIANT_HANDS = {
   /** How far from the wall's face he stands (his middle, m), how wide a way he makes (to each side of him, m), and how much of it he leaves standing: he steps over that. */
   stand: 1.8,
+  /** ... and how far back he steps to get from one such place to the next (m). */
+  round: 4.5,
   half: 2.1,
   sill: 0.9,
   /** The highest he takes hold of (its top, m): of a keep he takes the foot away. */

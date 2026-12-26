@@ -295,7 +295,7 @@ export class Giant {
 
   // His hands.
   /** The wall he takes apart: a point on its face, and the way through it (null: he has nothing to do with his hands). */
-  job: { x: number; z: number; yaw: number } | null = null;
+  job: { x: number; z: number; yaw: number; stand: Point } | null = null;
   readonly hands: Hand[] = [0, 1].map(() => ({ at: Busy.Free, t: 0, id: -1, joint: null, stone: null, groups: 0, from: vec(0, 0, 0), to: vec(0, 0, 0), spin: vec(0, 0, 0), drive: vec(0, 0, 0) }));
   /** How many pieces he has pulled out. */
   pulled = 0;
@@ -565,8 +565,8 @@ export class Giant {
     if (!this.goal) return false;
     const away = (p: Point, x: number, z: number) => dsqrt((p.x - x) * (p.x - x) + (p.z - z) * (p.z - z));
     // A point on the way is done with when he is near it, or nearer the next one than it is. (Before a wall he is to take down he stops.)
-    const passes = this.route.length > 0 && !this.job;
-    while (passes && this.route.length && (away(this.goal, c.x, c.z) < 3 || away(this.route[0], c.x, c.z) < away(this.route[0], this.goal.x, this.goal.z))) this.goal = this.route.shift()!;
+    const stops = this.job?.stand ?? null, passes = this.route.length > 0 && this.goal !== stops;
+    while (this.route.length && this.goal !== stops && (away(this.goal, c.x, c.z) < 3 || away(this.route[0], c.x, c.z) < away(this.route[0], this.goal.x, this.goal.z))) this.goal = this.route.shift()!;
     // (At work, with a stone at arm's length, his middle strays: what counts then is where his feet stand.)
     const at = this.slim > 0 && !this.walking ? mix(this.p[Limb.FootL], this.p[Limb.FootR], 0.5) : c, d = away(this.goal, at.x, at.z);
     const off = wrap(yawTo(this.goal.x - c.x, this.goal.z - c.z) - this.heading);
@@ -1074,9 +1074,12 @@ export class Giant {
 
   /** Take apart the wall whose face is at this point, going through it this way; then go on by way of these points. */
   breach(x: number, z: number, yaw: number, on: readonly Point[] = []) {
-    const f = front(yaw);
-    this.job = { x, z, yaw };
-    this.walk([{ x: x - f.x * GIANT_HANDS.stand, z: z - f.z * GIANT_HANDS.stand, yaw }, ...on]);
+    const f = front(yaw), stand: Point = { x: x - f.x * GIANT_HANDS.stand, z: z - f.z * GIANT_HANDS.stand, yaw }, c = this.bodies[Limb.Pelvis].translation(), way = [stand, ...on];
+    // (From one place at a wall to another he steps back first, or he would walk into the hole he has made.)
+    const deep = (c.x - stand.x) * f.x + (c.z - stand.z) * f.z, aside = dsqrt(past((c.x - stand.x) * (c.x - stand.x) + (c.z - stand.z) * (c.z - stand.z) - deep * deep));
+    if (deep > -2.5 && aside > 1.5) way.unshift({ x: (c.x + stand.x) / 2 - f.x * GIANT_HANDS.round, z: (c.z + stand.z) / 2 - f.z * GIANT_HANDS.round });
+    this.walk(way);
+    this.job = { x, z, yaw, stand };
   }
 
   private shoulder(i: number): V {
@@ -1206,7 +1209,7 @@ export class Giant {
   private work(): number {
     const W = this.job, castle = this.castle, H = GIANT_HANDS;
     let low = 9;
-    if (W && castle && this.mode === GiantMode.Up && !this.walking && this.goal && (this.goal.x - this.middle.x) * (this.goal.x - this.middle.x) + (this.goal.z - this.middle.z) * (this.goal.z - this.middle.z) < 1 && abs(wrap(W.yaw - this.heading)) < 0.25) {
+    if (W && castle && this.mode === GiantMode.Up && !this.walking && this.goal && this.goal === W.stand && (this.goal.x - this.middle.x) * (this.goal.x - this.middle.x) + (this.goal.z - this.middle.z) * (this.goal.z - this.middle.z) < 1 && abs(wrap(W.yaw - this.heading)) < 0.25) {
       if (this.slim <= 0) this.slip(true);
       this.slim = GIANT_HANDS.slim;
       for (const i of [0, 1]) {
