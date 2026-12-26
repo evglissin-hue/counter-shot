@@ -681,14 +681,16 @@ export function makeMountainMaterial(style: StylePreset, sky: Sky): THREE.MeshSt
   const toFrag: N = wp.sub(cameraPosition);
   const dist: N = toFrag.length();
   const dir: N = normalize(vec3(toFrag.x, max(toFrag.y, 0.0).mul(0.2).add(dist.mul(0.012)), toFrag.z));
-  const haze: N = mix(sky.hazeColor(dir), sky.skyColor(dir, false), smoothstep(2600.0, 3700.0, dist).mul(0.6).add(0.2));
+  // In rain the clear sky behind them is shut by cloud: they take none of its colour, and lie in the cloud's shade.
+  const shut: N = float(1).sub(WEATHER.wet);
+  const haze: N = mix(sky.hazeColor(dir), sky.skyColor(dir, false), smoothstep(2600.0, 3700.0, dist).mul(0.6).add(0.2).mul(shut)).mul(shut.mul(0.45).add(0.55));
   // Each ridge is a step paler than the one before it, and its foot is lost in the haze between them.
   const k: N = clamp(float(style.mountainHaze).sub(0.12).add(smoothstep(2100.0, 3700.0, dist).mul(0.2)).add(float(1).sub(smoothstep(40.0, 330.0, y)).mul(0.12)), 0.0, 0.95);
   // So far off one step of the depth map is wider than a pixel, and the shade in corners (post.ts) would draw every step as a
   // line across a slope. It is told that all of this faces the eye, where a step casts none.
   (mat as THREE.Material & { mrtNode: N }).mrtNode = mrt({ output, normal: vec4(0.5, 0.5, 1, 1) });
   mat.emissiveNode = haze.mul(k);
-  mat.colorNode = mix(color(style.mountain), color(top), snow).mul(float(1).sub(k));
+  mat.colorNode = mix(color(style.mountain), color(top), snow).mul(float(1).sub(k)).mul(shut.mul(0.6).add(0.4));
   return mat;
 }
 
