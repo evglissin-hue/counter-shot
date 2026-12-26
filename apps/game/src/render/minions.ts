@@ -51,7 +51,6 @@ import type { N } from "./tslUtils";
 const MAX_FIGURES = 640;
 /** The sim's parts of a body. */
 const NPARTS = MINION_PARTS.length;
-const TORSO = 1;
 const MAX_PIKES = 400;
 /** Stumps drawn at once (two for every joint broken). */
 const MAX_STUMPS = 1200;
@@ -81,8 +80,6 @@ const _p = new THREE.Vector3();
 const _a = new THREE.Vector3();
 const _b = new THREE.Vector3();
 const _d = new THREE.Vector3();
-const _s = new THREE.Vector3();
-const _c = new THREE.Color();
 
 /** Write a matrix from position, rotation (unit quaternion) and scale at instance k. */
 function writeMat(a: Float32Array, k: number, px: number, py: number, pz: number, x: number, y: number, z: number, w: number, sx: number, sy: number, sz: number) {
