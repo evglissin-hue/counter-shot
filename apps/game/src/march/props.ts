@@ -70,7 +70,7 @@ export function rock(b: Burin, c: Pt, w: number, h: number, turn = 0): void {
 }
 
 /** How a giant stands: his joints in metres from the ground between his feet, x to the right and y up. An arm: elbow and hand. A leg: knee and foot. The far one of each first. */
-export interface Stance {
+interface Stance {
   arms: readonly [readonly [Pt, Pt], readonly [Pt, Pt]];
   legs: readonly [readonly [Pt, Pt], readonly [Pt, Pt]];
   /** How far he leans (radians, to the right), and which way he looks (-1 to 1). */
