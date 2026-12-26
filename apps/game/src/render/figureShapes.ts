@@ -570,10 +570,14 @@ export function figureShape(b: Build, d: Detail): FigureShape {
   );
 
   // --- skirts: a coat's, parted in front, in pleats (to the knee and lined, on a gentleman); a doublet's short ones; a tunic's, closed all round
-  const skirt = (feature: number, list: Array<[number, number, number]>, gap: number[], trim: Paint, lining = of(SLOT.coat, 0.3)) => {
+  const skirt = (feature: number, list: Array<[number, number, number]>, gap: number[], trim: Paint, lining = of(SLOT.coat, 0.3), vent: number[] = []) => {
     const n = pick(6, 10, 20), last = list.length - 1;
     const rings = list.map(([y, x, z], i) => ({ y, x: x * G, z: z * G, sq: 0.94, p: i === last - 1 && some ? trim : of(SLOT.coat, mix(0.98, 0.84, i / last)) }));
-    const s = drape(rings, n, (i) => gap[i], (i) => Math.PI * 2 - gap[i], lining, close ? (band, k) => (band === last - 1 ? null : of(SLOT.coat, (k % 2 ? 0.8 : 1.04) * mix(1, 0.9, band / last))) : undefined);
+    const pleat = close ? (band: number, k: number) => (band === last - 1 ? null : of(SLOT.coat, (k % 2 ? 0.8 : 1.04) * mix(1, 0.9, band / last))) : undefined;
+    // (A coat for riding is cut open behind as well: two halves, a little apart.)
+    const s = vent.length
+      ? join(drape(rings, n / 2, (i) => gap[i], (i) => Math.PI - vent[i], lining, pleat), drape(rings, n / 2, (i) => Math.PI + vent[i], (i) => Math.PI * 2 - gap[i], lining, pleat))
+      : drape(rings, n, (i) => gap[i], (i) => Math.PI * 2 - gap[i], lining, pleat);
     if (close)
       for (let i = 0; i < s.pos.length; i += 3) {
         // (Every other fold lies deeper.)
@@ -590,9 +594,9 @@ export function figureShape(b: Build, d: Detail): FigureShape {
   const short: Array<[number, number, number]> = [[W - 0.005, 0.156, 0.121], [W - 0.07, 0.186, 0.163], [H - 0.035, 0.224, 0.212]];
   skirt(FEATURE.coat, d === 0 ? [long[0], long[2], long[4]] : long, d === 0 ? [0.02, 0.1, 0.22] : [0.0, 0.04, 0.1, 0.19, 0.22], of(SLOT.team, 0.62));
   skirt(FEATURE.doublet, short, [0.0, 0.05, 0.12], of(SLOT.coat, 0.9));
-  const knee: Array<[number, number, number]> = [[W - 0.005, 0.156, 0.121], [W - 0.08, 0.186, 0.16], [H - 0.13, 0.23, 0.217], [K + 0.12, 0.266, 0.254], [K + 0.02, 0.28, 0.269]];
-  skirt(FEATURE.long, d === 0 ? [knee[0], knee[2], knee[4]] : knee, d === 0 ? [0.02, 0.14, 0.32] : [0.0, 0.05, 0.15, 0.26, 0.32], of(SLOT.coat, 0.7), of(SLOT.linen, 0.62));
-  const round: Array<[number, number, number]> = [[W - 0.005, 0.156, 0.121], [W - 0.08, 0.186, 0.16], [mix(K, H, 0.64), 0.222, 0.224], [mix(K, H, 0.54), 0.23, 0.232]];
+  const knee: Array<[number, number, number]> = [[W - 0.005, 0.156, 0.121], [W - 0.08, 0.186, 0.158], [H - 0.09, 0.233, 0.202], [K + 0.13, 0.25, 0.23], [K + 0.02, 0.252, 0.238]];
+  skirt(FEATURE.long, d === 0 ? [knee[0], knee[2], knee[4]] : knee, d === 0 ? [0.02, 0.14, 0.34] : [0.0, 0.05, 0.16, 0.28, 0.34], of(SLOT.coat, 0.62), of(SLOT.linen, 0.7), d === 0 ? [0, 0.01, 0.17] : [0, 0, 0.02, 0.12, 0.17]);
+  const round: Array<[number, number, number]> = [[W - 0.005, 0.156, 0.121], [W - 0.08, 0.188, 0.16], [mix(K, H, 0.68), 0.236, 0.224], [mix(K, H, 0.54), 0.24, 0.234]];
   skirt(FEATURE.tunic, d === 0 ? [round[0], round[1], round[3]] : round, [0, 0, 0, 0], of(SLOT.team, 1.25));
 
   // --- legs
