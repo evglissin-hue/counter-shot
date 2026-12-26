@@ -211,9 +211,11 @@ export const GIANT_HANDS = {
   /** How many of its neighbours come loose with the piece he pulls out, and how fast he shoves them in over the wall (m/s). */
   tears: 2,
   shove: 5,
+  /** With a hand on the wall he bears so many times more of being out of balance than his chest's weight alone can. */
+  brace: 2.5,
   /** How far out of balance, or out of his place, he lets himself be before he takes a step (as many times as when he only stands). */
   stands: 1.5,
-  /** How long after his work his arms still push against nothing (ticks): until he is through. */
+  /** How long after his work he still slips past everything but the ground (ticks): until he is through. */
   slim: 480,
   /** How low he bends for the lowest pieces: his hips (m), and his back at the hips and at the waist (rad). */
   crouch: 0.7,

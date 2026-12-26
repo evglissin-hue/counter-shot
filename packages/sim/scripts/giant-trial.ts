@@ -142,7 +142,7 @@ if (wants("wall")) {
       return Math.abs(p.x - x) > half + s.hx - 0.1 || p.z > -13.9 || p.z < -16.1 || p.y + s.hy < 1.6;
     });
     let began = -1, man = -1, his = -1, t = 0;
-    for (; t < 9000 && g.mode < GiantMode.Dead && g.middle.z < -13; t++) {
+    for (; t < 9000 && g.mode < GiantMode.Dead && (t < 60 || g.middle.z < -13); t++) {
       tick(sim, [g]);
       if (began < 0 && g.pulled) began = t;
       if (man < 0 && began >= 0 && t % 30 === 0 && open()) man = t;

@@ -478,6 +478,11 @@ export class Giant {
         this.other = o;
       }
     }
+    // (Nobody steps up onto a wall: his foot comes down before it.)
+    if (this.to.y > this.from.y + 1.4) {
+      this.to.y = this.from.y;
+      this.to.up = UP;
+    }
     // Over what lies between, for the whole width of the foot and its toes.
     const a = this.from, b = this.to, fx = b.x - a.x, fz = b.z - a.z, d = dsqrt(fx * fx + fz * fz) + 1e-6, ux = fx / d, uz = fz / d, top = a.y > b.y ? a.y : b.y;
     this.lift = GIANT_GAIT.lift;
@@ -700,7 +705,8 @@ export class Giant {
     const st = this.stance, sw = st ? 0 : 1, sg = st ? -1 : 1, S = on[st];
     const W = A.width, ahead = (1 - J) / (E - 1), inside = (W * (1 + J)) / (E + 1), mid = mix(on[0], on[1], 0.5);
     let P = vec(0, 0, 0), share: number[] = [0, 0], fright = 0;
-    const air = this.walking && this.phase >= A.both;
+    // (At a wall he has a hand on it, and braces himself.)
+    const air = this.walking && this.phase >= A.both, braced = this.slim > 0 && !this.walking ? GIANT_HANDS.brace : 1;
     if (this.walking) {
       const nf = this.heading + this.veer, ff = front(nf), ll = left(ff), speed = dot(cv, ff) * A.step, go = clamp(this.stride, speed - 1, speed + 1);
       // The step after this one as it should be: so far on, so far out, and falling the right way from it; and where this foot would go if all were well.
@@ -779,7 +785,8 @@ export class Giant {
         if (abs(dot(e, l)) < 0.25 && abs(dot(e, f)) < 0.7 && this.grip[st] > 0) this.step(st, c, A.both);
       }
       const Pw = add(goal, mul(sub(xi, goal), 2.4)), ab = sub(on[1], on[0]), k = clamp(dot(sub(Pw, on[0]), ab) / (dot(ab, ab) + 1e-6), 0, 1), o = sub(Pw, mix(on[0], on[1], k));
-      P = add(mix(on[0], on[1], k), add(mul(f, clamp(dot(o, f), -0.5 - B.beyond, 0.5 + B.beyond)), mul(l, clamp(dot(o, l), -0.28 - B.beyond, 0.28 + B.beyond))));
+      const y = B.beyond * braced;
+      P = add(mix(on[0], on[1], k), add(mul(f, clamp(dot(o, f), -0.5 - y, 0.5 + y)), mul(l, clamp(dot(o, l), -0.28 - y, 0.28 + y))));
       share = [1 - k, k];
       if (kneels >= 0 && this.grip[kneels] <= 0) {
         // The knee is not down yet: all of him is on the other foot.
@@ -833,7 +840,7 @@ export class Giant {
     this.spot.y = P.y;
     this.spot.z = P.z;
     const pitch = clamp(pw, N0 * (a0 - t[1] * B.foot), N0 * (a0 - t[0] * B.foot)), roll = clamp(rw, N0 * (t[2] * B.foot - span - b0), N0 * (t[3] * B.foot + span - b0));
-    const sound = (k: number) => (this.numb[k] > 0 ? 0 : 1), live = share[0] * this.grip[0] * sound(0) + share[1] * this.grip[1] * sound(1), most = B.gyro * live;
+    const sound = (k: number) => (this.numb[k] > 0 ? 0 : 1), live = share[0] * this.grip[0] * sound(0) + share[1] * this.grip[1] * sound(1), most = B.gyro * live * braced;
     const wantP = pw - pitch - da * F.y, wantR = rw - roll + db * F.y, gp = clamp(wantP, -most, most), gr = clamp(wantR, -most, most), push = N0 * 0.4;
     const fz = clamp(-(wantP - gp) / h, -push, push), fx = clamp((wantR - gr) / h, -push, push);
     F.x += ux.x * fz + ul.x * fx;
@@ -1030,7 +1037,7 @@ export class Giant {
     const W = this.job, castle = this.castle, H = GIANT_HANDS;
     let low = 9;
     if (W && castle && this.mode === GiantMode.Up && !this.walking && this.goal && (this.goal.x - this.middle.x) * (this.goal.x - this.middle.x) + (this.goal.z - this.middle.z) * (this.goal.z - this.middle.z) < 1 && abs(wrap(W.yaw - this.heading)) < 0.25) {
-      if (this.slim <= 0) this.arms(false);
+      if (this.slim <= 0) this.slip(true);
       this.slim = GIANT_HANDS.slim;
       for (const i of [0, 1]) {
         const h = this.hands[i], o = this.hands[1 - i];
@@ -1086,14 +1093,14 @@ export class Giant {
         if (!h.stone || h.t > H.swing * 3) this.letGo(i);
       }
     }
-    if (this.slim > 0 && --this.slim === 0) this.arms(true);
+    if (this.slim > 0 && --this.slim === 0) this.slip(false);
     const want = low < 9 ? clamp((4.6 - (low - this.base)) / 3, 0, 1) : 0;
     this.bent += clamp(want - this.bent, -0.025, 0.025);
   }
 
-  /** While he works at a wall, and as he goes through it, his arms push against nothing: they would throw him over. (What strikes them still does.) */
-  private arms(solid: boolean) {
-    for (let k: number = Limb.UpperArmL; k <= Limb.HandR; k++) this.colliders[k].setSolverGroups(solid ? 0xffffffff : 0);
+  /** While he works at a wall, and as he goes through it, nothing of him but his feet pushes against anything: a knee or an elbow on it would throw him over. (What strikes him still does.) */
+  private slip(on: boolean) {
+    for (let k: number = Limb.UpperArmL; k <= Limb.HandR; k++) this.colliders[k].setSolverGroups(on ? 0 : 0xffffffff);
   }
 
   /** The hand closes on its piece: it comes loose, and hangs from the hand. */
@@ -1160,6 +1167,8 @@ export class Giant {
       this.bodies[p].resetTorques(false);
     }
     for (const i of [0, 1]) this.letGo(i);
+    if (this.slim > 0) this.slip(false);
+    this.slim = 0;
     this.mode = GiantMode.Dead;
     this.since = 0;
     this.walking = false;
