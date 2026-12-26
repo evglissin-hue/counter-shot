@@ -201,7 +201,7 @@ if (only.includes("lean")) {
   const stops = () => S(page, () => [...document.querySelectorAll(".stop")].map((b) => (b.disabled ? 0 : 1)).join(""));
   ok("with two roads walked, the title goes on to the third", (await text(page, '.front [data-do="road"] b')) === "The lean year");
   await press(page, "road");
-  ok("three castles, one of them open", (await stops()) === "100", await stops());
+  ok("five castles, one of them open", (await stops()) === "10000", await stops());
   await shot(page, "lean-road");
   await S(page, () => document.querySelector('.stop[data-v="patience"]').click());
   ok("Old Patience's order opens", (await text(page, ".front h2")) === "Old Patience");
