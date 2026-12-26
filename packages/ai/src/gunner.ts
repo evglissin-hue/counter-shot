@@ -630,7 +630,7 @@ export class Gunner {
       const e = this.soonest("mortar", t.x, t.y, t.z);
       if (e && this.readyIn(e) < 5 * 60) pick = { e, t };
     }
-    if (!pick && L.smoke > 0) {
+    if (L.smoke > 0) {
       this.veilPlan(tick);
       if (!pick && tick < this.veilFor) pick = this.veilPick();
     }

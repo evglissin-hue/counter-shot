@@ -3227,6 +3227,8 @@ function syncArms(arms: Int8Array) {
         aims[slot] = restAim(e, wd);
         wanted[slot] = { ...aims[slot] };
         fov[slot] = openFov(wd);
+        // (A siege that is all about riding one: up you go, at the start and whenever the next one comes.)
+        if (slot === GIANT_SLOT && siege?.ride === GIANT_SLOT && (current === slot || EMP[current].empty)) upYouGo = true;
       } else if (empty && current === slot) offHill = true;
       continue;
     }
@@ -3253,8 +3255,13 @@ function syncArms(arms: Int8Array) {
     const back = EMP.findIndex((e) => !e.empty);
     if (back >= 0) select(back);
   }
+  if (upYouGo) {
+    upYouGo = false;
+    if (current !== GIANT_SLOT) select(GIANT_SLOT);
+    else if (view === "sight") man(GIANT_SLOT, -1);
+  }
 }
-let offHill = false;
+let offHill = false, upYouGo = false;
 
 /** Forget everything drawn from the old world. */
 function resetLocal() {

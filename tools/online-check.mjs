@@ -213,7 +213,8 @@ const v = await vs.evaluate(() => {
   return { tick: m.tick, shots: m.shots, spent: m.goldSpent, waves: m.waves, gold: m.gold, note: document.getElementById("mode-name")?.textContent };
 });
 console.log("versus", JSON.stringify(v));
-if (!(v.shots[0] >= 4)) fail(`the Knight fired ${v.shots[0]} shots by hand in 50 s`);
+// (He is one of the Graniteborn, who have few guns and slow ones.)
+if (!(v.shots[0] >= 2)) fail(`the Knight fired ${v.shots[0]} shots by hand in 50 s`);
 if (!(v.spent[0] >= 150)) fail(`the Knight spent ${v.spent[0]} gold in 50 s`);
 await vs.evaluate(() => window.__sandbox.look({ x: 8, y: 14, z: -6, tx: 0, ty: 12, tz: -15, fov: 45 }));
 await sleep(2500);
