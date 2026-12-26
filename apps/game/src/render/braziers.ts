@@ -1,8 +1,8 @@
 // Braziers on the castles (look round L3.4): a small iron basket with a warm
 // flickering glow (an emissive sprite that feeds the bloom, no real light) and
 // a thin thread of smoke leaning with the wind. Two stand either side of each
-// gate and one on a tower's rim, each on its stone (brazierLogic.ts): when the
-// stone falls or moves, the fire goes out. Fire is the only warm accent in the
+// gate and one on each front tower's rim, each on its stone (brazierLogic.ts):
+// when the stone falls or moves, the fire goes out. Fire is the only warm accent in the
 // valley (SPEC 13: accents sparingly), so everything here is small.
 
 import * as THREE from "three/webgpu";
@@ -35,7 +35,7 @@ import { getNoiseTexture } from "./noiseTexture";
 import { noAoNormal, type N } from "./tslUtils";
 
 /** Seconds between puffs of a lit brazier's smoke. */
-const PUFF_EVERY = 1.1;
+const PUFF_EVERY = 1.5;
 
 function basketGeometry(): THREE.BufferGeometry {
   const parts: THREE.BufferGeometry[] = [];
@@ -246,7 +246,7 @@ export class Braziers {
     this.lamps = f.spots.map((s, i) => {
       const ph = s.x * 1.7 + s.z * 2.3;
       const k = 0.86 + 0.1 * Math.sin(now * 9 + ph) * Math.sin(now * 5.3 + ph * 2.1) + 0.04 * Math.sin(now * 23 + ph);
-      return [s.x, s.y + 0.7, s.z, f.lit[i] ? k * 2.6 : 0] as [number, number, number, number];
+      return [s.x, s.y + 0.7, s.z, f.lit[i] ? k * 2.7 : 0] as [number, number, number, number];
     });
   }
 

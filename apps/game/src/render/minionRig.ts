@@ -5,22 +5,73 @@
 // its walk phase, its action and `act` (ticks since its last blow, stroke or
 // shot). The rig keeps a small record per figure and derives the rest:
 // speed, turn rate and acceleration from positions and yaw between frames,
-// its own gait phase (stride and cadence follow the real speed, so feet do
-// not skate), how long it has been doing what it does, and when an enemy's
-// blow comes at it (a parry). Each render frame it extrapolates the figure a
-// little past the last frame (smooth on fast screens and in slow motion),
-// builds a pose in the figure's own space (x left, y up, z forward), blends
-// from the last pose for a few tenths of a second when the figure changes
-// what it does, solves knees and elbows (two-bone IK) and writes one
-// transform per body part and per piece of kit.
+// its own gait (stride and cadence follow the real speed, a foot on the
+// ground stays where it is put, and men who march fall loosely into step),
+// how long it has been doing what it does, when an enemy's blow comes at it
+// (a parry) and when something bursts near it (he ducks, and looks round).
+// Each render frame it extrapolates the figure a little past the last frame
+// (smooth on fast screens and in slow motion), builds a pose in the figure's
+// own space (figurePose.ts: x left, y up, z forward), blends from the last
+// pose for a few tenths of a second when the figure changes what it does,
+// and has the skeleton write one transform per bone and per piece of kit.
 //
 // Pure maths and typed arrays, allocation free per frame, testable in Node.
 
 import { haulHands, HAUL_TICKS } from "./powderLogic";
 import { FIRE } from "@keepfall/content";
+import { BONE, MAN } from "./figureShapes";
+import {
+  KM_BACK,
+  KM_BELT,
+  KM_FREE,
+  KM_HAND,
+  KM_HAND_BACK,
+  KM_NONE,
+  POSE_N,
+  P_ANK_L,
+  P_ANK_R,
+  P_CHE_A,
+  P_CURL_L,
+  P_CURL_R,
+  P_FOOT_L,
+  P_FOOT_R,
+  P_GRIP_L,
+  P_GRIP_R,
+  P_HAND_L,
+  P_HAND_R,
+  P_HEAD_A,
+  P_KEG,
+  P_KEG_A,
+  P_KEG_ON,
+  P_KIT,
+  P_KIT_D,
+  P_KIT_M,
+  P_KIT_T,
+  P_PEL,
+  P_PEL_A,
+  P_POLE_L,
+  P_POLE_R,
+  P_ROD,
+  P_ROD_D,
+  P_ROD_ON,
+  P_SCALE,
+  P_SHRUG_L,
+  P_SHRUG_R,
+  P_SKIRT,
+  P_TOR_A,
+  Skeleton,
+  XF_KEG,
+  XF_KIT,
+  XF_N,
+  XF_ROD,
+  XF_STRIDE,
+  XF_TOOL,
+  euler,
+  frame,
+  norm,
+  turnOwn,
+} from "./figurePose";
 
-export const NPARTS = 11;
-export const PELVIS = 0, TORSO = 1, HEAD = 2, UARM_L = 3, LARM_L = 4, UARM_R = 5, LARM_R = 6, THIGH_L = 7, SHIN_L = 8, THIGH_R = 9, SHIN_R = 10;
 /** Upright actions (army.ts Action, specialists.ts). */
 export const WALK = 0, STAND = 1, FIGHT = 2, BATTER = 3, WORK = 4, CARRY = 5, CLIMB = 6, RAISE = 7, PLANT = 8, AIM = 9;
 /** Unit kinds (content's Unit). */
@@ -39,64 +90,17 @@ export const MALLET_STROKE = 45;
 /** Figures the rig keeps at once (upright only). */
 export const MAX_SLOTS = 640;
 
-// Proportions (metres, before a figure's own scale). Thigh and shin are the
-// distances between joints; the shin capsule (0.39 m) is stretched to reach
-// the ground, so feet stand on it instead of hovering.
-const THIGH = 0.42;
-const SHIN = 0.47;
-export const SHIN_STRETCH = SHIN / 0.39;
-const LEG = THIGH + SHIN;
-const UPPER = 0.27;
-const FORE = 0.25;
-/** Pelvis centre standing; hips sit HIP_DROP below it, HIP_X to each side. */
-const PELVIS_Y = 0.935;
-const HIP_X = 0.1;
-const HIP_DROP = 0.05;
-/** Torso centre above the pelvis centre, shoulders above the torso centre. */
-const SPINE = 0.3;
-const SHOULDER_X = 0.235;
-const SHOULDER_UP = 0.19;
-/** Ankle height when a foot is flat (the sole of the stretched shin). */
-const SOLE = 0.012;
+// A man's measures (figureShapes.ts): how high his ankle is, where his hips' middle is as he stands easy, his leg.
+const ANKLE = MAN.ankle;
+const PELVIS_Y = MAN.hip + 0.03;
+const EASY = PELVIS_Y - 0.014;
+const LEG = MAN.hip - MAN.ankle;
+const HIP_DROP = 0.03;
+/** Behind the ankle to the heel's edge, ahead of it to where the foot rolls over the toes. */
+const HEEL = 0.075 * MAN.footSize, TOES = 0.165 * MAN.footSize;
 
-// --- pose layout: one figure's pose in its own space ---------------------------
-export const P_PEL = 0; // pelvis centre (3)
-export const P_PEL_A = 3; // pelvis twist, roll, pitch
-export const P_TOR = 6; // torso centre (3)
-export const P_TOR_A = 9; // torso twist, roll, pitch (lean)
-export const P_HEAD_A = 12; // head yaw, roll, pitch
-export const P_ANK_L = 15;
-export const P_ANK_R = 18;
-export const P_HAND_L = 21;
-export const P_HAND_R = 24;
-export const P_POLE_L = 27; // elbow pole (direction the elbow bends towards)
-export const P_POLE_R = 30;
-export const P_KIT = 33; // kit anchor (3): the pike's butt, the musket's butt
-export const P_KIT_D = 36; // kit direction (3): along the pike (+Y) or the musket (+Z)
-export const P_KIT_M = 39; // kit mode (KM_*)
-export const P_KIT_T = 40; // tilt of a tool in the hand (rad)
-export const P_KEG = 41; // keg centre (3)
-export const P_KEG_A = 44; // keg twist, roll, pitch
-export const P_KEG_ON = 47; // 1 while the keg is in his hands or on his shoulder
-export const P_ROD = 48; // ramrod's lower end (3)
-export const P_ROD_D = 51; // ramrod direction (3)
-export const P_ROD_ON = 54;
-export const P_SCALE = 55; // the figure's own size (blends to 1 where the world sets heights)
-export const POSE_N = 56;
-
-/** Kit modes: none, free (anchor and direction in the pose), in the right hand along the forearm, at the belt, slung across the back. */
-export const KM_NONE = 0, KM_FREE = 1, KM_HAND = 2, KM_BELT = 3, KM_BACK = 4;
-
-// --- transforms out: per figure, world space ------------------------------------
-/** Per part: x, y, z, qx, qy, qz, qw, sx, sy, sz. */
-export const XF_STRIDE = 10;
-export const XF_HEAD_GEAR = NPARTS * XF_STRIDE; // helmet or cap
-export const XF_KIT = XF_HEAD_GEAR + XF_STRIDE;
-export const XF_KEG = XF_KIT + XF_STRIDE;
-export const XF_ROD = XF_KEG + XF_STRIDE;
-export const XF_N = XF_ROD + XF_STRIDE;
-/** Bits of `shows`: kit, keg, ramrod drawn this frame. */
-export const SHOW_KIT = 1, SHOW_KEG = 2, SHOW_ROD = 4;
+/** Bits of `shows`: kit, keg, ramrod, a second tool (an axe) drawn this frame. */
+export const SHOW_KIT = 1, SHOW_KEG = 2, SHOW_ROD = 4, SHOW_TOOL = 8;
 
 /** Pose families: a change of family blends from the last pose. */
 const F_LOCO = 0, F_FIGHT = 1, F_BATTER = 2, F_WORK = 3, F_CARRY = 4, F_RAISE = 5, F_LADDER = 6, F_ROPE = 7, F_PLANT = 8, F_AIM = 9, F_CHOP = 10, F_JAB = 11, F_HOIST = 12, F_THROW = 13;
@@ -109,13 +113,24 @@ const REACH = [2.6, 0, 1.7, 1.3, 1.4];
 /** A musketeer's shot: the kick, then the reload (MUSKET.reloadMin is 255 ticks, then 30 of aiming). */
 const RECOIL = 14;
 
-/** Per-figure variety, from its id: [scale, build, stride, arm swing, lean, stance width, lead foot, idle style, seed a, seed b, seed c, skin, tint]. */
-const VAR_N = 13;
-const V_SCALE = 0, V_BUILD = 1, V_STRIDE = 2, V_ARMS = 3, V_LEAN = 4, V_WIDTH = 5, V_LEAD = 6, V_STYLE = 7, V_SA = 8, V_SB = 9, V_SC = 10, V_SKIN = 11, V_TINT = 12;
+/** Per-figure variety, from its id: [scale, stride, arm swing, lean, stance width, lead foot, idle style, seed a, seed b, seed c, his place in the step, slouch, toes out, how long his pastimes are]. */
+const VAR_N = 14;
+const V_SCALE = 0, V_STRIDE = 1, V_ARMS = 2, V_LEAN = 3, V_WIDTH = 4, V_LEAD = 5, V_STYLE = 6, V_SA = 7, V_SB = 8, V_SC = 9, V_STEP = 10, V_SLOUCH = 11, V_TOES = 12, V_SPELL = 13;
 
 /** Level of detail by distance (metres, scaled by the camera's zoom): idle life and the pike's sway only near. */
-const NEAR = 32;
-const MID = 75;
+const NEAR = 34;
+const MID = 80;
+
+/** Steps a company takes a second, about: men on the march drift towards this common beat (cycles of two steps). */
+const DRUM = 1.12;
+/** How long a man keeps his head down after a burst near him, and how long a side cheers (s). */
+const DUCK = 2.4;
+const CHEER = 5.5;
+/** How far a man is carried away by a cheer that went up `t` seconds ago (0 to 1; each starts a little after the first). */
+export function cheering(t: number, id: number): number {
+  const at = t - 1.1 * hash01(id, 22);
+  return at <= 0 || at >= CHEER ? 0 : smooth(0, 0.3, at) * (1 - smooth(CHEER - 1.6, CHEER - 0.6, at));
+}
 
 const TAU = Math.PI * 2;
 
@@ -131,6 +146,11 @@ function smooth(a: number, b: number, x: number): number {
 }
 function mix(a: number, b: number, t: number): number {
   return a + (b - a) * t;
+}
+/** From a to b as t goes 0 to 1, leaving at speed da and arriving at speed db. */
+function glide(a: number, b: number, da: number, db: number, t: number): number {
+  const t2 = t * t, t3 = t2 * t;
+  return a * (2 * t3 - 3 * t2 + 1) + da * (t3 - 2 * t2 + t) + b * (3 * t2 - 2 * t3) + db * (t3 - t2);
 }
 /** Smooth noise in about [-1, 1] (three sines). */
 function noise(t: number, s: number): number {
@@ -152,11 +172,65 @@ function wrap(a: number): number {
   while (a <= -Math.PI) a += TAU;
   return a;
 }
+/** Smooth minimum (polynomial, width k). */
+function smin(a: number, b: number, k: number): number {
+  const h = Math.max(k - Math.abs(a - b), 0) / k;
+  return Math.min(a, b) - h * h * k * 0.25;
+}
+
+/** A foot at a moment of its stride: how far its ankle is ahead of the hips, how high, and the foot's pitch (toes down). */
+export interface Step {
+  z: number;
+  y: number;
+  pitch: number;
+}
+
+/**
+ * One foot through a stride of L metres: it comes down on its heel at u = 0, lies flat, rolls over its toes and leaves the
+ * ground at u = beta, and swings through to 1. While it is down it does not move over the ground: the body goes over it
+ * (L metres in all while u goes 0 to 1). `run`: 0 a walk, 1 a run.
+ */
+export function stepAt(u: number, beta: number, L: number, run: number, out: Step): Step {
+  const strike = mix(-0.32, -0.1, run), off = mix(1.0, 1.1, run);
+  const first = beta * L * mix(0.385, 0.36, run);
+  const down = (uu: number) => {
+    const s = uu / beta, flat = first - L * uu;
+    const pitch = s < 0.14 ? strike * (1 - smooth(0, 0.14, s)) : off * smooth(0.5, 1.04, s) ** 1.25;
+    // It turns on its heel's edge, then on its toes.
+    const edge = pitch < 0 ? HEEL : -TOES;
+    const c = Math.cos(pitch), n = Math.sin(pitch);
+    out.y = ANKLE * c - edge * n;
+    out.z = flat - edge + ANKLE * n + edge * c;
+    out.pitch = pitch;
+  };
+  if (u < beta) {
+    down(u);
+    return out;
+  }
+  down(beta);
+  const z0 = out.z, y0 = out.y, p0 = out.pitch;
+  down(0);
+  const z1 = out.z, y1 = out.y, p1 = out.pitch;
+  const w = (u - beta) / (1 - beta), back = -L * (1 - beta);
+  out.z = glide(z0, z1, back * mix(0.35, 0.2, run), back * 0.55, w);
+  out.y = mix(y0, y1, smooth(0, 0.9, w)) + mix(0.045, 0.2, run) * Math.sin(Math.PI * Math.min(1, w * 1.12)) ** 1.2;
+  out.pitch = mix(p0, p1, smooth(0.02, 0.82, w)) + mix(0.0, 0.25, run) * Math.sin(Math.PI * Math.min(1, w * 1.8));
+  return out;
+}
+const _step: Step = { z: 0, y: 0, pitch: 0 };
 
 /** Writes per-figure output: the rig calls it once per upright figure drawn. */
 export interface FigureSink {
   figure(slot: number, id: number, team: number, unit: number, shows: number, xf: Float32Array, o: number): void;
 }
+
+/** What one man does to pass the time: which (0 nothing), and how far into it he is (0 to 1 and back). */
+interface Pastime {
+  kind: number;
+  e: number;
+  t: number;
+}
+const BROW = 1, WALL = 2, ROUND = 3, STAMP = 4, HAT = 5;
 
 export class Rig {
   /** Animation clock (sim seconds: slow motion slows it). */
@@ -211,7 +285,15 @@ export class Rig {
   private parrySide = new Float32Array(MAX_SLOTS);
   /** When a sapper stopped setting his keg (he runs from it). */
   private fledAt = new Float32Array(MAX_SLOTS);
-  /** The pike's sway (pitch and roll, and their rates), near figures only. */
+  /** When something last burst near him, how near (1 at his feet), and which way it was (world yaw). */
+  private duckAt = new Float32Array(MAX_SLOTS);
+  private duckBy = new Float32Array(MAX_SLOTS);
+  private duckTo = new Float32Array(MAX_SLOTS);
+  /** The same of men a keyframe brings back, until they are seen again. */
+  private readonly recalled = new Map<number, readonly [number, number, number]>();
+  /** When each side last had something to cheer. */
+  readonly cheerAt: [number, number] = [-100, -100];
+  /** The pike's nod and sway against the hand (angle and rate, twice), near figures only. */
   private sp = new Float32Array(MAX_SLOTS * 4);
   private vars = new Float32Array(MAX_SLOTS * VAR_N);
   readonly pose = new Float32Array(MAX_SLOTS * POSE_N);
@@ -226,9 +308,11 @@ export class Rig {
   /** Blows struck this frame (slots), for parries. */
   private blows = new Int32Array(64);
   private nBlows = 0;
+  readonly skeleton = new Skeleton(MAN);
 
   // The figure being posed.
   private P = new Float32Array(POSE_N);
+  private Q = new Float32Array(POSE_N);
   private s = 0;
   private u = 0;
   private a = 0;
@@ -246,17 +330,11 @@ export class Rig {
   private cLod = 0;
   private cVar = 0;
   private cGround = 0;
+  private cX = 0;
   private cY = 0;
-  // Vector scratch (rot() output, IK output).
-  private rx = 0;
-  private ry = 0;
-  private rz = 0;
-  /** Quaternion scratch (euler(), toward(), rot() read it). */
-  qx = 0;
-  qy = 0;
-  qz = 0;
-  qw = 1;
-  private j = new Float64Array(3 * 12);
+  private cZ = 0;
+  private cYaw = 0;
+  private readonly past: Pastime = { kind: 0, e: 0, t: 0 };
 
   constructor() {
     for (let i = 0; i < MAX_SLOTS; i++) this.freeList[i] = MAX_SLOTS - 1 - i;
@@ -301,6 +379,10 @@ export class Rig {
       this.blendDur[s] = 0;
       this.parryAt[s] = -100;
       this.fledAt[s] = -100;
+      const was = this.recalled.get(id);
+      this.duckAt[s] = was ? was[0] : -100;
+      this.duckBy[s] = was ? was[1] : 0;
+      this.duckTo[s] = was ? was[2] : 0;
       this.actTicks[s] = 0;
       this.action[s] = action;
       this.drawn[s] = 0;
@@ -308,19 +390,20 @@ export class Rig {
       this.sp[sp] = this.sp[sp + 1] = this.sp[sp + 2] = this.sp[sp + 3] = 0;
       const v = s * VAR_N;
       const V = this.vars;
-      V[v + V_SCALE] = (0.94 + hash01(id, 1) * 0.12) * (unit === POWDER_BOY ? 0.9 : 1);
-      V[v + V_BUILD] = 0.9 + hash01(id, 2) * 0.22;
-      V[v + V_STRIDE] = 0.94 + hash01(id, 3) * 0.12;
+      V[v + V_SCALE] = sizeOf(id, unit);
+      V[v + V_STRIDE] = 0.95 + hash01(id, 3) * 0.1;
       V[v + V_ARMS] = 0.75 + hash01(id, 4) * 0.5;
-      V[v + V_LEAN] = (hash01(id, 5) - 0.5) * 0.08;
-      V[v + V_WIDTH] = (hash01(id, 6) - 0.5) * 0.06;
+      V[v + V_LEAN] = (hash01(id, 5) - 0.5) * 0.09;
+      V[v + V_WIDTH] = (hash01(id, 6) - 0.5) * 0.05;
       V[v + V_LEAD] = hash01(id, 7) < 0.5 ? -1 : 1;
       V[v + V_STYLE] = Math.floor(hash01(id, 8) * 4);
       V[v + V_SA] = hash01(id, 9) * 100;
       V[v + V_SB] = hash01(id, 10) * 100;
       V[v + V_SC] = hash01(id, 11) * 100;
-      V[v + V_SKIN] = Math.floor(hash01(id, 12) * 3);
-      V[v + V_TINT] = 0.9 + hash01(id, 13) * 0.18;
+      V[v + V_STEP] = (hash01(id, 14) - 0.5) * 0.15 + (hash01(id, 15) < 0.06 ? 0.45 : 0);
+      V[v + V_SLOUCH] = hash01(id, 16);
+      V[v + V_TOES] = 0.12 + hash01(id, 17) * 0.24;
+      V[v + V_SPELL] = 6 + hash01(id, 18) * 5;
     } else {
       const gap = this.seen[s] !== this.frame - 1;
       const dx = x - this.px[s], dy = y - this.py[s], dz = z - this.pz[s];
@@ -400,6 +483,34 @@ export class Rig {
     }
   }
 
+  /** Something burst at (x, z), felt as far as `reach`: whoever stands there ducks, the more the nearer. */
+  burst(x: number, z: number, reach: number) {
+    for (let k = 0; k < this.orderCount; k++) {
+      const s = this.order[k], dx = x - this.px[s], dz = z - this.pz[s], d = Math.sqrt(dx * dx + dz * dz);
+      if (d > reach) continue;
+      const by = 0.3 + 0.7 * (1 - d / reach);
+      // (A lesser one does not lift his head again.)
+      const left = this.duckBy[s] * (1 - (this.time - this.duckAt[s]) / DUCK);
+      if (by < left) continue;
+      this.duckAt[s] = this.time + 0.03 + d * 0.006 + 0.09 * hash01(this.id[s], 21);
+      this.duckBy[s] = by;
+      this.duckTo[s] = Math.atan2(dx, dz);
+    }
+  }
+
+  /** Who still has his head down (for a keyframe): his id, and when, how much and towards what. */
+  ducking(): Map<number, readonly [number, number, number]> {
+    const out = new Map<number, readonly [number, number, number]>();
+    for (const s of this.live()) if (this.time - this.duckAt[s] < DUCK) out.set(this.id[s], [this.duckAt[s], this.duckBy[s], this.duckTo[s]]);
+    return out;
+  }
+  recall(ducks: ReadonlyMap<number, readonly [number, number, number]>, cheers: readonly [number, number]) {
+    this.recalled.clear();
+    for (const [id, d] of ducks) this.recalled.set(id, d);
+    this.cheerAt[0] = cheers[0];
+    this.cheerAt[1] = cheers[1];
+  }
+
   /** Let go of figures not seen in the last frame. */
   sweep() {
     for (let s = 0; s < MAX_SLOTS; s++) {
@@ -420,17 +531,6 @@ export class Rig {
     return this.slotOf.values();
   }
 
-  /** Per-figure variety for the renderer: skin tone (0..2) and cloth tint. */
-  skin(s: number): number {
-    return this.vars[s * VAR_N + V_SKIN];
-  }
-  tint(s: number): number {
-    return this.vars[s * VAR_N + V_TINT];
-  }
-  build(s: number): number {
-    return this.vars[s * VAR_N + V_BUILD];
-  }
-
   forget() {
     for (let s = 0; s < MAX_SLOTS; s++) {
       if (this.id[s] >= 0) this.slotOf.delete(this.id[s]);
@@ -441,6 +541,8 @@ export class Rig {
     this.orderCount = 0;
     this.kegless.clear();
     this.lastTick = -1;
+    this.cheerAt[0] = this.cheerAt[1] = -100;
+    this.recalled.clear();
   }
 
   // --- render frames ---------------------------------------------------------------
@@ -468,7 +570,10 @@ export class Rig {
       const dist = Math.sqrt(dx * dx + dy * dy + dz * dz) * lodK;
       this.cLod = dist < NEAR ? 0 : dist < MID ? 1 : 2;
       this.cGround = ground(x, z);
+      this.cX = x;
       this.cY = y;
+      this.cZ = z;
+      this.cYaw = yaw;
       this.posePrep(s, dt, since, yaw);
       this.solve(s, x, y, z, yaw);
       this.drawn[s] = 1;
@@ -496,45 +601,37 @@ export class Rig {
     // Gait: weight, running, stride, phase.
     const v = this.cV;
     this.cG = smooth(0.05, 0.32, v);
-    this.cR = smooth(1.85, 2.15, v);
-    let L = clamp(0.5 + 0.58 * v, 0.6, 1.75) * V[vo + V_STRIDE];
-    if (this.a === CARRY) L *= 0.82;
-    this.cL = L;
-    this.phase[s] = frac(this.phase[s] + (v * dt) / L);
+    this.cR = this.a === CARRY || this.a === A_KEG ? 0 : smooth(1.84, 2.0, v);
+    const L = clamp(0.5 + mix(0.58, 0.52, this.cR) * v, 0.6, 1.75) * V[vo + V_STRIDE] * (this.a === CARRY || this.a === A_KEG ? 0.84 : 1);
+    // On the march he listens for the beat: he steps a little shorter or longer until he is with it.
+    const beat = this.cR < 0.5 && v > 1.2 ? 0.12 * Math.sin(TAU * (this.time * DRUM + V[vo + V_STEP] - this.phase[s])) : 0;
+    const rate = (v / L) * (1 + beat);
+    // (In his own measure: a short man's step covers as much ground as it does.)
+    this.cL = (rate > 1e-4 ? v / rate : L) / (this.a === CARRY ? 1 : V[vo + V_SCALE]);
+    this.phase[s] = frac(this.phase[s] + rate * dt);
     // Turning on the spot: the feet step round.
     const tw = Math.abs(this.cW);
     this.shuffle[s] = frac(this.shuffle[s] + Math.min(tw / 1.6, 2.4) * dt);
     // Climbing: which way, if not known yet.
     if (this.a === CLIMB && this.climbKind[s] === 0) this.climbKind[s] = this.cY - this.cGround > 4 ? 2 : 1;
     const fam = this.familyOf();
-    const P = this.P;
     if (fam !== this.family[s]) {
       if (this.family[s] >= 0 && this.drawn[s]) {
         this.snap.set(this.pose.subarray(s * POSE_N, s * POSE_N + POSE_N), s * POSE_N);
         this.blendAt[s] = this.time;
-        this.blendDur[s] = fam === F_LADDER || fam === F_ROPE || this.family[s] === F_PLANT ? 0.18 : this.family[s] === F_FIGHT || this.family[s] === F_CHOP ? 0.3 : 0.25;
+        this.blendDur[s] = fam === F_LADDER || fam === F_ROPE || this.family[s] === F_PLANT ? 0.18 : this.family[s] === F_FIGHT || this.family[s] === F_CHOP ? 0.32 : 0.28;
       }
       this.family[s] = fam;
     }
-    // Kit anchors start where they were (a pose without free kit leaves them), so a blend never pulls kit towards stale numbers.
-    const po = s * POSE_N;
-    for (let i = P_KIT; i < P_KIT + 6; i++) P[i] = this.pose[po + i];
-    for (let i = P_KEG; i < P_KEG + 6; i++) P[i] = this.pose[po + i];
-    for (let i = P_ROD; i < P_ROD + 6; i++) P[i] = this.pose[po + i];
-    P[P_SCALE] = V[vo + V_SCALE];
-    P[P_KEG_ON] = 0;
-    P[P_ROD_ON] = 0;
-    P[P_KIT_M] = KM_NONE;
-    P[P_KIT_T] = 0;
+    const P = this.P;
+    this.clean(P);
     switch (fam) {
       case F_FIGHT:
-        this.fight(false);
+      case F_JAB:
+        this.fight();
         break;
       case F_BATTER:
-        this.fight(true);
-        break;
-      case F_JAB:
-        this.fight(false);
+        this.hew();
         break;
       case F_CHOP:
         this.chop();
@@ -570,25 +667,37 @@ export class Rig {
         this.loco(dt);
     }
     if (fam !== F_LADDER && fam !== F_ROPE && fam !== F_PLANT && fam !== F_CARRY) this.turnSteps(fam === F_LOCO ? 1 - this.cG : 1);
-    if (this.cLod === 0 && (fam === F_FIGHT || fam === F_JAB || fam === F_CHOP || fam === F_LOCO)) this.parry();
+    if (this.cLod < 2 && (fam === F_FIGHT || fam === F_JAB || fam === F_CHOP || fam === F_LOCO)) this.parry();
+    if (fam !== F_LADDER && fam !== F_ROPE && fam !== F_CARRY && fam !== F_RAISE) this.duck(fam === F_FIGHT || fam === F_JAB || fam === F_CHOP || fam === F_AIM ? 0.4 : 1);
     // Blend from the pose it had when it began this.
     const o = s * POSE_N;
     const bt = (this.time - this.blendAt[s]) / (this.blendDur[s] || 1);
-    if (bt < 1 && this.cLod < 2) {
-      const w = bt <= 0 ? 0 : bt * bt * (3 - 2 * bt);
-      const S = this.snap;
-      for (let i = 0; i < POSE_N; i++) {
-        if (i === P_KIT_M || i === P_KEG_ON || i === P_ROD_ON) {
-          if (w < 0.5) P[i] = S[o + i];
-          continue;
-        }
-        P[i] = S[o + i] + (P[i] - S[o + i]) * w;
-      }
-      // Directions stay unit length.
-      norm(P, P_KIT_D);
-      norm(P, P_ROD_D);
-    }
+    if (bt < 1 && this.cLod < 2) this.between(this.snap, o, P, bt <= 0 ? 0 : bt * bt * (3 - 2 * bt), P);
     this.pose.set(P, o);
+  }
+
+  /** A pose with nothing in its hands and its body as it stands; kit starts where it was, so a blend never pulls it towards stale numbers. */
+  private clean(P: Float32Array) {
+    const po = this.s * POSE_N, was = this.pose;
+    P.fill(0);
+    for (let i = P_KIT; i < P_KIT + 6; i++) P[i] = was[po + i];
+    for (let i = P_KEG; i < P_KEG + 6; i++) P[i] = was[po + i];
+    for (let i = P_ROD; i < P_ROD + 6; i++) P[i] = was[po + i];
+    P[P_SCALE] = this.vars[this.cVar + V_SCALE];
+    P[P_CURL_L] = P[P_CURL_R] = 0.3;
+  }
+
+  /** The pose a share w of the way from A (at ao) to B, into O. */
+  private between(A: Float32Array, ao: number, B: Float32Array, w: number, O: Float32Array) {
+    for (let i = 0; i < POSE_N; i++) {
+      if (i === P_KIT_M || i === P_KEG_ON || i === P_ROD_ON) O[i] = w < 0.5 ? A[ao + i] : B[i];
+      else O[i] = A[ao + i] + (B[i] - A[ao + i]) * w;
+    }
+    // Directions stay unit length.
+    norm(O, P_KIT_D);
+    norm(O, P_ROD_D);
+    if (O[P_GRIP_L + 3] > 0) norm(O, P_GRIP_L);
+    if (O[P_GRIP_R + 3] > 0) norm(O, P_GRIP_R);
   }
 
   private familyOf(): number {
@@ -608,49 +717,48 @@ export class Rig {
 
   // --- pose building blocks --------------------------------------------------------
 
-  private set3(i: number, x: number, y: number, z: number) {
-    const P = this.P;
+  private set3(P: Float32Array, i: number, x: number, y: number, z: number) {
     P[i] = x;
     P[i + 1] = y;
     P[i + 2] = z;
   }
 
-  /** Pelvis, torso and head: positions and angles (absolute, in the figure's frame). The torso stands on the pelvis. */
-  private trunk(px: number, py: number, pz: number, pTwist: number, pRoll: number, pPitch: number, tTwist: number, tRoll: number, lean: number, hYaw: number, hRoll: number, hPitch: number) {
-    const P = this.P;
-    this.set3(P_PEL, px, py, pz);
-    this.set3(P_PEL_A, pTwist, pRoll, pPitch);
-    this.set3(P_TOR_A, tTwist, tRoll, lean);
-    euler(tTwist, tRoll, lean, this);
-    this.rot(0, SPINE, 0);
-    this.set3(P_TOR, px + this.rx, py + this.ry, pz + this.rz);
-    this.set3(P_HEAD_A, hYaw, hRoll, hPitch);
-    void P;
+  /** Hips, chest and head: where the hips are and how each is turned (twist, roll, pitch, in the figure's frame). The small of the back goes half the way. */
+  private trunk(P: Float32Array, x: number, y: number, z: number, hTwist: number, hRoll: number, hPitch: number, twist: number, roll: number, lean: number, yaw: number, tilt: number, nod: number) {
+    this.set3(P, P_PEL, x, y, z);
+    this.set3(P, P_PEL_A, hTwist, hRoll, hPitch);
+    this.set3(P, P_TOR_A, mix(hTwist, twist, 0.45), mix(hRoll, roll, 0.5), mix(hPitch, lean, 0.62));
+    this.set3(P, P_CHE_A, twist, roll, lean);
+    this.set3(P, P_HEAD_A, yaw, tilt, nod);
   }
 
-  /** Where a shoulder will be (side +1 left, -1 right), from the torso already in the pose: into rx, ry, rz. */
-  private shoulder(side: number) {
-    const P = this.P;
-    euler(P[P_TOR_A], P[P_TOR_A + 1], P[P_TOR_A + 2], this);
-    this.rot(side * SHOULDER_X, SHOULDER_UP, 0);
-    this.rx += P[P_TOR];
-    this.ry += P[P_TOR + 1];
-    this.rz += P[P_TOR + 2];
+  /** Where a shoulder is (side 1 left, -1 right), for the trunk already in the pose: into the skeleton's rx, ry, rz. */
+  private shoulder(P: Float32Array, side: number): Skeleton {
+    this.skeleton.shoulder(P, side);
+    return this.skeleton;
   }
 
-  /** An arm swinging from its shoulder by `swing` (rad, + forward), the elbow a little bent; writes the hand and its pole. */
-  private swingArm(side: number, swing: number, bend: number, out: number) {
-    this.shoulder(side);
-    const sx = this.rx, sy = this.ry, sz = this.rz;
-    const reach = 0.5 - bend * 0.12;
-    const lift = Math.max(0, swing) * bend * 0.1;
-    this.set3(side > 0 ? P_HAND_L : P_HAND_R, sx + side * (0.035 + out), sy - Math.cos(swing) * reach + lift, sz + Math.sin(swing) * reach);
-    this.set3(side > 0 ? P_POLE_L : P_POLE_R, side * 0.35, -0.4, -1);
+  private hand(P: Float32Array, side: number, x: number, y: number, z: number, px: number, py: number, pz: number) {
+    this.set3(P, side > 0 ? P_HAND_L : P_HAND_R, x, y, z);
+    this.set3(P, side > 0 ? P_POLE_L : P_POLE_R, px, py, pz);
   }
 
-  private hand(side: number, x: number, y: number, z: number, polex: number, poley: number, polez: number) {
-    this.set3(side > 0 ? P_HAND_L : P_HAND_R, x, y, z);
-    this.set3(side > 0 ? P_POLE_L : P_POLE_R, polex, poley, polez);
+  /** A hand closed along a direction (towards its thumb). */
+  private grip(P: Float32Array, side: number, x: number, y: number, z: number, curl = 0.95) {
+    const g = side > 0 ? P_GRIP_L : P_GRIP_R;
+    this.set3(P, g, x, y, z);
+    P[g + 3] = 1;
+    norm(P, g);
+    P[side > 0 ? P_CURL_L : P_CURL_R] = curl;
+  }
+
+  /** An arm hanging from its shoulder, swung forward by `a` with the elbow bent by `bend`, `out` to the side (rad). */
+  private arm(P: Float32Array, side: number, a: number, bend: number, out: number) {
+    const S = this.shoulder(P, side), t = P[P_CHE_A] * 0.6, up = MAN.upperArm, fore = MAN.foreArm + 0.055;
+    const ca = Math.cos(a), sa = Math.sin(a), cb = Math.cos(a + bend), sb = Math.sin(a + bend);
+    const x = side * (Math.sin(out) * up + Math.sin(out * 0.5) * fore), y = -(ca * up + cb * fore) * Math.cos(out * 0.8), z = sa * up + sb * fore;
+    const c = Math.cos(t), s = Math.sin(t);
+    this.hand(P, side, S.rx + x * c + z * s, S.ry + y, S.rz - x * s + z * c, side * 0.25, -sa - 0.05, -ca);
   }
 
   /** With both hands busy: a pike or a musket slung across the back, a tool at the belt. */
@@ -658,25 +766,41 @@ export class Rig {
     return this.u === PIKEMAN || this.u === MUSKETEER ? KM_BACK : KM_BELT;
   }
 
-  private kit(mode: number, ax: number, ay: number, az: number, dx: number, dy: number, dz: number) {
-    const P = this.P;
+  private kit(P: Float32Array, mode: number, x: number, y: number, z: number, dx: number, dy: number, dz: number) {
     P[P_KIT_M] = mode;
-    this.set3(P_KIT, ax, ay, az);
-    const l = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1;
-    this.set3(P_KIT_D, dx / l, dy / l, dz / l);
+    this.set3(P, P_KIT, x, y, z);
+    this.set3(P, P_KIT_D, dx, dy, dz);
+    norm(P, P_KIT_D);
   }
 
-  private keg(x: number, y: number, z: number, twist: number, roll: number, pitch: number) {
-    const P = this.P;
+  private keg(P: Float32Array, x: number, y: number, z: number, twist: number, roll: number, pitch: number) {
     P[P_KEG_ON] = 1;
-    this.set3(P_KEG, x, y, z);
-    this.set3(P_KEG_A, twist, roll, pitch);
+    this.set3(P, P_KEG, x, y, z);
+    this.set3(P, P_KEG_A, twist, roll, pitch);
   }
 
-  /** Braced feet: left and right ankles at (x, z), flat. */
-  private feet(lx: number, lz: number, rx: number, rz: number) {
-    this.set3(P_ANK_L, lx, SOLE, lz);
-    this.set3(P_ANK_R, rx, SOLE, rz);
+  /** Both feet flat: left and right ankles at (x, z), toes turned out. */
+  private feet(P: Float32Array, lx: number, lz: number, rx: number, rz: number, ly = 0.15, ry = -0.35) {
+    this.set3(P, P_ANK_L, lx, ANKLE, lz);
+    this.set3(P, P_ANK_R, rx, ANKLE, rz);
+    P[P_FOOT_L] = P[P_FOOT_R] = 0;
+    P[P_FOOT_L + 1] = ly;
+    P[P_FOOT_R + 1] = ry;
+  }
+
+  /** A foot that stands flat goes up on its toes by `a` (rad). */
+  private onToes(P: Float32Array, side: number, a: number) {
+    const i = side > 0 ? P_ANK_L : P_ANK_R, f = side > 0 ? P_FOOT_L : P_FOOT_R, c = Math.cos(a), n = Math.sin(a), on = TOES + ANKLE * n - TOES * c;
+    P[i] += on * Math.sin(P[f + 1]);
+    P[i + 1] += ANKLE * c + TOES * n - ANKLE;
+    P[i + 2] += on * Math.cos(P[f + 1]);
+    P[f] = a;
+  }
+
+  /** Hips no higher than a leg that stands can reach. */
+  private reach(P: Float32Array, y: number, side: number, k = 0.045): number {
+    const i = side > 0 ? P_ANK_L : P_ANK_R, dx = P[P_PEL] + side * MAN.hipX - P[i], dz = P[P_PEL + 2] - P[i + 2], r = LEG * 0.992;
+    return smin(y, P[i + 1] + Math.sqrt(Math.max(0.01, r * r - dx * dx - dz * dz)) + HIP_DROP, k);
   }
 
   /** Idle life near the camera: a slow sway, breathing and looking about (0 far away). */
@@ -695,190 +819,331 @@ export class Rig {
   }
   private idleOut = { sway: 0, breath: 0, look: 0, nod: 0 };
 
-  // --- locomotion: walk, run, stand, turn ---------------------------------------------
+  /** What he does to pass the time now: a function of the clock and who he is. */
+  private pastime(): Pastime {
+    const o = this.past, V = this.vars, vo = this.cVar;
+    o.kind = 0;
+    o.e = o.t = 0;
+    if (this.cLod > 1) return o;
+    const spell = V[vo + V_SPELL], at = this.time / spell + V[vo + V_SA], n = Math.floor(at), t = (at - n) * spell, k = hash01(this.id[this.s] * 13 + n, 40);
+    const kind = k < 0.17 ? BROW : k < 0.4 ? WALL : k < 0.56 ? ROUND : k < 0.68 ? STAMP : k < 0.8 ? HAT : 0;
+    const last = kind === WALL ? 4.2 : 2.7;
+    if (!kind || t > last) return o;
+    o.kind = kind;
+    o.t = t;
+    o.e = smooth(0, 0.55, t) * (1 - smooth(last - 0.6, last, t));
+    return o;
+  }
+
+  // --- on his feet: standing, walking, running, turning ----------------------------------------
 
   private loco(dt: number) {
-    const P = this.P, V = this.vars, vo = this.cVar;
-    const s = this.s, u = this.u;
-    const g = this.cG, r = this.cR, v = this.cV;
-    const ph = this.phase[s];
-    const lead = V[vo + V_LEAD];
-    // Sappers running from a lit keg look back over their shoulder.
-    const fleeing = u === SAPPER && this.time - this.fledAt[s] < 6 && v > 1;
-    // Stance feet (standing) and the walk's feet, blended by the gait weight.
-    const width = 0.125 + V[vo + V_WIDTH];
-    const dirx = v > 0.05 ? this.cVs / v : 0, dirz = v > 0.05 ? this.cVf / v : 1;
-    const L = this.cL;
-    const beta = mix(0.62, 0.4, r);
-    // The ankle sweeps back a little less than the body travels while the foot is down: the foot rolls from heel to toe.
-    const sweep = 0.85 * beta * L;
-    const back = this.cVf < -0.1 ? -1 : 1;
-    const Af = sweep * 0.5 - 0.04 * back, Ab = sweep * 0.5 + 0.04 * back;
-    const lift = (0.075 + 0.12 * r) * clamp(v / 1.2, 0.35, 1);
-    const heel = 0.045 + 0.06 * r;
-    const footW = mix(0.095, 0.065, r);
-    let pelY = PELVIS_Y - 0.012 * g - 0.035 * r;
-    // Running: lowest at mid-stance, highest in flight.
-    pelY -= r * 0.028 * Math.cos(TAU * 2 * (ph - beta * 0.5));
+    const P = this.P, g = this.cG, r = this.cR;
+    if (g <= 0.001) this.standing(P);
+    else {
+      if (r <= 0.001) this.walking(P, 0);
+      else if (r >= 0.999) this.walking(P, 1);
+      else {
+        this.walking(P, 0);
+        this.clean(this.Q);
+        this.walking(this.Q, 1);
+        this.between(P, 0, this.Q, r, P);
+      }
+      if (g < 0.999) {
+        this.clean(this.Q);
+        this.standing(this.Q);
+        this.between(this.Q, 0, P, g, P);
+      }
+    }
+    this.rejoice(P);
+    if (P[P_KIT_M] === KM_FREE && this.u === PIKEMAN) this.sway(P, dt);
+  }
+
+  /** Is something heavy on his left shoulder? */
+  private loaded(): boolean {
+    return (this.u === SAPPER && !this.kegless.has(this.id[this.s])) || (this.u === POWDER_BOY && this.a === A_KEG);
+  }
+
+  /** The legs of a walk (run 0) or a run (1), and the trunk over them: weight dropping on the leading foot, hips and shoulders turning against each other. */
+  private walking(P: Float32Array, run: number) {
+    const V = this.vars, vo = this.cVar, s = this.s, u = this.u;
+    const v = this.cV, ph = this.phase[s], L = this.cL;
+    const beta = mix(0.62, 0.4, run), dirx = v > 0.05 ? this.cVs / v : 0, dirz = v > 0.05 ? this.cVf / v : 1, away = this.cVf < -0.1;
+    const wide = mix(0.085, 0.06, run) + V[vo + V_WIDTH] * 0.4;
+    const c = Math.cos(TAU * ph), n = Math.sin(TAU * ph);
+    const heavy = this.loaded() ? 1 : 0, pike = u === PIKEMAN ? 1 : 0;
+    P[P_PEL] = 0.024 * n * (1 - run * 0.5);
+    let y = EASY - 0.002 - 0.045 * run - 0.02 * heavy - 0.019 * Math.cos(2 * TAU * (ph - 0.07)) * (1 - run) - 0.034 * Math.cos(2 * TAU * (ph - beta * 0.5)) * run;
     for (let side = 1; side >= -1; side -= 2) {
-      const uu = frac(ph + (side > 0 ? 0 : 0.5));
-      let along: number, y: number;
-      if (uu < beta) {
-        const st = uu / beta;
-        along = Af - (Af + Ab) * st;
-        y = SOLE + heel * smooth(0.55, 1, st);
-      } else {
-        const w = (uu - beta) / (1 - beta);
-        along = -Ab + (Af + Ab) * w * w * (3 - 2 * w);
-        y = (SOLE + heel) * (1 - w) + 0.02 * w + lift * Math.sin(Math.PI * w) * (1 - 0.3 * w);
-      }
-      const wx = side * footW + dirx * along, wz = dirz * along;
-      const sx = side * width, sz = side === lead ? 0.07 : -0.04;
-      const ai = side > 0 ? P_ANK_L : P_ANK_R;
-      P[ai] = mix(sx, wx, g);
-      P[ai + 1] = mix(SOLE, y, g);
-      P[ai + 2] = mix(sz, wz, g);
-      if (g > 0.01 && uu < beta) {
-        // The stance leg must reach: the hips come down between steps.
-        const hx = side * HIP_X - P[ai], hz = -P[ai + 2];
-        const reach = 0.985 * LEG;
-        const h2 = reach * reach - hx * hx - hz * hz;
-        const maxPel = P[ai + 1] + Math.sqrt(Math.max(0.01, h2)) + HIP_DROP;
-        pelY = smin(pelY, mix(PELVIS_Y + 0.1, maxPel, g), 0.04);
-      }
+      const uu = frac(ph + (side > 0 ? 0 : 0.5)), st = stepAt(away ? frac(beta - uu + 1) : uu, beta, L, run, _step), ai = side > 0 ? P_ANK_L : P_ANK_R, f = side > 0 ? P_FOOT_L : P_FOOT_R;
+      const along = away ? -st.z : st.z;
+      this.set3(P, ai, side * wide + dirx * along, st.y, dirz * along * (away ? -1 : 1));
+      P[f] = st.pitch;
+      P[f + 1] = side * V[vo + V_TOES] * 0.55;
+      // (He is coming down on the leading foot a little before it lands.)
+      if (uu < beta) y = this.reach(P, y, side);
+      else if (uu > 0.86) y = mix(y, this.reach(P, y, side), smooth(0.86, 1, uu));
+      // The jolt as the heel takes his weight.
+      if (uu < 0.16) y -= 0.013 * (1 + run) * Math.sin((uu / 0.16) * Math.PI);
     }
-    // Weight, twist and list of the hips; shoulders against them.
-    const c = Math.cos(TAU * ph);
-    const sn = Math.sin(TAU * ph);
-    const idle = this.idle(1 - g);
-    const swayX = (0.022 * sn * (1 - r * 0.6)) * g + (0.028 * idle.sway + V[vo + V_LEAD] * 0.008) * (1 - g);
-    const pTwist = -0.07 * (1 + r * 0.5) * c * g - clamp(this.cW * 0.02, -0.08, 0.08);
-    const pRoll = 0.045 * sn * g * (1 - r * 0.5) + swayX * 1.4 * (1 - g);
-    const load = (u === SAPPER && !this.kegless.has(this.id[s])) || (u === POWDER_BOY && this.a === A_KEG) ? 1 : 0;
-    let lean = 0.035 + V[vo + V_LEAN] + 0.03 * Math.min(v, 2) * g + 0.14 * r + clamp(this.cAcc * 0.05, -0.1, 0.14) + load * 0.04;
-    lean += 0.01 * idle.breath;
-    let tTwist = 0.07 * (1 + r * 0.6) * c * g + clamp(this.cW * 0.06, -0.25, 0.25);
-    let tRoll = load * -0.05 + 0.02 * sn * g;
-    let hYaw = -tTwist * 0.8 + clamp(this.cW * 0.1, -0.45, 0.45) + 0.45 * idle.look;
-    let hPitch = -lean * 0.7 + 0.06 * idle.nod;
-    if (fleeing) {
-      // A look back at the keg, once, about a second into the run.
-      const k = this.time - this.fledAt[s];
-      const look = smooth(0.6, 1.0, k) * (1 - smooth(1.6, 2.1, k));
-      hYaw += look * 1.2 * lead;
-      tTwist += look * 0.35 * lead;
-      hPitch += look * 0.1;
+    const free = 1 - 0.45 * pike * (1 - run) - 0.5 * heavy, slouch = V[vo + V_SLOUCH];
+    const lean = 0.06 + V[vo + V_LEAN] + 0.02 * v + 0.055 * pike + 0.1 * heavy + 0.2 * run + clamp(this.cAcc * 0.05, -0.1, 0.14) + 0.02 * Math.cos(2 * TAU * (ph - 0.02));
+    const turn = clamp(this.cW * 0.06, -0.25, 0.25);
+    const hips = -0.12 * (1 + run * 0.4) * c - turn * 0.3, list = 0.055 * n * (1 - run * 0.4);
+    // (Running with a levelled pike, his left shoulder leads.)
+    const chest = (0.15 + 0.12 * run) * c * free * (0.7 + 0.3 * V[vo + V_ARMS]) + turn - 0.42 * pike * run;
+    this.trunk(P, P[P_PEL], y, 0.01, hips, list, 0.04 + 0.06 * run, chest, -0.4 * list - 0.04 * heavy - 0.02 * pike, lean + 0.12 * slouch * (1 - run), -(chest + 0.42 * pike * run) * 0.35 + clamp(this.cW * 0.1, -0.45, 0.45), -0.2 * list, 0.02 + 0.1 * slouch - lean * 0.45 + 0.025 * Math.cos(2 * TAU * (ph - 0.16)));
+    // The skirts hang back from the stride and lift at each step.
+    P[P_SKIRT] = -0.05 - 0.02 * v - this.cAcc * 0.03 + 0.05 * Math.cos(2 * TAU * (ph - 0.2));
+    P[P_SKIRT + 1] = -0.05 * Math.sin(TAU * (ph - 0.08));
+    if (u === SAPPER && this.time - this.fledAt[s] < 6 && v > 1) {
+      // A look back at the keg he lit, once, about a second into the run.
+      const k = this.time - this.fledAt[s], look = smooth(0.6, 1.0, k) * (1 - smooth(1.6, 2.1, k)) * V[vo + V_LEAD];
+      P[P_HEAD_A] += look * 1.2;
+      P[P_CHE_A] += look * 0.4;
     }
-    this.trunk(swayX, pelY + 0.003 * idle.breath, 0, pTwist, pRoll, 0.02 * g, tTwist, tRoll, lean, hYaw, -tRoll * 0.5, hPitch);
-    // Arms: swing against the legs, more when running; a hand busy with kit swings less or not at all.
-    const A = (0.32 + 0.3 * r) * V[vo + V_ARMS] * g * clamp(v / 1.3, 0.4, 1.2);
-    const swingL = -A * c, swingR = A * c;
-    const bend = 0.25 + r * 1.1;
+    // Arms swing against the legs, further and bent at a run.
+    const A = mix(0.37, 0.6, run) * V[vo + V_ARMS] * clamp(v / 1.4, 0.4, 1.15), bend = mix(0.24, 1.35, run);
+    const left = -A * c, right = A * c;
+    if (heavy) this.shoulderKeg(P, 0.012 * c);
+    else if (u === PIKEMAN && !run && V[vo + V_STYLE] === 1) this.onHilt(P);
+    else this.arm(P, 1, left + 0.04 + 0.1 * run, bend + 0.28 * Math.max(0, left / (A || 1)), 0.13);
+    if (u === PIKEMAN) this.pikeMoving(P, run, c);
+    else if (u === MUSKETEER) this.musketMoving(P, c);
+    else if (u === MASON || u === CREW) this.toolMoving(P, right, bend, run);
+    else {
+      this.arm(P, -1, right + 0.04 + 0.1 * run, bend + 0.28 * Math.max(0, right / (A || 1)), 0.13);
+      // A sapper's hatchet is at his belt; a powder boy and the household have none.
+      if (u === SAPPER) P[P_KIT_M] = KM_BELT;
+    }
+    if (run) P[P_CURL_L] = P[P_CURL_R] = Math.max(0.8, P[P_CURL_R]);
+  }
+
+  /** At ease: his weight on one leg, the hip out over it, the other knee slack; now and then he changes over. */
+  private standing(P: Float32Array) {
+    const V = this.vars, vo = this.cVar, u = this.u, i = this.idle(1), t = this.time;
+    const near = this.cLod < 2, lead = V[vo + V_LEAD], heavy = this.loaded() ? 1 : 0;
+    // Which leg, eased from one to the other.
+    const w = near ? Math.sin((t * TAU) / (15 + 9 * V[vo + V_SLOUCH]) + V[vo + V_SB]) : lead, q = clamp(w * 4, -1, 1) * (1 - 0.6 * heavy);
+    for (let side = 1; side >= -1; side -= 2) {
+      const slack = Math.max(0, -side * q), a = side > 0 ? P_ANK_L : P_ANK_R, f = side > 0 ? P_FOOT_L : P_FOOT_R;
+      this.set3(P, a, side * (0.125 + V[vo + V_WIDTH] + 0.045 * slack), ANKLE, (side === lead ? 0.03 : -0.03) + 0.1 * slack);
+      P[f] = 0;
+      P[f + 1] = side * (V[vo + V_TOES] + 0.25 * slack);
+    }
+    const pike = u === PIKEMAN, both = (pike || u === MUSKETEER) && V[vo + V_STYLE] === 1, past = this.pastime();
+    const lean = 0.03 + V[vo + V_LEAN] * 0.7 + (both ? 0.13 : 0) + heavy * 0.1 + 0.012 * i.breath, slouch = 0.1 * V[vo + V_SLOUCH];
+    P[P_PEL] = 0.045 * q + 0.012 * i.sway;
+    let y = EASY - 0.004;
+    y = this.reach(P, y, q > 0 ? 1 : -1, 0.02);
+    this.trunk(P, P[P_PEL], y, both ? 0.02 : -0.01, 0.1 * q, 0.075 * q, 0.02, 0.06 * i.sway - 0.08 * q, -0.065 * q - 0.05 * heavy, lean + slouch, 0.4 * i.look, 0.05 * q + 0.03 * i.nod, 0.03 + slouch * 0.6 + (both ? 0.06 : 0) + 0.05 * i.nod - lean * 0.3);
+    P[P_SHRUG_L] = P[P_SHRUG_R] = 0.006 * i.breath;
+    // The left arm: hanging, a hand on the hip or on the hilt.
     const style = V[vo + V_STYLE];
-    // Left arm.
-    if (load) {
-      // Steadying the keg on his left shoulder.
-      this.shoulder(1);
-      this.hand(1, this.rx + 0.02, this.ry + 0.2, this.rz + 0.12 + 0.02 * c * g, 0.5, -0.6, -0.4);
-    } else if (u === MASON && style === 0 && g < 0.5) {
-      // A mason at rest, a hand on his hip.
-      this.shoulder(1);
-      this.hand(1, this.rx - 0.06, this.ry - 0.42, this.rz - 0.02, 1, -0.2, -0.6);
-    } else this.swingArm(1, swingL + 0.04 * idle.breath, bend, 0);
-    // Right arm and the kit.
-    if (u === PIKEMAN) this.pikeLoco(swingR, idle.sway, dt);
-    else if (u === MUSKETEER) this.musketLoco(swingR);
+    if (heavy) this.shoulderKeg(P, 0);
+    else if (style === 0 || (u === HOUSEHOLD && style === 3)) this.onHip(P, 1);
+    else if (style === 3 && (pike || u === MUSKETEER)) this.onHilt(P);
+    else this.arm(P, 1, 0.06 + 0.03 * i.sway, 0.3, 0.14);
+    if (pike) this.pikeStanding(P, style);
+    else if (u === MUSKETEER) this.musketStanding(P, style);
     else if (u === MASON || u === CREW) {
-      this.swingArm(-1, swingR * 0.7 + 0.05, bend + 0.35, 0.02);
-      P[P_KIT_M] = KM_HAND;
-      P[P_KIT_T] = u === MASON ? 0.3 : 0.2;
-    } else if (u === POWDER_BOY || u === HOUSEHOLD) {
-      // A powder boy or one of the household: both arms free, nothing at his belt.
-      this.swingArm(-1, swingR, bend, 0);
-    } else {
-      // A sapper: a free right arm, his hatchet at his belt.
-      this.swingArm(-1, swingR, bend, 0);
-      P[P_KIT_M] = KM_BELT;
-    }
-    if (load) this.keg(0.2, P[P_TOR + 1] + 0.36, P[P_TOR + 2] - 0.05, 0, 0, 0);
-  }
-
-  /** A pikeman's pike on the move: upright at his right side, its butt off the ground; grounded when he stands; slanted forward when he runs. */
-  private pikeLoco(swing: number, sway: number, dt: number) {
-    const P = this.P, s = this.s, g = this.cG, r = this.cR;
-    const V = this.vars, vo = this.cVar;
-    this.shoulder(-1);
-    const sx = this.rx, sy = this.ry, sz = this.rz;
-    // Walking: the hand at the hip, a little forward, the pike leaning forward and swaying with the step.
-    const wx = sx - 0.05, wy = sy - 0.36 + 0.02 * Math.cos(TAU * this.phase[s] * 2), wz = sz + 0.15 + swing * 0.08;
-    // Standing: the butt grounded by the right foot, the hand on the shaft at shoulder height; now and then he shifts his grip.
-    const t = this.time;
-    const grip = this.cLod === 0 ? frac(t / (6.5 + V[vo + V_SA] * 0.04) + V[vo + V_SB] * 0.01) : 0.5;
-    const shift = grip < 0.08 ? Math.sin((grip / 0.08) * Math.PI) : 0;
-    const stx = sx - 0.07, sty = sy - 0.18 + 0.08 * shift, stz = sz + 0.13;
-    // Running: across the body, the point forward and up, both hands on it.
-    const hx = mix(mix(stx, wx, g), sx + 0.05, r), hy = mix(mix(sty, wy, g), sy - 0.3, r), hz = mix(mix(stz, wz, g), sz + 0.28, r);
-    this.hand(-1, hx, hy, hz, -0.4, -0.5, -1);
-    // The pike's lean: forward with the walk, and its sway (a damped spring driven by the body's acceleration) near the camera.
-    let pitch = mix(0.04 + 0.015 * sway, 0.11 + 0.025 * this.cV, g);
-    let roll = mix(-0.04 - 0.02 * shift, -0.02, g);
-    const o = s * 4, SP = this.sp;
-    if (this.cLod === 0 && dt > 0) {
-      const h = Math.min(dt, 1 / 30);
-      for (let k = 0; k < 2; k++) {
-        const target = k === 0 ? pitch : roll;
-        const drive = k === 0 ? -this.cAcc * 0.05 + 0.25 * Math.sin(TAU * this.phase[s] * 2) * g : -this.cW * 0.03;
-        const a = -70 * (SP[o + k * 2] - target) - 9 * SP[o + k * 2 + 1] + drive * 40;
-        SP[o + k * 2 + 1] += a * h;
-        SP[o + k * 2] += SP[o + k * 2 + 1] * h;
-        SP[o + k * 2] = clamp(SP[o + k * 2], target - 0.25, target + 0.25);
+      if (style === 2) this.toolMoving(P, 0, 0.3, 0);
+      else {
+        this.arm(P, -1, 0.05, 0.35, 0.15);
+        P[P_KIT_M] = KM_HAND;
+        P[P_KIT_T] = 0.5;
+        P[P_CURL_R] = 0.95;
       }
-      pitch = SP[o];
-      roll = SP[o + 2];
     } else {
-      SP[o] = pitch;
-      SP[o + 2] = roll;
-      SP[o + 1] = SP[o + 3] = 0;
+      if (style === 2) this.onHip(P, -1);
+      else this.arm(P, -1, 0.05 - 0.03 * i.sway, 0.32, 0.14);
+      if (u === SAPPER) P[P_KIT_M] = KM_BELT;
     }
-    // Direction: up, tipped forward by pitch and outward by roll; slanting to 50 degrees when he runs.
-    const run = r * 0.85;
-    const dx = -Math.sin(roll) * (1 - run) - 0.12 * run, dy = Math.cos(pitch + run) * Math.cos(roll), dz = Math.sin(pitch + run);
-    // The butt: below the hand along the pike; grounded when standing.
-    const below = mix(mix(hy - 0.0, hy - 0.17, g), 0.75, r);
-    const l = Math.sqrt(dx * dx + dy * dy + dz * dz);
-    const k = below / (dy / l);
-    this.kit(KM_FREE, hx - (dx / l) * k, hy - below, hz - (dz / l) * k, dx, dy, dz);
-    if (r > 0.01) {
-      // The left hand comes over to the shaft when he runs.
-      const lx = P[P_HAND_L], ly = P[P_HAND_L + 1], lz = P[P_HAND_L + 2];
-      const ax = hx + (dx / l) * 0.45, ay = hy + (dy / l) * 0.45, az = hz + (dz / l) * 0.45;
-      this.hand(1, mix(lx, ax, r), mix(ly, ay, r), mix(lz, az, r), 0.5, -0.6, -0.6);
+    if (past.kind) this.passTime(P, past, heavy > 0 || both);
+  }
+
+  /** Wiping his brow, looking up at the enemy's wall or round at the others, stamping his feet, setting his hat straight. */
+  private passTime(P: Float32Array, o: Pastime, busy: boolean) {
+    const e = o.e, V = this.vars, lead = V[this.cVar + V_LEAD];
+    if (o.kind === WALL) {
+      const ez = this.team[this.s] === 1 ? 0 : -150, dx = -this.cX, dz = ez - this.cZ, away = Math.sqrt(dx * dx + dz * dz) || 1;
+      const to = clamp(wrap(Math.atan2(dx, dz) - this.cYaw), -1.25, 1.25);
+      P[P_HEAD_A] = mix(P[P_HEAD_A], to, e);
+      P[P_CHE_A] += to * 0.3 * e;
+      P[P_HEAD_A + 2] = mix(P[P_HEAD_A + 2], -Math.min(0.45, 9 / away) - 0.04, e);
+    } else if (o.kind === ROUND) {
+      const to = 0.95 * lead * Math.sin(Math.min(1, o.t / 2.6) * Math.PI * 1.6);
+      P[P_HEAD_A] += to * e;
+      P[P_CHE_A] += to * 0.22 * e;
+    } else if (o.kind === STAMP) {
+      const k = Math.sin(o.t * 5.2), i = k > 0 ? P_ANK_L : P_ANK_R;
+      P[i + 1] += Math.abs(k) * 0.09 * e;
+      P[i + 2] += Math.abs(k) * 0.04 * e;
+      P[P_PEL + 1] -= 0.012 * Math.abs(k) * e;
+      P[P_SHRUG_L] += 0.02 * e;
+      P[P_SHRUG_R] += 0.02 * e;
+    } else if (!busy) {
+      // His left hand goes up: the back of it across the brow, or to the brim.
+      const wipe = o.kind === BROW ? Math.sin(o.t * 3.6) * 0.06 : 0.0;
+      const up = MAN.head + (o.kind === BROW ? 0.075 : 0.12), k = P_HAND_L;
+      this.bow(P, o.kind === BROW ? 0.12 * e : 0.05 * e);
+      P[k] = mix(P[k], (o.kind === BROW ? 0.02 : 0.15) + wipe, e);
+      P[k + 1] = mix(P[k + 1], up, e);
+      P[k + 2] = mix(P[k + 2], o.kind === BROW ? 0.17 : 0.12, e);
+      this.set3(P, P_POLE_L, mix(P[P_POLE_L], 0.9, e), mix(P[P_POLE_L + 1], -0.5, e), mix(P[P_POLE_L + 2], 0.1, e));
+      P[P_CURL_L] = mix(P[P_CURL_L], o.kind === BROW ? 0.15 : 0.5, e);
+      P[P_SHRUG_L] += 0.03 * e;
+      if (P[P_GRIP_L + 3] > 0) P[P_GRIP_L + 3] *= 1 - e;
     }
   }
 
-  /** A musketeer on the move: the musket at the slope on his right shoulder; at order (butt grounded) when he stands. */
-  private musketLoco(swing: number) {
-    const g = this.cG;
-    this.shoulder(-1);
-    const sx = this.rx, sy = this.ry, sz = this.rz;
-    // Slope: butt in the hand at the hip, the barrel up and back over the shoulder.
-    const hx = mix(sx - 0.02, sx + 0.01, g), hy = mix(sy - 0.33, sy - 0.4, g), hz = mix(sz + 0.12, sz + 0.13 + swing * 0.03, g);
-    this.hand(-1, hx, hy, hz, -0.5, -0.4, -1);
-    // Order: butt on the ground beside the right foot, the barrel up past the hand; the hand holds it near the muzzle.
-    const ox = sx - 0.08, oz = sz + 0.16;
-    const odx = 0.02, ody = 1, odz = -0.06;
-    const sdx = 0.04, sdy = 0.87 + swing * 0.05, sdz = -0.5;
-    const t = g;
-    const ax = mix(ox, hx + 0.03, t), ay = mix(0.02, hy + 0.02, t), az = mix(oz, hz, t);
-    this.kit(KM_FREE, ax, ay, az, mix(odx, sdx, t), mix(ody, sdy, t), mix(odz, sdz, t));
-    if (g < 0.99) {
-      // At order the hand moves up the barrel.
-      const P = this.P;
-      const k = 1 - g;
-      P[P_HAND_R] = mix(P[P_HAND_R], ox + 0.04, k);
-      P[P_HAND_R + 1] = mix(P[P_HAND_R + 1], 1.0, k);
-      P[P_HAND_R + 2] = mix(P[P_HAND_R + 2], oz - 0.02, k);
+  private bow(P: Float32Array, a: number) {
+    P[P_HEAD_A + 2] += a;
+    P[P_CHE_A + 2] += a * 0.4;
+  }
+
+  /** A hand on his hip, the elbow out. */
+  private onHip(P: Float32Array, side: number) {
+    this.hand(P, side, P[P_PEL] + side * 0.195, P[P_PEL + 1] + 0.1, 0.035, side, 0.0, -0.45);
+    this.grip(P, side, 0, -0.5, 0.86, 0.55);
+    P[side > 0 ? P_GRIP_L + 3 : P_GRIP_R + 3] = 0.7;
+  }
+
+  /** His left hand on his sword's hilt. */
+  private onHilt(P: Float32Array) {
+    this.hand(P, 1, P[P_PEL] + 0.215, P[P_PEL + 1] + 0.125, 0.085, 0.8, -0.3, -0.7);
+    this.grip(P, 1, 0.1, 0.72, 0.68, 0.7);
+  }
+
+  /** The keg on his left shoulder, his arm round it, his head aside. */
+  private shoulderKeg(P: Float32Array, bob: number) {
+    const S = this.shoulder(P, 1), x = S.rx + 0.075, y = S.ry + 0.265, z = S.rz - 0.03;
+    this.keg(P, x, y, z, Math.PI / 2, 0, P[P_CHE_A + 1]);
+    // (His palm flat against its end.)
+    this.hand(P, 1, x + 0.06, y - 0.02 + bob, z + 0.265, 0.9, -0.7, 0.3);
+    this.grip(P, 1, 1, 0, 0, 0.12);
+    P[P_HEAD_A + 1] += 0.16;
+    P[P_SHRUG_L] += 0.02;
+  }
+
+  /** A pike on the march: sloped back over his right shoulder, his hand on it before his chest, its butt low in front. At a run: levelled in both hands. */
+  private pikeMoving(P: Float32Array, run: number, c: number) {
+    const V = this.vars, vo = this.cVar;
+    if (!run) {
+      P[P_SHRUG_R] = 0.022;
+      const S = this.shoulder(P, -1), e = 1.06 + V[vo + V_LEAN] * 1.6 + 0.02 * Math.cos(2 * TAU * this.phase[this.s]);
+      const x = S.rx + 0.05, y = S.ry + 0.085, z = S.rz - 0.01, dx = -0.05 + (V[vo + V_SLOUCH] - 0.5) * 0.08, dy = Math.sin(e), dz = -Math.cos(e);
+      this.kit(P, KM_FREE, x - dx * 1.36, y - dy * 1.36, z - dz * 1.36, dx, dy, dz);
+      const k = 0.4 + 0.05 * V[vo + V_SLOUCH];
+      this.hand(P, -1, x - dx * k, y - dy * k, z - dz * k, -0.7, -1, -0.25);
+      this.grip(P, -1, dx, dy, dz);
+      return;
     }
+    const S = this.shoulder(P, -1), bob = 0.03 * Math.cos(2 * TAU * this.phase[this.s]);
+    const rx = S.rx - 0.03, ry = S.ry - 0.38 + bob, rz = S.rz + 0.06 + 0.04 * c, up = 0.3 + V[vo + V_LEAN] * 2, dx = 0.12, dy = up, dz = 0.94;
+    this.kit(P, KM_FREE, rx - dx * 1.25, ry - dy * 1.25, rz - dz * 1.25, dx, dy, dz);
+    norm(P, P_KIT_D);
+    const ax = P[P_KIT_D], ay = P[P_KIT_D + 1], az = P[P_KIT_D + 2];
+    this.hand(P, -1, rx, ry, rz, -0.6, -0.4, -0.9);
+    this.hand(P, 1, rx + ax * 0.4, ry + ay * 0.4, rz + az * 0.4, 0.7, -1, -0.2);
+    this.grip(P, -1, ax, ay, az);
+    this.grip(P, 1, ax, ay, az);
+  }
+
+  /** A pike at rest, its butt on the ground: upright at his side, leaned on with both hands, or in the crook of his arm. */
+  private pikeStanding(P: Float32Array, style: number) {
+    const V = this.vars, vo = this.cVar;
+    // Now and then he shifts his grip.
+    const beat = this.cLod === 0 ? frac(this.time / (6.5 + V[vo + V_SA] * 0.04) + V[vo + V_SB] * 0.01) : 0.5, slip = beat < 0.08 ? Math.sin((beat / 0.08) * Math.PI) * 0.07 : 0;
+    const S = this.shoulder(P, -1), sx = S.rx, sy = S.ry, sz = S.rz;
+    let bx = -0.33, bz = 0.14, tx = sx - 0.07, ty = sy - 0.17, tz = sz + 0.21;
+    if (style === 1) {
+      bx = -0.05;
+      bz = 0.46;
+      tx = -0.07;
+      ty = sy - 0.17;
+      tz = sz + 0.28;
+    } else if (style === 2) {
+      bx = -0.25;
+      bz = 0.15;
+      tx = -0.16;
+      ty = sy - 0.24;
+      tz = sz + 0.19;
+    }
+    const dx = tx - bx, dz = tz - bz, l = Math.sqrt(dx * dx + ty * ty + dz * dz), ax = dx / l, ay = ty / l, az = dz / l;
+    this.kit(P, KM_FREE, bx, 0, bz, ax, ay, az);
+    this.hand(P, -1, tx + ax * slip, ty + ay * slip, tz + az * slip, -0.8, -1, -0.2);
+    this.grip(P, -1, ax, ay, az);
+    if (style === 1 || style === 2) {
+      const up = style === 1 ? 0.13 : -0.13;
+      this.hand(P, 1, tx + ax * up, ty + ay * up, tz + az * up, 0.8, -1, -0.1);
+      this.grip(P, 1, ax, ay, az);
+    }
+  }
+
+  /** The pike's weight against the hand: it nods with the step and swings wide as he turns (near the camera; a damped spring). */
+  private sway(P: Float32Array, dt: number) {
+    const o = this.s * 4, SP = this.sp;
+    if (this.cLod > 0 || dt <= 0) {
+      if (dt > 0) SP[o] = SP[o + 1] = SP[o + 2] = SP[o + 3] = 0;
+      return;
+    }
+    const h = Math.min(dt, 1 / 30), g = this.cG;
+    for (let k = 0; k < 2; k++) {
+      const drive = k === 0 ? -this.cAcc * 0.05 + 0.2 * Math.sin(2 * TAU * this.phase[this.s]) * g : -this.cW * 0.03 + 0.06 * Math.sin(TAU * this.phase[this.s]) * g;
+      SP[o + k * 2 + 1] += (-60 * SP[o + k * 2] - 7 * SP[o + k * 2 + 1] + drive * 40) * h;
+      SP[o + k * 2] = clamp(SP[o + k * 2] + SP[o + k * 2 + 1] * h, -0.12, 0.12);
+    }
+    // Turned about the hand that holds it.
+    const hx = P[P_HAND_R], hy = P[P_HAND_R + 1], hz = P[P_HAND_R + 2], k = Math.sqrt((hx - P[P_KIT]) ** 2 + (hy - P[P_KIT + 1]) ** 2 + (hz - P[P_KIT + 2]) ** 2);
+    const free = mix(0.35, 1, g);
+    P[P_KIT_D] += SP[o + 2] * free;
+    P[P_KIT_D + 2] += SP[o] * free;
+    norm(P, P_KIT_D);
+    this.set3(P, P_KIT, hx - P[P_KIT_D] * k, hy - P[P_KIT_D + 1] * k, hz - P[P_KIT_D + 2] * k);
+    if (g < 0.5 && P[P_KIT + 1] < 0) P[P_KIT + 1] = 0;
+  }
+
+  /** A musket at the slope on his right shoulder, its butt in his hand. */
+  private musketMoving(P: Float32Array, c: number) {
+    P[P_SHRUG_R] = 0.018;
+    const S = this.shoulder(P, -1), dx = 0.05, dy = 0.86, dz = -0.5, l = Math.sqrt(dx * dx + dy * dy + dz * dz), k = 0.56;
+    const x = S.rx + 0.03, y = S.ry + 0.07, z = S.rz + 0.0;
+    this.kit(P, KM_FREE, x - (dx / l) * k, y - (dy / l) * k, z - (dz / l) * k, dx, dy, dz);
+    const q = 0.4 + 0.01 * c;
+    this.hand(P, -1, x - (dx / l) * (k - 0.1), y - (dy / l) * (k - 0.1), z - (dz / l) * q, -0.7, -0.6, -0.9);
+    this.grip(P, -1, dx, dy, dz);
+  }
+
+  /** A musket at rest: its butt by his right foot, a hand near the muzzle; or both hands on the muzzle, leaning. */
+  private musketStanding(P: Float32Array, style: number) {
+    const S = this.shoulder(P, -1), sx = S.rx, sz = S.rz, both = style === 1;
+    const bx = both ? -0.03 : -0.31, bz = both ? 0.4 : 0.14, tx = both ? -0.03 : sx - 0.05, tz = both ? sz + 0.28 : sz + 0.2;
+    const dx = tx - bx, dz = tz - bz, l = Math.sqrt(dx * dx + 1.25 * 1.25 + dz * dz);
+    this.kit(P, KM_FREE, bx, 0.02, bz, dx / l, 1.25 / l, dz / l);
+    this.hand(P, -1, tx, both ? 1.4 : 1.24, tz, -0.8, -1, -0.2);
+    if (both) {
+      // One hand over the other on the muzzle.
+      this.grip(P, -1, 0.9, 0.1, 0.2, 0.5);
+      this.hand(P, 1, tx + 0.02, 1.46, tz - 0.005, 0.8, -1, -0.1);
+      this.grip(P, 1, -0.9, 0.1, 0.2, 0.45);
+    } else this.grip(P, -1, dx, 1.25, dz);
+  }
+
+  /** A mallet or an axe on the move: swinging in his right hand, or over his shoulder. */
+  private toolMoving(P: Float32Array, swing: number, bend: number, run: number) {
+    if (this.vars[this.cVar + V_STYLE] >= 2 && !run) {
+      const S = this.shoulder(P, -1), dx = 0.02, dy = 0.62, dz = -0.78;
+      this.hand(P, -1, S.rx + 0.02, S.ry - 0.17 + 0.02 * swing, S.rz + 0.27, -0.6, -1, -0.2);
+      this.grip(P, -1, dx, dy, dz);
+      const long = this.u === MASON ? 0.05 : 0.12;
+      this.kit(P, KM_FREE, S.rx + 0.02 - dx * long, S.ry - 0.17 + 0.02 * swing - dy * long, S.rz + 0.27 - dz * long, dx, dy, dz);
+      return;
+    }
+    this.arm(P, -1, swing * 0.8 + 0.06, bend + 0.3, 0.14);
+    P[P_KIT_M] = KM_HAND;
+    P[P_KIT_T] = 0.35;
+    P[P_CURL_R] = 0.95;
   }
 
   /** Turning on the spot: the feet step round in turn instead of the figure spinning on its heels. */
@@ -891,7 +1156,7 @@ export class Rig {
     const dir = this.cW > 0 ? 1 : -1;
     for (let side = 1; side >= -1; side -= 2) {
       const uu = frac(ps + (side > 0 ? 0 : 0.5));
-      const ai = side > 0 ? P_ANK_L : P_ANK_R;
+      const ai = side > 0 ? P_ANK_L : P_ANK_R, f = side > 0 ? P_FOOT_L : P_FOOT_R;
       // Swing for the first half (lift and catch up with the body), planted for the second (the body turns over it).
       let ang: number, lift = 0;
       if (uu < 0.5) {
@@ -905,165 +1170,237 @@ export class Rig {
       P[ai] = x * c + z * s;
       P[ai + 2] = -x * s + z * c;
       P[ai + 1] += lift * amp;
+      P[f + 1] += ang;
     }
   }
 
+  // --- what happens to him ------------------------------------------------------------------
+
   /** A parry or a flinch: the point beaten aside, the body pulled back (an enemy's blow came at him and missed). */
   private parry() {
-    const k = (this.time - this.parryAt[this.s]) / 0.38;
+    const k = (this.time - this.parryAt[this.s]) / 0.42;
     if (k < 0 || k >= 1) return;
     const P = this.P;
     const e = Math.sin(Math.PI * Math.min(1, k * 1.6)) * (1 - k);
     const side = this.parrySide[this.s];
-    P[P_TOR_A + 2] -= 0.16 * e;
-    P[P_TOR + 2] -= 0.05 * e;
-    P[P_PEL + 2] -= 0.04 * e;
-    P[P_HEAD_A + 2] -= 0.22 * e;
-    P[P_HEAD_A] += 0.2 * side * e;
+    P[P_CHE_A + 2] -= 0.24 * e;
+    P[P_TOR_A + 2] -= 0.12 * e;
+    P[P_CHE_A] += 0.3 * side * e;
+    P[P_PEL + 2] -= 0.1 * e;
+    P[P_PEL + 1] -= 0.03 * e;
+    P[P_HEAD_A + 2] -= 0.12 * e;
+    P[P_HEAD_A + 1] -= 0.16 * side * e;
     // The front hand (and so the point) knocked aside and up.
-    P[P_HAND_L] += 0.12 * side * e;
-    P[P_HAND_L + 1] += 0.06 * e;
+    P[P_HAND_L] += 0.17 * side * e;
+    P[P_HAND_L + 1] += 0.09 * e;
     if (P[P_KIT_M] === KM_FREE) {
-      P[P_KIT_D] += 0.12 * side * e;
-      P[P_KIT_D + 1] += 0.05 * e;
+      P[P_KIT_D] += 0.2 * side * e;
+      P[P_KIT_D + 1] += 0.09 * e;
       norm(P, P_KIT_D);
+    }
+  }
+
+  /** Something burst near him: head between his shoulders, knees bent, his free arm over his head; then a look at where it was. */
+  private duck(share: number) {
+    const t = this.time - this.duckAt[this.s];
+    if (t < 0 || t >= DUCK || this.cLod > 1) return;
+    const P = this.P, by = this.duckBy[this.s] * share, e = smooth(0, 0.11, t) * (1 - smooth(0.5, 1.25, t)) * by, look = smooth(0.7, 1.1, t) * (1 - smooth(1.8, DUCK, t)) * by;
+    const to = clamp(wrap(this.duckTo[this.s] - this.cYaw), -1.3, 1.3);
+    P[P_PEL + 1] -= 0.17 * e;
+    P[P_PEL + 2] -= 0.03 * e;
+    P[P_TOR_A + 2] += 0.2 * e;
+    P[P_CHE_A + 2] += 0.42 * e;
+    P[P_CHE_A] -= to * 0.2 * e;
+    P[P_HEAD_A + 2] += 0.42 * e;
+    P[P_HEAD_A] += -to * 0.3 * e + to * 0.85 * look;
+    P[P_SHRUG_L] += 0.05 * e;
+    P[P_SHRUG_R] += 0.05 * e;
+    // An arm that holds nothing goes up over his head.
+    if (P[P_GRIP_L + 3] < 0.5 && !P[P_KEG_ON] && share > 0.5) {
+      const k = P_HAND_L, w = Math.min(1, e * 1.3), y = P[P_PEL + 1] + 0.86;
+      P[k] = mix(P[k], 0.06, w);
+      P[k + 1] = mix(P[k + 1], y, w);
+      P[k + 2] = mix(P[k + 2], 0.3, w);
+      this.set3(P, P_POLE_L, mix(P[P_POLE_L], 1, w), mix(P[P_POLE_L + 1], 0.2, w), mix(P[P_POLE_L + 2], 0.5, w));
+    }
+  }
+
+  /** Their keep is coming down: whoever has his hands free enough throws them up and shouts. */
+  private rejoice(P: Float32Array) {
+    const t = this.time - this.cheerAt[this.team[this.s] === 1 ? 1 : 0], e = cheering(t, this.id[this.s]) * (1 - this.cR) * (1 - 0.5 * this.cG);
+    if (e < 0.01 || this.loaded()) return;
+    const V = this.vars, vo = this.cVar, beat = t * (4.6 + V[vo + V_ARMS]) + V[vo + V_SC], pump = 0.5 + 0.5 * Math.sin(beat), hop = Math.max(0, Math.sin(beat)) * 0.07 * e * (1 - this.cG);
+    P[P_PEL + 1] += hop - 0.03 * (1 - pump) * e;
+    for (const a of [P_ANK_L, P_ANK_R]) P[a + 1] += hop;
+    P[P_HEAD_A + 2] -= 0.3 * e;
+    P[P_CHE_A + 2] -= 0.1 * e;
+    P[P_SHRUG_R] += 0.04 * e;
+    const S = this.shoulder(P, -1), x = mix(P[P_HAND_R], S.rx - 0.08, e), y = mix(P[P_HAND_R + 1], S.ry + 0.22 + 0.14 * pump, e), z = mix(P[P_HAND_R + 2], S.rz + 0.12, e);
+    if (P[P_KIT_M] === KM_FREE) {
+      // His pike (or his musket) goes up with it, upright.
+      const dx = P[P_HAND_R] - P[P_KIT], dy = P[P_HAND_R + 1] - P[P_KIT + 1], dz = P[P_HAND_R + 2] - P[P_KIT + 2], k = Math.sqrt(dx * dx + dy * dy + dz * dz);
+      this.set3(P, P_KIT_D, mix(P[P_KIT_D], 0.06 * Math.sin(beat * 0.5), e), mix(P[P_KIT_D + 1], 1, e), mix(P[P_KIT_D + 2], 0.05, e));
+      norm(P, P_KIT_D);
+      const low = Math.min(k, y);
+      this.set3(P, P_KIT, x - P[P_KIT_D] * low, y - P[P_KIT_D + 1] * low, z - P[P_KIT_D + 2] * low);
+      this.grip(P, -1, P[P_KIT_D], P[P_KIT_D + 1], P[P_KIT_D + 2]);
+    }
+    this.hand(P, -1, x, y, z, -1, -0.4, 0.1);
+    if (P[P_GRIP_L + 3] < 0.5 || V[vo + V_STYLE] !== 1) {
+      P[P_SHRUG_L] += 0.04 * e;
+      const T = this.shoulder(P, 1);
+      this.hand(P, 1, mix(P[P_HAND_L], T.rx + 0.1, e), mix(P[P_HAND_L + 1], T.ry + 0.3 + 0.12 * (1 - pump), e), mix(P[P_HAND_L + 2], T.rz + 0.1, e), 1, -0.4, 0.1);
+      P[P_GRIP_L + 3] *= 1 - e;
+      P[P_CURL_L] = mix(P[P_CURL_L], 0.95, e);
     }
   }
 
   // --- fighting ----------------------------------------------------------------------------
 
-  /**
-   * Levelled weapon (a pike, or a musket for a jab) at an enemy or a gate:
-   * guard, a wind-up as the next blow comes due, the thrust when the blow
-   * lands (act goes back to zero), a recovery. At a gate, the whole body
-   * drives the pike in, and the blow jars back.
-   */
-  private fight(gate: boolean) {
-    const P = this.P, u = this.u;
-    const V = this.vars, vo = this.cVar;
-    const act = this.cAct;
-    const musket = u === MUSKETEER;
-    const bMin = BLOW_MIN[u] || 70, bMax = BLOW_MAX[u] || 110;
-    // The thrust: out in 3 ticks, held, back by 26.
-    const out = act < 3 ? smooth(0, 3, act) : act < 8 ? 1 : 1 - smooth(8, 26, act);
-    // Has he struck in this fight yet? If so the next blow is due bMin..bMax after the last, else readyMin after he closed.
+  /** How far a blow has come: `out` 1 as it lands and falling off, `wind` 1 while he waits, drawn back, for the next (due from the last one, or from when he closed). */
+  private blow(min: number, max: number, ready: number, lands: number, held: number, back: number): { out: number; wind: number } {
+    const act = this.cAct, o = this.blowOut;
+    o.out = act < lands ? smooth(0, lands, act) : act < held ? 1 : 1 - smooth(held, back, act);
     const struck = act <= this.actTicks[this.s] + 1;
-    const due = struck ? act : this.cAT * 60 + bMin - READY_MIN[u];
-    let wind = smooth(bMin - 18, bMin - 2, due) * (1 - smooth(bMax + 12, bMax + 40, due));
-    if (act < 26) wind = 0;
-    // Waiting cocked: small feints and a tremble.
-    const t = this.time;
-    const probe = this.cLod < 2 ? Math.sin(t * 2.3 + V[vo + V_SA]) * 0.04 * (1 - wind) + Math.sin(t * 13 + V[vo + V_SB]) * 0.006 * wind : 0;
-    const k = gate ? 1.5 : 1;
-    // Body: back on the rear foot in the wind-up, driving forward in the thrust.
-    const drive = out * 0.6 * k - wind * 0.22 * k + probe;
-    // At a gate the point stops hard against the timber: a jolt back after the impact.
-    const jolt = gate && act >= 3 && act < 14 ? Math.sin(((act - 3) / 11) * Math.PI) * 0.1 : 0;
-    const reach = drive - jolt;
-    const drop = 0.06 + out * 0.05 * k + wind * 0.02;
-    const pz = 0.02 + reach * 0.22;
-    const lean = 0.14 + reach * 0.22 + V[vo + V_LEAN];
-    // Feet braced: left forward, right back; at the gate a longer lunge.
-    const fl = musket ? 0.26 : 0.3 * (gate ? 1.15 : 1), fr = musket ? -0.22 : -0.26 * (gate ? 1.2 : 1);
-    this.feet(0.14, fl, -0.13, fr);
-    // The rear heel comes up in the thrust.
-    P[P_ANK_R + 1] += out * 0.05 * k;
-    this.trunk(0, PELVIS_Y - drop, pz, -0.28 + out * 0.1, 0.02, 0.03, -0.22 + out * 0.18 - wind * 0.08, 0.02, lean, 0.25 - out * 0.1, 0, -lean * 0.6 + 0.05);
-    // Hands on the shaft along his right side: rear at the hip, front ahead, both driven out in the thrust.
-    const shaftX = -0.16;
-    const rearZ = -0.04 + reach * 0.75, frontZ = (musket ? 0.34 : 0.42) + reach * 0.75;
-    const rearY = (gate ? 1.0 : 1.05) - drop + wind * 0.05, frontY = (gate ? 1.08 : 1.16) - drop + wind * 0.02;
-    this.hand(1, shaftX + 0.04, frontY, frontZ, 0.6, -1, -0.15);
-    this.hand(-1, shaftX, rearY, rearZ, -0.6, -1, -0.15);
-    let dx = 0, dy = frontY - rearY, dz = frontZ - rearZ;
-    const l = Math.sqrt(dy * dy + dz * dz) || 1;
-    dy /= l;
-    dz /= l;
-    dx = 0.01;
-    if (musket) {
-      // The musket in both hands, the butt just behind the rear hand.
-      this.kit(KM_FREE, shaftX, rearY - dy * 0.28, rearZ - dz * 0.28, dx, dy, dz);
-    } else {
-      // The butt a metre behind the rear hand.
-      this.kit(KM_FREE, shaftX, rearY - dy * 1.0, rearZ - dz * 1.0, dx, dy, dz);
+    const due = struck ? act : this.cAT * 60 + min - ready;
+    o.wind = act < back ? 0 : smooth(min - 20, min - 3, due) * (1 - smooth(max + 12, max + 40, due));
+    return o;
+  }
+  private blowOut = { out: 0, wind: 0 };
+
+  /**
+   * A pike (or a musket for a jab) levelled at an enemy: low on bent knees with the left foot
+   * forward, the shaft drawn back as the next blow comes due, then driven home from the back leg,
+   * hips first and shoulders after, the shaft running through the front hand; and a step back on guard.
+   */
+  private fight() {
+    const P = this.P, u = this.u, V = this.vars, vo = this.cVar, musket = u === MUSKETEER;
+    const { out, wind } = this.blow(BLOW_MIN[u] || 70, BLOW_MAX[u] || 110, READY_MIN[u] || 15, 4, 9, 28);
+    const t = this.time, live = this.cLod < 2 ? 1 : 0;
+    // Waiting on guard he shifts and feints.
+    const weave = live * noise(t * 1.6, V[vo + V_SA]) * (1 - wind * 0.6) * (1 - out), feint = live * Math.max(0, Math.sin(t * 2.1 + V[vo + V_SB]) - 0.55) * 0.3 * (1 - wind) * (1 - out);
+    this.feet(P, 0.13, 0.3 + 0.12 * out + 0.03 * weave, -0.14, -0.3 - 0.03 * weave, 0.1, -0.95);
+    if (out > 0.02) {
+      P[P_FOOT_R + 1] = mix(-0.95, -0.35, out);
+      this.onToes(P, -1, 0.62 * out);
     }
+    const drive = out - 0.55 * wind + 0.35 * feint;
+    const z = -0.05 + 0.2 * out - 0.09 * wind + 0.02 * weave, drop = 0.09 + 0.05 * out + 0.03 * wind + 0.012 * weave;
+    const lean = 0.16 + 0.24 * out - 0.04 * wind + 0.08 * feint + V[vo + V_LEAN];
+    const chest = -0.62 + 0.72 * out - 0.16 * wind;
+    P[P_PEL] = -0.02;
+    this.trunk(P, -0.02, EASY - drop, z, -0.42 + 0.34 * out, 0.02, 0.06 + 0.1 * out, chest, 0.03, lean, 0.12 + 0.1 * weave, 0.03, 0.08 - lean * 0.35);
+    P[P_SHRUG_L] = P[P_SHRUG_R] = 0.012 + 0.015 * wind;
+    P[P_SKIRT] = 0.06 * out;
+    // The back hand drives; the front one guides. The point is kept at his enemy's breast.
+    const push = drive * 0.42, rx = -0.2 + 0.08 * out, ry = 1.05 - drop * 0.5 + 0.09 * out + 0.03 * wind, rz = z - 0.12 + push;
+    const fx = 0.02 + 0.03 * weave, fy = ry + 0.075 + 0.02 * weave - 0.03 * out, fz = z + (musket ? 0.35 : 0.42) + drive * 0.12;
+    const dx = fx - rx, dy = fy - ry, dz = fz - rz, l = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1;
+    // (On guard the point looks past his enemy's shoulder; it comes in as he drives it home. A pike is held near its middle at this distance.)
+    const ax = mix(0.085, 0.02, Math.max(out, wind * 0.6)) * (musket ? 0.4 : 1), ay = dy / l, az = dz / l, back = musket ? 0.3 : 2.12;
+    this.kit(P, KM_FREE, rx - ax * back, ry - ay * back, rz - az * back, ax, ay, az);
+    const kx = P[P_KIT_D], ky = P[P_KIT_D + 1], kz = P[P_KIT_D + 2], far = l * 0.98;
+    this.hand(P, -1, rx, ry, rz, -0.7, -0.55, -0.75);
+    this.hand(P, 1, rx + kx * far, ry + ky * far, rz + kz * far, 0.75, -1, 0.0);
+    this.grip(P, -1, kx, ky, kz);
+    this.grip(P, 1, kx, ky, kz);
   }
 
-  /** A ladder crewman's axe (or a sapper's hatchet): guard, wind-up overhead, a chop as the blow lands, recovery. */
+  /** At a gate: his pike on his back and an axe in both hands, swung over the shoulder into the planks; the blade bites, he wrenches it out. */
+  private hew() {
+    const P = this.P, V = this.vars, vo = this.cVar;
+    const { out, wind } = this.blow(BLOW_MIN[0], BLOW_MAX[0], READY_MIN[0], 4, 13, 34);
+    // How far round the axe is: 0.1 level with the ground before him, 2.5 back over his shoulder.
+    const act = this.cAct, stuck = act >= 4 && act < 15 ? Math.sin(act * 2.4) * 0.03 * (1 - (act - 4) / 11) : 0;
+    const round = mix(mix(0.95, 2.55, wind), 0.12, out) + stuck, k = (round - 0.12) / 2.43;
+    const V0 = V[vo + V_LEAD];
+    this.feet(P, 0.17, 0.24, -0.17, -0.2, 0.15, -0.6);
+    if (out > 0.02) this.onToes(P, -1, 0.4 * out);
+    const lean = 0.1 + 0.36 * out - 0.2 * wind + V[vo + V_LEAN], z = 0.0 + 0.07 * out - 0.06 * wind;
+    this.trunk(P, 0, EASY - 0.05 - 0.09 * out + 0.01 * wind, z, -0.12 - 0.12 * wind + 0.1 * out, 0, 0.04 + 0.12 * out, -0.1 - 0.5 * wind + 0.24 * out, -0.1 * wind, lean, 0.05 + 0.2 * wind, 0, 0.1 - lean * 0.4);
+    P[P_SHRUG_L] = P[P_SHRUG_R] = 0.05 * wind;
+    P[P_SKIRT] = 0.07 * out - 0.04 * wind;
+    const cx = -0.06 * k, cy = 1.06 + 0.56 * smooth(0, 0.9, k), cz = z + 0.5 - 0.47 * smooth(0.1, 1, k);
+    const dx = -0.32 * Math.sin(clamp(k, 0, 1) * Math.PI * 0.5) + 0.03 * V0, dy = Math.sin(round), dz = Math.cos(round);
+    this.kit(P, KM_HAND_BACK, cx - dx * 0.24, cy - dy * 0.24, cz - dz * 0.24, dx, dy, dz);
+    // The right hand slides down the helve as it comes over.
+    const up = mix(0.02, 0.22, smooth(0.2, 0.9, k));
+    this.hand(P, 1, cx - dx * 0.17, cy - dy * 0.17, cz - dz * 0.17, 0.9, -0.6, 0.1);
+    this.hand(P, -1, cx + dx * up, cy + dy * up, cz + dz * up, -0.9, -0.6, 0.1);
+    this.grip(P, 1, dx, dy, dz);
+    this.grip(P, -1, dx, dy, dz);
+  }
+
+  /** A ladder crewman's axe (or a sapper's hatchet): on guard with his left fist up, the axe back over his shoulder, a chop with his weight behind it. */
   private chop() {
-    const P = this.P, u = this.u;
-    const act = this.cAct;
-    const bMin = BLOW_MIN[u] || 60, bMax = BLOW_MAX[u] || 95;
-    const struck = act <= this.actTicks[this.s] + 1;
-    const due = struck ? act : this.cAT * 60 + bMin - READY_MIN[u];
-    let wind = smooth(bMin - 16, bMin - 2, due) * (1 - smooth(bMax + 12, bMax + 40, due));
-    if (act < 24) wind = 0;
-    // The chop: down in 4 ticks, follow-through, back up to guard.
-    const down = act < 4 ? smooth(0, 4, act) : 1 - smooth(10, 24, act);
-    const guard = 1.35;
-    const a = mix(mix(guard, 2.75, wind), 0.35, down);
-    const drop = 0.07 + down * 0.05;
-    const lean = 0.12 + down * 0.25 - wind * 0.08;
-    this.feet(0.14, 0.24, -0.13, -0.2);
-    this.trunk(0, PELVIS_Y - drop, 0.02 + down * 0.05, -0.15 + down * 0.15, 0, 0.02, -0.25 * wind + 0.2 * down, 0, lean, 0.15 - 0.2 * down, 0, -lean * 0.5 + 0.08);
-    // Left fist forward as a guard.
-    this.shoulder(1);
-    this.hand(1, this.rx - 0.06, this.ry - 0.2, this.rz + 0.3, 0.6, -1, -0.3);
-    // Right arm: the axe swung on an arc from overhead behind to low in front.
-    this.shoulder(-1);
-    this.hand(-1, this.rx + 0.05, this.ry - Math.cos(a) * 0.5, this.rz + Math.sin(a) * 0.5, -0.8, -0.3, -0.6);
-    P[P_KIT_M] = KM_HAND;
-    P[P_KIT_T] = -0.35 - wind * 0.4;
-    if (u === SAPPER && !this.kegless.has(this.id[this.s])) this.keg(0.2, P[P_TOR + 1] + 0.36, P[P_TOR + 2] - 0.05, 0, 0, 0);
+    const P = this.P, u = this.u, V = this.vars, vo = this.cVar;
+    const { out, wind } = this.blow(BLOW_MIN[u] || 60, BLOW_MAX[u] || 95, READY_MIN[u] || 12, 4, 10, 26);
+    const live = this.cLod < 2 ? 1 : 0, weave = live * noise(this.time * 1.9, V[vo + V_SA]) * (1 - out) * (1 - 0.6 * wind);
+    this.feet(P, 0.14, 0.24 + 0.1 * out, -0.15, -0.22, 0.1, -0.8);
+    if (out > 0.02) this.onToes(P, -1, 0.5 * out);
+    const lean = 0.13 + 0.3 * out - 0.12 * wind + V[vo + V_LEAN], z = 0.12 * out - 0.05 * wind + 0.02 * weave;
+    this.trunk(P, 0.015 * weave, EASY - 0.07 - 0.07 * out - 0.01 * weave, z, -0.25 - 0.1 * wind + 0.3 * out, 0, 0.05, -0.35 - 0.4 * wind + 0.75 * out, 0.06 * out - 0.06 * wind, lean, 0.12 + 0.2 * wind - 0.15 * out, 0, 0.06 - lean * 0.35);
+    P[P_SHRUG_R] = 0.05 * wind;
+    P[P_SKIRT] = 0.05 * out;
+    // The left fist up as a guard, thrown back as the axe comes down.
+    const S = this.shoulder(P, 1);
+    this.hand(P, 1, S.rx - 0.08 + 0.1 * out, S.ry - 0.12 - 0.12 * out + 0.03 * weave, S.rz + 0.32 - 0.3 * out, 0.8, -1, -0.2);
+    P[P_CURL_L] = 0.95;
+    // The axe goes round on an arc from behind his head to low before him.
+    const a = mix(mix(1.3, 2.7, wind), 0.5, out), T = this.shoulder(P, -1), r = mix(0.44, 0.3, wind) + 0.08 * out;
+    const hx = T.rx + 0.02 + 0.14 * out, hy = T.ry - Math.cos(a) * r, hz = T.rz + Math.sin(a) * r;
+    this.hand(P, -1, hx, hy, hz, -0.9, -0.25, -0.3);
+    const b = mix(mix(1.35, 2.5, wind), 0.02, out);
+    const dx = -0.12 + 0.1 * out, dy = Math.sin(b), dz = Math.cos(b);
+    this.kit(P, KM_FREE, hx - dx * 0.1, hy - dy * 0.1, hz - dz * 0.1, dx, dy, dz);
+    this.grip(P, -1, dx, dy, dz);
+    if (this.loaded()) this.shoulderKeg(P, 0);
   }
 
   // --- powder boys -------------------------------------------------------------------------------
 
-  /** A powder boy at the foot of a gun, hauling a keg up on its rope hand over hand: feet braced, leaning back, the hands one over the other at the rope, pulling down in turn (HAUL_TICKS a pull). */
+  /** A powder boy at the foot of a gun, hauling a keg up on its rope hand over hand: feet braced, his whole weight hung on each pull in turn (HAUL_TICKS a pull). */
   private hoist() {
-    const P = this.P;
-    const act = this.cAct;
-    const u = (act % HAUL_TICKS) / HAUL_TICKS;
-    const hands = haulHands(act);
-    const V = this.vars, vo = this.cVar;
-    this.feet(0.16, 0.2, -0.16, -0.14);
-    const dip = 0.02 + 0.03 * Math.sin(TAU * u);
-    const lean = -0.12 + V[vo + V_LEAN];
-    this.trunk(0, PELVIS_Y - 0.05 - dip, -0.04, 0.05 * Math.sin(TAU * u), 0, -0.02, 0.1 * Math.sin(TAU * u), 0, lean, 0, 0, -0.35);
-    // The rope hangs in front of his face; each hand reaches up, takes it and pulls down to the hip.
-    this.shoulder(1);
-    this.hand(1, this.rx - 0.1, this.ry - 0.55 + hands.left * 0.75, this.rz + 0.3 - (1 - hands.left) * 0.05, 0.8, -0.8, -0.3);
-    this.shoulder(-1);
-    this.hand(-1, this.rx + 0.1, this.ry - 0.55 + hands.right * 0.75, this.rz + 0.3 - (1 - hands.right) * 0.05, -0.8, -0.8, -0.3);
-    P[P_KIT_M] = KM_NONE;
-    void P;
+    const P = this.P, act = this.cAct, V = this.vars, vo = this.cVar;
+    const u = (act % HAUL_TICKS) / HAUL_TICKS, hands = haulHands(act);
+    this.feet(P, 0.16, 0.2, -0.16, -0.14, 0.2, -0.4);
+    const n = Math.sin(TAU * u), dip = 0.05 + 0.05 * Math.cos(2 * TAU * (u - 0.2));
+    this.trunk(P, 0.03 * n, EASY - 0.05 - dip, -0.07, 0.1 * n, 0.06 * n, -0.05, 0.26 * n, -0.1 * n, -0.12 + V[vo + V_LEAN] + dip * 0.8, 0, 0, -0.4);
+    for (const side of [1, -1]) {
+      // The rope hangs before his face; each hand reaches up, takes it and pulls down to the hip.
+      const h = side > 0 ? hands.left : hands.right;
+      P[side > 0 ? P_SHRUG_L : P_SHRUG_R] = 0.05 * h;
+      this.hand(P, side, side * 0.02, 1.0 + h * 0.77, 0.26 - (1 - h) * 0.03, side * 0.9, -0.7, -0.2);
+      this.grip(P, side, 0, 1, 0.04);
+    }
   }
 
   // --- the masons -----------------------------------------------------------------------------
 
   /** A mason at work: the chisel held to the stone in his left hand, the mallet raised and brought down on it once a stroke. */
   private masonWork() {
-    const P = this.P;
-    const t = this.cAct % MALLET_STROKE;
+    const P = this.P, t = this.cAct % MALLET_STROKE, V = this.vars, vo = this.cVar;
     // Raise (0..9), strike (9..14), a bounce off the chisel, rest, raise again.
     let a: number;
-    if (t < 9) a = mix(1.0, 2.55, smooth(0, 9, t));
-    else if (t < MALLET_HIT) a = mix(2.55, 0.82, ((t - 9) / (MALLET_HIT - 9)) ** 1.6);
-    else if (t < MALLET_HIT + 6) a = 0.82 + Math.sin(((t - MALLET_HIT) / 6) * Math.PI) * 0.18;
-    else a = mix(0.82, 1.0, smooth(MALLET_HIT + 6, MALLET_STROKE, t));
+    if (t < 9) a = mix(1.0, 2.35, smooth(0, 9, t));
+    else if (t < MALLET_HIT) a = mix(2.35, 0.95, ((t - 9) / (MALLET_HIT - 9)) ** 1.6);
+    else if (t < MALLET_HIT + 6) a = 0.95 + Math.sin(((t - MALLET_HIT) / 6) * Math.PI) * 0.18;
+    else a = mix(0.95, 1.0, smooth(MALLET_HIT + 6, MALLET_STROKE, t));
     const hit = t >= MALLET_HIT && t < MALLET_HIT + 5 ? 1 - (t - MALLET_HIT) / 5 : 0;
     const raise = smooth(0, 9, t) * (1 - smooth(9, MALLET_HIT, t));
-    const V = this.vars, vo = this.cVar;
-    this.feet(0.15, 0.16, -0.15, -0.12);
-    const lean = 0.22 + V[vo + V_LEAN] + hit * 0.04 - raise * 0.04;
-    this.trunk(0, PELVIS_Y - 0.06 - hit * 0.015, 0.02, -0.05, 0, 0.04, -0.12 * raise + 0.06 * hit, 0.02, lean, 0.05, 0, 0.3 - lean * 0.3 + hit * 0.06);
+    this.feet(P, 0.15, 0.18, -0.16, -0.14, 0.15, -0.45);
+    const lean = 0.24 + V[vo + V_LEAN] + hit * 0.06 - raise * 0.06;
+    this.trunk(P, 0.02, EASY - 0.05 - hit * 0.018, -0.02, -0.08, 0.03, 0.06, -0.06 - 0.24 * raise + 0.1 * hit, 0.02 - 0.06 * raise, lean, 0.06, 0.05, 0.28 - lean * 0.2 + hit * 0.06);
+    P[P_SHRUG_R] = 0.04 * raise;
     // The chisel hand at the stone; it shifts a little between strokes.
     const shift = this.cLod === 0 ? Math.sin(this.time * 0.9 + V[vo + V_SA]) * 0.02 : 0;
-    this.hand(1, 0.06 + shift, 1.13 + hit * -0.015, 0.46, 0.8, -0.6, -0.3);
-    this.shoulder(-1);
-    this.hand(-1, -0.2, this.ry - Math.cos(a) * 0.47, this.rz + Math.sin(a) * 0.47, -0.8, -0.2, -0.6);
-    P[P_KIT_M] = KM_HAND;
-    P[P_KIT_T] = -0.5;
+    this.hand(P, 1, 0.06 + shift, 1.13 + hit * -0.015, 0.46, 0.8, -0.8, -0.2);
+    this.grip(P, 1, -0.2, 0.55, -0.6);
+    const S = this.shoulder(P, -1), hx = -0.17 + 0.03 * hit, hy = S.ry - Math.cos(a) * 0.42, hz = S.rz + Math.sin(a) * 0.42, b = a * 0.86 + 0.02;
+    this.hand(P, -1, hx, hy, hz, -0.9, -0.4, -0.3);
+    const dx = 0.32, dy = Math.sin(b), dz = Math.cos(b);
+    this.kit(P, KM_FREE, hx - dx * 0.05, hy - dy * 0.05, hz - dz * 0.05, dx, dy, dz);
+    this.grip(P, -1, dx, dy, dz);
   }
 
   /** 3.7: a mason at a fire: the bucket flung up and out, down again, dipped, lifted to the hip, swung back, and flung. */
@@ -1075,54 +1412,62 @@ export class Rig {
     const low = smooth(36, 54, t) * (1 - smooth(BUCKET - 60, BUCKET - 36, t));
     const back = smooth(BUCKET - 28, BUCKET - 11, t) * (1 - smooth(BUCKET - 10, BUCKET - 4, t));
     const lean = 0.1 + V[vo + V_LEAN] + 0.62 * low - 0.16 * back + 0.12 * out;
-    this.feet(0.17, 0.24, -0.16, -0.24);
-    this.trunk(0, PELVIS_Y - 0.05 - 0.24 * low - 0.02 * back, 0.05 * out - 0.04 * back, -0.25 * back + 0.1 * out, 0, 0.05 + 0.12 * low, -0.5 * back + 0.2 * out, 0, lean, 0.25 * back, 0, 0.18 * low - 0.35 * out);
+    this.feet(P, 0.17, 0.24, -0.16, -0.24, 0.15, -0.5);
+    if (out > 0.02) this.onToes(P, -1, 0.4 * out);
+    this.trunk(P, 0, EASY - 0.05 - 0.24 * low - 0.02 * back, 0.05 * out - 0.04 * back - 0.08 * low, -0.25 * back + 0.1 * out, 0, 0.05 + 0.3 * low, -0.5 * back + 0.2 * out, 0, lean, 0.25 * back, 0, 0.18 * low - 0.35 * out);
     const x = -0.24 * back, y = 0.9 - 0.52 * low - 0.06 * back + 0.62 * out, z = 0.34 + 0.12 * low - 0.44 * back + 0.4 * out;
     // Both hands to it, one at the rim and one under it. (Held upright, its mouth goes over as it is flung.)
-    this.keg(x, y, z, 0, Math.PI / 2, 1.35 * out - 0.35 * back);
-    this.hand(1, x + 0.17, y + 0.06, z - 0.04, 0.8, -0.4, -0.5);
-    this.hand(-1, x - 0.16, y - 0.12 + 0.1 * low, z - 0.06, -0.8, -0.5, -0.5);
+    this.keg(P, x, y, z, 0, Math.PI / 2, 1.35 * out - 0.35 * back);
+    this.hand(P, 1, x + 0.17, y + 0.06, z - 0.04, 0.8, -0.4, -0.5);
+    this.hand(P, -1, x - 0.16, y - 0.12 + 0.1 * low, z - 0.06, -0.8, -0.5, -0.5);
+    P[P_CURL_L] = P[P_CURL_R] = 0.6;
     P[P_KIT_M] = KM_BELT;
   }
 
   // --- ladder crews and climbers ------------------------------------------------------------------
 
-  /** Carrying the ladder on the right shoulder: both hands up on its rails, a heavier, shorter step (the legs come from the walk). */
+  /** Carrying the ladder on the right shoulder: both hands up on its rails, bent under it, a heavier, shorter step. */
   private carry() {
-    // Legs and trunk from the walk, then the arms on the ladder (it rides steady at 1.62 m; the shoulders bob under it).
-    this.loco(0);
-    const P = this.P;
-    const g = this.cG;
-    P[P_PEL + 1] -= 0.025 * g;
-    P[P_TOR + 1] -= 0.025 * g;
-    P[P_TOR_A + 1] = 0.06;
-    P[P_TOR_A + 2] += 0.05;
-    P[P_TOR_A] *= 0.4;
-    P[P_PEL_A] *= 0.6;
-    P[P_HEAD_A] = 0.1;
-    P[P_HEAD_A + 1] = -0.08;
-    this.hand(-1, -0.42, 1.6, 0.08, -0.6, -0.4, -0.8);
-    this.hand(1, -0.08, 1.58, 0.24, 0.8, -0.6, -0.2);
+    const P = this.P, g = this.cG;
+    if (g < 0.999) this.standing(P);
+    if (g > 0.001) {
+      this.clean(this.Q);
+      this.walking(this.Q, 0);
+      this.between(P, 0, this.Q, g, P);
+    }
+    // (It rides steady at 1.52 m: the shoulders go up and down under it.)
+    P[P_PEL + 1] -= 0.03;
+    P[P_CHE_A] = P[P_CHE_A] * 0.4 - 0.05;
+    P[P_CHE_A + 1] = -0.1;
+    P[P_CHE_A + 2] += 0.06;
+    P[P_TOR_A + 2] += 0.03;
+    this.set3(P, P_HEAD_A, 0.12, -0.16, 0.08);
+    P[P_SHRUG_R] = 0.03;
+    this.hand(P, -1, -0.44, 1.585, 0.1, -0.8, -0.6, -0.3);
+    this.hand(P, 1, -0.07, 1.56, 0.3, 0.7, -1, 0.1);
+    this.grip(P, -1, 0, 0.1, 1);
+    this.grip(P, 1, 0, 0.1, 1);
     P[P_KIT_M] = this.slung();
+    P[P_KEG_ON] = 0;
     P[P_SCALE] = 1;
   }
 
-  /** Raising a ladder: crouched and heaving it up from the ground, then pushing it up over the head and on towards the wall (2 s). */
+  /** Raising a ladder: down on their hams for the heave, up with it to the chest, over the head, and walked up against the wall at arm's length (2 s). */
   private raise() {
-    const k = clamp(this.cAT / 2, 0, 1);
+    const P = this.P, k = clamp(this.cAT / 2, 0, 1);
     // Hands follow the ladder: low at first, overhead at about two thirds, then pushed forward.
-    const lift = smooth(0.12, 0.62, k);
-    const push = smooth(0.6, 0.95, k);
-    const crouch = (1 - smooth(0.05, 0.55, k)) * smooth(0, 0.1, k);
-    const hy = mix(0.55, 2.0, lift) + push * 0.08;
-    const hz = mix(0.18, 0.3, lift) + push * 0.32;
-    this.feet(0.15, 0.2, -0.15, -0.22);
-    const P = this.P;
-    P[P_ANK_R + 1] += push * 0.06;
-    const lean = mix(0.45, -0.08, lift) + push * 0.3;
-    this.trunk(0, PELVIS_Y - 0.03 - crouch * 0.28, -crouch * 0.05 + push * 0.06, 0, 0, 0.1 * crouch, 0, 0, lean, 0, 0, -0.3 * lift + 0.1);
-    this.hand(1, 0.2, hy, hz, 0.8, -0.8, -0.2);
-    this.hand(-1, -0.2, hy + 0.03, hz, -0.8, -0.8, -0.2);
+    const lift = smooth(0.12, 0.62, k), push = smooth(0.6, 0.95, k), crouch = (1 - smooth(0.08, 0.52, k)) * smooth(0, 0.1, k);
+    const shake = Math.sin(this.time * 31 + this.s) * 0.006 * Math.sin(Math.PI * clamp(k * 1.2, 0, 1)) * (this.cLod === 0 ? 1 : 0);
+    const hy = mix(0.58, 1.88, lift) + push * 0.02 + shake, hz = mix(0.26, 0.24, lift) + push * 0.26;
+    this.feet(P, 0.16, 0.22 + 0.06 * push, -0.17, -0.26, 0.15, -0.5);
+    if (push > 0.02) this.onToes(P, -1, 0.65 * push);
+    const lean = mix(0.62, -0.1, lift) + push * 0.36;
+    this.trunk(P, 0, EASY - 0.03 - crouch * 0.33 - 0.02 * push, -crouch * 0.12 + push * 0.12, 0, 0, 0.25 * crouch + 0.1 * push, 0.05 * push, 0, lean, 0, 0, -0.35 * lift + 0.05);
+    P[P_SHRUG_L] = P[P_SHRUG_R] = 0.06 * lift;
+    for (const side of [1, -1]) {
+      this.hand(P, side, side * 0.2, hy + (side < 0 ? 0.03 : 0), hz, side * 0.8, -0.9 + 0.5 * crouch, -0.2);
+      this.grip(P, side, -side, 0, 0, 0.75);
+    }
     P[P_KIT_M] = this.slung();
     P[P_SCALE] = 1;
   }
@@ -1143,22 +1488,32 @@ export class Rig {
       // Diagonal pairs move together: the left hand with the right foot.
       const off = handLimb ? (side > 0 ? 0 : 0.5) : side > 0 ? 0.5 : 0;
       const uu = frac(c + off);
-      const top = handLimb ? 1.52 : 0.4;
-      let h: number, outz = 0;
+      // (Rungs are half a metre apart from 0.35 m up: a hand closes on one, a sole stands on one.)
+      const top = handLimb ? 1.85 * 0.944 : 0.35 * 0.944 + 0.024;
+      let h: number, outz = 0, up = 0;
       if (uu < 0.5) h = top - 0.944 * uu;
       else {
         const w = (uu - 0.5) / 0.5;
         h = top - 0.472 + 0.472 * w * w * (3 - 2 * w);
-        outz = Math.sin(Math.PI * w) * (handLimb ? 0.07 : 0.1);
+        up = Math.sin(Math.PI * w);
+        outz = up * (handLimb ? 0.08 : 0.12);
       }
       const lz = 0.22 + 0.348 * h;
-      if (handLimb) this.hand(side, side * 0.2, h, lz - 0.02 - outz, side * 0.9, -0.5, -0.5);
-      else this.set3(side > 0 ? P_ANK_L : P_ANK_R, side * 0.12, h, lz - 0.03 - outz);
+      if (handLimb) {
+        this.hand(P, side, side * 0.17, h, lz - 0.02 - outz, side * 0.9, -0.7, -0.35);
+        this.grip(P, side, -side, 0, 0, 0.95 - 0.6 * up);
+        P[side > 0 ? P_SHRUG_L : P_SHRUG_R] = 0.06 * smooth(1.35, 1.7, h);
+      } else {
+        const f = side > 0 ? P_FOOT_L : P_FOOT_R;
+        this.set3(P, side > 0 ? P_ANK_L : P_ANK_R, side * 0.12, h + ANKLE, lz - 0.07 - outz);
+        P[f] = -0.12 + 0.55 * up;
+        P[f + 1] = side * 0.2;
+      }
     }
-    // The body parallel to the ladder, 0.32 m off it; his weight shifts towards the pushing leg.
-    const sway = Math.sin(TAU * c) * 0.03;
-    const py = 0.78;
-    this.trunk(sway, py, 0.22 + 0.348 * py - 0.34, sway * -2, sway * 2, 0.25, -sway, 0, 0.335, 0, 0, -0.25 + 0.06 * Math.sin(TAU * c * 0.5));
+    // The body parallel to the ladder, off it; it swings over the leg that pushes, and the shoulder of the hand that reaches goes up.
+    const sway = Math.sin(TAU * (c + 0.05)), py = 0.82 + 0.018 * Math.cos(2 * TAU * c);
+    this.trunk(P, -sway * 0.045, py, 0.22 + 0.348 * py - 0.38, sway * 0.1, -sway * 0.1, 0.34, -sway * 0.16, sway * 0.13, 0.3, sway * 0.06, sway * 0.04, -0.3 + 0.05 * Math.sin(TAU * c * 0.5));
+    P[P_SKIRT] = -0.12;
     P[P_KIT_M] = this.slung();
     P[P_SCALE] = 1;
   }
@@ -1176,12 +1531,19 @@ export class Rig {
         const w = (uu - 0.5) / 0.5;
         h = 1.85 - 0.35 * w * w * (3 - 2 * w);
       }
-      this.hand(side, side * 0.03, h, 0.2, side * 0.9, -0.6, -0.3);
+      this.hand(P, side, side * 0.02, h, 0.2, side * 0.9, -0.7, -0.2);
+      this.grip(P, side, 0, 1, 0);
+      P[side > 0 ? P_SHRUG_L : P_SHRUG_R] = 0.05;
     }
     // Legs round the rope: knees forward and bent, feet crossed on it.
-    this.set3(P_ANK_L, 0.03, 0.18, 0.2);
-    this.set3(P_ANK_R, -0.03, 0.12, 0.17);
-    this.trunk(0, 0.86, -0.06, 0, 0, -0.1, 0, 0, -0.08, 0.3 * Math.sin(this.time * 0.8), 0, 0.35);
+    this.set3(P, P_ANK_L, 0.04, 0.3, 0.17);
+    this.set3(P, P_ANK_R, -0.04, 0.2, 0.13);
+    P[P_FOOT_L] = P[P_FOOT_R] = 0.6;
+    P[P_FOOT_L + 1] = -0.4;
+    P[P_FOOT_R + 1] = 0.4;
+    const swing = 0.08 * Math.sin(this.time * 1.7 + this.s);
+    this.trunk(P, 0.02 * swing, 0.92, -0.1, swing, 0, -0.16, swing, 0, -0.06, 0.3 * Math.sin(this.time * 0.8), 0, 0.3);
+    P[P_SKIRT] = 0.1;
     P[P_KIT_M] = this.slung();
     P[P_SCALE] = 1;
   }
@@ -1197,30 +1559,34 @@ export class Rig {
     const P = this.P;
     const t = this.cAct;
     const kneel = smooth(0, 14, t) * (1 - smooth(69, 75, t) * 0.5);
-    // Feet: left forward, flat; right knee down behind.
-    this.set3(P_ANK_L, 0.13, SOLE, mix(0.06, 0.24, kneel));
-    this.set3(P_ANK_R, -0.13, mix(SOLE, 0.05, kneel), mix(-0.04, -0.42, kneel));
-    const lean = mix(0.08, 0.38, kneel);
-    this.trunk(0, PELVIS_Y - kneel * 0.42, -kneel * 0.06, 0, 0, 0.05, 0, 0, lean, 0, 0, 0.25 * kneel);
-    // The keg: off the left shoulder (lying across it) to standing on the ground in front.
+    // Feet: left forward, flat; right knee down behind, on its toes.
+    this.feet(P, 0.14, mix(0.04, 0.22, kneel), -0.13, mix(-0.06, -0.42, kneel), 0.2, -0.1);
+    this.onToes(P, -1, 1.0 * kneel);
+    const lean = mix(0.1, 0.42, kneel);
+    this.trunk(P, 0, EASY - kneel * 0.44, -kneel * 0.1, 0, 0, 0.1 * kneel, 0, 0, lean, 0, 0, 0.3 * kneel);
+    // The keg: off the left shoulder (lying along it) to standing on the ground in front.
+    const S = this.shoulder(P, 1);
     const down = smooth(2, 16, t);
-    const kx = mix(0.2, 0, down), ky = mix(P[P_TOR + 1] + 0.36, 0.23, down), kz = mix(-0.05, 0.3, down);
-    const arc = Math.sin(down * Math.PI) * 0.18;
-    this.keg(kx, ky + arc, kz + arc * 0.5, 0, mix(0, Math.PI / 2, down), 0);
+    const kx = mix(S.rx + 0.075, 0, down), ky = mix(S.ry + 0.265, 0.23, down), kz = mix(S.rz - 0.03, 0.34, down);
+    const arc = Math.sin(down * Math.PI) * 0.16;
+    this.keg(P, kx, ky + arc, kz + arc * 0.5, mix(Math.PI / 2, 0, down), mix(0, Math.PI / 2, down), 0);
     // Hands: on the keg as it comes down and while he packs it, then flint and steel, then the fuse.
     // Each step eases into the next over a few ticks.
     const pack = t > 18 ? Math.sin((t - 18) * 0.7) * 0.03 : 0;
     const strike = t > 40 ? Math.abs(Math.sin((t - 40) * 0.9)) * 0.07 : 0;
     const w1 = smooth(37, 42, t), w2 = smooth(55, 60, t), w3 = smooth(68, 73, t);
     // On the keg; striking a light over the fuse (the right hand strikes down on the left); the light held to the fuse on top; rising.
-    const lx = mix(mix(mix(kx + 0.2, 0.04, w1), 0.18, w2), 0.22, w3);
-    const ly = mix(mix(mix(ky + arc + 0.05, 0.62, w1), 0.5, w2), 0.75, w3);
-    const lz = mix(mix(mix(kz + arc * 0.5 - 0.05 + pack, 0.24, w1), 0.12, w2), 0.08, w3);
-    const rx = mix(mix(mix(kx - 0.2, -0.04, w1), -0.02, w2), -0.2, w3);
-    const ry = mix(mix(mix(ky + arc + 0.05, 0.66 + strike, w1), 0.5, w2), 0.8, w3);
-    const rz = mix(mix(mix(kz + arc * 0.5 - 0.05 - pack, 0.22, w1), 0.28, w2), 0.1, w3);
-    this.hand(1, lx, ly, lz, 0.8, -0.3, -0.5);
-    this.hand(-1, rx, ry, rz, -0.8, -0.3, -0.5);
+    // (On the ground it is held by its upper rim.)
+    const rim = 0.05 + 0.2 * down;
+    const lx = mix(mix(mix(kx + 0.2 - 0.03 * down, 0.04, w1), 0.18, w2), 0.22, w3);
+    const ly = mix(mix(mix(ky + arc + rim, 0.66, w1), 0.5, w2), 0.75, w3);
+    const lz = mix(mix(mix(kz + arc * 0.5 - 0.05 + pack, 0.3, w1), 0.16, w2), 0.08, w3);
+    const rx = mix(mix(mix(kx - 0.2 + 0.03 * down, -0.04, w1), -0.02, w2), -0.2, w3);
+    const ry = mix(mix(mix(ky + arc + rim, 0.7 + strike, w1), 0.52, w2), 0.8, w3);
+    const rz = mix(mix(mix(kz + arc * 0.5 - 0.05 - pack, 0.28, w1), 0.33, w2), 0.1, w3);
+    this.hand(P, 1, lx, ly, lz, 0.9, -0.3, -0.4);
+    this.hand(P, -1, rx, ry, rz, -0.9, -0.3, -0.4);
+    P[P_CURL_L] = P[P_CURL_R] = mix(0.35, 0.8, w1);
     P[P_KIT_M] = this.slung();
   }
 
@@ -1241,382 +1607,180 @@ export class Rig {
     const ready = smooth(166, 196, t);
     const present = smooth(196, 230, t);
     const lower = down * (1 - present);
-    // Feet: side-on, left forward.
-    this.feet(0.13, 0.2, -0.12, -0.16);
+    const aimW = 1 - lower;
+    // Feet: side-on, left forward; at the reload he stands easier.
+    this.feet(P, 0.13, mix(0.24, 0.1, lower), mix(-0.13, -0.15, lower), mix(-0.2, -0.06, lower), 0.05, mix(-1.1, -0.4, lower));
     const sway = this.cLod < 2 ? noise(this.time * 0.9, V[vo + V_SA]) : 0;
     const breath = Math.sin(this.time * 1.6 + V[vo + V_SB]);
-    const aimW = 1 - lower;
-    const lean = mix(0.06 - kick * 0.12, 0.1, lower) + V[vo + V_LEAN];
-    this.trunk(0, PELVIS_Y - 0.01 - lower * 0.03, 0, -0.18 * aimW, 0, 0.02, -0.3 * aimW + 0.004 * sway, 0, lean, 0.12 * aimW, 0.22 * aimW - kick * 0.1, -0.02 - kick * 0.15 + lower * 0.3);
+    const ram = t >= 90 && t < 150 ? 0.5 - 0.5 * Math.cos(TAU * frac((t - 90) / 20)) : 0;
+    const lean = mix(0.12 - kick * 0.24, 0.12 + 0.09 * ram, lower) + V[vo + V_LEAN] * 0.5;
+    this.trunk(P, 0.02 * aimW, EASY - 0.025 * aimW - lower * (0.01 + 0.03 * ram), 0.03 * aimW - kick * 0.05, -0.45 * aimW, 0, 0.03, -0.72 * aimW + 0.004 * sway, 0.02 * aimW, lean, mix(0.0, 0.06, lower), mix(0.2, 0, lower) - kick * 0.1, mix(0.06, 0.24 + 0.05 * ram, lower) - kick * 0.2);
+    P[P_SHRUG_R] = 0.035 * aimW;
+    P[P_SHRUG_L] = 0.02 * aimW;
     // Aimed: the butt at the right shoulder, the barrel along the left hand at the mark.
-    const ay = 1.42 + kick * 0.05 + 0.006 * breath * aimW, az = 0.06 - kick * 0.1;
+    const S = this.shoulder(P, -1);
+    const ax = S.rx + 0.05, ay = S.ry - 0.005 + kick * 0.05 + 0.006 * breath * aimW, az = S.rz + 0.06 - kick * 0.1;
     const apitch = -0.03 - kick * 0.35 + 0.006 * sway;
-    const adx = -0.004 * sway, ady = Math.sin(-apitch), adz = Math.cos(apitch);
+    const adx = 0.02 - 0.004 * sway, ady = Math.sin(-apitch), adz = Math.cos(apitch);
     // At the reload: the musket upright in front of his right side, butt on the ground.
     const rdx = 0.02, rdy = 1, rdz = 0.1;
     // Make ready: across the waist, muzzle up and forward.
     const mdx = 0.15, mdy = 0.7, mdz = 0.7;
     const dx = mix(mix(mix(adx, rdx, down), mdx, ready), adx, present), dy = mix(mix(mix(ady, rdy, down), mdy, ready), ady, present), dz = mix(mix(mix(adz, rdz, down), mdz, ready), adz, present);
-    const bx = mix(mix(-0.1, -0.15, ready), -0.1, present), by = mix(mix(mix(ay, 0.02, down), 0.82, ready), ay, present), bz = mix(mix(mix(az - 0.1, 0.24, down), 0.0, ready), az - 0.1, present);
-    this.kit(KM_FREE, bx, by, bz, dx, dy, dz);
-    const l = Math.sqrt(dx * dx + dy * dy + dz * dz);
-    const ux = dx / l, uy = dy / l, uz = dz / l;
-    // Hands: the left supports the barrel (0.6 m up it), the right at the lock; the reload is the right hand's work.
-    const la = mix(0.6, 1.0, lower);
-    this.hand(1, bx + ux * la + 0.08 * aimW, by + uy * la - 0.02, bz + uz * la, 0.7, -1, -0.2);
-    let rx = bx + ux * 0.14, ry = by + uy * 0.14 - 0.02 * aimW, rz = bz + uz * 0.14 + 0.05 * aimW;
+    const bx = mix(mix(mix(ax, -0.03, down), -0.13, ready), ax, present), by = mix(mix(mix(ay, 0.02, down), 0.82, ready), ay, present), bz = mix(mix(mix(az, 0.2, down), 0.02, ready), az, present);
+    this.kit(P, KM_FREE, bx, by, bz, dx, dy, dz);
+    const ux = P[P_KIT_D], uy = P[P_KIT_D + 1], uz = P[P_KIT_D + 2];
+    // Hands: the left supports the barrel, the right at the lock; the reload is the right hand's work.
+    const la = mix(mix(0.6, 1.05, smooth(0.7, 1, down)), 0.56, ready);
+    this.hand(P, 1, bx + ux * la, by + uy * la - 0.01, bz + uz * la, 0.7, -1, -0.1);
+    this.grip(P, 1, ux, uy, uz, 0.8);
+    let rx = bx + ux * 0.3, ry = by + uy * 0.3 - 0.03 * aimW, rz = bz + uz * 0.3;
+    let curl = 0.9, held = 1;
     const muzzle = 1.43;
     const mx = bx + ux * muzzle, my = by + uy * muzzle, mz = bz + uz * muzzle;
     if (lower > 0.5 && t >= 36 && t < 196) {
       // The reload, with the musket grounded (the muzzle about at his chin).
       let ramrod = 0;
+      held = 0;
       if (t < 48) {
         // To the cartridge box at his right hip.
         const k = smooth(36, 46, t);
         rx = mix(rx, -0.2, k);
-        ry = mix(ry, 0.92, k);
-        rz = mix(rz, -0.02, k);
+        ry = mix(ry, 0.95, k);
+        rz = mix(rz, 0.02, k);
       } else if (t < 56) {
         // Bite it open.
         const k = smooth(48, 54, t);
         rx = mix(-0.2, -0.05, k);
-        ry = mix(0.92, 1.56, k);
-        rz = mix(-0.02, 0.14, k);
+        ry = mix(0.95, 1.6, k);
+        rz = mix(0.02, 0.22, k);
       } else if (t < 74) {
         // Pour it down the barrel.
         const k = smooth(56, 62, t);
         rx = mix(-0.05, mx - 0.02, k);
-        ry = mix(1.56, my + 0.1 + Math.sin(t * 1.3) * 0.015 * k, k);
-        rz = mix(0.14, mz, k);
+        ry = mix(1.6, my + 0.1 + Math.sin(t * 1.3) * 0.015 * k, k);
+        rz = mix(0.22, mz, k);
       } else if (t < 90) {
         // Draw the ramrod from under the barrel.
         const k = smooth(74, 80, t), k2 = smooth(80, 90, t);
         rx = mx - 0.04;
-        ry = mix(mix(my + 0.1, by + uy * 0.9, k), my + 0.75, k2);
+        ry = mix(mix(my + 0.1, by + uy * 0.9, k), my + 0.6, k2);
         rz = mz + 0.03;
         ramrod = k2;
+        curl = 0.8;
       } else if (t < 150) {
         // Ram it home: three strokes.
-        const k = (t - 90) / 20;
-        const stroke = 0.5 - 0.5 * Math.cos(TAU * frac(k));
         rx = mx;
-        ry = my + 0.06 + (1 - stroke) * 0.4;
+        ry = my + 0.06 + (1 - ram) * 0.36;
         rz = mz;
         ramrod = 1;
       } else if (t < 166) {
         // Back under the barrel.
         const k = smooth(150, 158, t), k2 = smooth(158, 166, t);
         rx = mx - 0.04;
-        ry = mix(mix(my + 0.46, my + 0.75, k), by + uy * 0.9, k2);
+        ry = mix(mix(my + 0.42, my + 0.6, k), by + uy * 0.9, k2);
         rz = mz + 0.03;
         ramrod = 1 - k2;
       }
       if (ramrod > 0.02) {
         // The rod from the hand down into the barrel (it goes in as the hand comes down).
         P[P_ROD_ON] = 1;
-        this.set3(P_ROD_D, ux, uy, uz);
+        this.set3(P, P_ROD_D, ux, uy, uz);
         const len = 1.0;
-        this.set3(P_ROD, rx - ux * len, ry - uy * len, rz - uz * len);
+        this.set3(P, P_ROD, rx - ux * len, ry - uy * len, rz - uz * len);
       }
     } else if (ready > 0.3 && present < 0.6) {
       // Priming the pan and cocking: the right hand at the lock.
       rx = bx + ux * 0.5 - 0.05;
       ry = by + uy * 0.5 + 0.03;
       rz = bz + uz * 0.5;
+      held = 0.4;
     }
-    this.hand(-1, rx, ry, rz, -0.7, -1, -0.3);
+    this.hand(P, -1, rx, ry, rz, -0.9, mix(-0.5, -1, lower), -0.3);
+    this.grip(P, -1, ux, uy, uz, curl);
+    P[P_GRIP_R + 3] = held;
   }
 
-  // --- solving ----------------------------------------------------------------------------
+  // --- the bones ----------------------------------------------------------------------------
 
-  /** Rotate (x, y, z) by the quaternion in qx..qw: into rx, ry, rz. */
-  private rot(x: number, y: number, z: number) {
-    const qx = this.qx, qy = this.qy, qz = this.qz, qw = this.qw;
-    const tx = 2 * (qy * z - qz * y), ty = 2 * (qz * x - qx * z), tz = 2 * (qx * y - qy * x);
-    this.rx = x + qw * tx + qy * tz - qz * ty;
-    this.ry = y + qw * ty + qz * tx - qx * tz;
-    this.rz = z + qw * tz + qx * ty - qy * tx;
-  }
-
-  /** Two-bone IK: the middle joint for an end at e from a root at r (lengths a, b), bending towards the pole. Writes it at j[o]; pulls e in when out of reach. */
-  private ik(r: number, e: number, a: number, b: number, px: number, py: number, pz: number, o: number) {
-    const J = this.j;
-    let dx = J[e] - J[r], dy = J[e + 1] - J[r + 1], dz = J[e + 2] - J[r + 2];
-    let d = Math.sqrt(dx * dx + dy * dy + dz * dz);
-    const max = (a + b) * 0.999;
-    if (d > max) {
-      const k = max / d;
-      dx *= k;
-      dy *= k;
-      dz *= k;
-      J[e] = J[r] + dx;
-      J[e + 1] = J[r + 1] + dy;
-      J[e + 2] = J[r + 2] + dz;
-      d = max;
-    }
-    if (d < 1e-4) {
-      J[o] = J[r];
-      J[o + 1] = J[r + 1] - a;
-      J[o + 2] = J[r + 2];
-      return;
-    }
-    const along = (a * a - b * b + d * d) / (2 * d);
-    const h = Math.sqrt(Math.max(0, a * a - along * along));
-    const ux = dx / d, uy = dy / d, uz = dz / d;
-    // The pole, square to the limb.
-    const pd = px * ux + py * uy + pz * uz;
-    let qx = px - ux * pd, qy = py - uy * pd, qz = pz - uz * pd;
-    const ql = Math.sqrt(qx * qx + qy * qy + qz * qz);
-    if (ql < 1e-5) {
-      qx = 0;
-      qy = 0;
-      qz = 1;
-    } else {
-      qx /= ql;
-      qy /= ql;
-      qz /= ql;
-    }
-    J[o] = J[r] + ux * along + qx * h;
-    J[o + 1] = J[r + 1] + uy * along + qy * h;
-    J[o + 2] = J[r + 2] + uz * along + qz * h;
-  }
-
-  /** Joints from the pose and the figure's world transform: every part and piece of kit into xf. */
+  /** The pose into the world: every bone (the skeleton's work), then what he carries. */
   private solve(s: number, x: number, y: number, z: number, yaw: number) {
-    const P = this.pose, o = s * POSE_N;
-    const X = this.xf, xo = s * XF_N;
-    const J = this.j;
-    const sc = P[o + P_SCALE];
-    const build = this.vars[s * VAR_N + V_BUILD];
-    const hs = Math.sin(yaw * 0.5), hc = Math.cos(yaw * 0.5);
-    const ys = Math.sin(yaw), yc = Math.cos(yaw);
+    const P = this.pose, o = s * POSE_N, X = this.xf, xo = s * XF_N, K = this.skeleton, u = this.unit[s];
+    K.solve(P, o, x, y, z, yaw, X, xo);
     let shows = 0;
-    // Local joints: 0 hipL, 3 kneeL, 6 ankleL, 9 hipR, 12 kneeR, 15 ankleR, 18 shL, 21 elL, 24 handL, 27 shR, 30 elR, 33 handR.
-    euler(P[o + P_PEL_A], P[o + P_PEL_A + 1], P[o + P_PEL_A + 2], this);
-    const pqx = this.qx, pqy = this.qy, pqz = this.qz, pqw = this.qw;
-    for (let side = 1; side >= -1; side -= 2) {
-      const h = side > 0 ? 0 : 9;
-      this.rot(side * HIP_X, -HIP_DROP, 0);
-      J[h] = P[o + P_PEL] + this.rx;
-      J[h + 1] = P[o + P_PEL + 1] + this.ry;
-      J[h + 2] = P[o + P_PEL + 2] + this.rz;
-      const ai = side > 0 ? P_ANK_L : P_ANK_R;
-      J[h + 6] = P[o + ai];
-      J[h + 7] = P[o + ai + 1];
-      J[h + 8] = P[o + ai + 2];
-      // Knees forward (with the hips' twist) and a little out.
-      this.rot(side * 0.15, 0, 1);
-      this.ik(h, h + 6, THIGH, SHIN, this.rx, this.ry, this.rz, h + 3);
-    }
-    // Pelvis: upright, as the ragdoll's stands.
-    this.put(X, xo + PELVIS * XF_STRIDE, P[o + P_PEL], P[o + P_PEL + 1], P[o + P_PEL + 2], pqx, pqy, pqz, pqw, sc, sc * build, sc * build, sc * build, x, y, z, hs, hc, ys, yc);
-    euler(P[o + P_TOR_A], P[o + P_TOR_A + 1], P[o + P_TOR_A + 2], this);
-    const tqx = this.qx, tqy = this.qy, tqz = this.qz, tqw = this.qw;
-    this.put(X, xo + TORSO * XF_STRIDE, P[o + P_TOR], P[o + P_TOR + 1], P[o + P_TOR + 2], tqx, tqy, tqz, tqw, sc, sc * build, sc, sc * build, x, y, z, hs, hc, ys, yc);
-    for (let side = 1; side >= -1; side -= 2) {
-      const h = side > 0 ? 18 : 27;
-      this.qx = tqx;
-      this.qy = tqy;
-      this.qz = tqz;
-      this.qw = tqw;
-      this.rot(side * SHOULDER_X * (0.94 + build * 0.06), SHOULDER_UP, 0);
-      J[h] = P[o + P_TOR] + this.rx;
-      J[h + 1] = P[o + P_TOR + 1] + this.ry;
-      J[h + 2] = P[o + P_TOR + 2] + this.rz;
-      const hi = side > 0 ? P_HAND_L : P_HAND_R, pi = side > 0 ? P_POLE_L : P_POLE_R;
-      J[h + 6] = P[o + hi];
-      J[h + 7] = P[o + hi + 1];
-      J[h + 8] = P[o + hi + 2];
-      this.ik(h, h + 6, UPPER, FORE, P[o + pi], P[o + pi + 1], P[o + pi + 2], h + 3);
-    }
-    // Neck and head.
-    this.qx = tqx;
-    this.qy = tqy;
-    this.qz = tqz;
-    this.qw = tqw;
-    this.rot(0, 0.3, 0.02);
-    const nx = P[o + P_TOR] + this.rx, ny = P[o + P_TOR + 1] + this.ry, nz = P[o + P_TOR + 2] + this.rz;
-    euler(P[o + P_HEAD_A], P[o + P_HEAD_A + 1], P[o + P_HEAD_A + 2], this);
-    const hqx = this.qx, hqy = this.qy, hqz = this.qz, hqw = this.qw;
-    this.rot(0, 0.1, 0.02);
-    const hx = nx + this.rx, hy = ny + this.ry, hz = nz + this.rz;
-    this.put(X, xo + HEAD * XF_STRIDE, hx, hy, hz, hqx, hqy, hqz, hqw, sc, sc, sc, sc, x, y, z, hs, hc, ys, yc);
-    this.rot(0, 0.05, 0);
-    this.put(X, xo + XF_HEAD_GEAR, hx + this.rx, hy + this.ry, hz + this.rz, hqx, hqy, hqz, hqw, sc, sc, sc, sc, x, y, z, hs, hc, ys, yc);
-    // Limbs as segments.
-    this.seg(X, xo + THIGH_L * XF_STRIDE, 0, 3, sc, 1, x, y, z, hs, hc, ys, yc);
-    this.seg(X, xo + SHIN_L * XF_STRIDE, 3, 6, sc, SHIN_STRETCH, x, y, z, hs, hc, ys, yc);
-    this.seg(X, xo + THIGH_R * XF_STRIDE, 9, 12, sc, 1, x, y, z, hs, hc, ys, yc);
-    this.seg(X, xo + SHIN_R * XF_STRIDE, 12, 15, sc, SHIN_STRETCH, x, y, z, hs, hc, ys, yc);
-    this.seg(X, xo + UARM_L * XF_STRIDE, 18, 21, sc, 1, x, y, z, hs, hc, ys, yc);
-    this.seg(X, xo + LARM_L * XF_STRIDE, 21, 24, sc, 1, x, y, z, hs, hc, ys, yc);
-    this.seg(X, xo + UARM_R * XF_STRIDE, 27, 30, sc, 1, x, y, z, hs, hc, ys, yc);
-    this.seg(X, xo + LARM_R * XF_STRIDE, 30, 33, sc, 1, x, y, z, hs, hc, ys, yc);
-    // Kit.
-    const mode = P[o + P_KIT_M];
-    const u = this.unit[s];
-    if (mode === KM_FREE) {
-      // The pike's axis is +Y, the musket's +Z.
-      this.toward(u === MUSKETEER ? 2 : 1, P[o + P_KIT_D], P[o + P_KIT_D + 1], P[o + P_KIT_D + 2]);
-      this.put(X, xo + XF_KIT, P[o + P_KIT], P[o + P_KIT + 1], P[o + P_KIT + 2], this.qx, this.qy, this.qz, this.qw, sc, 1, 1, 1, x, y, z, hs, hc, ys, yc);
-      shows |= SHOW_KIT;
+    const mode = P[o + P_KIT_M], long = u === PIKEMAN || u === MUSKETEER;
+    if (mode === KM_FREE || mode === KM_HAND_BACK) {
+      const tool = mode === KM_HAND_BACK;
+      this.along(!tool && u === MUSKETEER, P[o + P_KIT_D], P[o + P_KIT_D + 1], P[o + P_KIT_D + 2]);
+      K.put(0, P[o + P_KIT], P[o + P_KIT + 1], P[o + P_KIT + 2], xo + (tool ? XF_TOOL : XF_KIT));
+      shows |= tool ? SHOW_TOOL : SHOW_KIT;
     } else if (mode === KM_HAND) {
-      // Along the forearm from the hand, turned down at the wrist by the tilt.
-      let dx = J[33] - J[30], dy = J[34] - J[31], dz = J[35] - J[32];
-      const l = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1;
-      dx /= l;
-      dy /= l;
-      dz /= l;
-      this.toward(1, dx, dy, dz);
-      const t = P[o + P_KIT_T];
-      if (t) mulX(this, t);
-      this.put(X, xo + XF_KIT, J[33], J[34], J[35], this.qx, this.qy, this.qz, this.qw, sc, 1, 1, 1, x, y, z, hs, hc, ys, yc);
+      // Out of the fist past the thumb, tilted at the wrist.
+      const h = xo + BONE.handR * XF_STRIDE, k = xo + XF_KIT, g = MAN.handSize * X[xo + XF_N - 1];
+      K.qx = X[h + 3];
+      K.qy = X[h + 4];
+      K.qz = X[h + 5];
+      K.qw = X[h + 6];
+      K.rot(0.034 * g, -0.052 * g, -0.05);
+      X[k] = X[h] + K.rx;
+      X[k + 1] = X[h + 1] + K.ry;
+      X[k + 2] = X[h + 2] + K.rz;
+      turnOwn(K, 0, Math.PI / 2 + P[o + P_KIT_T]);
+      X[k + 3] = K.qx;
+      X[k + 4] = K.qy;
+      X[k + 5] = K.qz;
+      X[k + 6] = K.qw;
       shows |= SHOW_KIT;
-    } else if (mode === KM_BELT && u !== PIKEMAN && u !== MUSKETEER) {
+    } else if (mode === KM_BELT && !long) {
       // Hanging at the right hip, head up, following the hips.
-      this.qx = pqx;
-      this.qy = pqy;
-      this.qz = pqz;
-      this.qw = pqw;
-      this.rot(-0.2, -0.4, 0.04);
-      const bx = P[o + P_PEL] + this.rx, by = P[o + P_PEL + 1] + this.ry, bz = P[o + P_PEL + 2] + this.rz;
-      this.rot(0.08, 1, 0.1);
-      this.toward(1, this.rx, this.ry, this.rz);
-      this.put(X, xo + XF_KIT, bx, by, bz, this.qx, this.qy, this.qz, this.qw, sc, 1, 1, 1, x, y, z, hs, hc, ys, yc);
+      euler(P[o + P_PEL_A], P[o + P_PEL_A + 1], P[o + P_PEL_A + 2], K);
+      K.rot(-0.2, -0.4, 0.0);
+      const bx = P[o + P_PEL] + K.rx, by = P[o + P_PEL + 1] + K.ry, bz = P[o + P_PEL + 2] + K.rz;
+      K.rot(0.0, 1, 0.14);
+      this.along(false, K.rx, K.ry, K.rz);
+      K.put(0, bx, by, bz, xo + XF_KIT);
       shows |= SHOW_KIT;
-    } else if (mode === KM_BACK && (u === PIKEMAN || u === MUSKETEER)) {
+    }
+    if ((mode === KM_BACK || mode === KM_HAND_BACK) && long) {
       // Slung across his back: butt low on the right, point (or muzzle) up past the left shoulder.
       const musket = u === MUSKETEER;
-      this.qx = tqx;
-      this.qy = tqy;
-      this.qz = tqz;
-      this.qw = tqw;
-      this.rot(musket ? -0.3 : -0.42, musket ? -0.45 : -0.95, -0.2);
-      const bx = P[o + P_TOR] + this.rx, by = P[o + P_TOR + 1] + this.ry, bz = P[o + P_TOR + 2] + this.rz;
-      this.rot(0.32, 0.94, -0.08);
-      this.toward(musket ? 2 : 1, this.rx, this.ry, this.rz);
-      this.put(X, xo + XF_KIT, bx, by, bz, this.qx, this.qy, this.qz, this.qw, sc, 1, 1, 1, x, y, z, hs, hc, ys, yc);
+      euler(P[o + P_CHE_A], P[o + P_CHE_A + 1], P[o + P_CHE_A + 2], K);
+      const cx = P[o + P_PEL], cy = P[o + P_PEL + 1] + 0.3, cz = P[o + P_PEL + 2] + Math.sin(P[o + P_TOR_A + 2]) * 0.3;
+      K.rot(musket ? -0.27 : -0.42, musket ? -0.45 : -0.95, -0.215);
+      const bx = cx + K.rx, by = cy + K.ry, bz = cz + K.rz;
+      K.rot(0.32, 0.94, -0.06);
+      this.along(musket, K.rx, K.ry, K.rz);
+      K.put(0, bx, by, bz, xo + XF_KIT);
       shows |= SHOW_KIT;
     }
     if (P[o + P_KEG_ON] > 0.5 && (u === POWDER_BOY || u === MASON || (u === SAPPER && !this.kegless.has(this.id[s])))) {
-      euler(P[o + P_KEG_A], P[o + P_KEG_A + 1], P[o + P_KEG_A + 2], this);
-      this.put(X, xo + XF_KEG, P[o + P_KEG], P[o + P_KEG + 1], P[o + P_KEG + 2], this.qx, this.qy, this.qz, this.qw, sc, 1, 1, 1, x, y, z, hs, hc, ys, yc);
+      euler(P[o + P_KEG_A], P[o + P_KEG_A + 1], P[o + P_KEG_A + 2], K);
+      K.put(0, P[o + P_KEG], P[o + P_KEG + 1], P[o + P_KEG + 2], xo + XF_KEG);
       shows |= SHOW_KEG;
     }
     if (P[o + P_ROD_ON] > 0.5 && u === MUSKETEER) {
-      this.toward(1, P[o + P_ROD_D], P[o + P_ROD_D + 1], P[o + P_ROD_D + 2]);
-      this.put(X, xo + XF_ROD, P[o + P_ROD], P[o + P_ROD + 1], P[o + P_ROD + 2], this.qx, this.qy, this.qz, this.qw, sc, 1, 1, 1, x, y, z, hs, hc, ys, yc);
+      this.along(false, P[o + P_ROD_D], P[o + P_ROD_D + 1], P[o + P_ROD_D + 2]);
+      K.put(0, P[o + P_ROD], P[o + P_ROD + 1], P[o + P_ROD + 2], xo + XF_ROD);
       shows |= SHOW_ROD;
     }
     this.shows[s] = shows;
   }
 
-  /** Quaternion turning the axis (1 = +Y, 2 = +Z) onto a unit direction: into qx..qw. */
-  private toward(axis: number, dx: number, dy: number, dz: number) {
-    let x: number, y: number, z: number, w: number;
-    if (axis === 1) {
-      // From +Y: cross (0, 1, 0) x d = (dz, 0, -dx), w = 1 + dy.
-      x = dz;
-      y = 0;
-      z = -dx;
-      w = 1 + dy;
-      if (w < 1e-6) {
-        x = 1;
-        z = 0;
-        w = 0;
-      }
-    } else {
-      // From +Z: cross (0, 0, 1) x d = (-dy, dx, 0), w = 1 + dz.
-      x = -dy;
-      y = dx;
-      z = 0;
-      w = 1 + dz;
-      if (w < 1e-6) {
-        x = 0;
-        y = 1;
-        w = 0;
-      }
+  /** What is made along +y (an axe with its edge to +z) laid along a direction, its edge away from him; or a musket, made along +z, its lock up. */
+  private along(musket: boolean, dx: number, dy: number, dz: number) {
+    const K = this.skeleton;
+    if (!musket) {
+      frame(dx, dy, dz, 0, -dz - 0.05, dy, K);
+      return;
     }
-    const l = Math.sqrt(x * x + y * y + z * z + w * w);
-    this.qx = x / l;
-    this.qy = y / l;
-    this.qz = z / l;
-    this.qw = w / l;
-  }
-
-  /**
-   * A limb part between joints a (nearer the body) and b (local): its
-   * capsule's +Y points from b back up to a, as a ragdoll's parts do when
-   * they stand, so a falling man's limbs turn the short way into the
-   * ragdoll's.
-   */
-  private seg(X: Float32Array, xo: number, a: number, b: number, sc: number, stretch: number, x: number, y: number, z: number, hs: number, hc: number, ys: number, yc: number) {
-    const J = this.j;
-    const dx = J[a] - J[b], dy = J[a + 1] - J[b + 1], dz = J[a + 2] - J[b + 2];
-    const l = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1;
-    this.toward(1, dx / l, dy / l, dz / l);
-    this.put(X, xo, (J[a] + J[b]) * 0.5, (J[a + 1] + J[b + 1]) * 0.5, (J[a + 2] + J[b + 2]) * 0.5, this.qx, this.qy, this.qz, this.qw, sc, sc, sc * stretch, sc, x, y, z, hs, hc, ys, yc);
-  }
-
-  /**
-   * One transform into xf: a local position (scaled by `ps`, the figure's
-   * size) and rotation, turned by the yaw and placed at the figure, with the
-   * instance's scale.
-   */
-  private put(X: Float32Array, o: number, lx: number, ly: number, lz: number, qx: number, qy: number, qz: number, qw: number, ps: number, sx: number, sy: number, sz: number, x: number, y: number, z: number, hs: number, hc: number, ys: number, yc: number) {
-    lx *= ps;
-    ly *= ps;
-    lz *= ps;
-    X[o] = x + lx * yc + lz * ys;
-    X[o + 1] = y + ly;
-    X[o + 2] = z - lx * ys + lz * yc;
-    // Yaw first: (0, hs, 0, hc) * q.
-    X[o + 3] = hc * qx + hs * qz;
-    X[o + 4] = hc * qy + hs * qw;
-    X[o + 5] = hc * qz - hs * qx;
-    X[o + 6] = hc * qw - hs * qy;
-    X[o + 7] = sx;
-    X[o + 8] = sy;
-    X[o + 9] = sz;
+    // Up, squared to the barrel.
+    const d = dy, uy = 1 - dy * d, ux = -dx * d, uz = -dz * d;
+    if (uy > 0.02) frame(ux, uy, uz, dx, dy, dz, K);
+    else frame(0, 0, -1, dx, dy, dz, K);
   }
 }
 
-/** Quaternion of twist (about y), then roll (about z), then pitch (about x), applied pitch first: into t.qx..qw. */
-function euler(twist: number, roll: number, pitch: number, t: { qx: number; qy: number; qz: number; qw: number }) {
-  const sy = Math.sin(twist * 0.5), cy = Math.cos(twist * 0.5);
-  const sz = Math.sin(roll * 0.5), cz = Math.cos(roll * 0.5);
-  const sx = Math.sin(pitch * 0.5), cx = Math.cos(pitch * 0.5);
-  t.qx = cy * cz * sx + sy * sz * cx;
-  t.qy = sy * cz * cx + cy * sz * sx;
-  t.qz = cy * sz * cx - sy * cz * sx;
-  t.qw = cy * cz * cx - sy * sz * sx;
-}
-
-/** q = q * (rotation about x by a). */
-function mulX(t: { qx: number; qy: number; qz: number; qw: number }, a: number) {
-  const s = Math.sin(a * 0.5), c = Math.cos(a * 0.5);
-  const x = t.qx, y = t.qy, z = t.qz, w = t.qw;
-  t.qx = w * s + x * c;
-  t.qy = y * c + z * s;
-  t.qz = z * c - y * s;
-  t.qw = w * c - x * s;
-}
-
-function norm(P: Float32Array, i: number) {
-  const l = Math.sqrt(P[i] * P[i] + P[i + 1] * P[i + 1] + P[i + 2] * P[i + 2]);
-  if (l > 1e-6) {
-    P[i] /= l;
-    P[i + 1] /= l;
-    P[i + 2] /= l;
-  } else {
-    P[i] = 0;
-    P[i + 1] = 1;
-    P[i + 2] = 0;
-  }
-}
-
-/** Smooth minimum (polynomial, width k). */
-function smin(a: number, b: number, k: number): number {
-  const h = Math.max(k - Math.abs(a - b), 0) / k;
-  return Math.min(a, b) - h * h * k * 0.25;
+/** How tall a man is against the others, by his id (a powder boy is a boy). */
+export function sizeOf(id: number, unit: number): number {
+  return (0.93 + hash01(id, 1) * 0.075 + hash01(id, 19) * 0.065) * (unit === POWDER_BOY ? 0.86 : 1);
 }

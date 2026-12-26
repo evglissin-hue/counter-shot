@@ -1,7 +1,6 @@
-// Materials for the instanced castle pieces: masonry (boxes and tower
-// wedges), wood (gate leaves, keep platform), plaster (house walls), roofs and
-// the banner poles, in the Gritty look. Castle 1 (Ashwright) masonry is brick,
-// castle 0 granite. The instancing code (custom position + quaternion
+// Materials for the instanced castle pieces that are not masonry (that is
+// masonry.ts): wood (gate leaves, keep platform), plaster (house walls), roofs
+// and the banner poles. The instancing code (custom position + quaternion
 // attributes) is shared with the shadow proxies.
 
 import * as THREE from "three/webgpu";
@@ -23,11 +22,10 @@ import {
   mix,
   normalGeometry,
   normalLocal,
-  normalWorld,
   positionGeometry,
   positionWorld,
-  cameraPosition,
   select,
+  sign,
   sin,
   smoothstep,
   step,
@@ -38,10 +36,11 @@ import {
 } from "three/tsl";
 import type { WedgeSpec } from "@keepfall/content";
 import type { StylePreset } from "./styles";
-import { N, aaLine, boxUV, bumpNormal, median3, qrot } from "./tslUtils";
+import { N, aaLine, boxUV, qrot, until } from "./tslUtils";
 import { applyCloudShadow } from "./clouds";
 import { WEATHER } from "./weather";
-import { WEAR_CHIPS, crackLines, dustOver, emberGlow, faceBits, sootOver, wearFinish, wearVarying } from "./wearShading";
+import { masonry, stoneTexture } from "./masonry";
+import { emberGlow, wearFinish, wearVarying } from "./wearShading";
 
 export type GroupKind = "stone" | "wedge" | "wood" | "plaster" | "roof" | "pole" | "iron";
 
@@ -54,20 +53,24 @@ export interface InstanceNodes {
   vShade: N;
 }
 
+/** Timber that has left its place was torn from it: how far each corner of a piece is drawn in along its length (m). */
+function tornEnds(iSz: N, iPS: N): N {
+  const s: N = iSz.xyz, at: N = positionGeometry, isX: N = s.x.greaterThan(max(s.y, s.z)), isY: N = s.y.greaterThan(max(s.x, s.z));
+  const back: N = fract(iPS.w.mul(37.7).add(at.dot(vec3(0.37, 0.61, 0.23)))).mul(min(max(s.x, max(s.y, s.z)).mul(0.4), 0.42)).mul(step(127.5, attribute("iWear", "vec4").x));
+  return select(isX, vec3(1, 0, 0), select(isY, vec3(0, 1, 0), vec3(0, 0, 1))).mul(sign(at)).mul(back);
+}
+
 /**
  * Hook the custom instancing into a node material: per-instance position and
- * quaternion (dynamic) plus half extents, bevel radius and colour (static).
+ * quaternion (dynamic) plus half extents and colour (static). `torn`: a piece
+ * of timber, whose ends are torn once it has come down.
  */
-export function applyInstancing(mat: THREE.NodeMaterial, isWedge: boolean, sharp = false): InstanceNodes {
+export function applyInstancing(mat: THREE.NodeMaterial, isWedge = false, torn = false): InstanceNodes {
   const iPS = attribute("iPosShade", "vec4");
   const iQ = attribute("iQuat", "vec4");
   const iSz = attribute("iSize", "vec4");
   const iCol = attribute("iColor", "vec4");
-  const local: N = isWedge
-    ? positionGeometry
-    : sharp
-      ? positionGeometry.mul((iSz as N).xyz)
-      : positionGeometry.mul(max((iSz as N).xyz.sub((iSz as N).w), 0.0)).add(normalGeometry.mul((iSz as N).w));
+  const local: N = isWedge ? positionGeometry : positionGeometry.mul((iSz as N).xyz).sub(torn ? tornEnds(iSz, iPS) : 0);
   mat.positionNode = Fn(() => {
     normalLocal.assign(qrot(iQ, normalGeometry));
     return qrot(iQ, local).add((iPS as N).xyz);
@@ -82,11 +85,6 @@ export function applyInstancing(mat: THREE.NodeMaterial, isWedge: boolean, sharp
   };
 }
 
-function fadeByDistance(near: number, far: number): N {
-  const d = positionWorld.sub(cameraPosition).length();
-  return float(1).sub(smoothstep(near, far, d));
-}
-
 interface Ctx {
   style: StylePreset;
   wedge: WedgeSpec;
@@ -95,7 +93,6 @@ interface Ctx {
 
 function newMaterial(style: StylePreset): THREE.MeshStandardNodeMaterial {
   const m = new THREE.MeshStandardNodeMaterial();
-  m.flatShading = style.geometry.flat;
   m.metalness = 0;
   return m;
 }
@@ -117,158 +114,11 @@ function embers(mat: THREE.MeshStandardNodeMaterial, wear: N, noise: THREE.Textu
   m.emissiveNode = m.emissiveNode ? m.emissiveNode.add(glow) : glow;
 }
 
-function masonry(ctx: Ctx, isWedge: boolean): THREE.MeshStandardNodeMaterial {
-  const { style, wedge, noise } = ctx;
-  const S = style.stone;
-  const mat = newMaterial(style);
-  mat.name = isWedge ? `${style.name}-wedge` : `${style.name}-stone`;
-  const I = applyInstancing(mat, isWedge);
-  const p: N = I.vLocal;
-  const n: N = I.vN;
-  const shade: N = I.vShade;
-  // Per-stone wear (wear.ts): fresh faces bared by a neighbour's going, new stone, scorch, cracks, dust.
-  const wear: N = wearVarying();
-  const { fresh, isNew } = faceBits(wear, n);
-  // How much weathering a face carries: none on bared stone, a little less on new stone.
-  const wk: N = float(1).sub(fresh);
-  const grimeK: N = wk.mul(float(1).sub(isNew.mul(0.5)));
-  const ageK: N = wk.mul(float(1).sub(isNew));
-
-  // Distance to the nearest edge of the current face, in metres.
-  let edge: N;
-  let relY: N;
-  if (isWedge) {
-    const sa = Math.sin(wedge.halfAngle);
-    const ca = Math.cos(wedge.halfAngle);
-    const zIn = wedge.rIn * ca - wedge.rc;
-    const zOut = wedge.rOut * ca - wedge.rc;
-    const ex = p.z.add(wedge.rc).mul(sa).sub(abs(p.x).mul(ca));
-    const ey = float(wedge.hy).sub(abs(p.y));
-    const ez = min(p.z.sub(zIn), float(zOut).sub(p.z));
-    edge = median3(ex, ey, ez);
-    relY = p.y.div(wedge.hy);
-  } else {
-    const e = I.vSize.xyz.sub(abs(p));
-    edge = median3(e.x, e.y, e.z);
-    relY = p.y.div(max(I.vSize.y, 0.05));
-  }
-
-  const uv: N = boxUV(p, n).add(vec2(shade.mul(37.13), fract(shade.mul(91.7)).mul(17.0)));
-  const big: N = texture(noise, uv.mul(0.31));
-  const fine: N = texture(noise, uv.mul(1.17).add(0.5));
-  const detailFade = fadeByDistance(40, 160);
-  // Chipped edges (High and Ultra): small notches of paler stone within 6 cm of an edge, broken by noise.
-  const chipNoise: N = texture(noise, uv.mul(3.9).add(0.31)).g;
-  const chipW: N = WEAR_CHIPS.mul(0.065).mul(smoothstep(0.52, 0.78, chipNoise)).mul(detailFade);
-  const chipOn: N = smoothstep(0.01, 0.02, chipW);
-  const chip: N = float(1).sub(smoothstep(chipW.sub(0.004), chipW, edge)).mul(chipOn);
-  const chipLip: N = float(1).sub(smoothstep(0.0, 0.009, edge.sub(chipW))).mul(chipOn).mul(float(1).sub(chip));
-
-  // iColor.w: 1 for brick, plus 2 for castle 1's (its dressed stone is 2, its brick 3).
-  const brick: N = fract(I.vCol.w.add(0.1).mul(0.5)).greaterThan(0.5);
-  const second: N = I.vCol.w.greaterThan(1.5);
-  const B = style.brick;
-  // An opening in this stone's face (dressing.ts): a slit or a window, square below and round above, with a pale frame.
-  const gap: N = varying(attribute("iOpen", "vec4"), "vOpen");
-  const upright: N = float(1).sub(smoothstep(0.4, 0.6, abs(n.y)));
-  const gu: N = select(abs(n.x).greaterThan(0.6), p.z, p.x).sub(gap.x);
-  const gv: N = p.y.sub(gap.y);
-  const spring: N = gap.w.sub(gap.z);
-  const reach: N = select(gv.greaterThan(spring), length(vec2(gu, gv.sub(spring))), max(abs(gu), gv.negate().sub(gap.w.sub(gap.z))));
-  const has: N = step(0.01, gap.z).mul(upright);
-  const px: N = positionWorld.sub(cameraPosition).length().mul(0.0009);
-  // The wide ones have a stone cross in them.
-  const cross: N = min(abs(gu), abs(gv.sub(0.16)));
-  const bars: N = smoothstep(float(0.035).sub(px), float(0.035).add(px), cross).add(step(gap.z, 0.2)).min(1);
-  const hole: N = float(1).sub(smoothstep(gap.z.sub(px), gap.z.add(px), reach)).mul(has).mul(bars);
-  const frame: N = float(1).sub(smoothstep(gap.z.add(0.1), gap.z.add(0.1).add(px), reach)).mul(has);
-
-  const colorFn = Fn(() => {
-    const c: N = I.vCol.rgb.toVar();
-    const d = big.r.sub(0.5).mul(S.detail * 1.2).add(fine.g.sub(0.5).mul(S.detail * 0.8)).mul(mix(0.4, 1.0, detailFade));
-    c.mulAssign(float(1).add(d.mul(select(brick, 0.6, 1.0))));
-    // Cracks and pits from the cellular channel.
-    const crack = float(1).sub(smoothstep(0.0, 0.05, big.b)).mul(detailFade);
-    c.mulAssign(float(1).sub(crack.mul(0.22)));
-    // Vertical weathering streaks running down the wall (world height).
-    const streak = texture(noise, vec2(uv.x.mul(0.45), positionWorld.y.mul(0.035).add(shade.mul(0.2)))).r;
-    c.mulAssign(float(1).sub(smoothstep(0.45, 0.75, streak).mul(0.3).mul(ageK)));
-    // Brown-green staining blotches.
-    const stain = smoothstep(0.55, 0.8, texture(noise, uv.mul(0.11).add(0.7)).r);
-    c.assign(mix(c, c.mul(vec3(0.82, 0.78, 0.62)), stain.mul(0.6).mul(grimeK)));
-
-    // Brick: each block is laid from small bricks in running bond, each brick its own tint.
-    const buv: N = boxUV(p, n);
-    const rowF: N = buv.y.div(0.125).add(40.0);
-    const row: N = floor(rowF);
-    const colF: N = buv.x.div(0.29).add(row.mul(0.5)).add(40.0);
-    const colId: N = floor(colF);
-    const dRow: N = float(0.5).sub(abs(fract(rowF).sub(0.5))).mul(0.125);
-    const dCol: N = float(0.5).sub(abs(fract(colF).sub(0.5))).mul(0.29);
-    const bh: N = hash(row.mul(31.0).add(colId).add(shade.mul(1000.0)));
-    const brickTint: N = mix(vec3(0.82, 0.86, 0.9), vec3(1.12, 1.0, 0.94), bh);
-    const brickLine: N = aaLine(min(dRow, dCol), 0.011).mul(detailFade);
-    const bc: N = mix(c.mul(brickTint), color(B.mortar), brickLine.mul(0.75));
-    // Soot rising up the brickwork: darker towards the wall tops, in streaks.
-    const sootN = texture(noise, vec2(uv.x.mul(0.3), positionWorld.y.mul(0.02))).g;
-    const soot: N = smoothstep(4.5, 12.0, positionWorld.y.add(sootN.sub(0.5).mul(5.0))).mul(0.7).mul(wk);
-    bc.assign(mix(bc, color(B.soot), soot));
-    c.assign(select(brick, bc, c));
-
-    // Each block a touch darker towards its bottom: reads as stacked masonry.
-    c.mulAssign(mix(float(S.bottomShade), float(1.0), smoothstep(-1.0, 0.25, relY)));
-    // Grime and damp near the ground.
-    const g = float(1).sub(smoothstep(0.0, 2.6, positionWorld.y)).mul(S.grime).mul(grimeK);
-    c.assign(mix(c, c.mul(vec3(0.62, 0.6, 0.52)), g));
-    // Green-grey lichen low down on the granite (and a little on ledges).
-    const mossMask = smoothstep(0.42, 0.72, texture(noise, uv.mul(0.17)).r);
-    const up = smoothstep(0.55, 0.95, normalWorld.y);
-    const low = float(1).sub(smoothstep(0.0, 3.5, positionWorld.y));
-    const amount = clamp(up.mul(0.6).add(low.mul(0.9)), 0, 1).mul(mossMask).mul(select(brick, S.moss * 0.25, S.moss * 1.2)).mul(ageK);
-    c.assign(mix(c, color(S.mossColor).mul(fine.g.mul(0.5).add(0.75)), amount));
-    // A bared face is paler and a touch warmer; stone the masons laid stays a shade paler.
-    c.mulAssign(mix(vec3(1, 1, 1), vec3(1.32, 1.28, 1.2), fresh));
-    c.mulAssign(float(1).add(isNew.mul(0.12)));
-    // Scorch (patchy char, heaviest on faces turned up) and the dust that has settled.
-    c.assign(sootOver(c, wear.y, big.g.mul(0.6).add(fine.r.mul(0.4)), fine.g));
-    c.assign(dustOver(c, wear.w, fine.g));
-    // Chipped edges: pale notches with a darker lip.
-    c.assign(mix(c, c.mul(vec3(1.3, 1.27, 1.2)), chip));
-    c.mulAssign(float(1).sub(chipLip.mul(0.4)));
-    // Hairline cracks, readable at a distance.
-    const cl: N = crackLines(noise, uv, wear.z, shade);
-    c.mulAssign(float(1).sub(cl.mul(wear.z.mul(0.4).add(0.55)).mul(0.8)));
-    // Mortar between the physics blocks.
-    const m = aaLine(edge, S.mortarWidth);
-    c.assign(mix(c, select(brick, color(B.mortar), color(S.mortar)), m.mul(0.8)));
-    // Each castle's own stone (its tint for this battle), then what is cut into it.
-    c.mulAssign(select(second, WEATHER.stone[1], WEATHER.stone[0]));
-    c.assign(mix(c, c.mul(0.25).add(vec3(0.36, 0.33, 0.27)), frame.mul(0.6)));
-    c.assign(mix(c, vec3(0.018, 0.016, 0.02), hole));
-    return c;
-  });
-  mat.colorNode = colorFn();
-  mat.roughnessNode = clamp(float(S.roughness).add(fine.g.sub(0.5).mul(0.25)).add(big.b.mul(-0.05)).add(fresh.mul(0.15)).add(chip.mul(0.2)), 0.35, 1.0);
-  const hWeathered = fine.g.mul(0.6).add(big.r.mul(0.3)).sub(float(1).sub(smoothstep(0.0, 0.05, big.b)).mul(0.15));
-  // A bared face is broken: the cellular channel gives it facets.
-  const hBroken = big.b.mul(0.9).add(fine.g.mul(0.35));
-  const h = mix(hWeathered, hBroken, fresh.mul(0.85)).sub(chip.mul(0.2));
-  mat.normalNode = bumpNormal(h, float(S.bump * 0.9).mul(fadeByDistance(12, 60)).mul(float(1).add(fresh.mul(1.3))));
-  applyCloudShadow(mat);
-  // Lit windows at night (the wide ones: a slit shows only a thread).
-  const lit: N = (mat as unknown as { emissiveNode: N }).emissiveNode;
-  const warm: N = hole.mul(WEATHER.night).mul(smoothstep(0.06, 0.3, gap.z));
-  // And the light that comes back off the ground and the other walls, so red brick in the shade stays brick and does not go black.
-  const back: N = vec3((diffuseColor as N).rgb).mul(WEATHER.air).mul(0.075);
-  mat.emissiveNode = lit.add(back).add(vec3(1.0, 0.52, 0.2).mul(warm).mul(1.5));
-  return mat;
-}
-
 function wood(ctx: Ctx): THREE.MeshStandardNodeMaterial {
   const { style, noise } = ctx;
   const mat = newMaterial(style);
   mat.name = `${style.name}-wood`;
-  const I = applyInstancing(mat, false);
+  const I = applyInstancing(mat, false, true);
   const p: N = I.vLocal;
   const n: N = I.vN;
   const sz: N = I.vSize.xyz;
@@ -316,6 +166,10 @@ function wood(ctx: Ctx): THREE.MeshStandardNodeMaterial {
     const endGrain = mix(color(0x8a7a62), color(0x5f5141), rings.mul(0.55)).mul(0.9);
     beam.assign(mix(beam, endGrain, select(endFace, 1.0, 0.0)));
     const w: N = mix(c, beam, select(isBeam, 1.0, 0.0)).toVar();
+    // Where it was torn off it is pale, in long splinters.
+    const fibre: N = texture(noise, vec2(beamA.add(beamB).mul(2.9), beamAlong.mul(0.35)).add(I.vShade.mul(7.0)));
+    const raw: N = until(0.02, 0.34, L.sub(abs(beamAlong)).add(fibre.r.sub(0.5).mul(0.9)).add(0.06)).mul(step(127.5, wear.x));
+    w.assign(mix(w, vec3(0.5, 0.36, 0.19).mul(fibre.g.mul(0.9).add(0.5)), raw.mul(0.85)));
     // Weathered grey timber: silvered on top, darker and damp low down (and just above the water).
     w.mulAssign(mix(0.62, 1.0, smoothstep(-0.9, 1.2, positionWorld.y)));
     return wearFinish(w, wear, noise, own(I, boxUV(p, n)));
@@ -331,7 +185,7 @@ function plaster(ctx: Ctx): THREE.MeshStandardNodeMaterial {
   const { style, noise } = ctx;
   const mat = newMaterial(style);
   mat.name = `${style.name}-plaster`;
-  const I = applyInstancing(mat, false);
+  const I = applyInstancing(mat);
   const p: N = I.vLocal;
   const n: N = I.vN;
   const sz: N = I.vSize;
@@ -408,38 +262,38 @@ function roof(ctx: Ctx): THREE.MeshStandardNodeMaterial {
   const { style, noise } = ctx;
   const mat = newMaterial(style);
   mat.name = `${style.name}-roof`;
-  const I = applyInstancing(mat, false);
+  const I = applyInstancing(mat);
   const p: N = I.vLocal;
   const n: N = I.vN;
-  const slopeSign: N = I.vCol.w;
   const top: N = n.y.greaterThan(0.5);
-  const up: N = p.z.mul(slopeSign);
-  const rowH = style.geometry.flat ? 0.5 : 0.3;
-  const rc: N = up.div(rowH).add(40.0);
-  const row: N = floor(rc);
-  const fr: N = fract(rc);
-  const colW = 0.32;
-  const cc: N = p.x.div(colW).add(row.mul(0.5)).add(40.0);
-  const colId: N = floor(cc);
-  const fc: N = fract(cc);
+  const up: N = p.z.mul(I.vCol.w);
+  // Shingles in rows, half a one on from row to row, each hanging a little lower or higher over the one below than its neighbour.
+  const ROW = 0.3, WIDE = 0.32;
+  const rows: N = up.div(ROW).add(40.0), low: N = floor(rows);
+  const columns = (row: N): N => p.x.div(WIDE).add(row.mul(0.5)).add(40.0);
+  const chance = (row: N, k: number): N => hash(row.mul(31.0).add(floor(columns(row))).add(I.vShade.mul(1000.0)).add(k));
+  const edge: N = chance(low.add(1), 0).mul(0.26).oneMinus(), over: N = step(edge, fract(rows));
+  const row: N = low.add(over), along: N = fract(columns(row));
   const wear: N = wearVarying();
   mat.colorNode = Fn(() => {
     const c: N = I.vCol.rgb.toVar();
-    const tileVar = hash(row.mul(31.0).add(colId).add(I.vShade.mul(1000.0))).sub(0.5);
-    {
-      const g = texture(noise, vec2(p.x, up).mul(0.9)).g;
-      // Lighter at each tile's lower lip, shadowed under the next row.
-      const lip = mix(1.08, 0.66, smoothstep(0.0, 1.0, fr));
-      const seamV = aaLine(float(0.5).sub(abs(fc.sub(0.5))).mul(colW), 0.012);
-      const t = float(1).add(tileVar.mul(0.22)).add(g.sub(0.5).mul(0.18));
-      const tiled = c.mul(lip).mul(t).mul(float(1).sub(seamV.mul(0.45)));
-      c.assign(select(top, tiled, c.mul(0.6)));
-    }
+    const dab: N = texture(stoneTexture(), vec2(p.x.mul(0.62), up.mul(0.42)).add(chance(row, 5).mul(3.7))).r.sub(0.5);
+    // Each its own tone, a few of them dark; its foot catches the light, and it lies in the shade of the one above it.
+    const tone: N = chance(row, 11), shaded: N = smoothstep(0.0, 0.42, edge.sub(fract(rows))).mul(0.5).add(0.5);
+    const lit: N = float(1).add(tone.sub(0.5).mul(0.34)).sub(step(0.9, tone).mul(0.22)).add(dab.mul(0.6)).add(until(0.02, 0.16, fract(rows).sub(edge)).mul(over).mul(0.14));
+    const seam: N = aaLine(float(0.5).sub(abs(along.sub(0.5))).mul(WIDE), 0.011);
+    c.mulAssign(lit.mul(mix(shaded, 1.0, over)).mul(float(1).sub(seam.mul(0.5))));
+    // Moss where the wet stays, thickest down by the eaves and in the joints.
+    const wet: N = texture(noise, vec2(p.x.mul(0.31), up.mul(0.23)).add(I.vShade.mul(5.0))).g;
+    const moss: N = smoothstep(0.52, 0.72, wet.add(dab.mul(0.22)).add(seam.mul(0.06)).sub(up.mul(0.035)));
+    c.assign(mix(c, color(style.stone.mossColor).mul(dab.mul(0.8).add(0.8)), moss.mul(0.45)));
+    c.assign(select(top, c, I.vCol.rgb.mul(0.6)));
     return wearFinish(c, wear, noise, own(I, vec2(p.x, up)));
   })();
   mat.roughness = 0.7;
   applyCloudShadow(mat);
-  bounce(mat, 0.06);
+  // (More than timber takes: a slope that sees only the sky would be blue, whatever it is made of.)
+  bounce(mat, 0.17);
   embers(mat, wear, noise, own(I, vec2(p.x, up)));
   return mat;
 }
@@ -448,7 +302,7 @@ function pole(ctx: Ctx): THREE.MeshStandardNodeMaterial {
   const { style, noise } = ctx;
   const mat = newMaterial(style);
   mat.name = `${style.name}-pole`;
-  const I = applyInstancing(mat, false);
+  const I = applyInstancing(mat);
   const p: N = I.vLocal;
   const wear: N = wearVarying();
   // (Round the pole, so that its faces do not mirror one another.)
@@ -466,7 +320,7 @@ function iron(ctx: Ctx): THREE.MeshStandardNodeMaterial {
   const { style, noise } = ctx;
   const mat = newMaterial(style);
   mat.name = `${style.name}-iron`;
-  const I = applyInstancing(mat, false);
+  const I = applyInstancing(mat);
   const p: N = I.vLocal;
   mat.colorNode = wearFinish(color(0x2a2927).mul(texture(noise, vec2(p.x.add(p.z).mul(4.0), p.y.mul(0.5))).g.mul(0.5).add(0.75)), wearVarying(), noise);
   mat.roughness = 0.38;
@@ -476,20 +330,20 @@ function iron(ctx: Ctx): THREE.MeshStandardNodeMaterial {
   return mat;
 }
 
-/** Cheap material for the shadow-only proxies (plain boxes, no bevel). */
+/** Cheap material for the shadow-only proxies (plain boxes). */
 export function makeProxyMaterial(isWedge: boolean): THREE.MeshBasicNodeMaterial {
   const mat = new THREE.MeshBasicNodeMaterial();
   mat.name = isWedge ? "proxy-wedge" : "proxy-box";
-  applyInstancing(mat, isWedge, true);
+  applyInstancing(mat, isWedge);
   return mat;
 }
 
 export function makeGroupMaterial(kind: GroupKind, ctx: Ctx): THREE.MeshStandardNodeMaterial {
   switch (kind) {
     case "stone":
-      return masonry(ctx, false);
+      return masonry(ctx.style, ctx.wedge, ctx.noise, "stone");
     case "wedge":
-      return masonry(ctx, true);
+      return masonry(ctx.style, ctx.wedge, ctx.noise, "wedge");
     case "wood":
       return wood(ctx);
     case "plaster":

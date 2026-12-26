@@ -45,6 +45,8 @@ export type SiegeGoal =
   | { kind: "kills"; count: number }
   /** 5.2: keep so many of the wagons on their pay road from coming home (lost once too many have). */
   | { kind: "wagons"; count: number }
+  /** 5.2: have your men on your own hill when so many seconds are up (lost if the other side takes it). */
+  | { kind: "hill"; seconds: number }
   /** Keep or courtyard, as in a skirmish. */
   | { kind: "match" };
 

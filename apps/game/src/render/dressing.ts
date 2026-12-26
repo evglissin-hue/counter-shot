@@ -1,14 +1,24 @@
 // What makes a castle of blocks a place: pale dressed stone at the corners, in
-// string courses under the battlements and round the gate, and openings in the
-// walls (arrow slits, the keep's windows). All of it belongs to single stones,
-// so it breaks up and falls with them. Pure: the layout in, numbers per stone
-// out (stones.ts puts them in its instances, stoneMaterials.ts draws them).
+// string courses under the battlements and round the gate, openings in the
+// walls (arrow slits, the keep's windows), here and there a repair, and where
+// in its wall each stone was laid, which is what the weather has gone by. All
+// of it belongs to single stones, so it breaks up and falls with them. Pure:
+// the layout in, numbers per stone out (stones.ts puts them in its instances,
+// masonry.ts draws them).
 
 import { CASTLE_SHAPE, KEEP_STOREYS, type CastleLayout, type Stone } from "@keepfall/content";
 
 export interface Dressing {
-  /** Per stone: an opening's centre on the stone's face (local, along and up, m) and its half width and height; width 0: none. */
+  /** Per stone: the centre of an opening in its face or close over or under it (local, along and up, m), its half width and its half height (below 0: it is in the faces that look along the stone's own x); width 0: none. */
   open: Float32Array;
+  /**
+   * Per stone, where it was laid, with its wall unrolled (m): how far along the wall for a face that looks along z (or out of
+   * a tower), how far along for one that looks along x, how high, and how high the parapet over it stands (0: under none).
+   * Along a wall the gaps between the merlons, where the rain runs off, are at the multiples of their pitch.
+   */
+  home: Float32Array;
+  /** Per stone: which of its own faces looks into the keep's rooms (1: +x, -1: -x, 2: +z, -2: -z, 0: none). */
+  indoors: Int8Array;
   /** Per stone: 1 where it is pale dressed stone (on the brick castle too). */
   pale: Uint8Array;
   /** Per stone: how much lighter or darker than its neighbours. */
@@ -66,9 +76,68 @@ export function toLocal(s: Stone, dx: number, dy: number, dz: number): [number, 
   return [dx + w * tx + (y * tz - z * ty), dy + w * ty + (z * tx - x * tz), dz + w * tz + (x * ty - y * tx)];
 }
 
+/** Merlon to merlon along a wall, and round a tower's top (m). */
+export const CRENEL = 1.8;
+
+/** Where every stone was laid (see Dressing.home). */
+function homes(layout: CastleLayout): Float32Array {
+  const S = CASTLE_SHAPE, out = new Float32Array(layout.stones.length * 4);
+  for (const s of layout.stones) {
+    const k = s.id * 4;
+    out[k] = s.x;
+    out[k + 1] = s.z;
+    out[k + 2] = s.plot === undefined ? s.y : s.y + 0.4;
+    if (s.castle > 1 || s.plot !== undefined) continue;
+    const c = s.castle as 0 | 1, cz = layout.castleZ[c], kz = cz - (c === 0 ? -1 : 1) * S.keepZ;
+    const onTower = s.part === "tower" || (s.part === "merlon" && s.course === S.towerCourses && Math.hypot(Math.abs(s.x) - S.half, Math.abs(s.z - cz) - S.half) < S.towerOut);
+    if (onTower) {
+      const tx = Math.sign(s.x) * S.half, tz = cz + Math.sign(s.z - cz) * S.half;
+      // Round the tower, the way the stone's own x runs (its merlons stand on every other stone of a ring of twenty).
+      const [ax, , az] = toWorld(s, 1, 0, 0), phi = Math.atan2(s.z - tz, s.x - tx);
+      const way = Math.sign(-Math.sin(phi) * ax + Math.cos(phi) * az) || 1;
+      out[k] = (way * phi * 10 * CRENEL) / (2 * Math.PI) + CRENEL / 2;
+      out[k + 3] = S.towerCourses * S.course;
+    } else if (s.part === "keep" || (s.part === "merlon" && s.course === S.keepCourses) || s.part === "buttress") {
+      out[k + 1] = s.z - kz;
+      out[k + 3] = s.part === "buttress" ? 0 : S.keepCourses * S.course;
+    } else {
+      // (A merlon stands over the middle of a curtain wall, a gap over the middle of the keep's.)
+      out[k] = s.x + CRENEL / 2;
+      out[k + 1] = s.z - cz + CRENEL / 2;
+      out[k + 3] = s.part === "wall" || s.part === "merlon" ? S.wallTop : 0;
+    }
+  }
+  return out;
+}
+
+/** Turn a stone's own axes into the world's (its rest quaternion). */
+function toWorld(s: Stone, dx: number, dy: number, dz: number): [number, number, number] {
+  const [x, y, z, w] = s.q, tx = 2 * (y * dz - z * dy), ty = 2 * (z * dx - x * dz), tz = 2 * (x * dy - y * dx);
+  return [dx + w * tx + (y * tz - z * ty), dy + w * ty + (z * tx - x * tz), dz + w * tz + (x * ty - y * tx)];
+}
+
+/** Where walls have been mended: on which side of the castle, how far along it, how high, and how wide the patch is (m). */
+const MENDED: ReadonlyArray<readonly [nx: number, nz: number, u: number, y: number, r: number]> = [
+  [0, 1, 7.4, 5.9, 1.5],
+  [0, 1, -9.8, 2.2, 1.3],
+  [1, 0, -2.5, 4.6, 1.9],
+  [-1, 0, 5.5, 3.1, 1.6],
+  [0, -1, 3.0, 5.2, 1.8],
+];
+
+/** Is this wall stone in a patch? `dir`: which way along z the castle's gate looks. */
+function mended(s: Stone, cz: number, dir: number): boolean {
+  if (s.part !== "wall") return false;
+  const S = CASTLE_SHAPE, z = (s.z - cz) * dir;
+  return MENDED.some(([nx, nz, u, y, r]) => {
+    const out = nx ? s.x * nx : z * nz, along = nx ? z : s.x;
+    return Math.abs(out - S.half) < 0.3 && Math.hypot(along - u, (s.y - y) * 1.5) < r + 0.5 * ((s.shade * 5.3) % 1);
+  });
+}
+
 export function dressCastles(layout: CastleLayout): Dressing {
   const n = layout.stones.length;
-  const open = new Float32Array(n * 4), pale = new Uint8Array(n), tone = new Float32Array(n).fill(1);
+  const open = new Float32Array(n * 4), pale = new Uint8Array(n), tone = new Float32Array(n).fill(1), indoors = new Int8Array(n), home = homes(layout);
   const S = CASTLE_SHAPE;
   const list = ([0, 1] as const).flatMap((c) => openings(c, layout.castleZ[c], c === 0 ? -1 : 1));
   const floors = new Set<number>(KEEP_STOREYS.map((c) => c - 1));
@@ -81,8 +150,10 @@ export function dressCastles(layout: CastleLayout): Dressing {
       tone[s.id] = 1.08;
       continue;
     }
-    // The grey castle's field stone: darker than its dressed corners, and no two alike.
-    if (c === 0) tone[s.id] = 0.8 + 0.22 * ((s.shade * 11.7) % 1);
+    // The grey castle's field stone: darker than its dressed corners, and no two courses alike.
+    if (c === 0) tone[s.id] = 0.86 + 0.1 * ((s.shade * 11.7) % 1) + 0.07 * ((s.course * 0.618) % 1);
+    // Where a wall was mended: newer stone, paler, in a patch.
+    if (mended(s, cz, dir)) tone[s.id] *= 1.2;
     const plinth = s.course <= 1;
     if (plinth) {
       pale[s.id] = 1;
@@ -90,6 +161,7 @@ export function dressCastles(layout: CastleLayout): Dressing {
     }
     if (s.part === "keep") {
       const kz = cz - dir * S.keepZ;
+      indoors[s.id] = s.hz > s.hx ? -2 * Math.sign(s.z - kz) : -Math.sign(s.x);
       const cornerX = Math.abs(s.x) + s.hx > S.keepHalf - 0.12, cornerZ = Math.abs(s.z - kz) + s.hz > S.keepHalf - 0.12;
       if ((cornerX && cornerZ) || floors.has(s.course)) {
         pale[s.id] = 1;
@@ -107,14 +179,22 @@ export function dressCastles(layout: CastleLayout): Dressing {
       tone[s.id] = 1.1;
     }
   }
-  // Each opening's stones: those whose outer face it touches.
-  for (const o of list) {
-    for (const s of layout.stones) {
-      if (s.castle !== o.castle || s.part !== o.part || Math.abs(s.y - o.y) > o.h + s.hy + 0.1) continue;
+  // Each opening's stones: those whose outer face it touches, then those close over and under it (soot rises out of it, rain runs off its foot).
+  const of = new Map<string, Stone[]>();
+  for (const s of layout.stones) {
+    const k = `${s.castle}${s.part}`;
+    if (!of.has(k)) of.set(k, []);
+    of.get(k)!.push(s);
+  }
+  for (const near of [false, true]) for (const o of list) {
+    for (const s of of.get(`${o.castle}${o.part}`) ?? []) {
+      if (near && open[s.id * 4 + 2]) continue;
+      const apart = Math.abs(s.y - o.y) - o.h - s.hy;
+      if (near ? apart > (s.y > o.y ? 1.3 : 1.8) : apart > 0.1) continue;
       const dx = o.x - s.x, dz = o.z - s.z;
       if (dx * dx + dz * dz > 9) continue;
       const [lx, ly, lz] = toLocal(s, dx, o.y - s.y, dz);
-      let u: number, half: number, off: number;
+      let u: number, half: number, off: number, onZ = true;
       if (s.shape === "wedge") {
         u = lx;
         half = 0.56;
@@ -128,14 +208,15 @@ export function dressCastles(layout: CastleLayout): Dressing {
         half = useX ? s.hx : s.hz;
         const depth = useX ? s.hz : s.hx, away = useX ? lz : lx;
         off = Math.abs(Math.abs(away) - depth);
+        onZ = useX;
       }
-      if (off > 0.35 || Math.abs(u) > half + o.w + 0.16) continue;
+      if (off > 0.35 || Math.abs(u) > half + o.w + (near ? 0.3 : 0.16)) continue;
       const k = s.id * 4;
       open[k] = u;
       open[k + 1] = ly;
       open[k + 2] = o.w;
-      open[k + 3] = o.h;
+      open[k + 3] = onZ ? o.h : -o.h;
     }
   }
-  return { open, pale, tone };
+  return { open, pale, tone, home, indoors };
 }

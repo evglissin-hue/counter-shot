@@ -1,6 +1,7 @@
 // Trails behind shots in flight (look round L1.4): a faint air-coloured streak
-// behind a round or chain-shot ball for its first half second, and a thin grey
-// thread of smoke behind a shell. One instanced draw of camera-facing ribbon
+// behind a round or chain-shot ball (a warm one behind hot shot), a broad one
+// behind a trebuchet's stone, and a thin grey thread of smoke behind a shell.
+// One instanced draw of camera-facing ribbon
 // segments; each segment's facing and width are worked out in the shader from
 // the camera that is drawing (so the impact cam's inset draws them right
 // too). The rules (what is remembered, ages, fades) are in trailLogic.ts.
@@ -21,7 +22,9 @@ import {
   normalize,
   positionGeometry,
   smoothstep,
+  step,
   varying,
+  vec3,
   vec4,
 } from "three/tsl";
 import { WEATHER } from "./weather";
@@ -29,9 +32,9 @@ import type { N } from "./tslUtils";
 import { MAX_SEGMENTS, TrailSet } from "./trailLogic";
 import { PROJECTILE_STRIDE } from "@keepfall/sim";
 
-/** Widest a ribbon's head may be as a share of the screen's height (ball, shell), and its least width in metres. */
-const HEAD_SHARE = [0.0042, 0.0036];
-const HEAD_MIN = [0.1, 0.09];
+/** Widest a ribbon's head may be as a share of the screen's height (ball, shell, stone), and its least width in metres. */
+const HEAD_SHARE = [0.0046, 0.0036, 0.005];
+const HEAD_MIN = [0.12, 0.09, 0.62];
 
 export class Trails {
   readonly root = new THREE.Group();
@@ -70,13 +73,12 @@ export class Trails {
     const qp: N = positionGeometry.xy;
     const s: N = qp.y.add(0.5);
     const centre: N = mix(A.xyz, B.xyz, s);
-    const isShell: N = C.z;
+    const isShell: N = step(0.5, C.z).mul(step(C.z, 1.5)), isStone: N = step(1.5, C.z);
+    const of = (v: number[]): N => mix(mix(float(v[0]), float(v[1]), isShell), float(v[2]), isStone);
     // Width: a share of the screen's height at this distance (so it reads at 150 m and in a small inset), never thinner than a ball.
     const depth: N = cameraViewMatrix.mul(vec4(centre, 1.0)).z.negate().max(0.1);
     const focal: N = (cameraProjectionMatrix as N).element(1).y; // 1 / tan(fov / 2)
-    const share: N = mix(float(HEAD_SHARE[0]), float(HEAD_SHARE[1]), isShell);
-    const minW: N = mix(float(HEAD_MIN[0]), float(HEAD_MIN[1]), isShell);
-    const wHead: N = max(depth.mul(2.0).mul(share).div(focal), minW);
+    const wHead: N = max(depth.mul(2.0).mul(of(HEAD_SHARE)).div(focal), of(HEAD_MIN));
     const width: N = wHead.mul(mix(A.w, B.w, s));
     const dir: N = B.xyz.sub(A.xyz);
     const dirN: N = dir.div(max(dir.length(), 1e-6));
@@ -91,9 +93,11 @@ export class Trails {
     const vHead: N = varying(s, "vTrailHead");
     const vShell: N = varying(isShell, "vTrailShell");
     // Air-coloured (pale, slightly blue grey: not the cold white of the aim marks, not fire), a little brighter at the head; a shell's thread is grey smoke.
-    const air: N = color(0xc6d1d9).mul(mix(float(0.92), float(1.12), vHead));
+    const air: N = color(0xc6d1d9).mul(mix(float(0.92), float(1.12), vHead)).mul(mix(vec3(1), WEATHER.air, 0.6));
     const smoke: N = color(0x85888a).mul(WEATHER.air);
-    const tint: N = mix(air, smoke, vShell);
+    // Red hot, the ball lights what it leaves behind it.
+    const ember: N = vec3(1.9, 0.62, 0.14), vHot: N = varying(C.w, "vTrailHot");
+    const cool: N = mix(air, smoke, vShell), tint: N = mix(cool, ember, vHot);
     m.colorNode = vec4(tint.xyz, 1.0);
     const profile: N = float(1).sub(smoothstep(0.3, 1.0, vAcross.abs()));
     m.opacityNode = clamp(vAlpha.mul(profile), 0.0, 1.0);

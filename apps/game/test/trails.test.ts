@@ -1,7 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  BALL_ALPHA,
   BALL_FADE,
+  BALL_FAR,
   BALL_LIFE,
   BALL_PATH,
   MAX_POINTS,
@@ -9,6 +11,7 @@ import {
   MAX_SHOTS,
   SHELL_ALPHA,
   SHELL_PATH,
+  TRAIL_STONE,
   TrailSet,
 } from "../src/render/trailLogic";
 import { glassFromFov, zoomShare } from "../src/render/glassLogic";
@@ -26,14 +29,14 @@ function fly(set: TrailSet, id: number, kind: number, speed: number, seconds: nu
   return t - dt;
 }
 
-test("a round shot's trail grows frame by frame and is the last 0.06 s of its path", () => {
+test("a round shot's trail grows frame by frame and is the last 0.09 s of its path", () => {
   const set = new TrailSet();
   const [A, B, C] = bufs();
   const now = fly(set, 7, BALL, 100, 0.2);
   assert.ok(set.has(7));
   const n = set.fill(now, 0, 0, A, B, C);
-  assert.ok(n >= 3 && n <= 6, `about 4 frames of path, got ${n}`);
-  // The streak's head is the ball and its length is 0.06 s of path (6 m at 100 m/s).
+  assert.ok(n >= 3 && n <= 6, `about 5 frames of path, got ${n}`);
+  // The streak's head is the ball and its length is 0.09 s of path (9 m at 100 m/s).
   let minZ = Infinity, maxZ = -Infinity;
   for (let i = 0; i < n; i++) {
     minZ = Math.min(minZ, A[i * 4 + 2], B[i * 4 + 2]);
@@ -48,7 +51,7 @@ test("a round shot's trail grows frame by frame and is the last 0.06 s of its pa
   assert.equal(C[2], 0, "ball kind");
 });
 
-test("a ball's streak lasts half a second, fading over the last 0.15 s", () => {
+test("a ball's streak is plain for half a second, then faint for as long as it flies", () => {
   const set = new TrailSet();
   const [A, B, C] = bufs();
   const peak = (now: number) => {
@@ -62,14 +65,27 @@ test("a ball's streak lasts half a second, fading over the last 0.15 s", () => {
   assert.ok(mid.n > 0 && mid.p > 0.3, "full at 0.3 s");
   fly(set, 1, BALL, 80, BALL_LIFE - BALL_FADE / 2);
   const fading = peak(BALL_LIFE - BALL_FADE / 2);
-  assert.ok(fading.p > 0 && fading.p < mid.p * 0.6, `half faded at 0.425 s: ${fading.p} vs ${mid.p}`);
-  fly(set, 1, BALL, 80, BALL_LIFE + 0.02);
-  assert.equal(peak(BALL_LIFE + 0.02).n, 0, "gone after half a second");
-  // The shot is still in the air: it keeps its slot (and does not start a fresh trail), but remembers nothing more.
-  assert.ok(set.has(1));
-  const before = set.points(1);
-  fly(set, 1, BALL, 80, 1.0);
-  assert.equal(set.points(1), before);
+  assert.ok(fading.p > mid.p * BALL_FAR && fading.p < mid.p * 0.85, `half way down at 0.425 s: ${fading.p} vs ${mid.p}`);
+  // Two seconds out it is still there to find the ball by.
+  fly(set, 1, BALL, 80, 2);
+  const far = peak(2);
+  assert.ok(far.n >= 3 && Math.abs(far.p - BALL_ALPHA * BALL_FAR) < 0.02, `faint but there: ${far.p}`);
+});
+
+test("a red hot ball's streak is marked as hot, and stays so through a keyframe; a trebuchet's stone has a wake of its own", () => {
+  const set = new TrailSet(), [A, B, C] = bufs();
+  fly(set, 1, 4, 80, 0.2);
+  assert.ok(set.fill(0.2, 0, 0, A, B, C) > 0);
+  assert.deepEqual([C[2], C[3]], [0, 1]);
+  const later = new TrailSet();
+  later.apply(set.capture(0.2), 9);
+  later.fill(9, 0, 0, A, B, C);
+  assert.deepEqual([C[2], C[3]], [0, 1]);
+  const stone = new TrailSet();
+  fly(stone, 2, 7, 40, 0.5);
+  assert.ok(stone.fill(0.5, 0, 0, A, B, C) > 0);
+  assert.deepEqual([C[2], C[3]], [TRAIL_STONE, 0]);
+  assert.ok(!(() => (fly(stone, 3, 8, 30, 0.2), stone.has(3)))(), "a catapult's handful has none");
 });
 
 test("chain-shot balls have trails like round shot; grape has none", () => {

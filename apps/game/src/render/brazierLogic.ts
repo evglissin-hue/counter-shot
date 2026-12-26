@@ -20,9 +20,10 @@ export interface BrazierSpot {
 }
 
 /**
- * Three braziers per castle: one on the wall's top either side of the gate
- * (the gatehouse) and one on the rim of the tower on the gate's side that
- * stands farthest out.
+ * Four braziers per castle: one on the wall's top either side of the gate
+ * (the gatehouse) and one on the rim of each of the two towers on the gate's
+ * side, where it stands farthest out. By night they show the whole front from
+ * tower to tower.
  */
 export function pickBraziers(layout: CastleLayout): BrazierSpot[] {
   const out: BrazierSpot[] = [];
@@ -57,11 +58,13 @@ export function pickBraziers(layout: CastleLayout): BrazierSpot[] {
       const s = side[0];
       if (s) out.push({ stone: s.id, castle, x: s.x, y: top(s), z: s.z, where: "gate" });
     }
-    // A tower rim on the gate's side of the castle, the merlon farthest from the middle.
+    // The rims of the two towers on the gate's side of the castle, on each the merlon farthest from the middle.
     const towerTop = Math.max(...towers.map((s) => s.y));
-    const rim = merlons.filter((s) => s.y > towerTop - 0.2 && (s.z - cz) * (gz - cz) > 0);
-    rim.sort((a, b) => Math.hypot(b.x - cx, b.z - cz) - Math.hypot(a.x - cx, a.z - cz) || a.id - b.id);
-    if (rim.length) out.push({ stone: rim[0].id, castle, x: rim[0].x, y: top(rim[0]), z: rim[0].z, where: "tower" });
+    for (const side of [-1, 1]) {
+      const rim = merlons.filter((s) => s.y > towerTop - 0.2 && (s.z - cz) * (gz - cz) > 0 && (s.x - cx) * side > 0);
+      rim.sort((a, b) => Math.hypot(b.x - cx, b.z - cz) - Math.hypot(a.x - cx, a.z - cz) || a.id - b.id);
+      if (rim.length) out.push({ stone: rim[0].id, castle, x: rim[0].x, y: top(rim[0]), z: rim[0].z, where: "tower" });
+    }
   }
   return out;
 }

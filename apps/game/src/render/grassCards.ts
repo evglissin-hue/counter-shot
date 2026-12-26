@@ -13,12 +13,14 @@ import {
   cameraPosition,
   clamp,
   color,
+  dot,
   float,
   int,
   length,
   max,
   mix,
   normalize,
+  pow,
   smoothstep,
   step,
   texture,
@@ -29,7 +31,7 @@ import {
   vec3,
 } from "three/tsl";
 import { applyCloudShadow } from "./clouds";
-import { groundNoise, meadowColor } from "./groundPaint";
+import { coverNodes, groundNoise, meadowColor, petalColor } from "./groundPaint";
 import { cellUv, type CellName } from "./leafAtlas";
 import { leafTexture } from "./plantMaterial";
 import type { StylePreset } from "./styles";
@@ -38,7 +40,7 @@ import { WEATHER } from "./weather";
 import type { WindField } from "./windField";
 
 /** What each kind number of grassLogic shows. */
-const KINDS: CellName[] = ["tuftA", "tuftB", "tall", "fern", "meadow", "umbel"];
+const KINDS: CellName[] = ["tuftA", "tuftB", "tall", "fern", "meadow", "umbel", "thistle"];
 
 export interface GrassCards {
   geometry: THREE.InstancedBufferGeometry;
@@ -63,8 +65,8 @@ export function grassCards(pos: Float32Array, look: Float32Array, rise: Float32A
   return { geometry: g, pos: p, look: l, rise: r };
 }
 
-/** `grow`: how much of its size a tuft has at a distance from the camera (a node of metres). */
-export function grassCardMaterial(name: string, style: StylePreset, noise: THREE.Texture, wind: WindField, grow: (d: N) => N): THREE.MeshStandardNodeMaterial {
+/** `grow`: how much of its size a tuft has at a distance from the camera (a node of metres). `sun`: the direction to the sun. */
+export function grassCardMaterial(name: string, style: StylePreset, noise: THREE.Texture, wind: WindField, sun: N, grow: (d: N) => N): THREE.MeshStandardNodeMaterial {
   const m = new THREE.MeshStandardNodeMaterial();
   m.name = name;
   m.side = THREE.DoubleSide;
@@ -105,13 +107,13 @@ export function grassCardMaterial(name: string, style: StylePreset, noise: THREE
   // The colour of the field where it stands, a gust paling it as it bends; tall grass is straw, fern a darker green.
   const kind: N = L.w;
   const isTall: N = step(1.5, kind).mul(step(kind, 2.5)), isFern: N = step(2.5, kind).mul(step(kind, 3.5));
-  const field: N = meadowColor(style, groundNoise(noise, root.x, root.z, 0), root.y).color;
+  const field: N = meadowColor(style, groundNoise(noise, root.x, root.z, 0), coverNodes(root.xz), root.y);
   const own: N = mix(field, color(G.straw).mul(WEATHER.grass), isTall.mul(0.5));
   const vField: N = varying(own.mul(float(1).sub(isFern.mul(0.22))).mul(L.y.mul(0.28).add(0.9)).mul(wind.band(root.xz).max(0).mul(0.45).add(1)), "vGrassField");
-  // A flower's own number picks its colour.
-  const n: N = L.y;
-  const petal: N = mix(mix(color(G.flowerA), color(G.flowerB), step(0.3, n)), mix(color(G.flowerC), color(G.flowerD), step(0.82, n)), step(0.56, n));
-  const vPetal: N = varying(mix(petal, color(G.flowerA), step(4.5, kind)), "vGrassPetal");
+  // A flower's own number picks its colour; umbels are white, thistles purple.
+  const vPetal: N = varying(mix(mix(petalColor(style, L.y), color(G.flowerA), step(4.5, kind)), color(G.flowerC), step(5.5, kind)), "vGrassPetal");
+  // Against a low sun a blade is lit through, most towards its tip: what makes a meadow shine.
+  const through: N = varying(pow(max(dot(normalize(root.sub(cameraPosition)), sun), 0), 3).mul(float(1).sub(WEATHER.snow)), "vGrassThrough");
   const flip: N = L.x.lessThan(0).select(lp.x.negate(), lp.x).add(0.5);
   const vUv: N = varying(rect.xy.add(vec2(flip, lp.y).mul(rect.zw)), "vGrassUv");
   const vUp: N = varying(lp.y, "vGrassUp");
@@ -121,6 +123,7 @@ export function grassCardMaterial(name: string, style: StylePreset, noise: THREE
     // Dark at the foot, light and a little dry at the tips.
     const c: N = vField.mul(stroke.r.mul(1.85).add(0.16)).mul(mix(vec3(0.94, 1.02, 0.94), vec3(1.12, 1.03, 0.82), stroke.g.mul(vUp))).toVar();
     c.assign(mix(c, vPetal.mul(stroke.r.mul(0.8).add(0.5)), stroke.b.mul(float(1).sub(WEATHER.snow))));
+    c.mulAssign(mix(vec3(1), vec3(2.0, 1.8, 0.8), through.mul(vUp).mul(float(1).sub(stroke.b.mul(0.6)))));
     // In winter what stands is bleached straw.
     c.assign(mix(c, vec3(0.42, 0.36, 0.25).mul(stroke.r.add(0.5)), WEATHER.snow.mul(0.7)));
     // Snow lies round its foot; its tips stand out of it.

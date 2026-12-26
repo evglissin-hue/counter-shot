@@ -52,12 +52,20 @@ export class TrimMesh {
     private readonly layout: CastleLayout,
     trims: readonly Trim[],
     cut: boolean,
+    /** Where every stone was laid (dressing.ts). */
+    home: Float32Array,
     shadowMaterial: THREE.Material,
   ) {
     this.riders = new Riders(layout, trims.filter((t) => t.cut === cut), (t, i) => frac(layout.stones[t.stone].shade * 5.31 + i * 0.137));
-    const list = this.riders.list, n = Math.max(1, list.length);
+    const list = this.riders.list, n = Math.max(1, list.length), laid = new Float32Array(n * 4);
     this.statArray = new Float32Array(n * 8);
-    list.forEach((t, i) => this.statArray.set([t.hx, t.hy, t.hz, 0], i * 8));
+    list.forEach((t, i) => {
+      this.statArray.set([t.hx, t.hy, t.hz, 0], i * 8);
+      // Its place in its wall is its stone's, and a little on; it looks along its own z, whichever way the wall does.
+      const k = t.stone * 4, onZ = layout.stones[t.stone].shape === "wedge" || Math.abs(t.z) >= Math.abs(t.x);
+      laid.set([onZ ? home[k] + t.x : home[k + 1] + t.z, 0, home[k + 2] + t.y, home[k + 3]], i * 4);
+    });
+    const homes = new THREE.InstancedBufferAttribute(laid, 4, false, 1), none = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4, false, 1);
     this.stat = new THREE.InstancedInterleavedBuffer(this.statArray, 8, 1);
     const base = cut ? trimGeometry() : boxStoneGeometry(0);
     const make = (full: boolean) => {
@@ -68,8 +76,11 @@ export class TrimMesh {
       this.riders.attach(g, full);
       g.setAttribute("iSize", new THREE.InterleavedBufferAttribute(this.stat, 4, 0));
       g.setAttribute("iColor", new THREE.InterleavedBufferAttribute(this.stat, 4, 4));
-      // No openings in them (the walls' material asks).
-      if (full) g.setAttribute("iOpen", new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4, false, 1));
+      if (full) {
+        // (No openings in them; the walls' material asks.)
+        g.setAttribute("iOpen", none);
+        g.setAttribute("iHome", homes);
+      }
       return g;
     };
     this.mesh = new THREE.Mesh(make(true));
@@ -96,7 +107,7 @@ export class TrimMesh {
       a[o + 4] = _c.r;
       a[o + 5] = _c.g;
       a[o + 6] = _c.b;
-      a[o + 7] = t.castle === 1 ? 2 : 0;
+      a[o + 7] = t.castle === 1 ? 6 : 4;
     });
     this.stat.needsUpdate = true;
   }

@@ -4,12 +4,18 @@
 // where the shell would come down as the charge builds, a soft patch about
 // the size of the shell's scatter (in still air with the standard aim help:
 // reading the wind is the gunner's job), or a sharp ring with the burst's
-// reach with the easy aim help. Cold white over a dark outline (readability
-// rule 4). Render only: the page works out where everything goes.
+// reach with the easy aim help. Pale over a dark outline (readability rule 4),
+// and laid as gunners lay such marks: lime strewn on the turf by hand, thick
+// here and thin there, ragged at its edges. Render only: the page works out
+// where everything goes.
 
 import * as THREE from "three/webgpu";
-import { float, length, smoothstep, uniform, uv, vec2 } from "three/tsl";
+import { abs, float, length, max, positionWorld, smoothstep, texture, uniform, uv, vec2 } from "three/tsl";
+import { getNoiseTexture } from "./noiseTexture";
 import type { N } from "./tslUtils";
+
+/** Lime, and the dark that holds it against pale ground. */
+const LIME = 0xf4f2e8, DARK = 0x07090b;
 
 /** Dashes along the bearing: this long, this far apart (m). */
 const DASH = 2.2;
@@ -21,18 +27,28 @@ const WIND_RING = 1.3;
 const REACH_POINTS = 41;
 const REACH_HALF = 0.13;
 
-function flatMaterial(hex: number, opacity: number, order: number): THREE.MeshBasicNodeMaterial {
+/** How thick the lime lies at a place on the ground (0..1). From far off it is even. */
+function strewn(): N {
+  const at: N = vec2(positionWorld.x, positionWorld.z), n = getNoiseTexture();
+  return texture(n, at.mul(0.47)).g.mul(0.6).add(texture(n, at.mul(1.9)).g.mul(0.4));
+}
+
+/** A mark lying flat. `ragged`: it is lime; `edge` (0 along its middle to 1 at its sides), where its shape has one, is where it runs out. */
+function flatMaterial(hex: number, opacity: number, ragged = false, edge: N | null = null): THREE.MeshBasicNodeMaterial {
   const m = new THREE.MeshBasicNodeMaterial();
   m.color = new THREE.Color(hex);
   m.transparent = true;
   m.opacity = opacity;
+  if (ragged) {
+    const lies = strewn(), thick: N = smoothstep(0.26, 0.56, lies).mul(0.5).add(0.5);
+    m.opacityNode = (edge ? thick.mul(float(1).sub(smoothstep(0.6, 1.0, edge.add(lies.sub(0.5).mul(1.1))))) : thick).mul(opacity);
+  }
   m.depthWrite = false;
   m.fog = false;
   m.side = THREE.DoubleSide;
   m.polygonOffset = true;
   m.polygonOffsetFactor = -4;
   m.polygonOffsetUnits = -4;
-  void order;
   return m;
 }
 
@@ -72,9 +88,13 @@ export class MortarAim {
     for (let i = 0; i < MAX_DASHES; i++) idx.push(i * 4, i * 4 + 1, i * 4 + 2, i * 4 + 2, i * 4 + 1, i * 4 + 3);
     this.dashGeo.setIndex(idx);
     this.dashGeo.setAttribute("position", new THREE.BufferAttribute(this.dashPos, 3));
+    // Across each dash and along it, 0 to 1.
+    const du = new Float32Array(MAX_DASHES * 4 * 2);
+    for (let i = 0; i < MAX_DASHES; i++) du.set([0, 0, 1, 0, 0, 1, 1, 1], i * 8);
+    this.dashGeo.setAttribute("uv", new THREE.BufferAttribute(du, 2));
     this.dashGeo.setDrawRange(0, 0);
-    const under = flatMaterial(0x07090b, 0.3, 20);
-    const over = flatMaterial(0xeef4ff, 0.45, 21);
+    const under = flatMaterial(DARK, 0.3);
+    const p: N = uv(), over = flatMaterial(LIME, 0.62, true, max(abs(p.x.mul(2).sub(1)), abs(p.y.mul(2).sub(1)).mul(1.02)));
     this.mats.push(under, over);
     // The dark outline is the same strip drawn first, a touch lower: it shows as an edge where the ground is lit.
     const a = new THREE.Mesh(this.dashGeo, under);
@@ -92,7 +112,7 @@ export class MortarAim {
     disc.rotateX(-Math.PI / 2);
     this.geos.push(disc);
     const softMat = new THREE.MeshBasicNodeMaterial();
-    softMat.color = new THREE.Color(0xeef4ff);
+    softMat.color = new THREE.Color(LIME);
     softMat.transparent = true;
     softMat.depthWrite = false;
     softMat.fog = false;
@@ -101,7 +121,7 @@ export class MortarAim {
     softMat.polygonOffsetUnits = -4;
     const r: N = length(uv().sub(vec2(0.5, 0.5))).mul(2);
     // Brightest in a band just inside the edge, faint in the middle: "about here", not a bullseye.
-    softMat.opacityNode = smoothstep(float(1.0), float(0.82), r).mul(smoothstep(float(0.2), float(0.8), r).mul(0.75).add(0.25)).mul(this.softOpacity);
+    softMat.opacityNode = smoothstep(float(1.0), float(0.82), r).mul(smoothstep(float(0.2), float(0.8), r).mul(0.75).add(0.25)).mul(smoothstep(0.24, 0.6, strewn()).mul(0.6).add(0.6)).mul(this.softOpacity);
     this.mats.push(softMat);
     this.soft = new THREE.Mesh(disc, softMat);
     this.soft.renderOrder = 22;
@@ -114,7 +134,7 @@ export class MortarAim {
       this.geos.push(g);
       return g;
     };
-    const dark = flatMaterial(0x07090b, 0.6, 21), light = flatMaterial(0xeef4ff, 0.85, 22), dot = flatMaterial(0xeef4ff, 0.95, 22);
+    const dark = flatMaterial(DARK, 0.6), light = flatMaterial(LIME, 1, true), dot = flatMaterial(LIME, 0.95);
     this.mats.push(dark, light, dot);
     const m1 = new THREE.Mesh(ringGeo(0.95, 1.0), dark);
     const m2 = new THREE.Mesh(ringGeo(0.965, 0.99), light);
@@ -127,7 +147,7 @@ export class MortarAim {
     this.ring.visible = false;
     this.root.add(this.ring);
 
-    // The pin: a small open circle and a stem down to the ring, cold white over a dark edge, never hidden.
+    // The pin: a small open circle and a stem down to the ring, pale over a dark edge, never hidden.
     const onTop = (hex: number, opacity: number) => {
       const m = new THREE.MeshBasicNodeMaterial();
       m.color = new THREE.Color(hex);
@@ -139,7 +159,7 @@ export class MortarAim {
       this.mats.push(m);
       return m;
     };
-    const darkTop = onTop(0x07090b, 0.6), lightTop = onTop(0xeef4ff, 0.95);
+    const darkTop = onTop(DARK, 0.6), lightTop = onTop(LIME, 0.95);
     const circle = (r0: number, r1: number) => {
       const g = new THREE.RingGeometry(r0, r1, 40, 1);
       g.translate(0, 1.6, 0);
@@ -168,7 +188,7 @@ export class MortarAim {
     this.root.add(this.pin);
 
     // The wind ring: the sharp ring's shape, fainter, and a thin line from the still-air ring.
-    const wDark = flatMaterial(0x07090b, 0.3, 21), wLight = flatMaterial(0xeef4ff, 0.5, 22), wLine = flatMaterial(0xeef4ff, 0.4, 22);
+    const wDark = flatMaterial(DARK, 0.3), wLight = flatMaterial(LIME, 0.62, true), wLine = flatMaterial(LIME, 0.5, true);
     this.mats.push(wDark, wLight, wLine);
     const wGeo = (r0: number, r1: number) => {
       const g = new THREE.RingGeometry(r0, r1, 72, 1);
@@ -202,7 +222,7 @@ export class MortarAim {
       this.geos.push(g);
     });
     // Chalk over a dark edge; behind a wall the same, fainter.
-    const edge = flatMaterial(0x07090b, 0.5, 21), seen = flatMaterial(0xfff3cf, 1, 22), hidEdge = flatMaterial(0x07090b, 0.28, 20), hid = flatMaterial(0xfff3cf, 0.5, 20);
+    const edge = flatMaterial(DARK, 0.5), seen = flatMaterial(0xfff3cf, 1), hidEdge = flatMaterial(DARK, 0.28), hid = flatMaterial(0xfff3cf, 0.5);
     hid.depthTest = hidEdge.depthTest = false;
     this.mats.push(edge, seen, hidEdge, hid);
     for (const [m, order, wide] of [[hidEdge, 20, 1], [hid, 21, 0], [edge, 22, 1], [seen, 23, 0]] as const) {

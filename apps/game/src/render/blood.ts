@@ -1,6 +1,7 @@
 // Blood (phase 5; the owner: "the game has to include gore"). Paint, not
-// anatomy: thick crimson drops that fly the way the blow went, fall, and leave
-// a stain where each of them lands; spurts from where something came off, for
+// anatomy: ropes of it that fly the way the blow went and pull apart
+// (strokes.ts), strings of thick dark drops behind them that fall and leave a
+// stain where each of them lands; spurts from where something came off, for
 // as long as a heart would keep it up; a pool that spreads under whoever lies
 // still. Stains are decals.ts, the turf that soaks it up is groundMarks.ts, the
 // men who wear it minions.ts. What comes off whom is physics (sim minions.ts):
@@ -15,7 +16,8 @@ import * as THREE from "three/webgpu";
 import { Fn, attribute, cameraPosition, clamp, color, cross, float, length, max, mix, normalize, positionGeometry, select, smoothstep, texture, uniform, varying, vec2, vec3, vec4 } from "three/tsl";
 import { STREAM } from "@keepfall/content";
 import type { Decals } from "./decals";
-import { N } from "./tslUtils";
+import type { Strokes } from "./strokes";
+import { noAoNormal, type N } from "./tslUtils";
 import { WEATHER } from "./weather";
 
 /** How much of it the page shows: none (dust, and bodies drawn whole), a little (spray and stains, bodies whole), all of it. */
@@ -29,6 +31,9 @@ const LONGEST = 3.2;
 const G = 9.81;
 /** A stump bleeds in beats: this many a second, each a little weaker. */
 const BEATS = 2.3;
+
+/** Ropes and drops in the air: thick, dark, never pink. */
+const ROPE = new THREE.Color(0x420403);
 
 /** A small generator, seeded by the event (render only). */
 export class Dice {
@@ -112,7 +117,8 @@ export class Blood {
   private spurts: Spurt[] = [];
   private mesh: THREE.Mesh;
 
-  constructor(time: N, noise: THREE.Texture, private decals: Decals) {
+  /** `strokes` draws the ropes. */
+  constructor(time: N, noise: THREE.Texture, private decals: Decals, private strokes: Strokes | null = null) {
     this.root.name = "blood";
     const quad = new THREE.PlaneGeometry(2, 2);
     const geo = new THREE.InstancedBufferGeometry();
@@ -129,6 +135,7 @@ export class Blood {
     m.name = "blood-drops";
     m.transparent = true;
     m.depthWrite = false;
+    noAoNormal(m);
     m.side = THREE.DoubleSide;
     const A: N = attribute("iDropA", "vec4"), B: N = attribute("iDropB", "vec4"), C: N = attribute("iDropC", "vec2");
     const t: N = time.sub(A.w);
@@ -188,19 +195,34 @@ export class Blood {
    */
   spray(now: number, x: number, y: number, z: number, strength: number, dx: number, dy: number, dz: number, chance: number, more = false) {
     if (this.gore === 0) return;
-    const dice = new Dice(chance), s = Math.max(0.1, Math.min(1, strength));
-    const n = Math.round((14 + 66 * s) * (this.gore === 2 ? 1 : 0.4) * (more ? 0.6 : 1));
+    const dice = new Dice(chance), s = Math.max(0.1, Math.min(1, strength)), much = this.gore === 2 ? 1 : 0.4;
     const spatters = more ? 1 : this.gore === 2 ? 2 + Math.round(3 * s) : 1;
     const led = dx * dx + dy * dy + dz * dz > 0.1;
+    /** A way out of him: on with the blow in a cone, one in five straight back, or anywhere for a burst of its own. Into _w. */
+    const out = (wide: number) => {
+      const with_ = led ? (dice.next() < 0.8 ? 1 : -0.45) : 0, w = led ? wide : 0.9;
+      _w.set(dx * with_ + dice.bell() * w, dy * with_ * 0.5 + 0.2 + dice.bell() * wide * 0.8, dz * with_ + dice.bell() * w).normalize();
+    };
+    // The ropes: there for half a second, and what is seen of it from afar.
+    const ropes = Math.round((2 + 5 * s) * much * (more ? 0.5 : 1));
+    for (let i = 0; i < ropes; i++) {
+      out(0.4);
+      const g = this.ground(x, z);
+      this.strokes?.lay(now, x + _w.x * 0.1, y + _w.y * 0.1, z + _w.z * 0.1, { kind: "rope", way: [_w.x, _w.y, _w.z], reach: (0.8 + dice.next() * 2.1) * (0.45 + 0.75 * s), wide: 0.34 + dice.next() * 0.42 * s, life: 0.34 + dice.next() * 0.3, drag: 7, fall: 9, foot: 0.45, colour: ROPE, wet: 0.4, floor: g }, dice.next());
+    }
+    // Strings of drops along the same ways: one direction each, the first of a string the fastest.
+    const n = Math.round((16 + 74 * s) * much * (more ? 0.6 : 1));
+    let v0 = 0, left = 0;
     for (let i = 0; i < n; i++) {
-      // Most of it goes on with the blow in a cone, some straight back out of him, some just up.
-      const with_ = led ? (dice.next() < 0.78 ? 1 : -0.35) : 0;
-      const v = (2.2 + dice.next() * dice.next() * 15 * s) * (led ? 1 : 0.7);
-      const vx = (dx * with_ + dice.bell() * (led ? 0.42 : 0.9)) * v;
-      const vz = (dz * with_ + dice.bell() * (led ? 0.42 : 0.9)) * v;
-      const vy = (dy * with_ * 0.5 + 0.16 + dice.bell() * 0.36) * v + 1.1 + dice.next() * 2.2;
+      if (left-- <= 0) {
+        out(0.42);
+        v0 = 2.6 + dice.next() * dice.next() * 15 * s;
+        left = 2 + Math.floor(dice.next() * 7);
+      }
+      const v = v0 * (0.55 + 0.45 * dice.next()) * (led ? 1 : 0.7);
+      const vx = _w.x * v + dice.bell() * 0.45, vz = _w.z * v + dice.bell() * 0.45, vy = _w.y * v + 0.9 + dice.next() * 1.6;
       const big = dice.next();
-      const r = 0.007 + big * big * big * big * 0.034 * (0.5 + s);
+      const r = 0.007 + big * big * big * big * 0.036 * (0.5 + s);
       this.drop(now, x + dice.bell() * 0.12, y + dice.bell() * 0.2, z + dice.bell() * 0.12, vx, vy, vz, r, dice.next(), i < spatters ? 2 : big > (more ? 0.95 : 0.89) ? 1 : 0);
     }
     this.soak?.(x + dx * 0.8, z + dz * 0.8, 0.7 + s * 0.9, (0.16 + 0.3 * s) * (this.gore === 2 ? 1 : 0.4) * (more ? 0.4 : 1));
@@ -292,4 +314,4 @@ export class Blood {
     (this.mesh.material as THREE.Material).dispose();
   }
 }
-const _o = new Float32Array(6);
+const _o = new Float32Array(6), _w = new THREE.Vector3();

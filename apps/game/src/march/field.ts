@@ -1,12 +1,15 @@
 // The field: all the page shows while you are at the guns. One line at the top
 // (what to do, and how far it has come), your guns along the bottom, one voice
-// between them, and the purse only where a siege has gold to spend. The page
+// between them, and the purse only where a siege has gold to spend. All of it is
+// one family: chalk lines of one weight, and wherever something fills (a gun
+// loading, the gold coming in, a count) the same line under it. What has not
+// changed for a while goes quiet. The page
 // hands it a FieldState a few times a second; it touches the DOM only where
 // something changed. The old panels (orders, repairs, the build menu, the
 // minimap) live on the war table; this file moves the ones it needs.
 
 import { PURSE_LINES, type PurseLine, type Round, type WeaponKind } from "@keepfall/content";
-import { BANNER, COIN, FLAME, GUN_ART, PUFF } from "./art";
+import { BANNER, COIN, FLAME, GUN_ART, PUFF, TOWER, WAGON, WAX } from "./art";
 import type { Line } from "./voice";
 
 export interface GunToken {
@@ -41,8 +44,8 @@ export interface FieldState {
   on: boolean;
   view: "sight" | "overview";
   order: string;
-  /** Pips for a goal counted in a few (towers, guns), a share of time left with its clock, or a count of many (timbers burnt, men down). */
-  goal: { kind: "pips"; done: number; need: number } | { kind: "clock"; left: number; share: number } | { kind: "share"; done: number; need: number; of: "fire" | "men"; /** Alight now: on its way to being done. */ going: number } | null;
+  /** A mark for each of a few (towers, guns, wagons), a share of time left with its clock, or a count of many (timbers burnt, men down). */
+  goal: { kind: "pips"; of: keyof typeof ONE_OF; done: number; need: number } | { kind: "clock"; left: number; share: number } | { kind: "share"; done: number; need: number; of: "fire" | "men"; /** Alight now: on its way to being done. */ going: number } | null;
   /** Floors under each banner and how sound the top one is (yours first), when a keep is at stake. */
   keeps: Array<{ floors: number; sound: number; name: string }> | null;
   clock: string;
@@ -99,6 +102,9 @@ const LINE_NAME: Record<PurseLine, [string, string]> = {
   walls: ["Walls", "Walls first: masons on everything, and piers for the keep"],
 };
 
+/** What a siege is after, one by one. */
+const ONE_OF = { towers: TOWER, guns: GUN_ART.longGun, wagons: WAGON };
+
 const GLASS = '<svg class="art" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="10" cy="10" r="6.2"/><path d="m14.8 14.8 6 6"/></svg>';
 const EYE = '<svg class="art" viewBox="0 0 28 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="M2 10C6 4 10 2.4 14 2.4S22 4 26 10c-4 6-8 7.600-12 7.600S6 16 2 10z"/><circle cx="14" cy="10" r="3.600" fill="currentColor" stroke="none"/></svg>';
 
@@ -127,13 +133,15 @@ export class Field {
   private volley = el("button", "f-volley");
   private menu = el("button", "f-menu", '<i></i><i></i><i></i>');
   private table = el("button", "f-table");
-  private trig = el("button", "f-trigger");
+  private trig = el("button", "f-trigger", `${WAX}<span></span>`);
   private glass = el("button", "f-glass", GLASS);
   private eye = el("button", "f-glass f-eye", EYE);
   readonly right = el("div", "f-right");
   private tokens: HTMLButtonElement[] = [];
   private seen = new Map<HTMLElement, string>();
   private lineKey = "";
+  /** Parts of the page in which something has just changed, and when they go quiet again. */
+  private stirred = new Map<HTMLElement, ReturnType<typeof setTimeout>>();
 
   constructor(host: HTMLElement, private act: FieldActions) {
     this.order.append(this.orderText, this.goal);
@@ -199,21 +207,31 @@ export class Field {
     held(this.eye, (on) => this.act.eye(on));
   }
 
-  /** Set a node's HTML when it changed. */
-  private set(e: HTMLElement, html: string) {
+  /** Set a node's HTML when it changed; the part of the page it is in stands out for a while (not for what only ticks on: a clock, the gold). */
+  private set(e: HTMLElement, html: string, ticks = false) {
     if (this.seen.get(e) === html) return;
     this.seen.set(e, html);
     e.innerHTML = html;
+    if (!ticks) this.stir(e);
+  }
+
+  private stir(e: HTMLElement) {
+    const part = [this.top, this.purse, this.table].find((p) => p.contains(e));
+    if (!part) return;
+    clearTimeout(this.stirred.get(part));
+    part.classList.add("stirred");
+    this.stirred.set(part, setTimeout(() => part.classList.remove("stirred"), 6000));
   }
 
   private show(e: HTMLElement, on: boolean) {
     if (e.hidden === on) e.hidden = !on;
   }
 
+  /** A keep: its three storeys, the top one as full as it is sound, and only a dotted line where one has come down. */
   private keepHtml(k: { floors: number; sound: number; name: string }): string {
-    let s = `<small>${k.name}</small>`;
-    for (let f = 0; f < 3; f++) s += `<i class="${f >= k.floors ? "gone" : ""}" style="--s:${f === k.floors - 1 ? Math.max(0.12, Math.round(k.sound * 12) / 12) : 1}"></i>`;
-    return s;
+    let s = "";
+    for (let f = 2; f >= 0; f--) s += `<i class="${f >= k.floors ? "gone" : f === k.floors - 1 ? "crown" : ""}" style="--s:${f === k.floors - 1 ? Math.max(0.12, Math.round(k.sound * 12) / 12) : 1}"></i>`;
+    return `<small>${k.name}</small><span class="f-tower">${s}</span>`;
   }
 
   update(s: FieldState) {
@@ -227,13 +245,14 @@ export class Field {
     const g = s.goal;
     this.show(this.goal, !!g && !(g.kind === "pips" && g.need <= 1));
     if (g?.kind === "pips") {
+      // One of each for every one of them, struck out as it comes down.
       let h = "";
-      for (let k = 0; k < g.need; k++) h += `<i class="${k < g.done ? "on" : ""}"></i>`;
+      for (let k = 0; k < g.need; k++) h += `<i class="${k < g.done ? (k === g.done - 1 ? "on new" : "on") : ""}">${ONE_OF[g.of]}</i>`;
       this.set(this.goal, h);
       this.goal.className = "f-goal pips";
     } else if (g?.kind === "clock") {
       const m = Math.floor(g.left / 60);
-      this.set(this.goal, `${m}:${String(Math.floor(g.left % 60)).padStart(2, "0")}`);
+      this.set(this.goal, `${m}:${String(Math.floor(g.left % 60)).padStart(2, "0")}`, true);
       this.goal.className = `f-goal clock${g.left <= 30 ? " late" : ""}`;
     } else if (g?.kind === "share") {
       this.set(this.goal, `${g.of === "fire" ? FLAME : ""}<b>${g.done}</b><small>of ${g.need}</small><i></i>`);
@@ -245,7 +264,7 @@ export class Field {
     if (s.keeps) {
       this.set(this.mine, this.keepHtml(s.keeps[0]));
       this.set(this.theirs, this.keepHtml(s.keeps[1]));
-      this.set(this.clock, s.clock);
+      this.set(this.clock, s.clock, true);
       this.clock.classList.toggle("late", s.late);
     }
     // The three honours: wax while it is yours to keep (and once it is earned), a ring for one still to be done, struck out once lost.
@@ -258,7 +277,7 @@ export class Field {
     this.show(this.purse, s.gold !== null);
     if (s.gold !== null) {
       const p = s.purse;
-      this.set(this.gold, String(s.gold));
+      this.set(this.gold, String(s.gold), true);
       this.set(this.rate, p ? (p.next ? `<span class="nx">next, </span>${p.next} at ${p.cost}` : "the castle has everything") : s.income > 0 ? `+${s.income.toFixed(1)} a second` : "");
       this.show(this.build, !p);
       this.show(this.lines, !!p);
@@ -266,7 +285,10 @@ export class Field {
         for (const [l, b] of this.lineBtns) {
           this.show(b, p.lines.includes(l));
           const on = l === p.line;
-          if (b.getAttribute("aria-pressed") !== String(on)) b.setAttribute("aria-pressed", String(on));
+          if (b.getAttribute("aria-pressed") !== String(on)) {
+            b.setAttribute("aria-pressed", String(on));
+            this.stir(b);
+          }
           const share = on ? String(Math.round(p.share * 100) / 100) : "0";
           if (b.style.getPropertyValue("--s") !== share) b.style.setProperty("--s", share);
         }
@@ -287,7 +309,7 @@ export class Field {
     this.show(this.table, s.table);
     this.show(this.trig, sight && !!s.trigger);
     if (s.trigger) {
-      this.set(this.trig, `<span>${s.trigger.word}</span>`);
+      this.set(this.trig.lastElementChild as HTMLElement, s.trigger.word);
       this.trig.classList.toggle("wait", !s.trigger.ready);
     }
     this.show(this.glass, sight && !!s.trigger);
@@ -336,11 +358,12 @@ export class Field {
       const load = String(Math.round(t.load * 60) / 60);
       if (b.style.getPropertyValue("--load") !== load) b.style.setProperty("--load", load);
       let pips = "";
+      // (A shot in its box is a stroke of a second line, under the one that says it is loaded.)
       if (t.pips && t.pips[1] > 0) for (let k = 0; k < t.pips[1]; k++) pips += `<i class="${k < t.pips[0] ? "on" : ""}"></i>`;
       // 3.7: a flame by a gun that has another round to hand, burning when that is what it is loaded with (a puff of smoke for a smoke shell).
       const flame = t.round !== null && t.weapon ? `<span class="gt-round${t.round === 2 ? " puff" : t.round ? " lit" : ""}">${t.round === 2 ? PUFF : FLAME}</span>` : "";
       const blind = t.blind && t.weapon ? `<span class="gt-blind">${PUFF}</span>` : "";
-      this.set(b, `<span class="gt-ring"></span>${t.weapon ? GUN_ART[t.weapon] : '<span class="gt-plus">+</span>'}<span class="gt-n">${t.n}</span>${pips ? `<span class="gt-pips">${pips}</span>` : ""}${flame}${blind}<span class="gt-name">${t.name}</span>`);
+      this.set(b, `${t.weapon ? GUN_ART[t.weapon] : '<span class="gt-plus">+</span>'}<span class="gt-load"></span><span class="gt-n">${t.n}</span>${pips ? `<span class="gt-pips">${pips}</span>` : ""}${flame}${blind}<span class="gt-name">${t.name}</span>`);
       const title = t.weapon ? (t.blind ? `${t.name}: its crew cannot see for smoke` : t.name) : "Empty: buy a gun for this place";
       if (b.title !== title) {
         b.title = title;
