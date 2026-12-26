@@ -108,7 +108,8 @@ export function bronzeMaterial(noise: THREE.Texture, sky: Sky): THREE.MeshStanda
   const isLeaf: N = step(0.5, kind).mul(step(kind, 1.5)), isArms: N = step(1.5, kind).mul(step(kind, 2.5)), isVine: N = step(2.5, kind).mul(step(kind, 3.5)), isName: N = step(3.5, kind);
   // One read of the sheet: the pattern's own square, how often it goes round the barrel, and the row of a name.
   const L = CAST.leaves, V = CAST.vine, R = CAST.names;
-  const square: N = select(isName.greaterThan(0.5), vec4(R.x, kind.sub(DECO.name).mul(R.h).add(R.y), R.w, R.h), select(isVine.greaterThan(0.5), vec4(V.x, V.y, V.w, V.h), vec4(L.x, L.y, L.w, L.h)));
+  const repeats: N = select(isVine.greaterThan(0.5), vec4(V.x, V.y, V.w, V.h), vec4(L.x, L.y, L.w, L.h)), ribbon: N = vec4(R.x, kind.sub(DECO.name).mul(R.h).add(R.y), R.w, R.h);
+  const square: N = select(isName.greaterThan(0.5), ribbon, repeats);
   const turns: N = select(isName.greaterThan(0.5), clamp(round.mul(2.7).add(0.5), 0.0, 1.0), round.mul(select(isVine.greaterThan(0.5), 3.0, 9.0)));
   const size: N = vec2(CAST_W, CAST_H);
   // (The levels are picked from coordinates that run on where the pattern begins again.)
@@ -132,7 +133,7 @@ export function bronzeMaterial(noise: THREE.Texture, sky: Sky): THREE.MeshStanda
   m.colorNode = col;
   m.normalNode = bumpNormal(cast.mul(0.016).add(fine.mul(0.0022)).add(n.mul(0.004)), float(1.0));
   m.metalness = 0.72;
-  const rough: N = clamp(mix(float(0.62), float(0.3), worn).add(green.mul(0.2)).add(soot.mul(0.4)), 0, 1);
+  const rough: N = clamp(mix(float(0.62), float(0.36), worn).add(green.mul(0.2)).add(soot.mul(0.4)), 0, 1);
   m.roughnessNode = rough;
   // A gun fired as fast as it can be loaded: too hot to lay a hand on, and by night one sees it.
   const heat: N = color(0xff3b0a).mul(look.z.mul(look.z)).mul(smoothstep(0.1, 0.9, deco.z.add(n.mul(0.25)))).mul(0.09);
@@ -183,7 +184,7 @@ export function woodMaterial(noise: THREE.Texture): THREE.MeshStandardNodeMateri
   const basket: N = mix(color(0x3f3121), color(0xb59c70), withy.mul(pore.mul(0.4).add(0.72)));
   // (It lies out in the open: the one thing here that snow is let lie on.)
   const soil: N = mix(mix(color(0x35281c), color(0x6b5438), clod), vec3(0.84, 0.88, 0.95), (WEATHER.snow as N).mul(smoothstep(0.2, 0.55, normalWorld.y.mul(0.6).add(clod.mul(0.3)))));
-  const lay: N = strands(along, across), hemp: N = mix(color(0x8a7753), color(0xc2ab7c), pore).mul(lay.mul(0.55).add(0.5));
+  const lay: N = strands(along, across), hemp: N = mix(color(0x75654a), color(0xa8946c), pore).mul(lay.mul(0.55).add(0.5));
   const bare: N = tint.div(max(lift, 1.0));
   const col: N = mix(mix(mix(mix(aged, sawn, isEnd), basket, isWicker), soil, isEarth).mul(bare), mix(tint, hemp.mul(bare), isRope), clamp(isPlain.add(isRope), 0, 1));
   m.colorNode = col;
@@ -205,7 +206,7 @@ export function ropeMaterial(noise: THREE.Texture): THREE.MeshStandardNodeMateri
   const strand: N = strands(G.x, G.y), hair: N = texture(noise, vec2(G.x.mul(3.0), G.y.mul(2.0).add(G.x.mul(1.4)))).g;
   const laid: N = step(0.0005, G.x.add(G.y));
   const deep: N = mix(float(1), strand.mul(0.55).add(0.5), laid);
-  m.colorNode = mix(color(0x8a7753), color(0xc2ab7c), hair).mul(deep).mul(vc().rgb);
+  m.colorNode = mix(color(0x75654a), color(0xa8946c), hair).mul(deep).mul(vc().rgb);
   m.normalNode = bumpNormal(strand.mul(0.004).mul(laid), float(1.0));
   m.emissiveNode = (m.colorNode as N).mul(WEATHER.air).mul(0.09);
   m.roughness = 1;

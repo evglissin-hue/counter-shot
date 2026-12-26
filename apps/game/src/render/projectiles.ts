@@ -130,8 +130,10 @@ export class Projectiles {
     // A fuse burns white at its heart and throws thin needles of fire, now this way and now that.
     const core: N = float(1).sub(smoothstep(0.0, 0.2, r));
     const halo: N = float(1).sub(smoothstep(0.05, 1.0, r));
-    const turn: N = atan(vuv.y, vuv.x), beat: N = floor(time.mul(24.0)).add(varying(sp.w, "vSparkId"));
-    const needles: N = pow(abs(sin(turn.mul(2.5).add(hash(beat).mul(6.28)))), 26.0).add(pow(abs(sin(turn.mul(1.5).add(hash(beat.add(77.0)).mul(6.28)))), 40.0)).mul(float(1).sub(smoothstep(0.15, 0.55, r.add(hash(beat.add(13.0)).mul(0.35)))));
+    const own: N = varying(sp.w, "vSparkId"), turn: N = atan(vuv.y, vuv.x), beat: N = floor(time.mul(24.0)).add(own);
+    const chance = (k: number): N => hash(beat.add(k));
+    const reach: N = float(1).sub(smoothstep(0.15, 0.55, r.add(chance(13).mul(0.35))));
+    const needles: N = pow(abs(sin(turn.mul(2.5).add(chance(0).mul(6.28)))), 26.0).add(pow(abs(sin(turn.mul(1.5).add(chance(77).mul(6.28)))), 40.0)).mul(reach);
     const fire: N = mix(vec3(1.0, 0.42, 0.08).mul(2.2), vec3(1.0, 0.85, 0.55).mul(5.0), clamp(core.add(needles.mul(0.6)), 0.0, 1.0));
     sm.colorNode = vec4(mix(fire, vec3(WEATHER.air).mul(vec3(0.95, 1.0, 1.05)), vAir), 1.0);
     const torn: N = halo.mul(halo).mul(0.17);

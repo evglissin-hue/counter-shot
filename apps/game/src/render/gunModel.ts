@@ -721,7 +721,7 @@ export class Breeching {
         const o = (r * ROPE_N + i) * S + k;
         col.set([1.05, 1, 0.92], o * 3);
         lay.set([0.01 + (i / (ROPE_N - 1)) * this.length[r], k / ROPE_SIDES, r * 0.3, 0], o * 4);
-        if (i < ROPE_N - 1 && k < ROPE_SIDES) idx.push(o, o + S, o + 1, o + 1, o + S, o + S + 1);
+        if (i < ROPE_N - 1 && k < ROPE_SIDES) idx.push(o, o + 1, o + S, o + 1, o + S + 1, o + S);
       }
     });
     this.pos.set(fixed.attributes.position.array as Float32Array, nRope * 3);
