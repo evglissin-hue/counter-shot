@@ -416,7 +416,7 @@ const SCENES: Record<string, (b: Burin) => void> = {
     for (const [x0, y0, x1, y1] of [[75.6, 31.6, 72.8, 28.4], [79.4, 29.4, 78.2, 25], [73.8, 35, 69.8, 33.6]]) b.line("b", [[x0, y0], [x1, y1]], false, 0);
     b.tuft(20, 88).tuft(74, 91, 0.9);
   },
-  // His stones, and whoever is riding on his shoulder to say where.
+  // His stones, and what they are for. (It waits for its siege, where you throw them.)
   boulder: (b) => {
     b.blot("w sky", 72, 40, 56, 32);
     b.hill(24, 72, 46, 9).hill(74, 71, 60, 8).hill(116, 71, 40, 7);
