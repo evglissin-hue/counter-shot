@@ -28,8 +28,9 @@ test("every weapon kind has a row, as the brief gives them", () => {
 });
 
 test("the jump stays between 35% and 100% of the most, times the crew's scale, and both signs occur", () => {
-  // (An engine does not jump: there is nothing in it to go off.)
-  for (const weapon of Object.keys(WEAPONS).filter((w) => !isEngine(w))) {
+  // (An engine does not jump, nor does a giant's shoulder: there is nothing in it to go off.)
+  assert.deepEqual(knockMost("giant"), { yaw: 0, pitch: 0 });
+  for (const weapon of Object.keys(WEAPONS).filter((w) => !isEngine(w) && w !== "giant")) {
     for (const [level, crew] of [[0, 2], [1, 2], [2, 1], [3, 2], [0, 0], [0, null]] as [number, number | null][]) {
       const most = knockMost(weapon), s = crewScale(level, crew);
       const signs = { yaw: new Set<number>(), pitch: new Set<number>() };
