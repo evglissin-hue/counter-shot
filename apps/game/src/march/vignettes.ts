@@ -103,6 +103,24 @@ function trebuchet(b: Burin, x: number, y: number, s: number) {
   b.line("b", [p(-32, 51), p(-35, 33)], false, 0.6).line("b", [p(-32, 51), p(-29, 32)], false, 0.6).ball(x - 32 * s, y - 29 * s, 4.4 * s);
 }
 
+/** A covered wagon with a lantern on its pole, going to the right behind its ox. */
+function wagon(b: Burin, x: number, y: number, s: number) {
+  const p = (u: number, v: number): Pt => [x + u * s, y - v * s], at = (u: number, v: number) => `${n(x + u * s)} ${n(y - v * s)}`;
+  const hood = `M${at(-1, 10)}C${at(-2, 19)} ${at(1, 23)} ${at(6, 23)}L${at(23, 23)}C${at(28, 23)} ${at(31, 19)} ${at(30, 10)}z`;
+  b.line("c", [p(29, 7), p(47, 7.6)], false, 0);
+  b.mark("p", hood).mark("w snow", hood).hatch("a", [p(20, 22.4), p(28, 21), p(30, 11), p(20, 11)], 90, 1.5 * s, 0.1).mark("b", `M${at(8, 23)}Q${at(5.6, 17)} ${at(7, 10)}M${at(15, 23)}Q${at(13.6, 17)} ${at(14.6, 10)}M${at(22, 23)}Q${at(22, 17)} ${at(22.4, 10)}`).mark("c", hood);
+  b.fill("p", [p(-2, 10.4), p(31, 10.4), p(30, 5), p(-1, 5)]).fill("w roof", [p(-2, 10.4), p(31, 10.4), p(30, 5), p(-1, 5)]).line("b", [p(-1.6, 7.8), p(30.6, 7.8)]).line("c", [p(-2, 10.4), p(31, 10.4), p(30, 5), p(-1, 5)], true, 0.1);
+  wheel(b, x + 5 * s, y - 4.8 * s, 4.8 * s);
+  wheel(b, x + 24 * s, y - 4.8 * s, 4.8 * s);
+  // The ox, all of a piece against the light of it.
+  b.mark("k", `M${at(40, 8.6)}q${n(1 * s)} ${n(-1.6 * s)} ${n(4 * s)} ${n(-1.4 * s)}l${n(8 * s)} ${n(-0.7 * s)}q${n(2.4 * s)} ${n(-0.8 * s)} ${n(4 * s)} ${n(-1.6 * s)}l${n(-0.6 * s)} ${n(-3 * s)}l${n(2.2 * s)} ${n(2.4 * s)}l${n(2.6 * s)} ${n(4.4 * s)}l${n(-1.2 * s)} ${n(1.4 * s)}l${n(-3.4 * s)} ${n(-0.8 * s)}q${n(-0.8 * s)} ${n(2.6 * s)} ${n(-2 * s)} ${n(3.4 * s)}l${n(0.3 * s)} ${n(4.5 * s)}h${n(-1.6 * s)}l${n(-0.7 * s)} ${n(-4.3 * s)}h${n(-7 * s)}l${n(-0.6 * s)} ${n(4.3 * s)}h${n(-1.6 * s)}l${n(-0.4 * s)} ${n(-5 * s)}q${n(-1.6 * s)} ${n(-1.6 * s)} ${n(-2 * s)} ${n(-3.6 * s)}z`);
+  // The light they go by.
+  b.line("b", [p(30.6, 10), p(33.4, 21), p(37, 20)], false, 0).mark("p", round(x + 37 * s, y - 16.6 * s, 2 * s)).mark("w fire", round(x + 37 * s, y - 16.6 * s, 6 * s)).mark("b", `${round(x + 37 * s, y - 16.6 * s, 1.8 * s)}M${at(37, 20)}V${n(y - 18.4 * s)}`);
+  let rays = "";
+  for (let k = 0; k < 8; k++) rays += `M${n(x + 37 * s + Math.cos((k * Math.PI) / 4 + 0.4) * 3.4 * s)} ${n(y - 16.6 * s + Math.sin((k * Math.PI) / 4 + 0.4) * 3.4 * s)}l${n(Math.cos((k * Math.PI) / 4 + 0.4) * 2.4 * s)} ${n(Math.sin((k * Math.PI) / 4 + 0.4) * 2.4 * s)}`;
+  b.mark("a", rays);
+}
+
 /** A few of our stones, or theirs, in a heap. */
 function heap(b: Burin, x: number, y: number, r: number, rows: number[]) {
   rows.forEach((c, k) => {
@@ -325,6 +343,34 @@ const SCENES: Record<string, (b: Burin) => void> = {
     heap(b, 78, 90, 8, [4, 3, 1]);
     b.ground(22, 126, 90, 2).tuft(40, 90).tuft(118, 86, 0.9);
   },
+  // Silver on its way home in the dark, with a lantern so as not to lose the road.
+  pay: (b) => {
+    b.night(24, 19, 5.4, [6, 5, 128, 50]);
+    b.hill(26, 64, 48, 10).hill(74, 64, 44, 7).fir(8, 67, 12).fir(16, 68, 9);
+    b.wall([88, 70], [112, 70], 15).arch(93, 70, 9, 11).drum(107, 71, 15, 33, { windows: 2 }).flag(114.5, 39, 14, 12);
+    wagon(b, 53, 75, 0.6);
+    wagon(b, 14, 91, 1.12);
+    b.ground(50, 122, 78, 2).ground(8, 100, 93, 1);
+  },
+  // Her ladyship's hill, her ladyship's bench, and somebody else's gun.
+  seat: (b) => {
+    b.blot("w sky", 66, 40, 60, 30);
+    b.sun(24, 22, 6).birds([42, 18, 3.6], [51, 23, 3]).hill(20, 80, 40, 7);
+    b.keep(8, 78, 9, 20, 5, { windows: 1 }).flag(12, 57.6, 11, 9).wall([2, 80], [27, 80], 7);
+    const hill: Pt[] = [[26, 91], [38, 83], [48, 68], [56, 55], [64, 49], [74, 47], [94, 47], [102, 50], [111, 60], [120, 76], [129, 86], [131, 91]];
+    b.fill("p", hill).fill("w land", hill).hatch("a", [[88, 48], [102, 50], [111, 60], [120, 76], [129, 86], [131, 91], [100, 91]], 60, 2.3, 0.16, 0.4).line("c", hill, false, 0.5);
+    b.flag(103, 50, 24, 15);
+    beam(b, [80, 42], [96, 46.4], 2.2);
+    const barrel: Pt[] = [[60, 38.4], [60.6, 34.4], [88, 36.6], [89.4, 41.8], [86, 42.4]];
+    b.fill("p", barrel).fill("w roof", barrel).hatch("b", [[61, 38.4], [61, 36.8], [89, 39.6], [89.4, 41.8], [86, 42.4]], 5, 1).line("c", barrel, true, 0.1).line("b", [[63.4, 34.6], [63, 38.8]]).line("b", [[76, 35.6], [75.4, 40.4]]).ball(91, 39.4, 1.4);
+    wheel(b, 80, 42.6, 5);
+    for (const x of [58, 66]) cask(b, x, 52.5, 3.2);
+    // The bench, where we put it.
+    beam(b, [46, 84], [66, 82], 1.8);
+    beam(b, [46, 79], [66, 77], 1.8);
+    b.line("c", [[49, 90], [48.4, 78]]).line("c", [[64, 88], [63.4, 76.4]]);
+    b.ground(30, 126, 91, 2).tuft(74, 74).tuft(98, 84, 0.9).tuft(86, 62, 0.8);
+  },
 };
 
 /** What a day's siege is after, as the sieges of the roads have it. */
@@ -332,14 +378,19 @@ const DAILY: Record<string, string> = { magazine: "powder", towers: "toll", guns
 
 const drawn = new Map<string, string>();
 
-/** The engraving of a siege, as an <svg>: coloured where it stands in something that is `won` (pages.css). */
-export function vignette(s: MarchSiege): string {
-  const id = SCENES[s.id] ? s.id : (DAILY[s.rules.goal.kind] ?? "toll");
+/** An engraving cut to order, as an <svg>: coloured where it stands in something that is `won` (pages.css). `id` is its name: it is cut once, and the same way each time. */
+export function cut(id: string, draw: (b: Burin) => void, air = AIR.gold): string {
   let body = drawn.get(id);
   if (body === undefined) {
     const b = new Burin(id.length * 977 + id.charCodeAt(0) * 31 + id.charCodeAt(1));
-    SCENES[id](b);
+    draw(b);
     drawn.set(id, (body = b.done()));
   }
-  return `<svg class="vig" viewBox="0 0 ${PLATE_W} ${PLATE_H}" aria-hidden="true" style="--air:${AIR[s.mood] ?? AIR.gold}">${body}</svg>`;
+  return `<svg class="vig" viewBox="0 0 ${PLATE_W} ${PLATE_H}" aria-hidden="true" style="--air:${air}">${body}</svg>`;
+}
+
+/** The engraving of a siege. */
+export function vignette(s: MarchSiege): string {
+  const id = SCENES[s.id] ? s.id : (DAILY[s.rules.goal.kind] ?? "toll");
+  return cut(id, SCENES[id], AIR[s.mood]);
 }

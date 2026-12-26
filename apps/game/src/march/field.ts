@@ -9,7 +9,7 @@
 // minimap) live on the war table; this file moves the ones it needs.
 
 import { PURSE_LINES, type PurseLine, type Round, type WeaponKind } from "@keepfall/content";
-import { BANNER, COIN, FLAME, GUN_ART, PUFF, TOWER, WAX } from "./art";
+import { BANNER, COIN, FLAME, GUN_ART, PUFF, TOWER, WAGON, WAX } from "./art";
 import type { Line } from "./voice";
 
 export interface GunToken {
@@ -44,8 +44,8 @@ export interface FieldState {
   on: boolean;
   view: "sight" | "overview";
   order: string;
-  /** A mark for each of a few (towers, guns), a share of time left with its clock, or a count of many (timbers burnt, men down). */
-  goal: { kind: "pips"; of: "towers" | "guns"; done: number; need: number } | { kind: "clock"; left: number; share: number } | { kind: "share"; done: number; need: number; of: "fire" | "men"; /** Alight now: on its way to being done. */ going: number } | null;
+  /** A mark for each of a few (towers, guns, wagons), a share of time left with its clock, or a count of many (timbers burnt, men down). */
+  goal: { kind: "pips"; of: keyof typeof ONE_OF; done: number; need: number } | { kind: "clock"; left: number; share: number } | { kind: "share"; done: number; need: number; of: "fire" | "men"; /** Alight now: on its way to being done. */ going: number } | null;
   /** Floors under each banner and how sound the top one is (yours first), when a keep is at stake. */
   keeps: Array<{ floors: number; sound: number; name: string }> | null;
   clock: string;
@@ -101,6 +101,9 @@ const LINE_NAME: Record<PurseLine, [string, string]> = {
   guns: ["Guns", "Guns first: more of them, and better"],
   walls: ["Walls", "Walls first: masons on everything, and piers for the keep"],
 };
+
+/** What a siege is after, one by one. */
+const ONE_OF = { towers: TOWER, guns: GUN_ART.longGun, wagons: WAGON };
 
 const GLASS = '<svg class="art" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="10" cy="10" r="6.2"/><path d="m14.8 14.8 6 6"/></svg>';
 const EYE = '<svg class="art" viewBox="0 0 28 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="M2 10C6 4 10 2.4 14 2.4S22 4 26 10c-4 6-8 7.600-12 7.600S6 16 2 10z"/><circle cx="14" cy="10" r="3.600" fill="currentColor" stroke="none"/></svg>';
@@ -244,7 +247,7 @@ export class Field {
     if (g?.kind === "pips") {
       // One of each for every one of them, struck out as it comes down.
       let h = "";
-      for (let k = 0; k < g.need; k++) h += `<i class="${k < g.done ? (k === g.done - 1 ? "on new" : "on") : ""}">${g.of === "guns" ? GUN_ART.longGun : TOWER}</i>`;
+      for (let k = 0; k < g.need; k++) h += `<i class="${k < g.done ? (k === g.done - 1 ? "on new" : "on") : ""}">${ONE_OF[g.of]}</i>`;
       this.set(this.goal, h);
       this.goal.className = "f-goal pips";
     } else if (g?.kind === "clock") {

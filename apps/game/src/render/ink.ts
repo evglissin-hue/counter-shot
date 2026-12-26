@@ -134,7 +134,7 @@ export class Ink {
         // How surely the plate is cut here: towards the words and the edges of the sheet it thins away, unevenly, to nothing.
         const stain: N = texture(noise, uv.mul(vec2(1.7, 1.1)).add(0.2)).r.sub(0.5).toVar();
         const paged: N = max(u.margin.x, u.margin.y).greaterThan(0.001);
-        const clearOf = (at: N, bare: N, soft: number): N => smoothstep(bare.sub(soft * 0.3), bare.add(soft), at.add(stain.mul(soft * 1.5)));
+        const clearOf = (at: N, bare: N, soft: number): N => smoothstep(bare.sub(soft * 0.1), bare.add(soft), at.add(stain.mul(soft * 1.2)));
         const rim: N = min(min(uv.y, float(1).sub(uv.y)), float(1).sub(uv.x));
         const cut: N = select(
           paged,
