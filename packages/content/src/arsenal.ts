@@ -1,5 +1,6 @@
-// A castle's guns in a match (phase 2 M3), as data: its eight emplacements
-// (the four armed ones plus four empty slots to buy guns for), what a gun
+// A castle's guns in a match (phase 2 M3), as data: its nine emplacements
+// (the four armed ones, four empty slots to buy guns for, and the ground an
+// engine stands on in battles that have one), what a gun
 // costs, and the Foundry's upgrades, each a trade-off. armedWeapon() gives
 // the weapon a gun fires as, with its upgrade worked in: the sim fires it and
 // the page aims with it, so the aim help knows every upgrade.
@@ -7,10 +8,10 @@
 
 import { DPI } from "@keepfall/core";
 import { DIST } from "./field";
-import { ASHWRIGHT_EMPLACEMENTS, WEAPONS, type Emplacement, type UpgradeKind, type WeaponDef, type WeaponKind } from "./weapons";
+import { ASHWRIGHT_EMPLACEMENTS, isEngine, WEAPONS, type Emplacement, type UpgradeKind, type WeaponDef, type WeaponKind } from "./weapons";
 
 /** Gold for a gun in an empty slot. */
-export const WEAPON_COST: Record<WeaponKind, number> = { longGun: 220, mortar: 300, chainShot: 160, swivel: 120 };
+export const WEAPON_COST: Record<WeaponKind, number> = { longGun: 220, mortar: 300, chainShot: 160, swivel: 120, trebuchet: 360, catapult: 180 };
 
 /**
  * Guns stand on real masonry and can be knocked out (the owner's request
@@ -21,8 +22,10 @@ export const WEAPON_COST: Record<WeaponKind, number> = { longGun: 220, mortar: 3
  * leaves the gun up). Distances are from the gun's trunnions.
  */
 export const GUN_HITS = {
-  /** A single ball must strike the gun itself, square: the radius of its barrel and carriage (m), by kind. */
-  body: { longGun: 0.45, mortar: 0.5, chainShot: 0.45, swivel: 0.3 } as Record<WeaponKind, number>,
+  /** A single ball must strike the gun itself, square: the radius of its barrel and carriage (m), by kind (an engine: of its frame). */
+  body: { longGun: 0.45, mortar: 0.5, chainShot: 0.45, swivel: 0.3, trebuchet: 2.6, catapult: 1.1 } as Record<WeaponKind, number>,
+  /** Where that is on an engine, over the ground it stands on (m): the middle of its frame, not its axle. */
+  engine: { trebuchet: 3.4, catapult: 0.9 },
   /** A shell bursting within this share of its burst's radius of a gun blows it off its bed. */
   burst: 0.65,
   /** The slowest a shot may fly and still knock a gun out (m/s). */
@@ -55,15 +58,19 @@ export function remountCost(kind: WeaponKind): number {
 }
 
 /** A gun's muzzle distance from its pivot (m): what a slot takes when a gun is bought for it. */
-export const BARREL: Record<WeaponKind, number> = { longGun: 1.8, mortar: 0.9, chainShot: 1.6, swivel: 1.1 };
+export const BARREL: Record<WeaponKind, number> = { longGun: 1.8, mortar: 0.9, chainShot: 1.6, swivel: 1.1, trebuchet: 0, catapult: 0 };
 
 const WALL_GUNS: WeaponKind[] = ["longGun", "chainShot", "swivel"];
 
+/** The slot an engine stands in (phase 5). */
+export const ENGINE_SLOT = 8;
+
 /**
- * The player's castle's eight emplacements (castle 1, facing +z): the Practice
+ * The player's castle's nine emplacements (castle 1, facing +z): the Practice
  * range's four guns as they are, then four empty slots: the front wall either
  * side of the gate (in a crenel), the back left tower, and a second mortar pit
- * beside the first, in front of the keep. Ids 0 to 7.
+ * beside the first, in front of the keep; then the ground for an engine.
+ * Ids 0 to 8.
  */
 export const ASHWRIGHT_SLOTS: Emplacement[] = [
   { ...ASHWRIGHT_EMPLACEMENTS[0], allowed: ["longGun"], place: "the gate wall" },
@@ -75,6 +82,8 @@ export const ASHWRIGHT_SLOTS: Emplacement[] = [
   { id: 6, weapon: "longGun", empty: true, allowed: WALL_GUNS, place: "the back left tower, for long shots", x: 15, y: 13.8, z: -165, baseYaw: -0.06, yawLimit: 0.75, barrel: BARREL.longGun },
   // A second pit beside the first, in front of the keep (M5 audit: behind the keep, its shells hit its own keep).
   { id: 7, weapon: "mortar", empty: true, allowed: ["mortar"], place: "the second mortar pit", x: 3.2, y: 0.9, z: -147.2, baseYaw: 0, yawLimit: 0.9, barrel: BARREL.mortar },
+  // Phase 5: the engine's ground, on the meadow before the gate, on its owner's right and clear of the roads. Nothing can be bought for it: a battle has an engine there or it has not (engines.ts).
+  { id: ENGINE_SLOT, weapon: "trebuchet", empty: true, allowed: [], place: "the meadow before the gate", x: -15, y: 1, z: -106, baseYaw: 0, yawLimit: 0.56, barrel: BARREL.trebuchet },
 ];
 
 /**
@@ -96,6 +105,19 @@ export const MATCH_EMPLACEMENTS: Emplacement[] = [...ASHWRIGHT_SLOTS, ...ENEMY_E
 
 /** Slots per castle in a match. */
 export const SLOTS_PER_CASTLE = ASHWRIGHT_SLOTS.length;
+
+/**
+ * The range's emplacements: a match's, but after the four guns come one of each engine, out on the meadow either side of the
+ * road (nothing is bought there, so their places are free). The first RANGE_GUNS are yours to use.
+ */
+export const RANGE_GUNS = 6;
+export const RANGE_EMPLACEMENTS: Emplacement[] = MATCH_EMPLACEMENTS.map((e) => {
+  const { empty, ...ground } = ASHWRIGHT_SLOTS[ENGINE_SLOT];
+  void empty;
+  if (e.id === 4) return { ...ground, id: 4 };
+  if (e.id === 5) return { ...ground, id: 5, weapon: "catapult", x: 10, z: -112, yawLimit: 0.7 };
+  return e;
+});
 
 export interface UpgradeDef {
   kind: UpgradeKind;
@@ -131,7 +153,7 @@ export const UPGRADES: Record<UpgradeKind, UpgradeDef> = {
 };
 
 /** Weapon and upgrade kinds in a fixed order, wherever they are numbered (the page's messages, hashes). */
-export const WEAPON_KINDS: WeaponKind[] = ["longGun", "mortar", "chainShot", "swivel"];
+export const WEAPON_KINDS: WeaponKind[] = ["longGun", "mortar", "chainShot", "swivel", "trebuchet", "catapult"];
 export const UPGRADE_KINDS: UpgradeKind[] = ["heavyShot", "rifled", "heavyShell", "quickLoader", "longChain", "heavyBalls", "canister", "longBarrel"];
 
 /** The two upgrades a weapon kind can take. */

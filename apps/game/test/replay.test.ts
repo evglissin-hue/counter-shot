@@ -19,7 +19,7 @@ function frame(tick: number, events: number[][] = []): FrameData {
   const stones = new Float32Array(STONE_STRIDE);
   stones.set([s.id, s.x + tick * 0.01, s.y, s.z, s.q[0], s.q[1], s.q[2], s.q[3]]);
   return {
-    tick, stones, stoneCount: 1, projectiles: empty, projectileCount: 0, chains: empty, chainCount: 0, minions: empty, minionCount: 0,
+    tick, stones, stoneCount: 1, projectiles: empty, projectileCount: 0, chains: empty, chainCount: 0, engines: empty, engineCount: 0, minions: empty, minionCount: 0,
     parts: empty, partCount: 0, events: ev, eventCount: events.length, terrain: [], windX: 0, windZ: 0,
   } as unknown as FrameData;
 }

@@ -98,6 +98,10 @@ export interface Ball {
   power: number;
   /** 3.7: a hot shot's blast on what burns (a share of a full one: it lodges in timber rather than breaking it); 0 for any other ball. */
   hot: number;
+  /** Phase 5: two tonnes of stone: a keep's floor gives way under it at once, and takes half its speed. */
+  heavy: boolean;
+  /** ... and it has brought a floor down: one to a stone, however far it goes on. */
+  felled: boolean;
 }
 
 export interface FireOptions {
@@ -116,6 +120,8 @@ export interface FireOptions {
   gravity?: number;
   /** 3.7: a hot shot: its blast on what burns, as a share of a full one. */
   hot?: number;
+  /** Phase 5: a trebuchet's stone (Ball.heavy). */
+  heavy?: boolean;
 }
 
 export interface Impact {
@@ -125,6 +131,13 @@ export interface Impact {
   strength: number;
 }
 
+/**
+ * Phase 5, two tonnes of stone: a floor gives way under it, the whole of it, from this speed (m/s); what it keeps of its speed going through one,
+ * and through ordinary masonry (a ball: 0.85); and how much of what hard masonry is to a ball it is to this (shares of what
+ * Stone.hard is over 1): `hard` in how far its blow reaches there, `stops` in what it costs to go through. Whatever already lies or stands loose within `sweep` of its blow's reach is swept along with it, at
+ * `shove` of its speed in the middle: a wall whose bond is gone and which still stands as it was laid comes down at the next blow.
+ */
+const HEAVY = { floor: 11, throughFloor: 0.5, through: 0.95, hard: 0.35, stops: 0.1, sweep: 0.7, shove: 0.2 } as const;
 /** Contact force (N) that breaks a keep storey board: far above any falling rubble. */
 const STOREY_BREAK = 8_000_000;
 /**
@@ -250,6 +263,8 @@ export class CastleSim {
   spared: Uint8Array | null = null;
   /** Per castle: its keep's storey boards (id order), the keep's middle and each board's top (stone y + hy). For the win check. */
   private keepBoards: number[][] = [[], []];
+  /** Each keep's banner has been let lean: its keep is going over. */
+  private leaning = [false, false];
   private keepCx: number[] = [0, 0];
   private keepCz: number[] = [0, 0];
   private boardTop: Float64Array;
@@ -348,6 +363,9 @@ export class CastleSim {
       const desc = (loose ? R.RigidBodyDesc.dynamic() : R.RigidBodyDesc.fixed())
         .setTranslation(s.x, s.y, s.z)
         .setRotation({ x: s.q[0], y: s.q[1], z: s.q[2], w: s.q[3] });
+      // With keep floors a banner comes down with the floor under it and stands up on the next (left to itself the pole fell over
+      // there, rolled out through a breach, and the keep was lost with two floors standing). It leans only with a keep that goes over.
+      if (loose && layout.keepFloors) desc.lockRotations();
       const body = this.world.createRigidBody(desc);
       const cd = s.shape === "wedge" ? R.ColliderDesc.convexHull(wedgePts)! : R.ColliderDesc.cuboid(s.hx, s.hy, s.hz);
       cd.setDensity(DENSITY[s.material]).setFriction(FRICTION[s.material]).setRestitution(0.02);
@@ -416,7 +434,7 @@ export class CastleSim {
     this.owner.set(col.handle, -(slot + 1));
     this.balls[slot] = {
       body, handle: col.handle, radius, vx, vy, vz, age: 0, alive: true,
-      blast: o.blast ?? 1, ricochet: o.ricochet ?? false, touched: false, touchedNow: false, struck: -1, life: o.life ?? 60 * 12, power: o.power ?? 1, hot: o.hot ?? 0,
+      blast: o.blast ?? 1, ricochet: o.ricochet ?? false, touched: false, touchedNow: false, struck: -1, life: o.life ?? 60 * 12, power: o.power ?? 1, hot: o.hot ?? 0, heavy: o.heavy ?? false, felled: false,
     };
     return slot;
   }
@@ -637,13 +655,18 @@ export class CastleSim {
       }
       const radius = (this.opts.blastBase + speed * this.opts.blastPerSpeed) * ball.power;
       const dx = ball.vx / speed, dy = ball.vy / speed, dz = ball.vz / speed;
+      // (Rubble that lay settled: what it is made of no longer holds it together.)
+      const lay = this.frozen[stoneId] === 1, loose = this.dynamic[stoneId] === 1;
       // The ball touches the face; the damage centres inside the masonry, a metre along the shot.
-      this.blast(p.x + dx, p.y + dy, p.z + dz, radius, dx, dy, dz, speed);
-      // Give the ball its momentum back (minus what breaking the bond cost; hard masonry costs it more).
-      const keepV = 0.85 / (this.layout.stones[stoneId].hard ?? 1);
+      if (this.blast(p.x + dx, p.y + dy, p.z + dz, radius, dx, dy, dz, speed, ball.heavy, ball.heavy && !ball.felled && speed > HEAVY.floor)) ball.felled = true;
+      // Give the ball its momentum back (minus what breaking the bond cost; hard masonry costs it more, and two tonnes of stone least).
+      const met = this.layout.stones[stoneId];
+      const keepV = !ball.heavy ? 0.85 / (met.hard ?? 1) : this.dynamic[stoneId] && lay ? HEAVY.through : met.part === "storey" ? HEAVY.throughFloor : HEAVY.through / (1 + ((met.hard ?? 1) - 1) * HEAVY.stops);
       ball.body.setLinvel({ x: ball.vx * keepV, y: ball.vy * keepV, z: ball.vz * keepV }, true);
       this.impacts.push({ x: p.x, y: p.y, z: p.z, strength: Math.min(1, speed / 80) });
       changed = true;
+      // Phase 5: what lies on a floor hands it the blow.
+      if (ball.heavy && !ball.felled && speed > HEAVY.floor && loose && met.part !== "storey" && this.bear(p.x, p.y, p.z)) ball.felled = true;
     }
     let breakFx = 0;
     for (const id of breaks) {
@@ -690,7 +713,11 @@ export class CastleSim {
       if (!this.layout.keepFloors || boards.length === 0) continue;
       let tipping = false;
       for (let k = 0; k < boards.length; k++) if (this.busy[boards[k]] !== 0) { tipping = true; break; }
-      if (tipping) continue;
+      if (tipping) {
+        if (!this.leaning[c]) this.bodies[this.layout.bannerIds[c]].lockRotations(false, true);
+        this.leaning[c] = true;
+        continue;
+      }
       const half = CASTLE_SHAPE.keepHalf + 0.5;
       if (Math.abs(p.x - this.keepCx[c]) > half || Math.abs(p.z - this.keepCz[c]) > half) {
         this.toppled[c] = true;
@@ -707,7 +734,7 @@ export class CastleSim {
   }
 
   /** Loosen every fixed piece whose centre lies within `radius`, with a push along the shot. */
-  private blast(x: number, y: number, z: number, radius: number, dx: number, dy: number, dz: number, speed: number) {
+  private blast(x: number, y: number, z: number, radius: number, dx: number, dy: number, dz: number, speed: number, heavy = false, floors = false): boolean {
     const r2 = radius * radius;
     const c0x = Math.floor((x - radius) / 2), c1x = Math.floor((x + radius) / 2);
     const c0y = Math.floor((y - radius) / 2), c1y = Math.floor((y + radius) / 2);
@@ -727,16 +754,32 @@ export class CastleSim {
         }
     this.thaw(x, y, z, radius);
     found.sort((p, q) => p - q);
+    if (heavy) {
+      const near = r2 * HEAVY.sweep * HEAVY.sweep, banners = this.layout.bannerIds;
+      for (const id of this.dynList) {
+        if (this.shattered[id] || this.frozen[id] || this.busy[id] || id === banners[0] || id === banners[1]) continue;
+        const body = this.bodies[id], p = body.translation();
+        const ex = p.x - x, ey = p.y - y, ez = p.z - z, d2 = ex * ex + ey * ey + ez * ez;
+        if (d2 > near) continue;
+        const k = body.mass() * speed * HEAVY.shove * (0.25 + 0.75 * (1 - d2 / near));
+        body.applyImpulse({ x: dx * k, y: dy * k * 0.3 + 0.15 * k, z: dz * k }, true);
+      }
+    }
     const core2 = r2 * this.opts.shatter * this.opts.shatter;
+    let given = -1;
     for (const id of found) {
       const s = this.layout.stones[id];
       const ex = s.x - x, ey = s.y - y, ez = s.z - z;
       // M5: a blast reaches only 1/hard as far into hard masonry, and a ball punches through a tough floor
-      // board without bringing it down (only shells break the match keep's floors, or losing their walls).
-      if (s.tough !== undefined && s.part === "storey") continue;
-      const h = s.hard ?? 1;
+      // board without bringing it down (only shells break the match keep's floors, or losing their walls; phase 5: and a trebuchet's stone, `floors`).
+      const floor = s.tough !== undefined && s.part === "storey";
+      if (floor && !floors) continue;
+      // (Nor does a great stone fling the banner off its keep: it comes down with the floor under it, as under a shell.)
+      if (heavy && s.part === "banner") continue;
+      const h = heavy ? 1 + ((s.hard ?? 1) - 1) * HEAVY.hard : s.hard ?? 1;
       const d2 = (ex * ex + ey * ey + ez * ez) * h * h;
-      if (d2 > r2 || this.withstands(id)) continue;
+      if (d2 > r2 || (!floor && this.withstands(id))) continue;
+      if (floor) given = id;
       if (d2 <= core2 && s.part !== "banner") {
         this.shatter(id);
         continue;
@@ -753,6 +796,23 @@ export class CastleSim {
       const k = body.mass() * speed * this.opts.push * (0.25 + 0.75 * fall);
       body.applyImpulse({ x: px * k, y: py * k, z: pz * k }, true);
     }
+    // Phase 5: under two tonnes of stone a floor's boards do not go one by one: where one gives way, they all do.
+    if (given >= 0) for (const id of this.keepBoards[this.castleOf[given]]) if (!this.dynamic[id] && Math.abs(this.layout.stones[id].y - this.layout.stones[given].y) < 0.5) this.loosen(id);
+    return given >= 0;
+  }
+
+  /** Phase 5: a great stone has struck what lies loose inside a keep: the floor all of that rests on gives way, the whole of it. (Did one?) */
+  private bear(x: number, y: number, z: number): boolean {
+    const half = CASTLE_SHAPE.keepHalf - 1;
+    for (let c = 0; c < 2; c++) {
+      if (Math.abs(x - this.keepCx[c]) > half || Math.abs(z - this.keepCz[c]) > half) continue;
+      let top = -1;
+      for (const id of this.keepBoards[c]) if (!this.dynamic[id] && this.boardTop[id] < y && (top < 0 || this.boardTop[id] > this.boardTop[top])) top = id;
+      if (top < 0) continue;
+      for (const id of this.keepBoards[c]) if (!this.dynamic[id] && Math.abs(this.layout.stones[id].y - this.layout.stones[top].y) < 0.5) this.loosen(id);
+      return true;
+    }
+    return false;
   }
 
   /**

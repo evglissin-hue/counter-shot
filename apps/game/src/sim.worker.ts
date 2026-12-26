@@ -5,7 +5,7 @@
 // page sends inputs; the worker tags each with a tick, steps the sim and posts
 // what changed.
 
-import { ASHWRIGHT_EMPLACEMENTS, boxSize, buildLayout, CASTLE_SHAPE, Earn, UNMANNED, GAME_LAYOUT, KEEP_STOREYS, MID_Z, MIX_NAMES, PLOTS, REGISTER, ROUTE_NAMES, shotCost, UPGRADE_KINDS, WEAPON_KINDS, type CastleLayout, type Emplacement } from "@keepfall/content";
+import { boxSize, buildLayout, CASTLE_SHAPE, Earn, UNMANNED, GAME_LAYOUT, KEEP_STOREYS, MID_Z, MIX_NAMES, PLOTS, RANGE_EMPLACEMENTS, RANGE_GUNS, REGISTER, ROUTE_NAMES, shotCost, UPGRADE_KINDS, WEAPON_KINDS, type CastleLayout, type Emplacement } from "@keepfall/content";
 import { marchSiege } from "@keepfall/content";
 import { AiPlayer } from "@keepfall/ai";
 import { GUIDED_OPTIONS, Match, Register, siegeOptions, Team, teamOf, TUTOR_TEAM, type MatchInput, type MatchOptions, type RegisterHost } from "@keepfall/rules";
@@ -61,7 +61,7 @@ let waitingSince = 0;
 let netSentAt = 0;
 let netDirty = true;
 /**
- * 3.2: the Practice range's register (one team, its four guns: the register runs on the page's
+ * 3.2: the Practice range's register (one team, its own guns: the register runs on the page's
  * worker only, never in the pinned session) and the gun the page rides there (-1: none).
  */
 let practiceReg: Register | null = null;
@@ -178,11 +178,11 @@ function build(mode: Mode, seed: number, minions: number, setup: MatchSetup = {}
     }
   } else {
     match = null;
-    sim = new SandboxSim(R, layout, { seed, minions });
-    // 3.2: marks and salvos with the range's four guns (the page's team owns every one; the gun it rides fires its salvo shot with its own aim left alone).
+    sim = new SandboxSim(R, layout, { seed, minions, emplacements: RANGE_EMPLACEMENTS });
+    // 3.2: marks and salvos with the range's guns (the page's team owns every one; the gun it rides fires its salvo shot with its own aim left alone).
     const range = sim;
     practiceReg = new Register(
-      { world: range, emplacements: range.emplacements, owner: (id) => (id < ASHWRIGHT_EMPLACEMENTS.length ? Team.Player : -1), manned: (team) => (team === Team.Player ? practiceManned : -1), reloadScale: () => 1 },
+      { world: range, emplacements: range.emplacements, owner: (id) => (id < RANGE_GUNS ? Team.Player : -1), manned: (team) => (team === Team.Player ? practiceManned : -1), reloadScale: () => 1 },
       seed,
     );
   }
@@ -549,7 +549,7 @@ function tick(advanceMs = -1) {
   // After M5: which guns are knocked out, and for how long yet.
   const out = new Int16Array(sim.emplacements.length * 2);
   sim.mounts.report(sim.tick, out);
-  const transfer: Transferable[] = [out.buffer, frame.stones.buffer, frame.projectiles.buffer, frame.chains.buffer, frame.minions.buffer, frame.parts.buffer, frame.settled.buffer, frame.gone.buffer, frame.events.buffer, frame.ladders.buffer, frame.works.buffer, frame.plots.buffer, frame.kegs.buffer, frame.fires.buffer];
+  const transfer: Transferable[] = [out.buffer, frame.stones.buffer, frame.projectiles.buffer, frame.chains.buffer, frame.minions.buffer, frame.parts.buffer, frame.settled.buffer, frame.gone.buffer, frame.events.buffer, frame.ladders.buffer, frame.works.buffer, frame.plots.buffer, frame.kegs.buffer, frame.fires.buffer, frame.engines.buffer];
   if (frame.smoke) transfer.push(frame.smoke.buffer);
   const info = matchInfo();
   if (info) transfer.push(info.guns.buffer, info.earned.buffer, info.barracks.buffer, info.arms.buffer);
@@ -588,7 +588,7 @@ function tick(advanceMs = -1) {
       awake: sim.castle.awakeCount(),
       match: info,
       structures: !match ? structureReport(sim, sim.tick) : null,
-      reg: !match && practiceReg ? registerInfo(practiceReg, sim, sim.tick, (e) => e.id < ASHWRIGHT_EMPLACEMENTS.length) : null,
+      reg: !match && practiceReg ? registerInfo(practiceReg, sim, sim.tick, (e) => e.id < RANGE_GUNS) : null,
       bridges,
       sections,
       nav,
@@ -658,8 +658,8 @@ async function handle(msg: ToWorker) {
           // The range's register: not through a lockstep, there is none. Only the four guns the page rides are its team's.
           if (input.kind === "mark") practiceReg.makeMark(Team.Player, input.emplacement, sim.tick);
           else if (input.kind === "salvo") practiceReg.salvo(Team.Player, input.mark, input.mortar === true, sim.tick);
-          else practiceManned = input.emplacement >= 0 && input.emplacement < ASHWRIGHT_EMPLACEMENTS.length ? input.emplacement : -1;
-        } else if (sim && (input.kind === "fire" || input.kind === "minions")) sim.queue(sim.tick, input);
+          else practiceManned = input.emplacement >= 0 && input.emplacement < RANGE_GUNS ? input.emplacement : -1;
+        } else if (sim && (input.kind === "fire" || input.kind === "loose" || input.kind === "minions")) sim.queue(sim.tick, input);
         break;
       }
       case "net":

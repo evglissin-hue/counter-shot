@@ -12,6 +12,7 @@ import {
   CASTLE_SHAPE,
   DIFFICULTIES,
   DIST,
+  ENGINE_SLOT,
   type Difficulty,
   BUILDING_KINDS,
   buildLayout,
@@ -20,6 +21,8 @@ import {
   MATCH_EMPLACEMENTS,
   MID_Z,
   plotCentre,
+  RANGE_EMPLACEMENTS,
+  RANGE_GUNS,
   REGISTER,
   REMOUNT,
   ORGAN_KINDS,
@@ -40,7 +43,9 @@ import {
   type Round,
   type RouteName,
   type Stone,
+  type EngineKind,
   type WeaponKind,
+  foreOf,
 } from "@keepfall/content";
 import { organWatch } from "./organWatch";
 import { Estate } from "./estate-page";
@@ -53,10 +58,13 @@ import {
   castleHeightAt,
   clampAim,
   clearOfCastle,
+  ENGINE_HEAP,
   EVENT_STRIDE,
   EventKind,
   flightCoef,
   G,
+  leaves,
+  throwAt,
   muzzle,
   Order,
   predictPath,
@@ -145,7 +153,7 @@ import { Field, type GunToken } from "./march/field";
 import { Front, type FrontAct, type TodayPage } from "./march/front";
 import { bestLine, dateWords, dayLine, loadDays, recordDay, saveDays, shareLine, week } from "./march/today";
 import { reword, talkOf, Voice, type Line } from "./march/voice";
-import { Beats, muted, pressWords, type Fall } from "./march/beats";
+import { Beats, muted, pressWords, type BeatCtx, type Fall } from "./march/beats";
 import { Hints } from "./march/hints";
 import { BloodWatch, billText } from "./march/bloodWatch";
 import { FireWatch } from "./march/fireWatch";
@@ -153,6 +161,8 @@ import { SmokeWatch } from "./march/smokeWatch";
 import { SallyWatch } from "./march/sallyWatch";
 import { Purse, type PurseView } from "./march/purse";
 import { ChargeArc } from "./march/charge";
+import { besideEngine, engineRow, FILL_SECONDS, isEngine, layOf, scaleOf, swingNow } from "./engineSeat";
+import { SwingDial } from "./ui/swingDial";
 import { inWords, browserStore, loadMarch, nextSiege, record as recordSiege, roadOf, saveMarch, sealsWon, siegeAfter, walked, type News as MarchNews } from "./march/progress";
 import type { MoodId } from "./render/moods";
 
@@ -522,7 +532,7 @@ const helpNow = (): AimHelp => (mode === "guided" && aimHelp === "eye" ? "partia
 /** Slow motion when a followed shot lands or a ridden shell bursts (off: the physics plays in real time). */
 let slowMo = false;
 /** Shot camera per emplacement: on for the mortar (ride the shell), off for the others. */
-let shotCam: boolean[] = ASHWRIGHT_SLOTS.map((e) => e.weapon === "mortar");
+let shotCam: boolean[] = ASHWRIGHT_SLOTS.map((e) => e.weapon === "mortar" || e.weapon === "trebuchet");
 try {
   aimHelp = parseAimHelp(localStorage.getItem("keepfall.aimHelp3"));
   slowMo = localStorage.getItem("keepfall.slowmo") === "1";
@@ -782,7 +792,7 @@ function onFrame(f: FrameData) {
       // Your own gun slot (the match id less your first one), or out of range for the other side's.
       const slot = emp - BASE;
       const yours = slot >= 0 && slot < EMP.length;
-      if (e) sound.fire(e.weapon, e.x, e.y, e.z, yours && slot === current && !auto);
+      if (e) sound.fire(e.weapon, e.x, e.y, e.z, yours && slot === current && !auto && !isEngine(e.weapon));
       // A salvo: each gun's tab flashes as its gun fires.
       if (auto && yours && now < salvoWatch) flashTab(slot);
       if (!auto && yours && e) {
@@ -790,17 +800,28 @@ function onFrame(f: FrameData) {
         guide.mark(e.weapon === "longGun" ? "fire" : e.weapon === "mortar" ? "mortar" : "others");
         recording.set(id, { emp: slot, pts: [] });
         if (e.weapon === "mortar") myShells.set(id, { emp, x: e.x, y: e.y, z: e.z });
-        else openTally(id, emp, e.x, e.y, e.z, false, 6000, 9);
-        const camOnShot = shotCam[slot] && slot === current;
+        else openTally(id, emp, e.x, e.y, e.z, false, isEngine(e.weapon) ? 9000 : 6000, 9);
+        const camOnShot = shotCam[slot] && slot === current && e.weapon !== "catapult";
         if (camOnShot) {
-          if (e.weapon === "mortar") startRide(id, slot, now);
+          if (e.weapon === "mortar" || e.weapon === "trebuchet") startRide(id, slot, now);
           else follow = { id, lastX: 0, lastY: 0, lastZ: 0, vx: 0, vy: 0, vz: 0, until: 0 };
-        } else if (e.weapon !== "swivel") {
+        } else if (e.weapon !== "swivel" && e.weapon !== "catapult") {
           // The impact cam: a shot you fired by hand, when the main view is not already on it (the ride, the shot camera).
           const w = weaponOf(e);
           shotFired(id, emp, { x: e.x, z: e.z }, flightCoef(w.projectile), e.weapon === "longGun" ? spinVector(aims[slot].yaw, spin, w.spinRate) : null);
         }
       }
+    } else if (kind === EventKind.Pin) {
+      // Phase 5: an engine's pin is out: what it throws comes a moment later, with a Muzzle event of its own.
+      const e = ALL_EMP[a];
+      if (e && isEngine(e.weapon)) sound.pin(e.weapon, e.x, engineFloor(a - BASE) + 3, e.z);
+      if (c !== 1 && a - BASE === current) guide.mark("others");
+    } else if (kind === EventKind.Heap) {
+      // Phase 5: a great stone has been fetched: onto somebody's heap, or it lies in the stream (no engine), or was dug up (nowhere).
+      const yours = a >= BASE && a < BASE + SLOTS, dug = !c && !d;
+      if (!dug) sound.thud(c, renderer.groundAt(c, d), d, 0.5);
+      if (yours && !dug) heap.gave++;
+      heap.just = a < 0 ? "stream" : !yours ? (dug ? heap.just : "theirs") : dug ? "dug" : "ours";
     } else if (kind === EventKind.Explosion) {
       pacer.burst(now);
       if (ride && !ride.boomAt && Math.hypot(a - ride.sx, b - ride.sy, c - ride.sz) < 12) {
@@ -824,6 +845,12 @@ function onFrame(f: FrameData) {
       sound.explosion(a, b, c, d, timeScale);
     } else if (kind === EventKind.Landed) {
       if (a >= 0) shotLanded(a, b, c, d);
+      const landed = ALL_EMP[a >= 0 ? a : -a - 1]?.weapon;
+      if (landed === "trebuchet") {
+        // Two tonnes coming down is felt wherever you stand; riding it, the camera stops here to see what it does.
+        shake = { at: now, s: Math.max(0.1, Math.min(0.9, 1.1 - Math.hypot(b - ear.x, c - ear.y, d - ear.z) / 120)) };
+        if (ride && !ride.boomAt && a >= 0 && a === gid(ride.emp)) Object.assign(ride, { boomAt: now, bx: b, by: c, bz: d, hold: true });
+      }
       if (a >= 0 && a - BASE >= 0 && a - BASE < EMP.length) {
         landing[a - BASE] = { x: b, y: c, z: d, tick: f.tick }; // (an unmanned shot's is -(id + 1))
         noteFall(a - BASE, b, c, d);
@@ -1063,16 +1090,20 @@ function startRide(id: number, emp: number, now: number) {
   const e = EMP[emp], a = aims[emp];
   const [fx, , fz] = aimDir(a.yaw, 0);
   follow = null;
-  // Cut to a camera just behind the mortar, looking up along the barrel.
+  // Cut to a camera just behind the mortar, looking up along the barrel. (From a trebuchet's side the eye goes after the stone from where it is.)
+  const eye = e.weapon === "trebuchet" ? { x: spot.x, y: spot.y, z: spot.z } : { x: e.x - fx * 7, y: e.y + 2.5, z: e.z - fz * 7 };
   ride = {
     id, emp, started: now,
     sx: e.x, sy: e.y, sz: e.z, vx: 0, vy: 0, vz: 0, seenAt: now, alive: false, lostAt: 0,
     ix: predicted?.x ?? e.x + fx * 120, iy: predicted?.y ?? 0, iz: predicted?.z ?? e.z + fz * 120, tImpact: flightSeconds || 4,
-    ox: -fx * 7, oy: 2.5, oz: -fz * 7,
-    cx: e.x - fx * 7, cy: e.y + 2.5, cz: e.z - fz * 7,
+    ox: eye.x - e.x, oy: e.weapon === "trebuchet" ? eye.y - 22 : 2.5, oz: eye.z - e.z,
+    cx: eye.x, cy: eye.y, cz: eye.z,
     lx: predicted?.x ?? e.x + fx * 120, ly: predicted?.y ?? 0, lz: predicted?.z ?? e.z + fz * 120,
     hold: false, boomAt: 0, bx: 0, by: 0, bz: 0,
   };
+  const [what, back] = $("ride-hint").querySelectorAll("span"), stone = e.weapon === "trebuchet";
+  what.textContent = stone ? "Riding the stone" : "Riding the shell";
+  back.textContent = stone ? "back to the engine" : "back to the mortar";
   $("ride-hint").hidden = false;
 }
 
@@ -1086,7 +1117,7 @@ function endRide() {
 /** Where the ridden shell will come down, from its current state (runs every frame, cheap). */
 function refreshImpact(r: Ride) {
   if (!r.alive) return;
-  const coef = flightCoef(MORTAR.projectile);
+  const coef = flightCoef(weaponOf(EMP[r.emp]).projectile);
   const path = predictPath([r.sx, r.sy, r.sz], [r.vx, r.vy, r.vz], null, wind.x, wind.z, coef, 8, 2);
   const hit = renderer.castPath(path);
   if (!hit) return;
@@ -1098,7 +1129,8 @@ function refreshImpact(r: Ride) {
 
 function ridePose(now: number, dt: number): CameraPose | null {
   const r = ride!;
-  if ((r.boomAt && now > r.boomAt + 2900) || (!r.boomAt && !r.alive && r.lostAt && now > r.lostAt + 900) || now > r.started + 16000) {
+  // (What a great stone hits takes longer to come down than a shell takes to burst.)
+  if ((r.boomAt && now > r.boomAt + (EMP[r.emp].weapon === "trebuchet" ? 4400 : 2900)) || (!r.boomAt && !r.alive && r.lostAt && now > r.lostAt + 900) || now > r.started + 16000) {
     endRide();
     return null;
   }
@@ -1206,7 +1238,8 @@ function aimTick() {
   // Positive yaw turns left on screen (towards +X while facing +Z), so "right" is negative.
   const keyYaw = one(input.axis("KeyD", "KeyA") + input.axis("ArrowRight", "ArrowLeft"));
   let keyPitch = one(input.axis("KeyS", "KeyW") + input.axis("ArrowDown", "ArrowUp"));
-  if (e.weapon === "mortar") keyPitch = -keyPitch; // forward means farther
+  const lob = e.weapon === "mortar" || isEngine(e.weapon);
+  if (lob) keyPitch = -keyPitch; // forward means farther
   const K = w.keys;
   const top = K.rate * (fine ? w.fine : 1);
   const up = K.rate / (K.spinUp * 60), down = K.rate / (K.coast * 60);
@@ -1227,16 +1260,16 @@ function aimTick() {
       stickPitch = -ry;
       padFine = true;
     }
-    if (e.weapon === "mortar") stickPitch = -stickPitch;
+    if (lob) stickPitch = -stickPitch;
   }
   const ks = fine || padFine ? w.fine : 1;
   const dYaw = ((keyVel.yaw + one(stickYaw) * ks) * w.yawRate) / 60;
-  let dPitch = ((keyVel.pitch + one(stickPitch) * ks) * w.pitchRate) / 60;
-  if (e.weapon === "mortar" && !e.empty) {
+  let dPitch = ((keyVel.pitch + one(stickPitch) * ks) * (isEngine(e.weapon) ? WEAPONS.mortar.pitchRate : w.pitchRate)) / 60;
+  if (lob && !e.empty) {
     // After M5: up and down look farther or nearer along the bearing; the charge sets the elevation.
     lookD[current] = Math.min(LOOK_FAR, Math.max(LOOK_NEAR, lookD[current] * (1 - dPitch * 12)));
     dPitch = 0;
-    if (charging && charging.slot === current && needle >= 0) wanted[current] = { yaw: wanted[current].yaw, pitch: mortarLay(e, needle, aims[current].yaw).pitch };
+    if (e.weapon === "mortar" && charging && charging.slot === current && needle >= 0) wanted[current] = { yaw: wanted[current].yaw, pitch: mortarLay(e, needle, aims[current].yaw).pitch };
   }
   if (dYaw || dPitch) {
     guide.mark("aim");
@@ -1245,6 +1278,8 @@ function aimTick() {
     wanted[current] = clampAim({ yaw: aims[current].yaw + dYaw, pitch: aims[current].pitch + dPitch }, e, w);
   }
   const a = aims[current], t = wanted[current];
+  // (Nobody levers a trebuchet round while its arm is coming over.)
+  if (swingOf(current).on) return;
   aims[current] = stepAim(a, { dYaw: t.yaw - a.yaw, dPitch: t.pitch - a.pitch, fine: fine || padFine }, e, w);
 }
 
@@ -1260,7 +1295,7 @@ function applyMouse() {
   const k = MOUSE_RAD_PER_PX * mouseSpeed * zoomK * (fine ? 0.35 : 1);
   const t = wanted[current];
   // Mouse right turns the aim right (towards -X when facing +Z), i.e. lower yaw.
-  if (e.weapon === "mortar") {
+  if (e.weapon === "mortar" || isEngine(e.weapon)) {
     // After M5: the mortar's spotter looks farther (mouse up) or nearer along the bearing; the charge sets the range.
     lookD[current] = Math.min(LOOK_FAR, Math.max(LOOK_NEAR, lookD[current] * (1 - input.mouseY * k * 2.5)));
     wanted[current] = clampAim({ yaw: t.yaw - input.mouseX * k, pitch: t.pitch }, e, w);
@@ -1273,6 +1308,11 @@ function applyMouse() {
  * that says why. The match refuses it as well; this is the page saying so.
  */
 function powderRefused(): boolean {
+  // Phase 5: where great stones are counted, an engine can run out of them.
+  if (stonesLeft(current) === 0) {
+    showNote("Nothing to throw. What comes down on our side is ours.", 2600);
+    return true;
+  }
   if (!isMatch()) return false;
   const b = boxOf(matchInfo, gid(current));
   // (A round that takes less powder than its ordinary one may still be paid for.)
@@ -1373,7 +1413,7 @@ const knockShots: number[] = ASHWRIGHT_SLOTS.map(() => 0);
 const knocks: ({ at: number; yaw: number; pitch: number; done: number } | null)[] = ASHWRIGHT_SLOTS.map(() => null);
 function startKnock(slot: number, now: number) {
   const e = EMP[slot];
-  if (!e || e.empty) return;
+  if (!e || e.empty || isEngine(e.weapon)) return;
   // A replay of a moment or the film shows your shot again: the gun itself is not fired, so it does not jump or count.
   if (player.playing || film.active) return;
   const shot = knockShots[slot]++;
@@ -1420,7 +1460,8 @@ const lastNeedle: number[] = ASHWRIGHT_SLOTS.map(() => -1);
 let firedAt = { needle: -1, range: 0, until: 0 };
 function needleAt(now: number): number {
   if (!charging) return -1;
-  const u = (now - charging.start) / 1000 / CHARGE_SWEEP;
+  if (testHold) return testLevel;
+  const kind = EMP[charging.slot]?.weapon, u = (now - charging.start) / 1000 / (kind && isEngine(kind) ? FILL_SECONDS[kind] : CHARGE_SWEEP);
   const k = u - 2 * Math.floor(u / 2);
   return k <= 1 ? k : 2 - k;
 }
@@ -1433,6 +1474,14 @@ function releaseCharge(now: number) {
   const n = needleAt(now);
   cancelCharge();
   const e = EMP[current];
+  if (n >= 0 && canFire() && isEngine(e.weapon)) {
+    // Phase 5: the weight is in (or the rope is wound): the pin comes out.
+    const lay = layOf(e, engineFloor(current), n);
+    lastNeedle[current] = n;
+    firedAt = { needle: n, range: lay.range, until: now + 1400 };
+    fire(lay.charge, 0);
+    return;
+  }
   if (n < 0 || !canFire() || e.weapon !== "mortar") return;
   const lay = mortarLay(e, n, aims[current].yaw);
   lastNeedle[current] = n;
@@ -1527,10 +1576,41 @@ const charge = new ChargeArc($("app"));
 /** The charge drawn round the sight while the mortar is yours to fire: the needle, where you let go last time, and the range. */
 function updateCharge(now: number) {
   const e = EMP[current];
-  const show = mode !== null && view === "sight" && !ride && !follow && !e.empty && e.weapon === "mortar";
+  const engine = !e.empty && isEngine(e.weapon), at = mode !== null && view === "sight" && !ride && !follow && !e.empty;
+  const swing = engine ? swingOf(current) : null;
+  if (engine || !dial.root.hidden) updateDial(now, at && !!swing && e.weapon === "trebuchet" && (swing.on || now < letGo.until), swing);
+  const show = at && (e.weapon === "mortar" || (engine && !swing!.on && !!dial.root.hidden));
   if (!show && charge.root.hidden) return;
   const fired = now < firedAt.until;
-  charge.update({ show, n: needle >= 0 ? needle : fired ? firedAt.needle : -1, last: lastNeedle[current], text: needle >= 0 ? (helpNow() === "eye" ? "" : `${Math.round(chargeRange)} m`) : fired ? `${Math.round(firedAt.range)} m` : "", ready: !isOut(current) && rl(current) === 0, near: show ? nearestClear(e, aims[current].yaw) : 0, far: show ? rangeTable(e).range[rangeTable(e).range.length - 1] : 1 });
+  charge.update({ show, n: needle >= 0 ? needle : fired ? firedAt.needle : -1, last: lastNeedle[current], text: needle >= 0 ? (helpNow() === "eye" ? "" : `${Math.round(chargeRange)} m`) : fired ? `${Math.round(firedAt.range)} m` : engine ? stonesText(stonesLeft(current)) : "", ready: !isOut(current) && rl(current) === 0 && !(engine && stonesLeft(current) === 0), ...(!show ? { near: 0, far: 1 } : engine ? scaleOf(e, engineFloor(current)) : { near: nearestClear(e, aims[current].yaw), far: rangeTable(e).range[rangeTable(e).range.length - 1] }) });
+}
+
+/**
+ * Phase 5: a trebuchet's second press. While the arm comes over, a needle on a quarter circle points the way the stone is
+ * going; press and that is the way it flies. `letGo`: where the last one was let go (degrees), and till when it is shown.
+ */
+const dial = new SwingDial($("app"));
+let letGo = { slot: -1, way: NaN, until: 0 };
+const lastWay: number[] = ASHWRIGHT_SLOTS.map(() => NaN);
+/** What a slot's engine stands on (m): a tower's top, or the field. */
+const engineFloor = (slot: number): number => renderer.gunFloor(gid(slot));
+const swingOf = (slot: number) => swingNow(timeline.engines, engineRow(timeline.engines, timeline.engineCount, gid(slot)));
+function updateDial(now: number, show: boolean, swing: ReturnType<typeof swingOf> | null) {
+  const mine = letGo.slot === current && now < letGo.until, way = swing && swing.on ? (swing.way * 180) / Math.PI : NaN;
+  dial.update({ show, way, let: mine ? letGo.way : NaN, last: lastWay[current], text: !mine && swing?.on && hints.fresh("sling") ? `${touch ? "Tap" : "Press"} again as the stone comes over` : "" });
+}
+/** Which hint each gun's shot wears out. */
+const HINT_OF: Partial<Record<WeaponKind, string>> = { mortar: "charge", trebuchet: "fill", catapult: "wind" };
+/** The second press: let go of the sling now, the way the stone is seen to go. */
+function letGoNow(now: number) {
+  const s = swingOf(current);
+  if (!s.on || !Number.isFinite(s.way) || (letGo.slot === current && now < letGo.until)) return;
+  send({ t: "input", input: { kind: "loose", emplacement: gid(current), at: s.way } });
+  letGo = { slot: current, way: (s.way * 180) / Math.PI, until: now + 1500 };
+  lastWay[current] = letGo.way;
+  hints.use("sling");
+  sound.slip();
+  if (touch) navigator.vibrate?.(24);
 }
 
 /** Every gun for the minimap: world x, z and its mark (armed, the one you ride, knocked out, an empty slot). */
@@ -1751,7 +1831,7 @@ function sendAim(now: number) {
 /** Test hook (the screenshot tools): a fixed camera, eye and target, instead of the player's view. */
 let testCamera: { x: number; y: number; z: number; tx: number; ty: number; tz: number; fov: number } | null = null;
 /** Test hook: a mortar's charge held without a key (the screenshot tools). */
-let testHold = false;
+let testHold = false, testLevel = 0;
 
 function cameraPose(now: number, dt: number): CameraPose {
   if (testCamera) return { mode: "free", ...testCamera };
@@ -1768,6 +1848,7 @@ function cameraPose(now: number, dt: number): CameraPose {
   if (view === "overview") return { mode: "overview" as const };
   const e = EMP[current], a = aims[current];
   if (e.weapon === "mortar") return mortarPose(dt);
+  if (isEngine(e.weapon) && !e.empty) return enginePose(dt);
   const [dx, dy, dz] = aimDir(a.yaw, a.pitch);
   return { mode: "sight" as const, x: e.x - dx * EYE.back, y: e.y + EYE.up - dy * EYE.back, z: e.z - dz * EYE.back, yaw: a.yaw, pitch: a.pitch - sightOf(weaponOf(e), e.barrel).down, fov: fov[current] };
 }
@@ -1815,6 +1896,19 @@ function mortarPose(dt: number): CameraPose {
   return { mode: "free", x: spot.x, y: spot.y, z: spot.z, tx: spot.tx, ty: spot.ty + 0.5, tz: spot.tz, fov: fov[current] };
 }
 
+/** Phase 5: beside an engine: behind it and to one side, looking along its bearing as far out as you look; as the arm comes over, a step back and a look up. */
+let lookUp = 0;
+function enginePose(dt: number): CameraPose {
+  const e = EMP[current], a = aims[current];
+  const [fx, , fz] = aimDir(a.yaw, 0), D = lookD[current], s = swingOf(current);
+  lookUp += ((s.on ? 1 : 0) - lookUp) * (1 - Math.exp(-dt * (s.on ? 3 : 1.6)));
+  const p = besideEngine(e, a.yaw, engineFloor(current), D, renderer.groundAt(e.x + fx * D, e.z + fz * D), lookUp);
+  if (!spot.primed) Object.assign(spot, p, { primed: true });
+  const k = 1 - Math.exp(-dt * 7);
+  for (const c of ["x", "y", "z", "tx", "ty", "tz"] as const) spot[c] += (p[c] - spot[c]) * k;
+  return { mode: "free", x: spot.x, y: spot.y, z: spot.z, tx: spot.tx, ty: spot.ty, tz: spot.tz, fov: fov[current] + (62 - fov[current]) * lookUp, seat: true };
+}
+
 /** Seconds of flight to a hit on a path sampled every 2 ticks. */
 function pathTime(path: Float32Array, hit: PathHit): number {
   const i = hit.index;
@@ -1856,11 +1950,16 @@ function updateAimHelp() {
   if (!showing) {
     renderer.setMortarAim(null, null, 0, true);
     renderer.setAimArc(null);
+    renderer.setReach(null);
+  } else if (isEngine(e.weapon)) {
+    engineHelp(e, w, a);
   } else if (e.weapon === "mortar") {
+    renderer.setReach(null);
     // After M5: the mortar's own marks (the bearing, the charge ring); the last landing below as for any gun.
     mortarHelp(e, w, a);
   } else {
     renderer.setMortarAim(null, null, 0, true);
+    renderer.setReach(null);
     const m = muzzle(e, a.yaw, a.pitch);
     const d = aimDir(a.yaw, a.pitch);
     const sv = e.weapon === "longGun" ? spinVector(a.yaw, spin, w.spinRate) : null;
@@ -1908,6 +2007,33 @@ function updateAimHelp() {
     if (guns && !riding && guns.length >= (i + 1) * 2) renderer.setWeaponPose(i, guns[i * 2], guns[i * 2 + 1], false);
     else if (yours) renderer.setWeaponPose(i, aims[slot].yaw, aims[slot].pitch, slot === current);
   }
+}
+
+/**
+ * Phase 5: an engine's marks. The bearing along the ground, and across it a line where what is in the box throws, if it is let
+ * go well: it runs out over the field, up the walls and over them as the box fills, and stays while the arm comes over. (The
+ * owner found the sketch, which had neither, hard to aim. The wind and the moment are still the gunner's, and with a catapult
+ * where the men will be by the time it comes down.)
+ */
+function engineHelp(e: Emplacement, w: ReturnType<typeof weaponOf>, a: AimState) {
+  const [fx, , fz] = aimDir(a.yaw, 0), floor = engineFloor(current), S = scaleOf(e, floor);
+  renderer.setMortarAim({ x: e.x, z: e.z, dx: fx, dz: fz, near: Math.max(8, S.near * 0.5), far: S.far }, null, 0, true);
+  const live = !!charging && charging.slot === current && needle >= 0, swinging = swingOf(current).on;
+  const n = live ? needle : lastNeedle[current] >= 0 ? lastNeedle[current] : 0.5, lay = layOf(e, floor, n);
+  if (live) chargeRange = lay.range;
+  const line = live || swinging;
+  renderer.setReach(line ? { x: e.x, z: e.z, dx: fx, dz: fz, far: lay.range } : null);
+  // The flight, for the camera that rides the stone and the easy aim help.
+  const l = leaves(e.weapon as EngineKind, lay.charge), from: [number, number, number] = [e.x + fx * (l.z + foreOf(e.weapon as EngineKind)), floor + l.y, e.z + fz * (l.z + foreOf(e.weapon as EngineKind))];
+  const easy = aimHelp === "full", coef = flightCoef(w.projectile);
+  let path = predictPath(from, [fx * l.vz, l.vy, fz * l.vz], null, easy ? wind.x : 0, easy ? wind.z : 0, coef, 12, 2);
+  const hit = renderer.castPath(path);
+  if (hit) path = cutPath(path, hit);
+  const c = path.length;
+  predicted = hit ? { x: hit.x, y: hit.y, z: hit.z } : { x: path[c - 3], y: path[c - 2], z: path[c - 1] };
+  flightSeconds = hit ? pathTime(path, hit) : 5;
+  if (easy) aimHit = hit;
+  renderer.setAimArc(easy && (live || swinging) ? path : null);
 }
 
 /**
@@ -2133,6 +2259,8 @@ function gunKnockedOut(emp: number, cause: number, shot: number) {
   if (!e) return;
   sound.woodHit(e.x, e.y, e.z, 1);
   sound.impact(e.x, e.y, e.z, cause === 1 ? 0.9 : 0.6);
+  // (An engine goes over: the crash of it comes when it is on the ground.)
+  if (isEngine(e.weapon)) setTimeout(() => (sound.woodHit(e.x, 1, e.z, 1), sound.thud(e.x, 1, e.z, 1)), 640 / timeScale);
   renderer.setGunOut(emp, true, cause === 1);
   const slot = emp - BASE;
   const name = WEAPONS[e.weapon].name.toLowerCase();
@@ -2669,7 +2797,7 @@ function updateHud(force = false) {
   hud.minions.textContent = isMatch() ? "" : `${stats.down} down, ${stats.standing} standing`;
   hud.perf.textContent = `step ${stats.stepMs.toFixed(1)} ms (peak ${stats.stepPeak.toFixed(1)}), ${stats.awake} moving, tick ${lastFrameTick}, frame ${pacer.frameMs.toFixed(1)} ms, resolution ${Math.round(SCALES[pacer.scaleIdx] * 100)}%`;
   // (The mortar has no cross: its marks are the meter's and the bearing's. What the spotter reads off stands in the same place.)
-  hud.reticle.hidden = view !== "sight" || !!ride || !!follow || (e.weapon === "mortar" && !spotterReads);
+  hud.reticle.hidden = view !== "sight" || !!ride || !!follow || ((e.weapon === "mortar" || isEngine(e.weapon)) && !spotterReads);
   setReticleClass(e.weapon);
 }
 
@@ -2685,7 +2813,7 @@ function updateSight(shownFov: number) {
   else if (now - spotterAt > 220) {
     spotterAt = now;
     let d = 0;
-    if (e.weapon === "mortar") d = lookD[current];
+    if (e.weapon === "mortar" || isEngine(e.weapon)) d = lookD[current];
     else {
       const r = canvas.getBoundingClientRect(), p = renderer.pick(r.left + r.width / 2, r.top + r.height / 2);
       if (p) d = Math.hypot(p.x - e.x, p.z - e.z);
@@ -2698,7 +2826,7 @@ function updateSight(shownFov: number) {
 /** Where the wanted aim is on screen, relative to the barrel, for the lead marker. */
 function placeWanted() {
   const a = aims[current], t = wanted[current];
-  if (view !== "sight" || follow || ride || EMP[current].weapon === "mortar" || (Math.abs(a.yaw - t.yaw) < 0.002 && Math.abs(a.pitch - t.pitch) < 0.002)) {
+  if (view !== "sight" || follow || ride || EMP[current].weapon === "mortar" || isEngine(EMP[current].weapon) || (Math.abs(a.yaw - t.yaw) < 0.002 && Math.abs(a.pitch - t.pitch) < 0.002)) {
     hud.want.hidden = true;
     return;
   }
@@ -2857,7 +2985,8 @@ function startMode(m: Mode, net?: OnlineStart, replay?: ReplayFile, siegeId?: st
   }
   // M3: a match starts with its emplacements as built (empty slots empty); your guns are your castle's eight.
   const built = siege ? siegeOptions(siege.rules, seed, layout) : m === "watch" && replay ? replay.setup.opts : null;
-  MATCH_EMPLACEMENTS.forEach((e, i) => Object.assign(ALL_EMP[i], e, { upgrade: undefined, empty: undefined }, built?.emplacements?.[i] ?? {}));
+  // (The range is as it is. A match says which of its places are empty as soon as it runs.)
+  (m === "practice" ? RANGE_EMPLACEMENTS : MATCH_EMPLACEMENTS).forEach((e, i) => Object.assign(ALL_EMP[i], e, { upgrade: undefined, empty: m === "practice" ? e.empty : undefined }, built?.emplacements?.[i] ?? {}));
   begun = { ruin: built?.ruin ?? [], galleries: built?.galleries ?? [false, false] };
   masonryAtStart();
   rounds.fill(0);
@@ -2868,7 +2997,7 @@ function startMode(m: Mode, net?: OnlineStart, replay?: ReplayFile, siegeId?: st
   sallies.reset();
   purse.reset(!siege || siege.rules.barracks[ME] ? "men" : "guns");
   purseTick = -1;
-  EMP = match ? ALL_EMP.slice(BASE, BASE + SLOTS) : ASHWRIGHT_EMPLACEMENTS;
+  EMP = match ? ALL_EMP.slice(BASE, BASE + SLOTS) : ALL_EMP.slice(0, RANGE_GUNS);
   if (siege) current = siege.ride;
   if (current >= EMP.length || EMP[current].empty) current = 0;
   aims.forEach((_, i) => {
@@ -4221,7 +4350,7 @@ function countKeyUses(p: ReturnType<typeof input.read>, blocked: boolean, salvo:
   if (sight && p.fire && !estate.wheelOpen) keyHints.use("fire");
   if (p.fire || p.weapon >= 0 || p.next || p.prev || p.overview || input.mouseX || input.mouseY) actedAt = clock();
   if (sight && p.fire && !estate.wheelOpen && rl(current) === 0) {
-    hints.use(EMP[current]?.weapon === "mortar" ? "charge" : "fire");
+    hints.use(HINT_OF[EMP[current]?.weapon ?? "longGun"] ?? "fire");
     if (input.clickRefused) hints.use("nomouse");
   }
   if (p.weapon >= 0 || p.next || p.prev) hints.use("guns");
@@ -5063,8 +5192,11 @@ function frame(wall: number) {
     cancelCharge();
   } else if (view !== "sight" || estate.wheelOpen || blocked) {
     cancelCharge();
-  } else if (EMP[current].weapon === "mortar" && !EMP[current].empty) {
-    // The mortar: the press starts the charge, letting go fires it (a knocked-out one says when it is back).
+  } else if (p.fire && swingOf(current).on) {
+    // Phase 5: the arm is coming over: this press is for the sling.
+    letGoNow(now);
+  } else if ((EMP[current].weapon === "mortar" || isEngine(EMP[current].weapon)) && !EMP[current].empty) {
+    // The mortar: the press starts the charge, letting go fires it (a knocked-out one says when it is back). An engine's box fills the same way.
     if (p.fire && !charging) {
       if (canFire()) {
         if (!powderRefused()) charging = { start: now, slot: current, ticks: 0 };
@@ -5076,7 +5208,8 @@ function frame(wall: number) {
       const k = Math.floor(((now - charging.start) / 1000) * 9);
       if (k > charging.ticks) {
         charging.ticks = k;
-        sound.chargeTick(needle);
+        if (isEngine(EMP[current].weapon)) sound.load(EMP[current].weapon as EngineKind, needle);
+        else sound.chargeTick(needle);
       }
       if ((!input.fireHeld() && !testHold) || !canFire()) releaseCharge(now);
     }
@@ -5100,6 +5233,7 @@ function frame(wall: number) {
   timeline.interpolate();
   renderer.setProjectiles(timeline.proj, timeline.projCount, timeline.chains, timeline.chainCount);
   if (timeline.stoneCount) renderer.setStones(timeline.stones, timeline.stoneCount);
+  if (timeline.engineCount) renderer.setEngines(timeline.engines, timeline.engineCount, gid(current), charging && isEngine(EMP[current].weapon) ? needle : -1);
   if (follow) {
     const i = timeline.find(follow.id);
     if (i >= 0) {
@@ -5117,7 +5251,7 @@ function frame(wall: number) {
   applyShake(pose, now);
   renderer.setCamera(pose);
   // L1.6: the sight, and the mortar's spotter, are a telescope when zoomed well in (not in a test camera; replays and photo mode never reach here).
-  renderer.setGlass(!testCamera && (pose.mode === "sight" || (pose.mode === "free" && !ride && EMP[current].weapon === "mortar")) ? glassFromFov(shownFov, w.fov[0], w.fov[1]) : 0);
+  renderer.setGlass(!testCamera && (pose.mode === "sight" || (pose.mode === "free" && !ride && (EMP[current].weapon === "mortar" || (isEngine(EMP[current].weapon) && lookUp < 0.2)))) ? glassFromFov(shownFov, w.fov[0], w.fov[1]) : 0);
   {
     // Nobody's shot is yours on a page: no inset over the plate.
     if (mode === "show" || front.page) closeImpactCam();
@@ -5336,7 +5470,8 @@ function dress(m: Mode, replay?: ReplayFile) {
   renderer.setCovered(0, 0);
   volleyWait = volleyOn = 0;
   falls = skips = 0;
-  fall = null;
+  fall = heap.just = null;
+  heap.gave = 0;
   voice.clear();
 }
 
@@ -5547,7 +5682,15 @@ const LOST_TIPS: Record<string, string> = {
   ninepins: "Aim at the road in front of them, not at them. The ball comes up off the ground and goes the length of the file.",
   meadow: "One shell hides one company for half a minute. Lay the next before the last has thinned, a little to windward.",
   ember: "Water first. A fire nobody fights takes the whole yard, and the magazine with it.",
+  bucket: "Meet them on the bridges. Once they are under your wall a bucket cannot reach them.",
+  stones: "Her engine is nearer than her keep, and one good stone puts it on its side for half a minute.",
 };
+/** What the sergeant has to say at the end of each road, once it is walked. */
+const ROAD_ENDS = [
+  "It has not rained since. There is another road, captain, and everything on it is dry.",
+  "And that was the last of the powder. There is one more road. They say you walk it with a rope and a barn door.",
+  "I shall have to write to my grandmother.",
+];
 function endPage() {
   const info = matchInfo;
   if (!info?.result) return;
@@ -5600,12 +5743,22 @@ function copyShare() {
   else byHand();
 }
 
+/** The last page of a road's last castle: what it came to, and what is left. */
+function roadEnd(road: number): string {
+  if (ROADS.every((_, k) => walked(march, k))) return `${sealsWon(march)} of ${EVERY_SIEGE.length * 3} seals, and ${inWords(EVERY_SIEGE.length)} castles down. ${sealsWon(march) === EVERY_SIEGE.length * 3 ? "There is nobody left to fight, captain. I will put the kettle on." : "The ones you missed are still back along the road."}`;
+  const all = ROADS[road].length, so = `${sealsWon(march, road)} of ${all * 3} seals, and ${inWords(all)} castles down.`;
+  // (Somebody who rode ahead has a road behind him still.)
+  return ROADS.some((_, k) => k < road && !walked(march, k)) ? `${so} There is a road behind you still, captain, for when you have a year to spare.` : `${so} ${ROAD_ENDS[road] ?? ""}`.trim();
+}
+
 function endCard(info: MatchInfo, r: NonNullable<MatchInfo["result"]>, won: boolean, draw: boolean, day: number | null) {
   const rec = siege && day === null ? march[siege.id] : undefined;
   const best = rec?.best ?? 0;
   // The last castle of a road ends it.
   const road = siege && day === null ? roadOf(siege.id) : -1;
   const last = road >= 0 && siege!.id === ROADS[road][ROADS[road].length - 1].id;
+  // The next road not walked yet, or one left behind.
+  const left = ROADS.map((_, k) => k).filter((k) => !walked(march, k)), ahead = left.find((k) => k > road) ?? left[0] ?? -1;
   const now = day !== null && siege ? todayPage(day) : null;
   shareText = now && won && siege && day !== null ? shareLine(siege, day, { won, shots: info.shots[ME], ticks: r.tick, tries: 1, seals: [false, false, false] }) : "";
   cover();
@@ -5626,8 +5779,8 @@ function endCard(info: MatchInfo, r: NonNullable<MatchInfo["result"]>, won: bool
     // (Without the keys in brackets where there is no keyboard.)
     tip: siege ? (won ? "" : LOST_TIPS[siege.id] ?? "") : ($("end-tip").textContent ?? "").replace(touch ? / \([A-Z][^)]*\)/g : /$^/, ""),
     onward: !!siege && !now && won && !last,
-    last: !last || !won ? "" : road === 0 ? `${sealsWon(march, 0)} of ${ROADS[0].length * 3} seals, and ${inWords(ROADS[0].length)} castles down. ${walked(march, 1) ? "" : "It has not rained since. There is another road, captain, and everything on it is dry."}`.trim() : !walked(march, 0) ? `${sealsWon(march, 1)} of ${ROADS[1].length * 3} seals, and ${inWords(ROADS[1].length)} castles down. The first road is still there, captain, for when you have a year to spare.` : `${sealsWon(march)} of ${EVERY_SIEGE.length * 3} seals, and ${inWords(EVERY_SIEGE.length)} castles down. ${sealsWon(march) === EVERY_SIEGE.length * 3 ? "There is nobody left to fight, captain. I will put the kettle on." : "The ones you missed are still back along the road."}`,
-    more: last && !walked(march, 1 - road) ? (road === 0 ? "The next road" : "The first road") : "",
+    last: !last || !won ? "" : roadEnd(road),
+    more: last && ahead >= 0 ? (ahead > road ? "The next road" : "The road you left") : "",
     today: now ? { ...now, share: shareText } : null,
     replay: recorder.lastClip() !== null && mode !== "online",
     film: recorder.reel.length > 1 && mode !== "online",
@@ -5673,6 +5826,14 @@ function platePose(): CameraPose {
 let skips = 0;
 /** Where your last shot fell against what the siege is after, for the sergeant to call. */
 let fall: Fall | null = null;
+/** Phase 5: the great stones, where they are counted (BeatCtx.heap). */
+const heap: { gave: number; just: NonNullable<BeatCtx["heap"]>["just"] } = { gave: 0, just: null };
+const stonesText = (n: number): string => (n < 0 ? "" : n === 0 ? "No stones" : n === 1 ? "One stone" : `${n} stones`);
+/** How many lie beside your engine (-1: nobody counts them, or you have none). */
+const stonesLeft = (slot: number): number => {
+  const o = engineRow(timeline.engines, timeline.engineCount, gid(slot));
+  return o < 0 ? -1 : timeline.engines[o + ENGINE_HEAP];
+};
 let falls = 0;
 function noteFall(slot: number, x: number, y: number, z: number) {
   const e = EMP[slot];
@@ -5701,7 +5862,8 @@ function noteFall(slot: number, x: number, y: number, z: number) {
   } else return;
   const dx = tx - e.x, dz = tz - e.z, d = Math.hypot(dx, dz) || 1;
   const ox = x - tx, oz = z - tz;
-  fall = { weapon: e.weapon, over: (ox * dx + oz * dz) / d, right: (ox * -dz + oz * dx) / d, y, n: falls };
+  fall = { weapon: e.weapon, over: (ox * dx + oz * dz) / d, right: (ox * -dz + oz * dx) / d, y, n: falls, let: e.weapon === "trebuchet" ? (letGo.slot === slot ? letGo.way : NaN) : undefined };
+  letGo.slot = -1;
 }
 
 /** 3.7: the middle of the nearest thing a siege of burning is after: a bay of their gallery, or one of the buildings in their yard. */
@@ -5840,9 +6002,10 @@ function triggerWord(): { word: string; ready: boolean } {
   const e = EMP[current];
   if (!e || e.empty) return { word: purseOn() ? "" : "Buy", ready: true };
   if (isOut(current)) return { word: "Out", ready: false };
+  if (swingOf(current).on) return { word: letGo.slot === current && performance.now() < letGo.until ? "" : "Let go!", ready: true };
   const left = rl(current);
   if (left > 0) return { word: String(Math.ceil(left / 60)), ready: false };
-  return { word: e.weapon === "mortar" ? (charging ? "Let go" : "Hold") : "Fire", ready: true };
+  return { word: e.weapon === "mortar" || isEngine(e.weapon) ? (charging ? "Let go" : "Hold") : "Fire", ready: true };
 }
 
 const TOKEN_STATE: Record<TabClass, GunToken["state"]> = { emptyslot: "empty", out: "out", nocrew: "nocrew", dry: "dry", loading: "loading", loaded: "ready" };
@@ -5904,10 +6067,11 @@ function stageFrame(now: number, _dt: number, blocked: boolean) {
     }
     const t = (clock() - tookAt) / 1000;
     if (info && !info.result) {
-      const due = beats.due({ t, idle: (clock() - actedAt) / 1000, shots: info.shots[ME], info, me: ME, foe: FOE, gun: e && !e.empty ? e.weapon : null, view, fall, keepHolds: info.structures?.[FOE * 5]?.holds ?? 1, skipped: skips, hand: !purseOn() });
+      const due = beats.due({ t, idle: (clock() - actedAt) / 1000, shots: info.shots[ME], info, me: ME, foe: FOE, gun: e && !e.empty ? e.weapon : null, view, fall, keepHolds: info.structures?.[FOE * 5]?.holds ?? 1, skipped: skips, hand: !purseOn(), heap: siege?.rules.stones ? { mine: stonesLeft(ENGINE_SLOT), gave: heap.gave, just: heap.just } : undefined });
       for (const b of due) voice.say(pressWords(b.text, touch), b.o);
     }
     fall = null;
+    heap.just = null;
   }
   const line = voice.tick();
   if (line && line !== lastLine) steward.aloud(line.text);
@@ -5948,7 +6112,8 @@ function stageFrame(now: number, _dt: number, blocked: boolean) {
     purse: info && purseOn() ? { lines: purse.lines(sendsMen()), line: purse.line, next: purse.next?.what ?? "", cost: purse.next?.cost ?? 0, share: purse.share(info.gold[ME]) } : null,
     volley: !sh.volley || !r || looking ? "none" : r.salvoReady > 0 ? r.salvoReady / 60 : canVolley || r.marks.length > 0 ? "ready" : "none",
     line,
-    hint: on && ready && (atGun || view === "overview") && line?.text.includes("Tab") !== true ? hints.next({ t, view, locked: input.locked || performance.now() - Math.max(unlockedAt, askedAt) < 900 || t < 0.9, keys: performance.now() - keyAimAt < 30000, noMouse: input.clickRefused, touch, pad: input.usedPad, gun: e && !e.empty && !isOut(current) ? e.weapon : null, loaded: rl(current) === 0, shots: info?.shots[ME] ?? falls, guns: EMP.filter((g) => !g.empty).length, shows: sh, round: hasRound(current) && rounds[current] === 0, canVolley, gold: info?.gold[ME] ?? 0, building: estate.wheelOpen, purse: purseOn(), tableDue: siege?.id !== "gate" || wordDue }) : null,
+    // (While you ride a shell or a stone the row says how to get back.)
+    hint: on && ready && !ride && (atGun || view === "overview") && line?.text.includes("Tab") !== true ? hints.next({ t, view, locked: input.locked || performance.now() - Math.max(unlockedAt, askedAt) < 900 || t < 0.9, keys: performance.now() - keyAimAt < 30000, noMouse: input.clickRefused, touch, pad: input.usedPad, gun: e && !e.empty && !isOut(current) ? e.weapon : null, loaded: rl(current) === 0, shots: info?.shots[ME] ?? falls, guns: EMP.filter((g) => !g.empty).length, shows: sh, round: hasRound(current) && rounds[current] === 0, canVolley, gold: info?.gold[ME] ?? 0, building: estate.wheelOpen, purse: purseOn(), tableDue: siege?.id !== "gate" || wordDue }) : null,
     seals: st ? st.honours : null,
     sealText: dressed?.honours ?? null,
     sealHeld: dressed?.rules.honours.map(honourHeld) ?? null,
@@ -6428,6 +6593,14 @@ if (hashMode) {
     return EMP.map((_, i) => ({ has: hasRound(i), now: roundNow(i) }));
   },
   aimAtPoint(emp: number, x: number, y: number, z: number) {
+    if (isEngine(EMP[emp].weapon)) {
+      // Phase 5: an engine is turned to it; the charge that throws that far is given back.
+      const lay = throwAt(EMP[emp], engineFloor(emp), x, y, z);
+      if (!lay) return false;
+      aims[emp] = { yaw: lay.yaw, pitch: 0 };
+      wanted[emp] = { ...aims[emp] };
+      return { charge: lay.charge };
+    }
     const sol = solveAim(EMP[emp], x, y, z);
     if (!sol) return false;
     knocks[emp] = null;
@@ -6448,8 +6621,18 @@ if (hashMode) {
       return;
     }
     testHold = true;
+    testLevel = level;
     charging = { start: now - level * CHARGE_SWEEP * 1000, slot: current, ticks: 0 };
     needle = level;
+  },
+  /** Phase 5: the second press of a trebuchet, as its stone goes now or (degrees above the level) as given. */
+  letGo(deg?: number) {
+    if (deg === undefined) return letGoNow(clock());
+    send({ t: "input", input: { kind: "loose", emplacement: gid(current), at: (deg * Math.PI) / 180 } });
+  },
+  /** ... and how it swings now. */
+  get swing() {
+    return swingOf(current);
   },
   get chargeRange() {
     return chargeRange;

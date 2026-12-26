@@ -1,6 +1,6 @@
 # Keepfall (working title)
 
-A physics-heavy 3D castle game for the browser. You aim siege guns in first person at castles of real masonry: down two roads of short sieges, at a new castle every day, or in a full match against an AI or a friend with gold, buildings, repairs and three roads full of men.
+A physics-heavy 3D castle game for the browser. You aim siege guns in first person at castles of real masonry: down three roads of short sieges, at a new castle every day, or in a full match against an AI or a friend with gold, buildings, repairs and three roads full of men.
 
 ![The title page: the valley drawn as an engraving behind the words](docs/img/title.jpg)
 
@@ -16,7 +16,7 @@ Keepfall is a working title; the repo keeps the name counter-shot until the fina
 
 ## What is in it
 
-- **The march:** thirteen sieges down two roads, each with its own lord, light, order and three seals to earn. Each teaches one thing, so the first road is also the way in.
+- **The march:** sixteen sieges down three roads, each with its own lord, light, order and three seals to earn. Each teaches one thing, so the first road is also the way in.
 - **Fire:** hot shot and fire shells light timber, the wind carries it along a wall and across a yard, gates burn open, floors char and fall, masons run with buckets. And a cannonball laid low skips along the road through a file of men.
 - **Smoke:** it hangs over the field, drifts with the wind and hides men from the guns, yours and theirs. The mortar has a shell that makes a wall of it, and the enemy covers his own waves with it.
 - **Today's siege:** one a day, drawn from the date and the same for everybody; the fewest shots win.
@@ -25,6 +25,7 @@ Keepfall is a working title; the repo keeps the name counter-shot until the fina
 - **A painted valley:** leaves, turf, clouds and smoke drawn as strokes, castles with ivy and their lords' arms on the walls, in eight lights from first light to deep winter; all of it made by code at load, without an image file.
 - **Pictures and films:** stop a battle and take a picture from anywhere in the valley, painted, engraved or hand coloured, saved as a plate from the game's own book; a battle's best moments come as a film, and any battle saves as a replay.
 - **Siege guns you lay by eye:** long gun, mortar, chain shot and swivel gun. No line in the air: round shot falls, the wind pushes it, the sight has a mark for each distance, and how far off the thing is you judge. Miss, look where it fell, correct. (The line is in the settings for whoever wants it.)
+- **Engines that throw:** a trebuchet and a catapult made of an arm, a rope and a box of stones in the physics engine, not of numbers. Fill the box, pull the pin, and let go of the sling yourself as the stone comes over. What the other side throws at you lands in your yard, and you may throw it back.
 - **Blood:** a cannonball takes off what it goes through, by physics, and the painted valley keeps the stains for the rest of the battle. A setting turns it down or off.
 - **A castle that runs on three words:** men, guns or walls. You say which, and Sergeant Tallow spends the gold on it: barracks, guns, mills, masons, repairs. Orders for the waves (advance, hold or push, down the left, centre or right road) stay with you, and whoever would rather buy everything by hand can, in the settings.
 - **A deterministic simulation:** the same match gives the same result in Node and in the browser, bit for bit. That is what makes lockstep play, replays and AI against AI test matches possible.
@@ -37,7 +38,7 @@ npm install
 npm run game:dev   # then open the address it prints
 ```
 
-The game is made for laptops (keyboard and mouse); it can be played on a phone too (drag to aim). Add `#siege=toll` (or `ford`, `powder`, `gate`, `brothers`, `winter`, `quoin`, `keepfall`, `timber`, `ninepins`, `chandler`, `meadow`, `ember`), `#practice`, `#versus` or `#versus=warlord` to the address to skip the menu; `#net=local` plays a friend between two tabs, `#touch` shows a phone's controls, `#webgl` and `#low` force the renderer and the quality.
+The game is made for laptops (keyboard and mouse); it can be played on a phone too (drag to aim). Add `#siege=toll` (or `ford`, `powder`, `gate`, `brothers`, `winter`, `quoin`, `keepfall`, `timber`, `ninepins`, `chandler`, `meadow`, `ember`, `patience`, `bucket`, `stones`), `#practice`, `#versus` or `#versus=warlord` to the address to skip the menu; `#net=local` plays a friend between two tabs, `#touch` shows a phone's controls, `#webgl` and `#low` force the renderer and the quality.
 
 ## How it is built
 

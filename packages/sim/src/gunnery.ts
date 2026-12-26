@@ -5,7 +5,7 @@
 // bisection. It ignores the wind: part of why an unmanned gun is less
 // accurate than a gunner. Deterministic arithmetic only.
 
-import { CASTLE_SHAPE, DIST, weaponOf, type Emplacement, type WeaponDef } from "@keepfall/content";
+import { CASTLE_SHAPE, DIST, isEngine, weaponOf, type Emplacement, type WeaponDef } from "@keepfall/content";
 import { DPI, dsqrt } from "@keepfall/core";
 import { aimDir, muzzle } from "./aim";
 import { G } from "./ballistics";
@@ -49,6 +49,8 @@ export function yawTowards(e: Emplacement, x: number, z: number): number | null 
 export function solveAim(e: Emplacement, x: number, y: number, z: number): AimSolution | null {
   // The gun as it is armed: an upgrade that changes its speed changes its aim.
   const w = weaponOf(e);
+  // (An engine is not laid like a gun: throwAt, throws.ts.)
+  if (isEngine(e.weapon)) return null;
   const yaw = yawTowards(e, x, z);
   if (yaw === null) return null;
   const dx = x - e.x, dz = z - e.z;

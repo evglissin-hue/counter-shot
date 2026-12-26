@@ -483,10 +483,10 @@ export class Army {
   spawnGarrison(team: 0 | 1, count: number, atPosts: boolean): number {
     if (this.garrisonWave[team] < 0) this.garrisonWave[team] = this.newWave(team, 1, true);
     const wave = this.garrisonWave[team];
-    const taken = new Uint8Array(GARRISON.size);
+    const taken = new Uint8Array(GARRISON.posts.length);
     for (const m of this.minions.list) if (m.wave === wave && m.state === MinionState.Upright && m.post >= 0) taken[m.post] = 1;
     let n = 0;
-    for (let k = 0; k < GARRISON.size && n < count; k++) {
+    for (let k = 0; k < GARRISON.posts.length && n < count; k++) {
       if (taken[k]) continue;
       const p = garrisonPost(team, k);
       const G = GARRISON.muster;

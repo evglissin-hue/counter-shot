@@ -6,7 +6,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import RD from "@dimforge/rapier3d-deterministic-compat";
-import { buildLayout, GAME_LAYOUT, TUTOR } from "@keepfall/content";
+import { buildLayout, GAME_LAYOUT, SLOTS_PER_CASTLE, TUTOR } from "@keepfall/content";
 import { Order, PlotState, type Rapier } from "@keepfall/sim";
 import { GUIDED_OPTIONS, Match, Team, TUTOR_TEAM, type MatchInput } from "@keepfall/rules";
 import { AiPlayer, GUIDED_MATCH_HASH, runGuidedMatch } from "@keepfall/ai";
@@ -41,7 +41,7 @@ function guided(seed = 31) {
   return { m, ai, sent, stageAt, play };
 }
 
-const tutorEmps = (m: Match, weapon?: string) => m.emplacements.filter((e) => e.id >= 8 && e.id < 16 && (!weapon || e.weapon === weapon)).map((e) => e.id);
+const tutorEmps = (m: Match, weapon?: string) => m.emplacements.filter((e) => e.id >= SLOTS_PER_CASTLE && e.id < 2 * SLOTS_PER_CASTLE && (!weapon || e.weapon === weapon)).map((e) => e.id);
 
 test("an idle player: the tutor sleeps to 4:00, then stirs and raises its barracks; its keep is never repaired", () => {
   const { m, ai, sent, play } = guided();

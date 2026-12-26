@@ -37,6 +37,7 @@ export function siegeOptions(rules: SiegeRules, seed: number, layout: CastleLayo
     rain: rules.rain === undefined ? undefined : rules.rain * 60,
     sound: rules.sound,
     keen: rules.keen ?? [1, 1],
+    stones: rules.stones,
     siege: rules,
   };
 }
@@ -72,7 +73,7 @@ export class Siege {
   /** Enemy guns that have been knocked out at least once, by slot. */
   readonly silenced = new Uint8Array(SLOTS_PER_CASTLE);
   /** Shots you fired by hand with each kind of gun. */
-  readonly fired: Record<WeaponKind, number> = { longGun: 0, mortar: 0, chainShot: 0, swivel: 0 };
+  readonly fired: Record<WeaponKind, number> = { longGun: 0, mortar: 0, chainShot: 0, swivel: 0, trebuchet: 0, catapult: 0 };
   /** Volleys you ordered that found a mark to fire at. */
   volleys = 0;
   private sent = 0;
@@ -234,6 +235,10 @@ export class Siege {
           needs = true;
           reached = m.economy.ball[1] >= h.min;
           break;
+        case "bucket":
+          needs = true;
+          reached = m.economy.bucket[1] >= h.min;
+          break;
         case "kills":
           needs = true;
           reached = fallen[0] >= h.min;
@@ -246,6 +251,13 @@ export class Siege {
           needs = true;
           reached = this.gateOpen;
           break;
+        case "silenced": {
+          needs = true;
+          let n = 0;
+          for (const s of this.silenced) n += s;
+          reached = n >= h.min;
+          break;
+        }
         case "towers":
           needs = true;
           reached = this.towersDown >= h.min;

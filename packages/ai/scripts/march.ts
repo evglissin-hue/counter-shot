@@ -5,11 +5,11 @@
 //   who=knight  the AI's own Knight in your place (the later sieges)
 // npx rolldown packages/ai/scripts/march.ts --format esm --platform node -o node_modules/.scratch/march.mjs && node node_modules/.scratch/march.mjs [siege=toll] [who=hand] [seeds=1-3] [err=0.005] [wait=1.5] [secs=900] [log=1]
 import RD from "@dimforge/rapier3d-deterministic-compat";
-import { buildLayout, dailyId, EVERY_SIEGE, GAME_LAYOUT, GALLERY, marchSiege, plotCentre, structureList, tinder, type MarchSiege, type Round } from "@keepfall/content";
+import { buildLayout, dailyId, ENGINE_SLOT, EVERY_SIEGE, isEngine, GAME_LAYOUT, GALLERY, marchSiege, plotCentre, SLOTS_PER_CASTLE, structureList, tinder, type MarchSiege, type Round } from "@keepfall/content";
 import { Rng } from "@keepfall/core";
-import { MinionState, Order, solveAim, Spin, type Rapier } from "@keepfall/sim";
+import { MinionState, Order, solveAim, Spin, throwAt, type Rapier } from "@keepfall/sim";
 import { Match, siegeOptions, Team } from "@keepfall/rules";
-import { AiPlayer } from "@keepfall/ai";
+import { AiPlayer, crowdNear } from "@keepfall/ai";
 
 await RD.init();
 const R = RD as unknown as Rapier;
@@ -30,7 +30,7 @@ function hand(m: Match, s: MarchSiege, rng: Rng, err: number, wait: number) {
   const watch = () => {
     for (const l of m.world.landings) {
       const b = bias.get(l.emplacement);
-      if (!b || l.auto || l.emplacement >= 8 || l.y > b.ty + 3 || Math.hypot(l.x - b.tx, l.z - b.tz) > 25) continue;
+      if (!b || l.auto || l.emplacement >= SLOTS_PER_CASTLE || l.y > b.ty + 3 || Math.hypot(l.x - b.tx, l.z - b.tz) > 25) continue;
       b.x += (b.tx - l.x) * 0.75;
       b.z += (b.tz - l.z) * 0.75;
     }
@@ -49,6 +49,20 @@ function hand(m: Match, s: MarchSiege, rng: Rng, err: number, wait: number) {
     m.queue(m.tick, Team.Player, { kind: "fire", emplacement: slot, yaw: a.yaw + g() * err, pitch: a.pitch + g() * err, charge: Math.min(1, Math.max(0, a.charge + g() * err * 3)), fuse: 0, spin: Spin.None, round });
     return true;
   };
+  /** Phase 5, an engine: laid for a point in still air (and corrected by where the last one fell), its sling let go near the best moment. */
+  const sling = (slot: number, x: number, y: number, z: number): boolean => {
+    const e = m.emplacements[slot], E = m.world.engines;
+    if (e.empty || !E || m.world.reload[slot] > 0 || !m.world.mounts.up(slot) || E.stones(slot) === 0) return false;
+    const b = bias.get(slot) ?? { x: 0, z: 0, tx: x, ty: y, tz: z };
+    bias.set(slot, { ...b, tx: x, ty: y, tz: z });
+    const a = throwAt(e, E.floor(slot), x + b.x, y, z + b.z) ?? throwAt(e, E.floor(slot), x, y, z);
+    if (!a) return false;
+    const g = () => (rng.next() + rng.next() + rng.next() - 1.5) * 1.1;
+    m.queue(m.tick, Team.Player, { kind: "man", emplacement: slot });
+    m.queue(m.tick, Team.Player, { kind: "fire", emplacement: slot, yaw: a.yaw + g() * err * 2, pitch: 0, charge: Math.min(1, Math.max(0, a.charge + g() * err * 4)), fuse: 0, spin: Spin.None });
+    if (e.weapon === "trebuchet") m.queue(m.tick + 1, Team.Player, { kind: "loose", emplacement: slot, at: Math.PI / 4 + g() * err * 35 });
+    return true;
+  };
   const standing = (pick: (st: (typeof layout.stones)[number]) => boolean) => layout.stones.filter((st) => pick(st) && !m.world.castle.dynamic[st.id]);
   return () => {
     const t = m.tick;
@@ -60,14 +74,21 @@ function hand(m: Match, s: MarchSiege, rng: Rng, err: number, wait: number) {
       const ruined = s.rules.ruins.flatMap((r) => ("tower" in r ? [r.tower as number] : []));
       const up = [1, 2, 3, 4].filter((i) => !ruined.includes(i)).map((i) => list[i]).filter((d) => d.stones.filter((id) => !m.world.castle.dynamic[id]).length > d.stones.length * 0.45);
       const front = up.find((d) => d.index <= 2), back = up.find((d) => d.index > 2);
-      if (front) shot = fire(0, front.cx, 2, front.cz - 3.4);
+      const tower = front ?? back;
+      if (s.rules.guns[1][ENGINE_SLOT]) shot = !!tower && sling(ENGINE_SLOT, tower.cx, 5.5, tower.cz - 2.5);
+      else if (front) shot = fire(0, front.cx, 2, front.cz - 3.4);
       // The back towers: over the wall at what shows of them, or a shell at their foot.
-      if (!shot && back) shot = (m.shots[1] % 3 !== 2 && fire(0, back.cx, 8.6, back.cz - 3.2)) || fire(1, back.cx, 1.5, back.cz - 4.2);
+      if (!shot && back && !s.rules.guns[1][ENGINE_SLOT]) shot = (m.shots[1] % 3 !== 2 && fire(0, back.cx, 8.6, back.cz - 3.2)) || fire(1, back.cx, 1.5, back.cz - 4.2);
     } else if (g.kind === "magazine") {
       const p = plotCentre(0, s.rules.buildings[0].find((b) => b.kind === "magazine")!.plot);
       shot = fire(1, p.x, 1.5, p.z);
     } else if (g.kind === "keep") {
-      if (s.rules.guns[1][0] === null) {
+      if (s.rules.guns[1][ENGINE_SLOT]) {
+        // His engine first, while it stands and has hit nothing yet; then down through his keep's floors.
+        const his = m.emplacements[SLOTS_PER_CASTLE + ENGINE_SLOT], up = layout.stones.filter((st) => st.castle === 0 && st.part === "storey" && !m.world.castle.dynamic[st.id]);
+        const top = up.reduce((y, st) => Math.max(y, st.y), 4);
+        shot = !his.empty && m.world.mounts.up(his.id) && !m.siege!.silenced[ENGINE_SLOT] ? sling(ENGINE_SLOT, his.x, m.world.engines!.floor(his.id) + 1.5, his.z) : sling(ENGINE_SLOT, list[0].cx, top + 0.6, list[0].cz);
+      } else if (s.rules.guns[1][0] === null) {
         // Mortars only: down through its floors.
         const K = list[0], top = layout.stones.filter((st) => st.castle === 0 && st.part === "storey" && !m.world.castle.dynamic[st.id]).reduce((y, st) => Math.max(y, st.y), 4);
         shot = fire(1, K.cx, top, K.cz) || fire(7, K.cx, top, K.cz);
@@ -83,7 +104,7 @@ function hand(m: Match, s: MarchSiege, rng: Rng, err: number, wait: number) {
       }
     } else if (g.kind === "guns") {
       for (const slot of [0, 2, 3, 1, 4]) {
-        const t0 = m.emplacements.find((e) => e.id >= 8 && !e.empty && m.world.mounts.up(e.id) && !m.siege!.silenced[e.id - 8] && (slot === 1 || e.y > 5));
+        const t0 = m.emplacements.find((e) => e.id >= SLOTS_PER_CASTLE && !e.empty && m.world.mounts.up(e.id) && !m.siege!.silenced[e.id - SLOTS_PER_CASTLE] && (slot === 1 || e.y > 5));
         if (!t0) continue;
         if (fire(slot, t0.x, t0.y - 0.2, t0.z)) {
           shot = true;
@@ -114,7 +135,7 @@ function hand(m: Match, s: MarchSiege, rng: Rng, err: number, wait: number) {
           sent = true;
           m.queue(t, Team.Player, { kind: "order", order: Order.Push });
         }
-        const gun = m.emplacements.find((e) => e.id >= 8 && !e.empty && m.world.mounts.up(e.id));
+        const gun = m.emplacements.find((e) => e.id >= SLOTS_PER_CASTLE && !e.empty && m.world.mounts.up(e.id));
         shot = gun ? fire(0, gun.x, gun.y - 0.2, gun.z) || fire(2, gun.x, gun.y, gun.z) : false;
       }
     } else if (g.kind === "burn") {
@@ -161,7 +182,14 @@ function hand(m: Match, s: MarchSiege, rng: Rng, err: number, wait: number) {
           best = n;
         }
       }
-      if (best) for (const slot of bd < 75 ? [3, 2, 0] : [2, 0, 3]) {
+      if (best && isEngine(s.rules.guns[1][s.ride] ?? "longGun")) {
+        // The thickest of them on the road, not those already under the wall, where a bucket cannot reach.
+        const c = crowdNear(m, Team.Enemy, 0, -92, 27, 5, 1), lead = 3.6;
+        if (c) for (const slot of c.x > 0 ? [3, 2] : [2, 3]) if (sling(slot, c.x + c.vx * lead, 0.8, c.z + c.vz * lead)) {
+          shot = true;
+          break;
+        }
+      } else if (best) for (const slot of bd < 75 ? [3, 2, 0] : [2, 0, 3]) {
         const lead = bd < 75 ? 0.5 : 1.0;
         if (fire(slot, best.x + best.vx * lead, best.y + 0.9, best.z + best.vz * lead)) {
           shot = true;
@@ -195,8 +223,15 @@ for (const s of all) {
       if (i === 120) settled = m.masonryDown(0) - loose0;
       if (arg("log", "") && i % (15 * 60) === 0) console.log(`   ${clock(i)} goal ${m.siege!.done}/${m.siege!.need} honours ${m.siege!.honours} shots ${m.shots} standing ${m.army.standing(0)}/${m.army.standing(1)} storm ${m.storm} down ${m.masonryDown(0) - loose0}/${m.masonryDown(1)} silenced ${m.economy.silenced} alight ${m.world.fire!.alight} ash ${m.world.fire!.ash} out ${m.world.fire!.doused} ball ${m.economy.ball[1]}`);
     }
+    if (arg("ends", "")) {
+      // How it ended: where each banner is, and what stands of each keep's floors.
+      for (const k of [0, 1]) {
+        const b = m.world.castle.bodies[layout.bannerIds[k]].translation(), up = layout.stones.filter((st) => st.castle === k && st.part === "storey" && !m.world.castle.dynamic[st.id]);
+        console.log(`   castle ${k}: banner at ${b.x.toFixed(1)}, ${b.y.toFixed(1)}, ${b.z.toFixed(1)}; boards standing ${[...new Set(up.map((st) => st.y.toFixed(0)))].map((y) => `${up.filter((st) => st.y.toFixed(0) === y).length} at ${y} m`).join(", ") || "none"}`);
+      }
+    }
     const r = m.result, c = m.armyCounts();
-    console.log(`${s.n} ${s.id.padEnd(9)} seed ${seed} ${who}: ${r ? `${r.winner === 1 ? "WON" : r.winner === 0 ? "LOST" : "DRAW"} by ${r.reason}` : "no end"} at ${clock(m.tick)}  shots ${m.shots[1]}  honours ${m.siege!.honours}  fell ${c.fallen}  ruin ${loose0} (${settled} settled)  ${((Date.now() - t0) / 1000).toFixed(0)}s`);
+    console.log(`${s.n} ${s.id.padEnd(9)} seed ${seed} ${who}: ${r ? `${r.winner === 1 ? "WON" : r.winner === 0 ? "LOST" : "DRAW"} by ${r.reason}` : "no end"} at ${clock(m.tick)}  shots ${m.shots[1]} (theirs ${m.shots[0]}, our keep ${m.floorsUnder(1)} floors, ${m.masonryDown(1)} pieces down)  honours ${m.siege!.honours}  fell ${c.fallen}  ruin ${loose0} (${settled} settled)  ${((Date.now() - t0) / 1000).toFixed(0)}s`);
     m.free();
   }
 }

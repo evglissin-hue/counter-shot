@@ -4,39 +4,41 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import RD from "@dimforge/rapier3d-deterministic-compat";
-import { buildLayout, GAME_LAYOUT, GOLD, REMOUNT } from "@keepfall/content";
+import { buildLayout, GAME_LAYOUT, GOLD, REMOUNT, SLOTS_PER_CASTLE } from "@keepfall/content";
 import { EVENT_STRIDE, EventKind, isWorker, MinionState, OutCause, solveAim, Spin, type Rapier } from "@keepfall/sim";
 import { Match, Team } from "@keepfall/rules";
 
 await RD.init();
 const R = RD as unknown as Rapier;
 const layout = buildLayout(1, GAME_LAYOUT);
+/** The enemy's long gun, on its gate wall. */
+const HIS = SLOTS_PER_CASTLE;
 
 test("after M5: silencing an enemy gun pays 20 gold; its crew puts it back free 30 s later", () => {
   const m = new Match(R, layout, { seed: 6, barracks: false, garrison: false, masons: false, gunnery: false, plan: false });
   m.world.wind.x = m.world.wind.z = 0;
-  // The player's long gun (0) on the enemy's long gun (8), on its gate wall: a square hit (3.6: a chain no longer takes a gun out by its crew).
-  const g = m.emplacements[8];
+  // The player's long gun (0) on the enemy's (HIS), on its gate wall: a square hit (3.6: a chain no longer takes a gun out by its crew).
+  const g = m.emplacements[HIS];
   const s = solveAim(m.emplacements[0], g.x, g.y - 0.3, g.z)!;
   m.queue(0, Team.Player, { kind: "fire", emplacement: 0, yaw: s.yaw, pitch: s.pitch, charge: 1, fuse: 0, spin: Spin.None });
   let outAt = -1;
   for (let t = 0; t < 150 && outAt < 0; t++) {
     m.step();
-    if (!m.world.mounts.up(8)) outAt = m.tick;
+    if (!m.world.mounts.up(HIS)) outAt = m.tick;
   }
   assert.ok(outAt > 0, "the enemy long gun was knocked out");
-  assert.equal(m.world.mounts.guns[8].cause, OutCause.Shot);
+  assert.equal(m.world.mounts.guns[HIS].cause, OutCause.Shot);
   assert.deepEqual(m.economy.silenced, [0, 1], "one enemy gun silenced, by the player");
   assert.ok(m.earned[Team.Player] >= GOLD.silenced, `the player earned ${m.earned[Team.Player]}`);
   // Out, the enemy cannot fire it.
-  m.queue(m.tick, Team.Enemy, { kind: "fire", emplacement: 8, yaw: g.baseYaw, pitch: 0.02, charge: 1, fuse: 0, spin: Spin.None });
+  m.queue(m.tick, Team.Enemy, { kind: "fire", emplacement: HIS, yaw: g.baseYaw, pitch: 0.02, charge: 1, fuse: 0, spin: Spin.None });
   const shots = m.shots[Team.Enemy];
   for (let t = 0; t < 5; t++) m.step();
-  assert.equal(m.world.reload[8], 0, "no shot left it");
+  assert.equal(m.world.reload[HIS], 0, "no shot left it");
   assert.equal(m.shots[Team.Enemy], shots, "nor is one counted");
   const spent = m.spent[Team.Enemy];
-  for (let t = 0; t < REMOUNT.ticks && !m.world.mounts.up(8); t++) m.step();
-  assert.ok(m.world.mounts.up(8), "back once its crew has had the time");
+  for (let t = 0; t < REMOUNT.ticks && !m.world.mounts.up(HIS); t++) m.step();
+  assert.ok(m.world.mounts.up(HIS), "back once its crew has had the time");
   assert.equal(m.spent[Team.Enemy], spent, "free");
   assert.ok(m.stats(Team.Player).gunsSilenced === 1 && m.stats(Team.Enemy).gunsLost === 1);
   m.free();

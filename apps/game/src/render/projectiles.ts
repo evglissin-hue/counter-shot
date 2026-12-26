@@ -173,11 +173,14 @@ export class Projectiles {
   }
 
   update(proj: Float32Array, count: number, chains: Float32Array, chainCount: number) {
-    const n = Math.max(0, Math.min(MAX_BALLS, count | 0));
+    let n = 0;
     let ns = 0;
-    for (let i = 0; i < n; i++) {
-      const o = i * PROJECTILE_STRIDE;
+    for (let j = 0; j < count && n < MAX_BALLS; j++) {
+      const o = j * PROJECTILE_STRIDE;
       const kind = proj[o];
+      // (Stones an engine threw are stones: engines.ts draws them.)
+      if (kind >= ProjectileKind.Boulder) continue;
+      const i = n++;
       const r = proj[o + 5];
       this.ballArr[i * 4] = proj[o + 2];
       this.ballArr[i * 4 + 1] = proj[o + 3];

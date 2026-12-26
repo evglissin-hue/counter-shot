@@ -9,6 +9,7 @@
 import { AI_LEVELS, type AiLevel, type AiName, type AiStep } from "@keepfall/content";
 import { hashString, Rng } from "@keepfall/core";
 import type { Match, MatchInput } from "@keepfall/rules";
+import { Engineer } from "./engineer";
 import { Gunner } from "./gunner";
 import { Steward } from "./steward";
 import { Tutor } from "./tutor";
@@ -16,6 +17,8 @@ import { Tutor } from "./tutor";
 export class AiPlayer {
   readonly level: AiLevel;
   readonly gunner: Gunner;
+  /** Phase 5: whoever serves its trebuchet and its catapults, if it has any. */
+  readonly engineer: Engineer;
   readonly steward: Steward;
   private nextLook: number;
   private tutor: Tutor | null;
@@ -35,6 +38,7 @@ export class AiPlayer {
     const stage = this.tutor ? () => this.tutor!.stage : null;
     const stream = (name: string) => new Rng((hashString(`${name}:${team}`) ^ seed) >>> 0);
     this.gunner = new Gunner(m, team, this.level, rng, send, stage, stream("cut"), stream("organ"), stream("fire"), stream("veil"));
+    this.engineer = new Engineer(m, team, this.level, stream("engine"), send, () => this.gunner.riding >= 0);
     this.steward = new Steward(m, team, difficulty, this.level, rng, send, stage, opts?.plan);
     // Its first look comes a moment into the match, staggered by team.
     this.nextLook = 30 + team * 7;
@@ -55,6 +59,7 @@ export class AiPlayer {
     const tick = m.tick;
     this.tutor?.update(tick);
     this.gunner.step(tick);
+    this.engineer.step(tick);
     if (tick >= this.nextLook) {
       this.steward.look(tick);
       this.nextLook = tick + this.level.plan;

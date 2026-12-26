@@ -6,7 +6,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import RD from "@dimforge/rapier3d-deterministic-compat";
-import { AI_LEVELS, buildLayout, DIFFICULTIES, GAME_LAYOUT } from "@keepfall/content";
+import { AI_LEVELS, buildLayout, DIFFICULTIES, GAME_LAYOUT, SLOTS_PER_CASTLE } from "@keepfall/content";
 import { PlotState, type Rapier } from "@keepfall/sim";
 import { Match, Team, type MatchInput } from "@keepfall/rules";
 import { AI_MATCH_HASH, AiPlayer, runAiMatch } from "@keepfall/ai";
@@ -49,7 +49,7 @@ test("the AI sends only inputs a player could, for its own castle, and the diffi
   for (const i of seen) {
     if (i.kind === "fire" || i.kind === "aim" || (i.kind === "man" && i.emplacement >= 0)) {
       const e = "emplacement" in i ? i.emplacement : -1;
-      assert.ok(e >= 8 && e < 16, `emplacement ${e} is one of its own`);
+      assert.ok(e >= SLOTS_PER_CASTLE && e < 2 * SLOTS_PER_CASTLE, `emplacement ${e} is one of its own`);
     }
   }
   assert.ok(m.shots[Team.Enemy] >= 5, `it fired ${m.shots[Team.Enemy]} shots by hand in 40 s`);

@@ -271,12 +271,19 @@ export const GARRISON = {
   size: 4,
   /** Garrison and defenders go for enemy minions inside their courtyard up to this far (m). */
   sight: 16,
-  /** Their posts (local x, z): a rank in front of the keep, facing the gate. */
+  /** Their posts (local x, z): a rank in front of the keep, facing the gate; and two more before it for a siege that gives a castle more men than `size` (SiegeRules.garrison: no more than there are posts). */
   posts: [
     [-3.3, -5.4],
     [-1.1, -5.4],
     [1.1, -5.4],
     [3.3, -5.4],
+    [-2.2, -6.9],
+    [0, -6.9],
+    [2.2, -6.9],
+    [-3.3, -8.4],
+    [-1.1, -8.4],
+    [1.1, -8.4],
+    [3.3, -8.4],
   ] as Array<[number, number]>,
   /** Where a barracks musters a wave inside when its courtyard is attacked (local): two files deep, and those of a second and a third barracks beside it. */
   muster: { x: -3.0, z: -7.2, file: 2, spacing: 1.2, beside: [0, 4.8, 2.4] as number[] },

@@ -51,6 +51,8 @@ export interface AiLevel {
   noise: number;
   noiseM: number;
   learn: number;
+  /** Phase 5: how far off its best moment it lets go of a trebuchet's sling, at the most (rad of the way the stone is going, either side). */
+  slip: number;
   /** Share of its looks at the field in which it picks the best target rather than whatever is in front of it. */
   focus: number;
   /** It fires its mortar on enemy minions at its own gate (big events: only on a crowd of at least this many). */
@@ -171,6 +173,7 @@ export const AI_LEVELS: Record<AiName, AiLevel> = {
     noise: 0.011,
     noiseM: 4,
     learn: 0.35,
+    slip: 0.35,
     focus: 0.35,
     crowd: 7,
     raids: false,
@@ -210,6 +213,7 @@ export const AI_LEVELS: Record<AiName, AiLevel> = {
     noise: 0.005,
     noiseM: 2.2,
     learn: 0.6,
+    slip: 0.17,
     focus: 0.7,
     crowd: 5,
     raids: true,
@@ -249,6 +253,7 @@ export const AI_LEVELS: Record<AiName, AiLevel> = {
     noise: 0.0028,
     noiseM: 1.2,
     learn: 0.8,
+    slip: 0.06,
     focus: 0.92,
     crowd: 4,
     raids: true,
@@ -290,6 +295,7 @@ export const AI_LEVELS: Record<AiName, AiLevel> = {
     noise: 0.02,
     noiseM: 8,
     learn: 0.15,
+    slip: 0.5,
     focus: 0.3,
     crowd: 9,
     raids: false,

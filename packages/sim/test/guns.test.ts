@@ -1,16 +1,18 @@
 // After M5: guns stand on real masonry and can be knocked out; the chain
 // shot's chain sweeps. The Practice range's world has the match's sixteen
-// emplacements: 0 to 7 the player's castle, 8 to 15 the target castle's
-// (8 its long gun on the gate wall, 9 its mortar in the courtyard).
+// emplacements: the first nine the player's castle, then the target castle's
+// (HIS its long gun on the gate wall, HIS + 1 its mortar in the courtyard).
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import RD from "@dimforge/rapier3d-deterministic-compat";
-import { buildLayout, GAME_LAYOUT, REMOUNT } from "@keepfall/content";
+import { buildLayout, GAME_LAYOUT, REMOUNT, SLOTS_PER_CASTLE } from "@keepfall/content";
 import { EVENT_STRIDE, EventKind, OutCause, SandboxSim, solveAim, Spin, type Rapier } from "@keepfall/sim";
 
 await RD.init();
 const R = RD as unknown as Rapier;
 const layout = buildLayout(1, GAME_LAYOUT);
+/** The target castle's first gun: its long gun. */
+const HIS = SLOTS_PER_CASTLE;
 
 /** Step a sim, collecting the events of the kinds asked for: [kind, a, b, c, d] each. */
 function run(sim: SandboxSim, ticks: number, kinds: EventKind[]): number[][] {
@@ -29,25 +31,25 @@ function run(sim: SandboxSim, ticks: number, kinds: EventKind[]): number[][] {
 test("after M5: a gun falls with the masonry under it, cannot fire while it is out, and is back once that masonry stands again", () => {
   const sim = new SandboxSim(R, layout, { seed: 3, minions: 0 });
   const M = sim.mounts;
-  assert.ok(M.pieces[8].length >= 6, `the gate wall's long gun stands on its wall walk (${M.pieces[8].length} pieces)`);
-  assert.ok(M.pieces[10].length >= 30, `a tower's gun stands on the top of its ring (${M.pieces[10].length} pieces)`);
-  assert.equal(M.pieces[9].length, 0, "a mortar stands on the ground");
+  assert.ok(M.pieces[HIS].length >= 6, `the gate wall's long gun stands on its wall walk (${M.pieces[HIS].length} pieces)`);
+  assert.ok(M.pieces[HIS + 2].length >= 30, `a tower's gun stands on the top of its ring (${M.pieces[HIS + 2].length} pieces)`);
+  assert.equal(M.pieces[HIS + 1].length, 0, "a mortar stands on the ground");
   // The wall walk under the long gun gives way.
-  for (const id of M.pieces[8]) sim.castle.knockLoose(id, 0, -50, 0);
+  for (const id of M.pieces[HIS]) sim.castle.knockLoose(id, 0, -50, 0);
   const outs = run(sim, 2, [EventKind.GunOut]);
-  assert.deepEqual(outs.map((e) => [e[1], e[2]]), [[8, OutCause.Mount]], "it fell with its masonry");
-  assert.equal(M.up(8), false);
+  assert.deepEqual(outs.map((e) => [e[1], e[2]]), [[HIS, OutCause.Mount]], "it fell with its masonry");
+  assert.equal(M.up(HIS), false);
   // Out, it cannot fire.
-  sim.queue(sim.tick, { kind: "fire", emplacement: 8, yaw: sim.emplacements[8].baseYaw, pitch: 0, charge: 1, fuse: 0, spin: Spin.None });
+  sim.queue(sim.tick, { kind: "fire", emplacement: HIS, yaw: sim.emplacements[HIS].baseYaw, pitch: 0, charge: 1, fuse: 0, spin: Spin.None });
   assert.equal(run(sim, 3, [EventKind.Muzzle]).length, 0, "a knocked-out gun does not fire");
   // Its crew's time passes, but the masonry is still down: it waits.
   assert.equal(run(sim, REMOUNT.ticks, [EventKind.GunBack]).length, 0, "not back while its masonry is down");
   // Masons put the wall walk back: its crew has it on its mount again, loaded afresh.
-  for (const id of M.pieces[8]) sim.castle.restore(id);
+  for (const id of M.pieces[HIS]) sim.castle.restore(id);
   const backs = run(sim, 2, [EventKind.GunBack]);
-  assert.deepEqual(backs.map((e) => e[1]), [8], "back once its masonry stands");
-  assert.equal(M.up(8), true);
-  assert.ok(sim.reload[8] > 0, "and loaded afresh");
+  assert.deepEqual(backs.map((e) => e[1]), [HIS], "back once its masonry stands");
+  assert.equal(M.up(HIS), true);
+  assert.ok(sim.reload[HIS] > 0, "and loaded afresh");
   sim.free();
 });
 
@@ -55,18 +57,18 @@ test("after M5 and 3.6: a chain shot's balls knock a gun out only by striking it
   // The player's chain shot (2) on the target castle's long gun (8), in still air: the chain sweeps its flank, its balls clear of the body.
   const sim = new SandboxSim(R, layout, { seed: 4, minions: 0 });
   sim.wind.x = sim.wind.z = 0;
-  const g = sim.emplacements[8];
+  const g = sim.emplacements[HIS];
   const s = solveAim(sim.emplacements[2], g.x, g.y - 0.3, g.z);
   assert.ok(s, "the chain shot can reach the gate wall");
   sim.queue(0, { kind: "fire", emplacement: 2, yaw: s!.yaw, pitch: s!.pitch, charge: 1, fuse: 0, spin: Spin.None });
   const outs = run(sim, 150, [EventKind.GunOut]);
   assert.deepEqual(outs, [], "the chain no longer takes a gun out by its crew (they are men now: sweep.ts)");
-  assert.equal(sim.mounts.up(8), true);
+  assert.equal(sim.mounts.up(HIS), true);
   // A shell bursting beside the target castle's mortar in its pit.
-  const m = sim.emplacements[9];
+  const m = sim.emplacements[HIS + 1];
   sim.explode(m.x + 1.5, m.y, m.z + 1);
   const burst = run(sim, 1, [EventKind.GunOut]);
-  assert.deepEqual(burst.map((e) => [e[1], e[2]]), [[9, OutCause.Burst]], "blown off its bed");
+  assert.deepEqual(burst.map((e) => [e[1], e[2]]), [[HIS + 1, OutCause.Burst]], "blown off its bed");
   sim.free();
 });
 
@@ -74,10 +76,10 @@ test("after M5: a ball must strike a gun square to knock it out; one passing ove
   const near = (dy: number) => {
     const sim = new SandboxSim(R, layout, { seed: 5, minions: 0 });
     sim.wind.x = sim.wind.z = 0;
-    const g = sim.emplacements[8];
+    const g = sim.emplacements[HIS];
     const s = solveAim(sim.emplacements[0], g.x, g.y - 0.3 + dy, g.z);
     sim.queue(0, { kind: "fire", emplacement: 0, yaw: s!.yaw, pitch: s!.pitch, charge: 1, fuse: 0, spin: Spin.None });
-    const outs = run(sim, 120, [EventKind.GunOut]).filter((e) => e[1] === 8);
+    const outs = run(sim, 120, [EventKind.GunOut]).filter((e) => e[1] === HIS);
     sim.free();
     return outs.map((e) => e[2]);
   };

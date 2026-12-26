@@ -203,7 +203,25 @@ export class Sound {
     const ctx = this.ctx;
     if (!ctx) return;
     const at = (ref: number): Placed => (own ? { delay: 0, gain: 1 / (1 + 4 / ref), pan: 0, cutoff: 19000, dist: 4 } : this.place(x, y, z, ref));
-    if (kind === "mortar") {
+    if (kind === "trebuchet") {
+      // The sling opens: a crack like a carter's whip, and two tonnes of stone going away through the air.
+      const c = this.out(at(40), 0.5, 5);
+      this.burstNoise(c.input, c.t0, this.white, "highpass", 1900, 0.8, 0.001, 0.07, 1.0);
+      this.burstNoise(c.input, c.t0 + 0.012, this.white, "bandpass", 900, 1.2, 0.002, 0.14, 0.7);
+      this.sweptNoise(c.input, c.t0 + 0.02, this.brown, 1400, 130, 1.8, 0.08, 1.9, 0.95);
+      this.tone(c.input, c.t0, 72, 40, 0.5, 0.01, 0.6, 0.4, 1.5);
+      // The box fetches up under the arm.
+      this.tone(c.input, c.t0 + 0.5, 58, 36, 0.3, 0.01, 0.7, 0.6, 2.2);
+      for (let i = 0; i < 5; i++) this.burstNoise(c.input, c.t0 + 0.45 + i * 0.09 + Math.random() * 0.05, this.brown, "bandpass", 320 + Math.random() * 260, 2.5, 0.004, 0.14, 0.4);
+    } else if (kind === "catapult") {
+      // The arm meets its beam: a great wooden slap, the frame jumping, the stones rattling off.
+      const c = this.out(at(32), 0.4, 3);
+      this.tone(c.input, c.t0, 135, 58, 0.12, 0.002, 0.26, 0.95, 2.4);
+      this.burstNoise(c.input, c.t0, this.brown, "lowpass", 1100, 0.8, 0.002, 0.2, 0.9);
+      this.burstNoise(c.input, c.t0, this.white, "bandpass", 1500, 1.4, 0.001, 0.05, 0.5);
+      this.tone(c.input, c.t0 + 0.09, 90, 52, 0.12, 0.003, 0.2, 0.4, 1.5);
+      for (let i = 0; i < 6; i++) this.burstNoise(c.input, c.t0 + 0.02 + Math.random() * 0.12, this.white, "bandpass", 1800 + Math.random() * 1500, 6, 0.001, 0.03, 0.22);
+    } else if (kind === "mortar") {
       // A deep, hollow thoomp: the charge in a short fat barrel.
       const c = this.out(at(40), 0.55, 4);
       this.tone(c.input, c.t0, 120, 42, 0.22, 0.003, 0.55, 1.1, 2.5);
@@ -1454,6 +1472,56 @@ export class Sound {
 
   /** Quiet interface sounds, not placed: taking another gun, a button, an order to the waves. */
   /** The mortar's charge going in while fire is held: a ratchet tick, higher as it fills (0 to 1). */
+  /** Phase 5: an engine being made ready for the throw: stones tipped into the box, one on another; a rope wound tighter, groaning higher. */
+  load(kind: "trebuchet" | "catapult", level: number) {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    const t0 = ctx.currentTime + 0.02, g = ctx.createGain();
+    g.connect(this.dry);
+    if (kind === "trebuchet") {
+      g.gain.value = 0.3;
+      const p = 210 + Math.random() * 120 + 60 * level;
+      this.burstNoise(g, t0, this.white, "bandpass", 1300 + Math.random() * 900, 3, 0.001, 0.035, 0.5);
+      this.tone(g, t0, p, p * 0.7, 0.05, 0.001, 0.07, 0.5, 1.2);
+      this.burstNoise(g, t0 + 0.05 + Math.random() * 0.04, this.brown, "lowpass", 700, 0.8, 0.002, 0.08, 0.4);
+    } else {
+      g.gain.value = 0.2 + 0.16 * level;
+      const p = 92 + 120 * level + Math.random() * 14;
+      for (let k = 0; k < 4; k++) this.tone(g, t0 + k * 0.021, p * (1 + k * 0.03), p * 0.94, 0.02, 0.002, 0.026, 0.42, 3);
+      this.burstNoise(g, t0, this.white, "bandpass", 700 + 900 * level, 5, 0.002, 0.07, 0.3);
+    }
+    this.later(g, t0 + 0.5);
+  }
+
+  /** Phase 5: an engine's pin is knocked out: the clink of it, and all that timber beginning to move. */
+  pin(kind: "trebuchet" | "catapult", x: number, y: number, z: number) {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    const c = this.out(this.place(x, y, z, 34), 0.35, 5);
+    this.tone(c.input, c.t0, 1750, 1690, 0.05, 0.001, 0.14, 0.24);
+    this.tone(c.input, c.t0, 240, 150, 0.05, 0.001, 0.08, 0.6, 1.4);
+    if (kind === "catapult") return;
+    // Seventy tonnes going down, the axle taking it, the long arm coming up through the air.
+    this.tone(c.input, c.t0 + 0.08, 62, 41, 1.6, 0.25, 1.9, 0.55, 2.6);
+    for (let i = 0; i < 9; i++) {
+      const at = c.t0 + 0.12 + i * 0.2 + Math.random() * 0.09, p = 120 + i * 9 + Math.random() * 30;
+      for (let k = 0; k < 3; k++) this.tone(c.input, at + k * 0.024, p, p * 0.9, 0.025, 0.002, 0.034, 0.24, 3);
+      this.burstNoise(c.input, at, this.brown, "bandpass", 420 + Math.random() * 300, 4, 0.01, 0.12, 0.26);
+    }
+    this.sweptNoise(c.input, c.t0 + 0.9, this.brown, 260, 900, 1.5, 1.2, 0.9, 0.5);
+  }
+
+  /** Phase 5: the gunner lets go of the sling: the cord runs through his hand. */
+  slip() {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    const t0 = ctx.currentTime + 0.01, g = ctx.createGain();
+    g.gain.value = 0.35;
+    g.connect(this.dry);
+    this.burstNoise(g, t0, this.white, "bandpass", 3200, 1.6, 0.002, 0.06, 0.6);
+    this.later(g, t0 + 0.3);
+  }
+
   chargeTick(level: number) {
     const ctx = this.ctx;
     if (!ctx) return;
@@ -1654,6 +1722,18 @@ export class Sound {
     const g = ctx.createGain();
     g.gain.value = 0.16;
     g.connect(this.dry);
+    if (kind === "trebuchet" || kind === "catapult") {
+      // The winch: a pawl falling into its wheel, tooth after tooth, and the rope taking the strain.
+      const n = kind === "trebuchet" ? 14 : 8;
+      for (let i = 0; i < n; i++) {
+        const at = t0 + i * 0.13 + Math.random() * 0.02;
+        this.burstNoise(g, at, this.white, "bandpass", 1500 + (i % 3) * 200, 4, 0.001, 0.02, 0.45);
+        this.tone(g, at, 210 - i * 3, 150, 0.02, 0.001, 0.04, 0.4, 1.4);
+        if (i % 4 === 0) for (let k = 0; k < 3; k++) this.tone(g, at + 0.04 + k * 0.026, 104 + i * 4, 96, 0.02, 0.002, 0.03, 0.35, 3);
+      }
+      this.later(g, t0 + n * 0.13 + 0.5);
+      return;
+    }
     if (kind === "mortar") {
       // A heavy shell lowered into the barrel: iron on iron, then a dull seat.
       for (const p of [1180, 1730, 2650]) this.tone(g, t0, p, p * 0.99, 0.4, 0.002, 0.35, 0.12);

@@ -7,6 +7,8 @@ export * from "./flight";
 export * from "./wind";
 export * from "./terrain";
 export * from "./minions";
+export * from "./engines";
+export * from "./throws";
 export * from "./nav";
 export * from "./fire";
 export * from "./smoke";

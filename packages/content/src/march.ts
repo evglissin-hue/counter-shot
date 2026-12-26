@@ -14,6 +14,7 @@ import type { CastleLayout } from "./castle";
 import { CASTLE_SHAPE } from "./castle";
 import { dailyDay, dailySiege } from "./daily";
 import { DRY } from "./dry";
+import { LEAN } from "./lean";
 import type { RouteName } from "./map";
 import type { OrganKind } from "./organs";
 import { structureList } from "./structure";
@@ -78,7 +79,11 @@ export type SiegeHonour =
   /** 3.7: so many men with a single ball. */
   | { kind: "ball"; min: number }
   /** 3.7: no more than so many pieces of your own timber burnt. */
-  | { kind: "unburnt"; max: number };
+  | { kind: "unburnt"; max: number }
+  /** Phase 5: so many of their guns (or engines) knocked out. */
+  | { kind: "silenced"; min: number }
+  /** Phase 5: so many men with one catapult's bucketful. */
+  | { kind: "bucket"; min: number };
 
 /** Yours from the start until you break it (a limit to keep), rather than something still to be done. */
 export const honourHeld = (h: SiegeHonour): boolean =>
@@ -115,13 +120,13 @@ export type Ruin =
 export interface SiegeRules {
   goal: SiegeGoal;
   honours: [SiegeHonour, SiegeHonour, SiegeHonour];
-  /** The gun in each of a castle's eight slots (null: empty). */
+  /** The gun in each of a castle's slots (null or left out: empty). The ninth (ENGINE_SLOT) is the ground an engine stands on. */
   guns: [(WeaponKind | null)[], (WeaponKind | null)[]];
   buildings: [Array<{ plot: number; kind: BuildingKind }>, Array<{ plot: number; kind: BuildingKind }>];
   gold: [number, number];
   /** Income as a share of a skirmish's. */
   income: [number, number];
-  /** Men in each courtyard at the start (and topped up to), 0 to 12. */
+  /** Men in each courtyard at the start (and topped up to), no more than there are posts for (GARRISON.posts). */
   garrison: [number, number];
   masons: [boolean, boolean];
   /** Does each side's barracks send its waves on the clock? */
@@ -144,6 +149,8 @@ export interface SiegeRules {
   keen?: [number, number];
   /** 3.7: it begins to rain after so many seconds: fires catch and spread half as well from then on. */
   rain?: number;
+  /** Phase 5: so many great stones lie beside each castle's trebuchet, and what comes to rest on its own bank is its own (HEAP). Left out: nobody counts them. */
+  stones?: [number, number];
 }
 
 /** What the page shows of the castle's machinery in this siege: nothing appears before the siege that teaches it. */
@@ -221,7 +228,7 @@ export const SIEGES: MarchSiege[] = [
       buildings: [[{ plot: 0, kind: "barracks" }], [{ plot: 0, kind: "barracks" }, { plot: 5, kind: "magazine" }]],
       gold: [0, 0],
       income: [0, 0],
-      garrison: [6, 0],
+      garrison: [4, 0],
       masons: [false, false],
       barracks: [false, false],
       gunnery: [false, false],
@@ -260,7 +267,7 @@ export const SIEGES: MarchSiege[] = [
       buildings: [[{ plot: 0, kind: "barracks" }, { plot: 1, kind: "barracks" }, { plot: 5, kind: "magazine" }], [{ plot: 0, kind: "barracks" }, { plot: 5, kind: "magazine" }]],
       gold: [0, 0],
       income: [0, 0],
-      garrison: [8, 6],
+      garrison: [4, 4],
       masons: [false, true],
       barracks: [false, false],
       gunnery: [false, true],
@@ -299,7 +306,7 @@ export const SIEGES: MarchSiege[] = [
       buildings: [[{ plot: 0, kind: "barracks" }, { plot: 1, kind: "foundry" }, { plot: 5, kind: "magazine" }, { plot: 4, kind: "mill" }], [{ plot: 0, kind: "barracks" }, { plot: 5, kind: "magazine" }]],
       gold: [0, 0],
       income: [0, 0],
-      garrison: [10, 4],
+      garrison: [4, 4],
       masons: [false, false],
       barracks: [false, false],
       gunnery: [false, true],
@@ -330,7 +337,7 @@ export const SIEGES: MarchSiege[] = [
       buildings: [[{ plot: 0, kind: "barracks" }, { plot: 5, kind: "magazine" }], [{ plot: 0, kind: "barracks" }, { plot: 1, kind: "barracks" }, { plot: 5, kind: "magazine" }]],
       gold: [0, 0],
       income: [0, 0],
-      garrison: [12, 6],
+      garrison: [4, 4],
       masons: [false, false],
       barracks: [false, true],
       gunnery: [true, true],
@@ -367,7 +374,7 @@ export const SIEGES: MarchSiege[] = [
       buildings: [[{ plot: 0, kind: "barracks" }, { plot: 5, kind: "magazine" }], [{ plot: 0, kind: "barracks" }, { plot: 5, kind: "magazine" }]],
       gold: [0, 0],
       income: [0, 0],
-      garrison: [6, 6],
+      garrison: [4, 4],
       masons: [false, true],
       barracks: [false, false],
       gunnery: [false, false],
@@ -398,7 +405,7 @@ export const SIEGES: MarchSiege[] = [
       buildings: [[{ plot: 0, kind: "barracks" }, { plot: 5, kind: "magazine" }], [{ plot: 0, kind: "barracks" }, { plot: 5, kind: "magazine" }]],
       gold: [150, 250],
       income: [0.9, 1.3],
-      garrison: [12, 12],
+      garrison: [4, 4],
       masons: [true, true],
       barracks: [true, true],
       gunnery: [true, true],
@@ -431,7 +438,7 @@ export const SIEGES: MarchSiege[] = [
       buildings: [[{ plot: 0, kind: "barracks" }, { plot: 5, kind: "magazine" }, { plot: 3, kind: "foundry" }], [{ plot: 0, kind: "barracks" }, { plot: 5, kind: "magazine" }, { plot: 3, kind: "foundry" }]],
       gold: [300, 300],
       income: [1, 1.2],
-      garrison: [12, 12],
+      garrison: [4, 4],
       masons: [true, true],
       barracks: [false, false],
       gunnery: [true, true],
@@ -464,7 +471,7 @@ export const SIEGES: MarchSiege[] = [
       buildings: [[{ plot: 0, kind: "barracks" }, { plot: 5, kind: "magazine" }, { plot: 1, kind: "mill" }], [{ plot: 0, kind: "barracks" }, { plot: 5, kind: "magazine" }, { plot: 1, kind: "mill" }]],
       gold: [250, 300],
       income: [1.1, 1.1],
-      garrison: [12, 16],
+      garrison: [4, 4],
       masons: [true, true],
       barracks: [true, true],
       gunnery: [true, true],
@@ -478,8 +485,8 @@ export const SIEGES: MarchSiege[] = [
   },
 ];
 
-/** The roads, in the order they are walked: the march's eight sieges, then the dry year's five. */
-export const ROADS: readonly MarchSiege[][] = [SIEGES, DRY];
+/** The roads, in the order they are walked: the march's eight sieges, the dry year's five, then the lean year's. */
+export const ROADS: readonly MarchSiege[][] = [SIEGES, DRY, LEAN];
 /** Every siege on every road. */
 export const EVERY_SIEGE: readonly MarchSiege[] = ROADS.flat();
 

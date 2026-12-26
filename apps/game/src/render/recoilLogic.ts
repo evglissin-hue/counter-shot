@@ -8,7 +8,7 @@
 import type { WeaponKind } from "@keepfall/content";
 
 /** Metres the gun's carriage and barrel roll back on a shot (the mortar's and the swivel's are their own kick, see `kick`). */
-export const RECOIL_BACK: Record<WeaponKind, number> = { longGun: 0.55, chainShot: 0.6, mortar: 0, swivel: 0.12 };
+export const RECOIL_BACK: Record<WeaponKind, number> = { longGun: 0.55, chainShot: 0.6, mortar: 0, swivel: 0.12, trebuchet: 0, catapult: 0 };
 /** How long the leap back takes (s), eased to a stop. */
 export const LEAP_TIME = 0.07;
 /** The run out: from this reload stage to that one the crew heave the gun forward again. */
@@ -55,7 +55,7 @@ export function kick(kind: WeaponKind, age: number, stage: number, out: Kick = {
       out.down = MORTAR_DIP * rise * fall;
       out.pitch = MORTAR_PITCH * rise * fall;
     }
-  } else if (age < SWIVEL_TIME) {
+  } else if (kind === "swivel" && age < SWIVEL_TIME) {
     const rise = Math.min(1, age / 0.025);
     out.back = RECOIL_BACK.swivel * rise * (1 - smooth01((age - 0.025) / (SWIVEL_TIME - 0.025)));
   }

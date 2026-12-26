@@ -68,12 +68,14 @@ export const enum Team {
 }
 
 /** Bump whenever the same match inputs would play out differently because of the match rules (the sim has its own RULES_VERSION). */
-export const MATCH_RULES_VERSION = 16;
+export const MATCH_RULES_VERSION = 17;
 
 /** A shot from one of a team's emplacements. */
 export type FireInput = Extract<SandboxInput, { kind: "fire" }>;
 export type MatchInput =
   | FireInput
+  /** Phase 5: the second press of a trebuchet: let go of the sling, at the way its stone was going when the gunner pressed (rad above the level). */
+  | { kind: "loose"; emplacement: number; at: number }
   /** All of the team's waves, now and later (SPEC section 8). */
   | { kind: "order"; order: Order }
   /** The route every barracks of the team sends its next waves down; the team's waves out that have not crossed their bridge take it too. */
@@ -176,6 +178,8 @@ export interface MatchOptions {
   /** 3.7: the tick it begins to rain, and whether nothing breaks the bridges. */
   rain?: number;
   sound?: boolean;
+  /** Phase 5: the great stones beside each team's trebuchet, where they are counted (SiegeRules). */
+  stones?: [number, number];
   /** The march: this match is a siege with a script, a goal and honours of its own (Siege). */
   siege?: SiegeRules;
 }
@@ -259,6 +263,8 @@ function wellFormed(input: MatchInput): boolean {
   switch (input.kind) {
     case "fire":
       return int(input.emplacement, 0, slots) && num(input.yaw) && num(input.pitch) && num(input.charge) && num(input.fuse) && int(input.spin, 0, 4) && (input.round === undefined || int(input.round, 0, 2));
+    case "loose":
+      return int(input.emplacement, 0, slots) && num(input.at);
     case "aim":
       return int(input.emplacement, 0, slots) && num(input.yaw) && num(input.pitch);
     case "order":
@@ -370,7 +376,7 @@ export class Match {
     // The match's own copies: empty slots fill in as guns are bought, upgrades are worked in.
     this.emplacements = (opts.emplacements ?? MATCH_EMPLACEMENTS).map((e) => ({ ...e }));
     const buildings = [0, 1].flatMap((castle) => (opts.startBuildings?.[castle] ?? START_BUILDINGS).map((b) => ({ castle, ...b })));
-    this.world = new SandboxSim(R, layout, { seed: opts.seed, minions: 0, emplacements: this.emplacements, army: true, buildings, powder: opts.powder, ruin: opts.ruin, galleries: opts.galleries, breeze: opts.breeze, rain: opts.rain, sound: opts.sound });
+    this.world = new SandboxSim(R, layout, { seed: opts.seed, minions: 0, emplacements: this.emplacements, army: true, buildings, powder: opts.powder, ruin: opts.ruin, galleries: opts.galleries, breeze: opts.breeze, rain: opts.rain, sound: opts.sound, stones: opts.stones });
     this.galleries = opts.galleries ?? [false, false];
     this.owner = this.emplacements.map(teamOf);
     this.economy = new Economy(this.world, this.gold, (emp) => this.owner[emp] ?? -1);
@@ -620,6 +626,8 @@ export class Match {
         // After M5: a knocked-out gun does not fire until its crew has it back.
         if (!this.world.mounts.up(e.id)) return;
         if (!Number.isFinite(input.yaw) || !Number.isFinite(input.pitch) || !Number.isFinite(input.charge) || !Number.isFinite(input.fuse)) return;
+        // Phase 5: an engine with nothing left to throw does not.
+        if (this.world.engines?.stones(e.id) === 0) return;
         // 3.3: a box that cannot pay for the shot refuses the fire.
         if (!this.world.paysFor(e, input.round)) return;
         this.shots[team]++;
@@ -628,6 +636,9 @@ export class Match {
         this.setGun(e.id, input.yaw, input.pitch);
         return;
       }
+      case "loose":
+        if (this.emplacements[input.emplacement] && this.owner[input.emplacement] === team) this.world.queue(tick, { kind: "loose", emplacement: input.emplacement, at: input.at });
+        return;
       case "order":
         if (input.order === Order.Advance || input.order === Order.Hold || input.order === Order.Push) this.army.setOrder(team, input.order, this.organUp(team, "mast"));
         return;

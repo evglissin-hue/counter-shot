@@ -10,7 +10,7 @@ import * as THREE from "three/webgpu";
 import { float, uniform } from "three/tsl";
 import type { CastleLayout, Emplacement, RouteName, WeaponKind } from "@keepfall/content";
 import { EVENT_STRIDE, EventKind, PART_STRIDE, PROJECTILE_STRIDE, TERRAIN_GRID, TORN_TEAM, type FrameData, type TerrainPatch } from "@keepfall/sim";
-import { BRIDGES, CASTLE_SHAPE, STREAM } from "@keepfall/content";
+import { BRIDGES, CASTLE_SHAPE, isEngine, STREAM } from "@keepfall/content";
 import type { CameraPose, GameRendererApi, InsetPose, InsetRect, Listener, PathHit, Picture, QualityTier, RenderStats } from "./api";
 import { Burst, type FlashLight } from "./bursts";
 import { Haze } from "./haze";
@@ -29,6 +29,7 @@ import { PowderView } from "./powder";
 import { BOX_STRIDE, type PowderInfo } from "../protocol";
 import { Flags } from "./flags";
 import { Guns, newCrewInfo, type CrewInfo, type GunState } from "./guns";
+import { EngineModels, type EnginesState } from "./engines";
 import { Crews } from "./crews";
 import { JOLT_END, joltAt, type Jolt } from "./recoilCam";
 import { Inset } from "./inset";
@@ -115,6 +116,9 @@ export class GameRenderer implements GameRendererApi {
   private glassTarget = 0;
   private minions: Minions;
   private guns: Guns;
+  /** Phase 5: the trebuchets and catapults. */
+  private engines: EngineModels;
+  private engineWind = { x: 0, z: 0 };
   private crews: Crews;
   /** 3.6: men at each emplacement's posts (the household's report); null in the Practice range (two at every gun). */
   private crewCounts: Int8Array | null = null;
@@ -154,6 +158,8 @@ export class GameRenderer implements GameRendererApi {
   private leaves: number[] = [];
   private readonly poseTmp = new Float32Array(7);
   private pennants = new Pennants();
+  /** The camera is at a gunner's eye. */
+  private seated = false;
   private ivy: Ivy | null = null;
   private hangings: Hangings | null = null;
   private raising = new Map<number, number>();
@@ -312,7 +318,10 @@ export class GameRenderer implements GameRendererApi {
     this.minions.onSettled = this.settledBody;
     this.scene.add(this.minions.root);
     this.guns = new Guns(this.noise);
+    this.guns.groundAt = groundAt;
     this.scene.add(this.guns.root);
+    this.engines = new EngineModels(this.noise, this.guns.mats);
+    this.scene.add(this.engines.root);
     this.crews = new Crews();
     this.scene.add(this.crews.root);
     this.decals = new Decals(this.time, this.noise);
@@ -498,6 +507,14 @@ export class GameRenderer implements GameRendererApi {
       part<GunState[]>({
         capture: () => this.guns.captureState(),
         apply: (st) => this.guns.restoreState(st),
+        bytes: (st) => roughBytes(st),
+      }),
+    );
+    this.registerKeyframePart(
+      "engines",
+      part<EnginesState>({
+        capture: () => this.engines.captureState(),
+        apply: (st) => this.engines.restoreState(st),
         bytes: (st) => roughBytes(st),
       }),
     );
@@ -831,6 +848,13 @@ export class GameRenderer implements GameRendererApi {
 
   setArms(emplacements: Emplacement[]): void {
     this.guns.arm(emplacements);
+    this.engines.build(this.guns.slots());
+  }
+
+  /** Phase 5: the engines at the page's clock (ENGINE_STRIDE each), and the weight going into the box of the one the player rides (-1: none). */
+  setEngines(data: Float32Array, count: number, riding = -1, filling = -1): void {
+    this.engines.set(data, count);
+    this.engines.load(riding, filling);
   }
 
   /** M3: a world point on screen (CSS pixels from the canvas's top left), or null behind the camera. */
@@ -945,6 +969,7 @@ export class GameRenderer implements GameRendererApi {
     this.flags.setWindField(this.windField);
     this.guns.build(layout, emplacements);
     this.guns.setShown(this.guns.showN);
+    this.engines.build(this.guns.slots());
     this.emplacementList = emplacements;
     this.powderView.setEmplacements(emplacements);
     if (this.works) {
@@ -1030,6 +1055,9 @@ export class GameRenderer implements GameRendererApi {
       if (kind === EventKind.Impact) this.spawnImpact(x, y, z, v);
       else if (kind === EventKind.Explosion) this.spawnExplosion(x, y, z, v);
       else if (kind === EventKind.Muzzle) this.spawnMuzzle(x | 0);
+      else if (kind === EventKind.Pin) this.guns.fire(x | 0);
+      // Phase 5: a great stone rolled off to somebody's heap ([engine, how many, x, z]): the turf it lay in.
+      else if (kind === EventKind.Heap && (z || v)) this.spawnImpact(z, this.groundAt(z, v) + 0.3, v, 0.4, 0.5);
       else if (kind === EventKind.Blood) this.spawnBlood(frame, x, y, z, v);
       else if (kind === EventKind.Torn) this.spawnTorn(x | 0, y & (TORN_TEAM - 1), z, v);
       else if (kind === EventKind.Laid) this.works?.laid(x | 0, this.now, y, z, v);
@@ -1158,6 +1186,7 @@ export class GameRenderer implements GameRendererApi {
 
   setProjectiles(proj: Float32Array, count: number, chains: Float32Array, chainCount: number): void {
     this.projectiles.update(proj, count, chains, chainCount);
+    this.engines.flying(proj, count);
     this.trails.update(proj, count, this.now, this.wind.value.x, this.wind.value.y);
     this.fire.shots(proj, count, this.now);
     this.pots.shots(proj, count, this.now, (x, y, z) => this.bursts.pot.spawn(this.now, x, y, z, 0.24, 0, 0.3, 0));
@@ -1211,6 +1240,7 @@ export class GameRenderer implements GameRendererApi {
     this.haze.clear();
     this.decals.clear();
     this.blood.clear();
+    this.engines.sweep();
     this.minions.clear();
     this.splashes.clear();
     this.marks.clear();
@@ -1350,6 +1380,9 @@ export class GameRenderer implements GameRendererApi {
     chainShot: { light: 1.4, decay: 14, bank: 1.1, ring: 6, ringScale: 1.15, back: 1.7, up: 1.7 },
     mortar: { light: 1.3, decay: 14, bank: 0.9, ring: 4, ringScale: 0.8, back: 0.4, up: 1.5 },
     swivel: { light: 0.7, decay: 18, bank: 0.35, ring: 2, ringScale: 0.35, back: 0.5, up: 0.7 },
+    // (An engine has no blast: spawnMuzzle never asks.)
+    trebuchet: { light: 0, decay: 14, bank: 0, ring: 0, ringScale: 0, back: 0, up: 0 },
+    catapult: { light: 0, decay: 14, bank: 0, ring: 0, ringScale: 0, back: 0, up: 0 },
   };
 
   /** 3.6: the household's report of the crews (CREW_STRIDE numbers per emplacement, men first); null: two men at every gun. */
@@ -1359,6 +1392,12 @@ export class GameRenderer implements GameRendererApi {
   }
 
   private spawnMuzzle(em: number) {
+    // (An engine's reload began when its pin was pulled; what leaves it makes no flash.)
+    const kind0 = this.guns.kindOf(em);
+    if (kind0 && isEngine(kind0)) {
+      this.jolt = { kind: kind0, at: this.now };
+      return;
+    }
     // Look round L1: the gun rolls back; if it is the one you ride, the camera jolts with it (replays pose every gun as not ridden).
     const fired = this.guns.fire(em);
     if (fired && fired.active) this.jolt = { kind: fired.kind, at: this.now };
@@ -1531,6 +1570,7 @@ export class GameRenderer implements GameRendererApi {
     // The glass belongs to the sight: any view the page does not ask it for has none (the page calls setGlass after this).
     this.glassTarget = 0;
     this.clear.crosshair.value = pose.mode === "sight" ? 1 : 0;
+    this.seated = pose.mode === "sight" || (pose.mode === "free" && pose.seat === true);
     this.marks.mesh.visible = pose.mode === "overview";
   }
 
@@ -1571,15 +1611,39 @@ export class GameRenderer implements GameRendererApi {
     this.mortarAim.setWind(ring ? wind : null, ring);
   }
 
+  /** Phase 5: where the weight in a trebuchet's box throws: a line across the field and over whatever stands there (null hides it). */
+  setReach(r: { x: number; z: number; dx: number; dz: number; far: number } | null): void {
+    this.mortarAim.setReach(r, this.topAt);
+  }
+  private topPath = new Float32Array(6);
+  /** How high whatever stands at a point is now (the ground, where nothing does). */
+  private readonly topAt = (x: number, z: number): number => {
+    const g = this.terrain.heightAt(x, z), cz = this.layout ? this.layout.castleZ : [0, -150], h = CASTLE_SHAPE.half + 5;
+    if (Math.abs(x) > h || (Math.abs(z - cz[0]) > h && Math.abs(z - cz[1]) > h)) return g;
+    this.topPath.set([x, 34, z, x + 0.01, g - 0.2, z]);
+    const hit = this.castPath(this.topPath);
+    return hit ? Math.max(g, hit.y) : g;
+  };
+
   groundAt(x: number, z: number): number {
     return this.terrain.heightAt(x, z);
   }
   /** The ground's height, as one function (the mortar's marks ask for it every frame). */
   private readonly groundHeight = (x: number, z: number): number => this.terrain.heightAt(x, z);
 
+  /** What a slot's gun or engine stands on (m): a wall walk, a tower's top, the ground. */
+  gunFloor(emplacement: number): number {
+    return this.guns.floor(emplacement) ?? 0;
+  }
+
   setGunOut(emplacement: number, out: boolean, fell = false): void {
-    const e = this.emplacementList.find((x) => x.id === emplacement);
+    const e = this.emplacementList.find((x) => x.id === emplacement), was = this.guns.isOut(emplacement);
     this.guns.setOut(emplacement, out, fell, e ? this.terrain.heightAt(e.x, e.z) : 0);
+    // Phase 5: an engine is struck: its timber flies.
+    if (e && out && !was && isEngine(e.weapon)) {
+      const y = this.gunFloor(emplacement), top = e.weapon === "trebuchet" ? 6.5 : 1.8;
+      for (const [dx, h, s] of [[0, 1, 1], [1.2, 0.6, 0.8], [-1.1, 0.35, 0.7]]) this.effects.spawnImpact(e.x + dx, y + top * h, e.z, s, 0.5, 2);
+    }
   }
 
   castPath(points: Float32Array): PathHit | null {
@@ -1978,13 +2042,21 @@ export class GameRenderer implements GameRendererApi {
       this.stones.flush();
       this.organs?.update(dt, this.now);
       this.flags?.update(this.stones, dt);
-      this.pennants.update(this.stones, this.windField, dt);
+      this.pennants.update(this.stones, this.windField, dt, this.seated ? this.views.camera.position : null);
     }
     this.storm.update(real, this.now);
     this.terrain.flush();
     this.groundMarks.update();
     this.haze.update(this.now, dt, (x, z, out) => this.windField.sampleAt(x, z, out));
     this.guns.update(dt, this.now, cam.quaternion);
+    if (this.engines.any) {
+      this.windField.sampleAt(0, -75, this.engineWind);
+      this.engines.update(dt, this.now, this.guns, this.engineWind);
+      // One that has come down on the ground: dust, and what it broke.
+      const C = this.engines.crashes;
+      for (let k = 0; k + 3 < C.length; k += 4) for (const [dx, dz] of [[1.5, 1.5], [2.8, -1], [0.4, -3]]) this.spawnImpact(C[k] + dx * C[k + 3], C[k + 1] + 0.3, C[k + 2] + dz * C[k + 3], 0.9 * C[k + 3], 1.4);
+      C.length = 0;
+    }
     // L1: the men at the guns, drawn from the guns' own state (nothing of their own to keep).
     this.crews.update(this.guns, this.now, cam, this.crewCounts);
     // Flash light decays fast.
@@ -2158,6 +2230,7 @@ export class GameRenderer implements GameRendererApi {
     this.blink.dispose();
     this.minions.dispose();
     this.guns.dispose();
+    this.engines.dispose();
     this.crews.dispose();
     this.markers.dispose();
     this.chalk.dispose();

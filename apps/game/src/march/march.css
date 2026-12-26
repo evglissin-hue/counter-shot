@@ -130,7 +130,7 @@ body.unlit #scene, body.turning #scene { opacity: 0; }
 .fp-map header { display: flex; align-items: baseline; gap: 8px 30px; flex-wrap: wrap; }
 .fp-map h2 { font: 400 clamp(42px, 5vw, 74px)/0.95 var(--display); }
 .fp-map header p { flex: 1 1 260px; max-width: 46em; font-style: italic; color: var(--press-dim); font-size: 20px; line-height: 1.25; text-wrap: balance; }
-/* The two roads, as the tabs of an atlas. */
+/* The roads, as the tabs of an atlas. */
 .fp-sheets { flex: none; display: flex; gap: 6px 22px; margin-left: auto; align-self: center; }
 .front .fp-sheets button { font: 400 21px/1 var(--display); color: var(--press-dim); padding: 6px 2px; border-bottom: 2px solid transparent; }
 .front .fp-sheets button[aria-pressed="true"] { color: var(--press); border-color: var(--wax); }
@@ -305,6 +305,25 @@ body.touch #ride-hint { display: none; }
 .f-charge .ticks text { fill: #fbf4e2; font: 400 15px var(--fell); }
 .f-charge b { position: absolute; left: 0; top: 0; white-space: nowrap; font: 400 23px/1 var(--fell); color: #fff; text-shadow: 0 1px 2px #000, 0 0 10px rgba(0, 0, 0, 0.8); }
 .f-charge.wait { opacity: 0.45; }
+
+/* The second press of a trebuchet: a quarter circle about the sight, and a needle that points the way the stone is going. */
+.f-swing { position: absolute; left: 50%; top: 50%; width: 0; height: 0; z-index: 11; pointer-events: none; }
+.f-swing svg { position: absolute; left: -190px; top: -190px; width: 380px; height: 380px; overflow: visible; }
+.f-swing path { fill: none; stroke-linecap: butt; }
+.f-swing .edge { stroke: rgba(12, 9, 6, 0.5); stroke-width: 12; stroke-linecap: round; }
+.f-swing .bed { stroke: rgba(251, 244, 226, 0.4); stroke-width: 7; stroke-linecap: round; }
+.f-swing .green { stroke: #9fd36a; stroke-width: 7; }
+.f-swing.in .green { stroke: #d4ff9a; stroke-width: 10; }
+.f-swing .needle { stroke: #fff; stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; filter: drop-shadow(0 0 3px rgba(0, 0, 0, 0.9)); }
+.f-swing .mark { stroke: #fff; stroke-width: 5; filter: drop-shadow(0 0 4px rgba(0, 0, 0, 0.9)); }
+.f-swing .notch { stroke: #ff5b4d; stroke-width: 3; filter: drop-shadow(0 0 2px rgba(0, 0, 0, 0.9)); }
+.f-swing .ticks { opacity: 0.8; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.95)); }
+.f-swing .ticks path { stroke: #fbf4e2; stroke-width: 1.6; }
+.f-swing .ticks text { fill: #fbf4e2; font: 400 15px var(--fell); }
+.f-swing b { position: absolute; left: 0; top: 16px; transform: translateX(-50%); white-space: nowrap; font: 400 23px/1 var(--fell); color: #fff; text-shadow: 0 1px 2px #000, 0 0 10px rgba(0, 0, 0, 0.8); }
+.f-swing.done { opacity: 0.8; }
+@media (max-height: 520px) { .f-swing svg { transform: scale(0.84); } }
+body.front-up .f-swing, body.wheel-open .f-swing, body.end-up .f-swing { display: none; }
 
 /* Bottom right: the wind, and the plan of the valley. */
 .f-right { position: absolute; right: calc(18px + var(--safe-r)); bottom: calc(18px + var(--safe-b)); display: flex; align-items: flex-end; gap: 14px; pointer-events: auto; }
@@ -720,6 +739,9 @@ body.touch .gt-n { display: none; }
   .fp-num { font-size: 32px; }
   .fp-story { font-size: 18.5px; margin-top: 12px !important; }
   .fp-orders { margin-top: 14px !important; padding: 9px 0 10px !important; }
+  /* Three tabs across a phone held upright. */
+  .fp-sheets { width: 100%; margin-left: 0; gap: 6px 0; justify-content: space-between; }
+  .front .fp-sheets button { font-size: clamp(16px, 4.9vw, 21px); }
   .fp-orders dd { font-size: 19px; }
   /* (Four figures go two and two.) */
   .fp-tally { display: grid; grid-template-columns: max-content max-content; gap: 5px 34px; }

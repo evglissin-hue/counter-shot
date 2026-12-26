@@ -13,7 +13,7 @@
 import * as THREE from "three/webgpu";
 import { uniform } from "three/tsl";
 import type { CastleLayout, Emplacement, WeaponKind } from "@keepfall/content";
-import { WEAPONS, stoneBounds } from "@keepfall/content";
+import { WEAPONS, isEngine, stoneBounds } from "@keepfall/content";
 import {
   Breeching,
   barrelGeos,
@@ -287,6 +287,24 @@ export class Guns {
   }
 
   private layout: CastleLayout | null = null;
+  /** The ground's height, for an engine that stands on it (the renderer sets it). */
+  groundAt: ((x: number, z: number) => number) | null = null;
+  /** What the guns are made of, for the engines (engines.ts). */
+  get mats(): { wood: THREE.Material; iron: THREE.Material; rope: THREE.Material } {
+    return { wood: this.wood, iron: this.iron, rope: this.rope };
+  }
+  /** Every slot as it is armed now, with the floor it stands on: for the engines among them. */
+  slots(): Array<{ id: number; weapon: string; empty?: boolean; x: number; z: number; baseYaw: number; floor: number }> {
+    return this.guns.map((g) => ({ id: g.em.id, weapon: g.em.weapon, empty: g.em.empty, x: g.em.x, z: g.em.z, baseYaw: g.em.baseYaw, floor: g.floorY ?? 0 }));
+  }
+  /** What a slot is armed with (null: nothing). */
+  kindOf(i: number): WeaponKind | null {
+    const g = this.find(i);
+    return g && g.armed !== "" ? g.em.weapon : null;
+  }
+  isOut(i: number): boolean {
+    return this.find(i)?.out === true;
+  }
 
   private mesh(parent: THREE.Object3D, geos: Geo[], mat: THREE.Material, shadow = true, gun?: Gun): THREE.Mesh | null {
     const g = merge(geos);
@@ -329,6 +347,15 @@ export class Guns {
     if (em.empty || !this.layout) return;
     const layout = this.layout;
     const sup = supportHeight(layout, em.x, em.y, em.z);
+    if (isEngine(em.weapon)) {
+      // Phase 5: engines.ts draws it; its crew and its reload are kept here with the guns'. (On a tower: the deck it stands on.)
+      if (sup.ring - sup.under > 1.5) {
+        this.mesh(g.root, towerDeck(layout.wedge.rIn + 0.05).map((p) => p.rotateY(em.baseYaw).translate(0, sup.ring - em.y, 0)), this.wood);
+        g.floorY = sup.ring;
+      } else g.floorY = this.groundAt ? this.groundAt(em.x, em.z) : 0;
+      g.root.updateWorldMatrix(true, false);
+      return;
+    }
     let floor = sup.under;
     const rootWood: Geo[] = [];
     const rootIron: Geo[] = [];

@@ -14,6 +14,8 @@ export const enum ProjectileKind {
   Hot = 4, // 3.7: long gun shot, red from the furnace
   Fire = 5, // 3.7: mortar shell full of pitch
   Smoke = 6, // 3.7: mortar shell full of wet straw
+  Boulder = 7, // phase 5: a trebuchet's great stone
+  Stones = 8, // phase 5: one of a catapult's bucketful
 }
 
 /** Projectiles: [kind, shot id, x, y, z, radius, vx, vy, vz]. A shot id matches its Muzzle event. */
@@ -67,6 +69,25 @@ export const WORKS_STRIDE = 8;
  * Id -1: burning pitch; -2: a hot ball where it lies.
  */
 export const FIRE_STRIDE = 6;
+
+/** Phase 5: what an engine is doing. */
+export const enum EnginePhase {
+  /** Loaded, or being wound down again (its reload says how far). */
+  Rest = 0,
+  /** The pin is out and what it throws is still in it. */
+  Throw = 1,
+  /** What it threw has gone; the arm swings on. */
+  After = 2,
+}
+/**
+ * Phase 5, engines: [emplacement, EnginePhase, yaw it throws at, weight or winding (0..1), the ground it stands on, sine and
+ * cosine of half its arm's turn, of half its box's, how many things it still holds, the first one's speed up and along (m/s),
+ * then x, y, z of up to ENGINE_HOLDS of them in the machine's own frame, and last the great stones lying beside it (-1: nobody counts
+ * them)]. The turns are there only outside Rest.
+ */
+export const ENGINE_HOLDS = 18;
+export const ENGINE_HEAP = 12 + 3 * ENGINE_HOLDS;
+export const ENGINE_STRIDE = ENGINE_HEAP + 1;
 
 /** Ragdoll parts: [minionId, part, x, y, z, qx, qy, qz, qw]. Part shapes are in MINION_PARTS. */
 export const PART_STRIDE = 9;
@@ -166,6 +187,10 @@ export const enum EventKind {
    * along z (m/s)]: a blow broke these joints of a falling body: what hung by them comes away. Its parts say where.
    */
   Torn = 43,
+  /** Phase 5: [kind, emplacement, weight or winding (0..1), 1 if nobody fired it by hand, 0]: an engine's pin is out. What it throws comes with a Muzzle event when it leaves. */
+  Pin = 44,
+  /** Phase 5: [kind, the engine whose heap has a stone more (-1: the stream has it), how many lie there now, x, z where it lay (dug up: 0, 0)], where great stones are counted. */
+  Heap = 45,
 }
 /** In a Torn event's joints: the man was of team 1. */
 export const TORN_TEAM = 1 << 10;
@@ -228,6 +253,9 @@ export interface FrameData {
   /** 3.7: what burns (FIRE_STRIDE each). */
   fires: Float32Array;
   fireCount: number;
+  /** Phase 5: the engines (ENGINE_STRIDE each; empty without any). */
+  engines: Float32Array;
+  engineCount: number;
   /** 3.7: the smoke, when it changed (null: as it was): two bytes for each cell of SMOKE_GRID, row by row (x inner): how thick it is, and how much of that is soot (0 to 255 each). */
   smoke: Uint8Array | null;
 }

@@ -14,7 +14,7 @@
 // Deterministic: emplacements in id order, plain arithmetic, the castle's own
 // record of which pieces stand.
 
-import { DIST, GUN_HITS, REMOUNT, remountCost, stoneBounds, type CastleLayout, type Emplacement, type WeaponKind } from "@keepfall/content";
+import { DIST, GUN_HITS, isEngine, REMOUNT, remountCost, stoneBounds, type CastleLayout, type Emplacement, type WeaponKind } from "@keepfall/content";
 import type { CastleSim } from "./castleSim";
 import { EventKind } from "./frame";
 
@@ -180,11 +180,14 @@ export class Mounts {
     return !!g && !g.out;
   }
 
-  /** The point a gun is struck at (its trunnions, a little lower: the carriage and the crew round it). */
+  /** The point a gun is struck at (its trunnions, a little lower: the carriage and the crew round it; an engine: the middle of its frame). */
   centre(emp: number): [number, number, number] {
     const e = this.emplacements[emp];
+    if (isEngine(e.weapon)) return [e.x, this.floor(emp) + GUN_HITS.engine[e.weapon], e.z];
     return [e.x, e.y - 0.3, e.z];
   }
+  /** The ground an engine stands on (Engines.floor). */
+  floor: (emp: number) => number = () => 0;
 
   /** Knock an armed gun out (once: a gun already out stays out as it was). */
   knockOut(emp: number, cause: OutCause, shot: number, tick: number) {

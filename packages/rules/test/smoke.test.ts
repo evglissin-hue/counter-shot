@@ -5,7 +5,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import RD from "@dimforge/rapier3d-deterministic-compat";
-import { buildLayout, GAME_LAYOUT, marchSiege, MUSTER, ROUNDS } from "@keepfall/content";
+import { buildLayout, GAME_LAYOUT, marchSiege, MUSTER, ROUNDS, SLOTS_PER_CASTLE } from "@keepfall/content";
 import { MinionState, Spin, type Rapier } from "@keepfall/sim";
 import { Match, siegeOptions, Team } from "@keepfall/rules";
 
@@ -26,7 +26,7 @@ test("a gun nobody rides does not fire at men it cannot see, says so, and fires 
       m.step();
       if (near >= 0 && t - near < 600) {
         early = m.autoShots[Team.Player];
-        if (m.guns.some((g, i) => i < 8 && g.blind)) blind++;
+        if (m.guns.some((g, i) => i < SLOTS_PER_CASTLE && g.blind)) blind++;
       }
       if (near >= 0 && t - near > 60 * 45) break;
     }
