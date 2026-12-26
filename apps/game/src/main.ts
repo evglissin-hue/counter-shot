@@ -6188,6 +6188,12 @@ function frameTable() {
   renderer.setCovered(Math.min(0.4, top / h), Math.min(0.5, foot / h));
 }
 
+/** Your gun hill, for the line at the top: whose men have it, and how far the others are with taking it. */
+function hillNow(info: MatchInfo | null): { holder: "ours" | "theirs" | "nobody"; taking: number } {
+  const h = info?.road?.hills?.[ME];
+  return { holder: !h || h.holder < 0 ? "nobody" : h.holder === ME ? "ours" : "theirs", taking: h && h.alone === FOE && h.holder !== FOE ? h.share : 0 };
+}
+
 /** Once a page frame: the light turning, the war table's ink, and a few times a second the sergeant and the field HUD. */
 function stageFrame(now: number, _dt: number, blocked: boolean) {
   turnPlates(now);
@@ -6253,7 +6259,8 @@ function stageFrame(now: number, _dt: number, blocked: boolean) {
     const s = tabState({ empty: !!g.empty, out, reloadLeft: left, reloadTotal: w ? Math.max(w.reload, left > w.reload ? w.reload + (ROUNDS[g.weapon]?.[0].reload ?? 0) : 0) : 0, dry: !g.empty && !out && left === 0 && !!dryState(box), crew });
     const p = boxPips(box);
     const other = hasRound(i) ? roundNow(i) : null;
-    return { n: numberOf(i, placesNow()), weapon: g.empty ? null : g.weapon, name: roundDef(g.weapon, g.empty ? 0 : other ?? 0)?.name ?? (w ? w.name : ""), load: g.empty ? 0 : s.fill, state: TOKEN_STATE[s.cls], pips: sh.powder && p.total > 0 ? [p.lit, p.total] : null, round: other, blind: isMatch() && i !== current && !!((info?.blind ?? 0) & (1 << gid(i))) };
+    const hill = i === HILL_SLOT;
+    return { hill, buy: (g.allowed?.length ?? 0) > 0, n: numberOf(i, placesNow()), weapon: g.empty ? null : g.weapon, name: hill ? "The hill" : roundDef(g.weapon, g.empty ? 0 : other ?? 0)?.name ?? (w ? w.name : ""), load: g.empty ? 0 : s.fill, state: TOKEN_STATE[s.cls], pips: sh.powder && p.total > 0 ? [p.lit, p.total] : null, round: other, blind: isMatch() && i !== current && !!((info?.blind ?? 0) & (1 << gid(i))) };
   });
   const canVolley = !!r && r.salvoReady === 0 && r.canMark.length > 0;
   const t = (clock() - tookAt) / 1000;
@@ -6261,7 +6268,7 @@ function stageFrame(now: number, _dt: number, blocked: boolean) {
     on: on || (looking && !front.page && !blocked) || (mode !== null && mode !== "show" && mode !== "watch" && !front.page && (estate.wheelOpen || endFlow !== null || !!info?.result) && !!$("end").hidden && !!$("menu").hidden),
     view: looking ? "sight" : view,
     order: dressed ? dressed.order : duel ? "The first banner down has lost" : mode === "practice" ? "The range" : "",
-    goal: !st || !goal ? null : goal.kind === "towers" || goal.kind === "guns" || goal.kind === "wagons" ? { kind: "pips", of: goal.kind, done: st.done, need: st.need } : goal.kind === "hold" || goal.kind === "hill" ? { kind: "clock", left: Math.max(0, st.need - tick / 60), share: Math.min(1, tick / 60 / st.need) } : goal.kind === "burn" || goal.kind === "kills" ? { kind: "share", done: Math.min(st.done, st.need), need: st.need, of: goal.kind === "burn" ? "fire" : "men", going: goal.kind === "burn" ? fires.burning[FOE] : 0 } : null,
+    goal: !st || !goal ? null : goal.kind === "towers" || goal.kind === "guns" || goal.kind === "wagons" ? { kind: "pips", of: goal.kind, done: st.done, need: st.need } : goal.kind === "hold" ? { kind: "clock", left: Math.max(0, st.need - tick / 60), share: Math.min(1, tick / 60 / st.need) } : goal.kind === "hill" ? { kind: "hill", left: Math.max(0, st.need - tick / 60), ...hillNow(info) } : goal.kind === "burn" || goal.kind === "kills" ? { kind: "share", done: Math.min(st.done, st.need), need: st.need, of: goal.kind === "burn" ? "fire" : "men", going: goal.kind === "burn" ? fires.burning[FOE] : 0 } : null,
     keeps: keepsOn ? [{ floors: keepsShown[ME], sound: floorShown[ME], name: "Ours" }, { floors: keepsShown[FOE], sound: floorShown[FOE], name: "Theirs" }] : null,
     // (A duel's runs down to the bell.)
     clock: duel ? clockText(Math.ceil(bellIn(info?.result ? info.result.tick : tick)) * 60) : clockText(info?.result ? info.result.tick : tick),
@@ -6273,6 +6280,7 @@ function stageFrame(now: number, _dt: number, blocked: boolean) {
     gold: info && sh.build && !looking ? info.gold[ME] : null,
     income: info ? info.income[ME] : 0,
     purse: info && purseOn() ? { lines: purse.lines(sendsMen()), line: purse.line, next: purse.next?.what ?? "", cost: purse.next?.cost ?? 0, share: purse.share(info.gold[ME]) } : null,
+    pay: view === "overview" && !looking && info?.road?.pay ? { next: info.road.next / 60, waiting: info.road.waiting[ME] } : null,
     volley: !sh.volley || !r || looking ? "none" : r.salvoReady > 0 ? r.salvoReady / 60 : canVolley || r.marks.length > 0 ? "ready" : "none",
     line,
     // (While you ride a shell or a stone the row says how to get back.)

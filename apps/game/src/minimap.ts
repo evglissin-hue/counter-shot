@@ -18,7 +18,7 @@
 import { stockShare } from "./render/powderLogic";
 import { BRIDGES, CASTLE_SHAPE, DIST, hillAt, Load, MID_Z, payLines, PLOTS, plotCentre, ROUTE_NAMES, routeAt, SMOKE_GRID, streamOffset, type Stone } from "@keepfall/content";
 import type { SmokeCells } from "./render/smokeLogic";
-import { CartState, MINION_STRIDE, PLOT_STRIDE, WAGON_STRIDE } from "@keepfall/sim";
+import { CartState, GiantMode, MINION_STRIDE, PLOT_STRIDE, WAGON_STRIDE } from "@keepfall/sim";
 
 // ---- the worker's sections ----------------------------------------------------
 
@@ -197,6 +197,8 @@ export interface MinimapState {
   /** 5.2: the wagons on the pay roads (WAGON_STRIDE each); and whose men have each castle's gun hill (-1: nobody's), and is its gun served: null where they are only hills. */
   wagons?: { data: Float32Array; count: number };
   hills?: Array<{ holder: number; served: boolean }> | null;
+  /** 5.4: the giants, by where each stands (world x, z), whose he is, and how he is (sim GiantMode). */
+  giants?: ReadonlyArray<{ x: number; z: number; team: number; mode: number }>;
 }
 
 interface Plate {
@@ -506,6 +508,7 @@ export class Minimap {
     this.guns(st);
     this.wagons(st);
     const counts = this.men(st, dt);
+    this.giants(st);
     this.smoke(st);
     this.marks(st);
     this.totals(st, counts);
@@ -1050,6 +1053,29 @@ export class Minimap {
       ctx.fillStyle = PAPER;
       circle(ctx, -3.6, 4, 2.1);
       circle(ctx, 3.6, 4, 2.1);
+      ctx.restore();
+    }
+  }
+
+  /** 5.4: a giant is a big dot with shoulders, among the small ones: sunk to its chin while he is down on a knee, laid on its side and faint once he has fallen. */
+  private giants(st: MinimapState) {
+    if (!st.giants) return;
+    const ctx = this.ctx!, tmp = [0, 0];
+    for (const g of st.giants) {
+      Minimap.px(st.me, g.x, g.z, tmp);
+      const down = g.mode === GiantMode.Kneel, lies = g.mode === GiantMode.Dead || g.mode === GiantMode.Still;
+      ctx.save();
+      ctx.translate(tmp[0], tmp[1]);
+      if (lies) {
+        ctx.rotate(Math.PI / 2);
+        ctx.globalAlpha = 0.45;
+      }
+      for (const [grow, fill] of [[1.3, "#15130f"], [0, TEAM_CSS[g.team]]] as const) {
+        ctx.fillStyle = fill;
+        rrect(ctx, -8.4 - grow, -0.6 - grow, 16.8 + grow * 2, 8.4 + grow * 2, 4.2 + grow);
+        ctx.fill();
+        circle(ctx, 0, down ? -0.8 : -3.4, 4.1 + grow);
+      }
       ctx.restore();
     }
   }
