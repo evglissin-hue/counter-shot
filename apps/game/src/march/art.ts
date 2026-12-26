@@ -25,6 +25,8 @@ export const HILL = svg("0 0 28 22", '<path d="M.8 21.4C5 14.4 9.4 11.8 14 11.8s
 /** A tower: one for each a siege is after. */
 export const TOWER = svg("0 0 16 20", '<path d="M2.6 19V8.4H1.2V2H4v2.2h2.6V2h2.8v2.2H12V2h2.8v6.4h-1.4V19z"/>');
 
+/** 5.4: a giant as he stands, with his birch on his shoulder: one for each a siege is to fell. */
+export const GIANT = svg("0 0 20 20", '<path d="M3 6.4L17 6.4L18.6 8L18.6 15.4L15.7 15.4L15.7 10.2L15 10.2L15 19.4L10.9 19.4L10.9 15.2L9.1 15.2L9.1 19.4L5 19.4L5 10.2L4.3 10.2L4.3 15.4L1.4 15.4L1.4 8zM7.4 2.9a2.6 2.6 0 1 1 5.2 0a2.6 2.6 0 1 1 -5.2 0z"/><path d="M4.4 6.6 3.2.8M3.9 4.2 1.7 3M3.5 2.3 5.5.9" stroke="currentColor" stroke-width="1" fill="none" stroke-linecap="round"/>');
 /** A covered wagon: one for each a siege is to stop. */
 export const WAGON = svg("0 0 26 20", '<path d="M3 11.4C2.4 5.6 4.6 2.6 7.6 2.6h8.8c3 0 5.2 3 4.6 8.8z"/><path d="M1.6 12.4h22.8v2.2H1.6z"/><path fill-rule="evenodd" d="M3.6 15.8a3.2 3.2 0 1 0 6.4 0a3.2 3.2 0 1 0-6.4 0zM5.7 15.8a1.1 1.1 0 1 1 2.2 0a1.1 1.1 0 1 1-2.2 0zM15.2 15.8a3.2 3.2 0 1 0 6.4 0a3.2 3.2 0 1 0-6.4 0zM17.3 15.8a1.1 1.1 0 1 1 2.2 0a1.1 1.1 0 1 1-2.2 0z"/>');
 
@@ -43,6 +45,9 @@ const DEVICE = {
   flame: "M12.6 2.6c.7 3.4-1.2 5-2.9 7-1.8 2-3.7 3.8-3.7 7 0 3.6 2.7 5.8 6 5.8s6-2.3 6-5.8c0-2.5-1.1-4-2.2-5.5-.3 1.6-1 2.6-2.1 3.1.6-4-.3-8.7-1.1-11.6z",
   bucket: "M5.2 9.4h13.6l-1.9 11H7.1zM5.8 8.2a6.2 6.2 0 0 1 12.4 0h-1.8a4.4 4.4 0 0 0-8.8 0z",
   flag: "M6.4 2.8h1.8v18.4H6.4zM9 4h10.2l-3 4 3 4H9z",
+  hand: "M7.5 13V6.4a.95.95 0 0 1 1.9 0V13zM9.9 13V4.1a.95.95 0 0 1 1.9 0V13zM12.3 13V4.4a.95.95 0 0 1 1.9 0V13zM14.7 13V6.7a.95.95 0 0 1 1.9 0V13zM7.5 12h9.1v5.4c0 2.1-1.5 3.6-3.6 3.6h-1.9c-1.2 0-2.3-.5-3-1.5L3.9 14.1a1.15 1.15 0 0 1 1.7-1.5l1.9 1.8z",
+  head: "M7.2 7.6 8.9 4 12.2 2.8 15.6 3.9 17.1 7.5 16.8 12 14.9 14.8 12 16.2 9 14.8 7.5 11.8zM9.1 8.7a1 1 0 1 0 2 0a1 1 0 1 0-2 0zM13.1 8.7a1 1 0 1 0 2 0a1 1 0 1 0-2 0zM4.4 21.8c.7-2.3 2.3-3.5 4.6-3.5h6c2.3 0 3.9 1.2 4.6 3.5z",
+  felled: "M16.4 9.6L16.4 20.8L14.8 22.1L7.4 22.1L7.4 19.8L12.6 19.8L12.6 19.2L3.4 19.2L3.4 15.9L7.6 15.9L7.6 14.5L3.4 14.5L3.4 11.2L12.6 11.2L12.6 10.6L7.4 10.6L7.4 8.3L14.8 8.3zM17.3 15.2a2.7 2.7 0 1 1 5.4 0a2.7 2.7 0 1 1 -5.4 0z",
   wheel: "M12 2.6a9.4 9.4 0 1 1 0 18.8a9.4 9.4 0 1 1 0-18.8zM12 4.7a7.3 7.3 0 1 0 0 14.6a7.3 7.3 0 1 0 0-14.6zM11 4.4h2v5.8h-2zM11 13.8h2v5.8h-2zM4.4 11h5.8v2H4.4zM13.8 11h5.8v2h-5.8zM12 9.2a2.8 2.8 0 1 1 0 5.6a2.8 2.8 0 1 1 0-5.6z",
 } as const;
 const HONOUR_DEVICE: Record<SiegeHonour["kind"], keyof typeof DEVICE> = {
@@ -67,6 +72,9 @@ const HONOUR_DEVICE: Record<SiegeHonour["kind"], keyof typeof DEVICE> = {
   bucket: "bucket",
   wagons: "wheel",
   hill: "flag",
+  untouched: "hand",
+  headless: "head",
+  felled: "felled",
 };
 
 const n = (v: number) => String(Math.round(v * 10) / 10);

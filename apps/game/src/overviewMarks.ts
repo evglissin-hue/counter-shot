@@ -7,7 +7,7 @@
 // the last ones by nearest centroid so a mark glides rather than jumps. DOM
 // elements over the canvas; nothing here touches the sim or the renderer.
 
-import { GiantMode, MINION_STRIDE } from "@keepfall/sim";
+import { GIANT_STRIDE, GiantMode, MINION_STRIDE } from "@keepfall/sim";
 import { GLYPH_KEG, GLYPH_LADDER } from "./threat";
 
 /** Metres per grid cell. */
@@ -118,18 +118,11 @@ export function groupMinions(minions: ArrayLike<number>, count: number, kegless:
   return out;
 }
 
-/** Where a giant is, whose he is, and how he is (sim GiantMode). */
-export interface GiantAt {
-  x: number;
-  z: number;
-  team: number;
-  mode: number;
-}
-
-/** Put each giant still on his feet (or a knee) with the nearest group of his side, or by himself. */
-export function withGiants(groups: Group[], giants: readonly GiantAt[]): Group[] {
-  for (const g of giants) {
-    if (g.mode >= GiantMode.Dead) continue;
+/** Put each giant (GIANT_STRIDE each) who is still on his feet, or a knee, with the nearest group of his side, or by himself. */
+export function withGiants(groups: Group[], giants: ArrayLike<number>, count: number): Group[] {
+  for (let i = 0; i < count; i++) {
+    const o = i * GIANT_STRIDE, g = { team: giants[o + 1], x: giants[o + 8], z: giants[o + 10] };
+    if (giants[o + 2] >= GiantMode.Dead) continue;
     let near: Group | null = null, best = GIANT_REACH * GIANT_REACH;
     for (const q of groups) {
       const d = (q.x - g.x) ** 2 + (q.z - g.z) ** 2;
@@ -192,10 +185,10 @@ export class OverviewMarks {
   }
 
   /** Regroup from a sim frame when STEP_TICKS have passed since the last time. */
-  update(minions: Float32Array, count: number, tick: number, giants: readonly GiantAt[] = []) {
+  update(minions: Float32Array, count: number, tick: number, giants: ArrayLike<number> = [], giantCount = 0) {
     if (this.prevTick >= 0 && tick >= this.prevTick && tick - this.prevTick < STEP_TICKS) return;
     const dt = this.prevTick >= 0 && tick > this.prevTick ? (tick - this.prevTick) / 60 : 0;
-    const groups = withGiants(groupMinions(minions, count, this.kegless, this.prev, dt), giants);
+    const groups = withGiants(groupMinions(minions, count, this.kegless, this.prev, dt), giants, giantCount);
     // Remember where each man stood, for the next pass's motion.
     let top = 0;
     for (let i = 0; i < count; i++) top = Math.max(top, minions[i * MINION_STRIDE] + 1);

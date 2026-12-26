@@ -570,7 +570,7 @@ function tick(advanceMs = -1) {
   // After M5: which guns are knocked out, and for how long yet.
   const out = new Int16Array(sim.emplacements.length * 2);
   sim.mounts.report(sim.tick, out);
-  const transfer: Transferable[] = [out.buffer, frame.stones.buffer, frame.projectiles.buffer, frame.chains.buffer, frame.minions.buffer, frame.parts.buffer, frame.settled.buffer, frame.gone.buffer, frame.events.buffer, frame.ladders.buffer, frame.works.buffer, frame.plots.buffer, frame.kegs.buffer, frame.fires.buffer, frame.engines.buffer, frame.wagons.buffer, frame.wagonBits.buffer, frame.oxen.buffer];
+  const transfer: Transferable[] = [out.buffer, frame.stones.buffer, frame.projectiles.buffer, frame.chains.buffer, frame.minions.buffer, frame.parts.buffer, frame.settled.buffer, frame.gone.buffer, frame.events.buffer, frame.ladders.buffer, frame.works.buffer, frame.plots.buffer, frame.kegs.buffer, frame.fires.buffer, frame.engines.buffer, frame.wagons.buffer, frame.wagonBits.buffer, frame.oxen.buffer, frame.giants.buffer];
   if (frame.smoke) transfer.push(frame.smoke.buffer);
   const info = matchInfo();
   if (info) transfer.push(info.guns.buffer, info.earned.buffer, info.barracks.buffer, info.arms.buffer);

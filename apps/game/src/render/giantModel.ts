@@ -6,7 +6,7 @@
 // Each part is in its body's own frame: its middle at 0, y up, +z the way he faces, +x to his left.
 
 import * as THREE from "three/webgpu";
-import { abs, attribute, color, float, mix, normalLocal, normalWorld, positionLocal, smoothstep, texture, vec2, vec3, vertexColor } from "three/tsl";
+import { abs, attribute, color, float, max, mix, normalGeometry, normalWorld, positionGeometry, smoothstep, texture, vec2, vec3, vertexColor } from "three/tsl";
 import { Limb } from "@keepfall/content";
 import { applyCloudShadow } from "./clouds";
 import { fittedStone } from "./rockShapes";
@@ -197,10 +197,8 @@ function head(): Geo {
     rock({ at: [0, 0.7, -0.08], h: [0.42, 0.12, 0.42], seed: 49, cuts: 9, wear: 0.04, moss: 3 }),
   ];
   for (const s of [-1, 1]) {
-    // Two hollows, and something in them that looks out.
+    // Two hollows (and something in them that looks out: eyesGeometry).
     out.push(dress(new THREE.IcosahedronGeometry(0.14, 1).scale(1.1, 0.86, 0.5).translate(s * 0.245, 0.05, 0.54), DARK, 0, 0));
-    out.push(dress(new THREE.IcosahedronGeometry(0.066, 1).translate(s * 0.24, 0.045, 0.6), [0.8, 0.45, 0.1], 0, 0));
-    out.push(dress(new THREE.IcosahedronGeometry(0.03, 1).translate(s * 0.232, 0.05, 0.652), DARK, 0, 0));
     // A lid over each, half down.
     out.push(rock({ at: [s * 0.245, 0.105, 0.575], h: [0.12, 0.045, 0.1], seed: 150 + s, cuts: 5, square: 0.8, wear: 0.015, tone: 0.9, moss: 0, turn: [0.25, 0, -s * 0.22] }));
   }
@@ -215,6 +213,12 @@ function head(): Geo {
   }
   for (let i = 0; i < 6; i++) out.push(...tuft([Math.sin(i * 2.1) * 0.3, 0.79, -0.08 + Math.cos(i * 2.1) * 0.28], 0.3, 5, 40 + i));
   return all(out);
+}
+
+/** Where his eyes are in his head: they blink, so they are pieces of their own, and when he has fallen they are not there. */
+export const EYES: readonly P3[] = [[0.24, 0.045, 0.6], [-0.24, 0.045, 0.6]];
+export function eyeGeometry(): Geo {
+  return all([dress(new THREE.IcosahedronGeometry(0.07, 1), [1, 0.56, 0.13], 0, 0), dress(new THREE.IcosahedronGeometry(0.032, 1).translate(0, 0.004, 0.052), DARK, 0, 0)]);
 }
 
 const upperArm: Rock[] = [
@@ -322,11 +326,15 @@ export function clothGeometry(which: "sash" | "apron"): Geo {
   return all([strip(fall(0.84, 1), x, wide, true), strip(fall(-0.84, -1), x, wide, true)]);
 }
 
-/** Old stone that has stood out in the rain: every face its own grey, moss wherever water lies, lichen in rounds. */
+/**
+ * Old stone that has stood out in the rain: every face its own grey, moss wherever water lies, lichen in rounds. Where he has
+ * been struck he is cracked (`aCrack`, 0 to 1, one for each instance): dark lines that open, and the clean stone beside them.
+ */
 export function giantMaterial(noise: THREE.Texture): THREE.MeshStandardNodeMaterial {
   const m = new THREE.MeshStandardNodeMaterial();
   m.name = "giant";
-  const P: N = positionLocal, moss: N = attribute("aMoss", "float");
+  // (The pieces' own places, not the world's: what is painted on him goes where he goes.)
+  const P: N = positionGeometry, moss: N = attribute("aMoss", "float"), crack: N = attribute("aCrack", "float");
   const big: N = texture(noise, vec2(P.x.mul(0.31).add(P.y.mul(0.17)), P.z.mul(0.33).add(P.y.mul(0.23)))).r;
   const fine: N = texture(noise, vec2(P.x.mul(1.3).add(P.z.mul(0.7)), P.y.mul(1.5).sub(P.z.mul(0.4)))).g;
   const spots: N = texture(noise, vec2(P.z.mul(0.86).sub(P.y.mul(0.6)), P.x.mul(0.9).add(P.y.mul(0.5)))).b;
@@ -337,10 +345,14 @@ export function giantMaterial(noise: THREE.Texture): THREE.MeshStandardNodeMater
   const lichen: N = smoothstep(0.7, 0.78, spots).mul(smoothstep(0.0, 0.5, moss)).mul(0.55);
   const aged: N = mix(grey, vec3(0.34, 0.33, 0.24), lichen);
   // Moss: on what looks up as he stands, more where there is more of it to begin with, and it creeps down over the edges.
-  const up: N = normalLocal.y.add(big.sub(0.5).mul(0.9)).add(fine.sub(0.5).mul(0.35));
+  const up: N = normalGeometry.y.add(big.sub(0.5).mul(0.9)).add(fine.sub(0.5).mul(0.35));
   const cover: N = smoothstep(0.28, 0.72, up.add(moss.sub(1).max(0.0).mul(0.6))).mul(smoothstep(0.0, 0.9, moss));
   const green: N = mix(vec3(0.045, 0.075, 0.014), vec3(0.14, 0.185, 0.035), fine.mul(0.8).add(big.mul(0.35)));
-  const col: N = mix(aged, green, cover.mul(0.92));
+  const grown: N = mix(aged, green, cover.mul(0.92));
+  // The cracks run where two sizes of noise pass their middles; beside them the moss is off and the stone is new.
+  const run: N = abs(big.sub(0.5)).mul(0.8).min(abs(fine.sub(0.52)).mul(0.62));
+  const open: N = smoothstep(crack.mul(0.052), crack.mul(0.012), run).mul(smoothstep(0.02, 0.12, crack)), fresh: N = smoothstep(crack.mul(0.17), crack.mul(0.05), run).mul(smoothstep(0.05, 0.4, crack)).mul(0.8);
+  const col: N = mix(mix(grown, vec3(0.36, 0.34, 0.3), max(fresh, 0)), vec3(0.018, 0.016, 0.014), max(open, 0));
   m.colorNode = col;
   const top: N = smoothstep(-0.4, 0.9, normalWorld.y).mul(0.5).add(0.5);
   m.emissiveNode = col.mul(WEATHER.air).mul(0.12).mul(top).add(color(0x000000));

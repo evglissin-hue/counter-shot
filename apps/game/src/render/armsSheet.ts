@@ -20,7 +20,7 @@ export const ARMS = {
   tower: 7,
   ring: 8,
   saltire: 9,
-  cross: 10,
+  giant: 10,
   star: 11,
   crescent: 12,
   pale: 13,
@@ -60,14 +60,16 @@ const LORDS: Record<string, number> = {
   // And two for the roads round the castles: a cart's wheel, and a hill with somebody else's flag on it.
   "Sir Crispin Pence": ARMS.wheel,
   "Lady Maud Overley": ARMS.hill,
-  // The tall year: the wood he cut down, and three stones nobody remembers putting there.
+  // The tall year: the wood he cut down, three stones nobody remembers putting there, a hand as large as a door, and whose it is.
   "Reeve Alder Twigg": ARMS.tree,
   "Old Mother Skerry": ARMS.stones,
+  "Rolf Underhill": ARMS.hand,
+  "Hollin of the High Cairn": ARMS.giant,
   // The nations: what each of them believes in.
   "The Ashwright": ARMS.gun,
   "The Graniteborn": ARMS.stones,
 };
-const OTHERS = [ARMS.saltire, ARMS.cross, ARMS.star, ARMS.crescent, ARMS.pale, ARMS.eye, ARMS.key, ARMS.coins, ARMS.chevron, ARMS.waves];
+const OTHERS = [ARMS.saltire, ARMS.giant, ARMS.star, ARMS.crescent, ARMS.pale, ARMS.eye, ARMS.key, ARMS.coins, ARMS.chevron, ARMS.waves];
 
 export function armsOf(name: string): number {
   const own = LORDS[name];
@@ -156,7 +158,11 @@ const CHARGE: Shape[] = [
   // Yours: a ring about a ball.
   (x, y) => Math.min(Math.abs(circle(x, y, 0, 0, 0.56)) - 0.085, circle(x, y, 0, 0, 0.24)),
   (x, y) => Math.max(Math.min(Math.abs(x - y), Math.abs(x + y)) * 0.707 - 0.15, Math.max(Math.abs(x), Math.abs(y)) - 0.9),
-  (x, y) => Math.min(box(x, y, 0, 0, 0.17, 0.88), box(x, y, 0, 0.1, 0.78, 0.17)),
+  // One of the tall ones, his head low between his shoulders.
+  (x, y) => {
+    const u = Math.abs(x), body = Math.min(box(u, y, 0, 0.26, 0.66, 0.14), box(u, y, 0, -0.06, 0.38, 0.4), box(u, y, 0.61, -0.12, 0.13, 0.46), box(u, y, 0.22, -0.62, 0.16, 0.26));
+    return Math.min(body - 0.02, circle(x, y, 0, 0.62, 0.21));
+  },
   // A star of six points.
   (x, y) => {
     let d = 9;
@@ -235,7 +241,7 @@ const CHARGE: Shape[] = [
     const t = (x + 0.02) / 0.68, flag = Math.max(-x - 0.02, x - 0.66, Math.abs(y - 0.6) - 0.27 * (1 - t));
     return Math.min(mound, stroke(x, y, -0.02, -0.3, -0.02, 0.84, 0.06), flag);
   },
-  // An open hand: for whoever has one as large as a door.
+  // An open hand.
   (x, y) => {
     let d = Math.min(box(x, y, 0.02, -0.4, 0.33, 0.32), stroke(x, y, -0.26, -0.46, -0.72, 0.02, 0.15, 0.12));
     for (const [cx, top] of [[-0.3, 0.5], [-0.09, 0.74], [0.13, 0.7], [0.34, 0.46]]) d = Math.min(d, stroke(x, y, cx * 0.92, -0.16, cx, top, 0.085));

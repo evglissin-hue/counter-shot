@@ -9,7 +9,7 @@
 import * as THREE from "three/webgpu";
 import { float, uniform } from "three/tsl";
 import type { CastleLayout, Emplacement, RouteName, WeaponKind } from "@keepfall/content";
-import { EVENT_STRIDE, EventKind, PART_STRIDE, PROJECTILE_STRIDE, TERRAIN_GRID, TORN_TEAM, type FrameData, type TerrainPatch } from "@keepfall/sim";
+import { EVENT_STRIDE, EventKind, GiantNews, PART_STRIDE, PROJECTILE_STRIDE, TERRAIN_GRID, TORN_TEAM, type FrameData, type TerrainPatch } from "@keepfall/sim";
 import { CASTLE_SHAPE, isEngine, STREAM } from "@keepfall/content";
 import type { CameraPose, GameRendererApi, InsetPose, InsetRect, Listener, PathHit, Picture, QualityTier, RenderStats } from "./api";
 import { Burst, lieOfGround, type FlashLight } from "./bursts";
@@ -39,6 +39,7 @@ import { Guns, newCrewInfo, type CrewInfo, type GunState } from "./guns";
 import { EngineModels, type EnginesState } from "./engines";
 import { HillTops } from "./hillTops";
 import { WagonModels } from "./wagons";
+import { GiantModels } from "./giants";
 import { Crews } from "./crews";
 import { JOLT_END, joltAt, type Jolt } from "./recoilCam";
 import { Inset } from "./inset";
@@ -88,6 +89,7 @@ import { Braziers } from "./braziers";
 import { FireView } from "./fire";
 import { Works, type WorksState } from "./works";
 import { OrganView, type OrganState } from "./organs";
+import { giantPart } from "../march/tallWatch";
 
 export type { CameraPose, GameRendererApi, InsetPose, InsetRect, Listener, PathHit, QualityTier, RenderStats } from "./api";
 export type { KeyframePart, RenderKeyframe } from "./keyframe";
@@ -99,6 +101,8 @@ const UPWARD = new THREE.Vector3(0, 1, 0);
 const FRESH = 12;
 
 /** Scratch: the way a blow went and the way the face it struck looks, the lie of the ground, two vectors, a stump. */
+/** What flies off a giant when he is struck (linear). */
+const GIANT_CHIPS = new THREE.Color(0.24, 0.23, 0.2);
 const _way = new THREE.Vector3(), _face = new THREE.Vector3(), _lie = new THREE.Vector4(), _v1 = new THREE.Vector3(), _v2 = new THREE.Vector3();
 const _stump = new Float32Array(6);
 
@@ -136,6 +140,7 @@ export class GameRenderer implements GameRendererApi {
   /** Phase 5: the trebuchets and catapults. */
   private engines: EngineModels;
   private wagons: WagonModels;
+  private giants: GiantModels;
   private hillTops: HillTops;
   private engineWind = { x: 0, z: 0 };
   private crews: Crews;
@@ -354,7 +359,8 @@ export class GameRenderer implements GameRendererApi {
     this.scene.add(this.engines.root);
     this.wagons = new WagonModels(this.noise, this.time);
     this.hillTops = new HillTops(this.wagons.material, groundAt);
-    this.scene.add(this.wagons.root, this.hillTops.root);
+    this.giants = new GiantModels(this.noise);
+    this.scene.add(this.wagons.root, this.hillTops.root, this.giants.root);
     this.crews = new Crews(this.minions.figures, this.minions.rig);
     this.scene.add(this.crews.root);
     this.decals = new Decals(this.time, this.noise);
@@ -882,6 +888,16 @@ export class GameRenderer implements GameRendererApi {
     this.engines.load(riding, filling);
   }
 
+  /** 5.4: the giants, at the page's clock (sim giants.ts has the stride). */
+  setGiants(rows: Float32Array, count: number): void {
+    this.giants.set(rows, count, this.now);
+  }
+
+  /** Where a part of a giant is now (null: no such giant). */
+  giantPart(id: number, part: number): [number, number, number] | null {
+    return this.giants.partAt(id, part);
+  }
+
   /** 5.2: the wagons on the pay roads, the pieces of broken ones and oxen on the run, at the page's clock (sim wagons.ts has the strides). */
   setWagons(wagons: Float32Array, count: number, bits: Float32Array, bitCount: number, oxen: Float32Array, oxCount: number): void {
     this.wagons.set(wagons, count, bits, bitCount, oxen, oxCount, this.now);
@@ -1117,6 +1133,7 @@ export class GameRenderer implements GameRendererApi {
       else if (kind === EventKind.Bucket) this.spawnBucket(x | 0, y, z, v);
       else if (kind === EventKind.Skip) this.spawnSkip(x, y, z, v);
       else if (kind === EventKind.Smoke) this.spawnSmoke(x, y, z);
+      else if (kind === EventKind.Giant) this.spawnGiant(frame, x | 0, y | 0, z, v);
       // 3.4: a structure toppling or crushing, and its stones let go: the great cloud (the page handles the sounds and notes).
       else if (kind === EventKind.Topple || kind === EventKind.Crush || kind === EventKind.Released) this.collapse.event(kind, x, y, z, v, this.structures, this.now);
       // EventKind.Landed: the page handles the landing marker.
@@ -1211,6 +1228,39 @@ export class GameRenderer implements GameRendererApi {
     const mx = p[0] + ux * 1.05 - uz * 0.1, my = p[1] + 1.45, mz = p[2] + uz * 1.05 + ux * 0.1;
     this.blows.musket(this.now, mx, my, mz, ux, uz, eventChance(this.frameTick, mx, my, mz));
     this.pulseLight(mx, my, mz, 0.09, 0xffb070, 18);
+  }
+
+  /** 5.4: what a giant does to the ground and what is done to him: footprints and dust, chips where he is struck, a cloud where he goes down. */
+  private spawnGiant(frame: FrameData, id: number, what: number, c: number, d: number) {
+    const news = what & 31, now = this.now;
+    if (news === GiantNews.Struck) {
+      const at = giantPart(frame, id, what >> 5);
+      if (!at) return;
+      _way.set(0, 0, at.team === 0 ? 1 : -1);
+      _face.set(0, 0.2, at.team === 0 ? -1 : 1).normalize();
+      this.blows.strike(now, { x: at.x, y: at.y, z: at.z, of: "stone", strength: Math.min(1, 0.35 + c / 40), way: _way, face: _face, tint: GIANT_CHIPS, big: 1.3 }, eventChance(this.frameTick, at.x, at.y, at.z));
+      return;
+    }
+    const y = this.groundAt(c, d), wet = Splashes.overWater(c, d, this.terrain.heightAt(c, d)), chance = eventChance(this.frameTick, c, y, d);
+    if (news === GiantNews.Step) {
+      if (wet) {
+        this.splashes.spawn(now, c, d, 1.3, false);
+        return;
+      }
+      this.groundMarks.dig(c, d, 0.85, 0.32);
+      const dice = new Dice(chance);
+      for (let i = 0; i < 5; i++) {
+        const a = dice.next() * 6.283, r = 0.5 + dice.next() * 0.5;
+        this.bursts.dust.spawn(now, c + Math.cos(a) * r, y + 0.1, d + Math.sin(a) * r, 0.55 + dice.next() * 0.5, Math.cos(a) * 0.9, 0.35, Math.sin(a) * 0.9);
+      }
+    } else if (news === GiantNews.Knee || news === GiantNews.Falls || news === GiantNews.Lies) {
+      const n = news === GiantNews.Lies ? 26 : 12, wide = news === GiantNews.Lies ? 4.2 : 1.8, dice = new Dice(chance);
+      for (let i = 0; i < n; i++) {
+        const a = dice.next() * 6.283, r = wide * Math.sqrt(dice.next());
+        this.bursts.dust.spawn(now, c + Math.cos(a) * r, y + 0.2 + dice.next() * 0.8, d + Math.sin(a) * r, 1.2 + dice.next() * 1.5, Math.cos(a) * 1.5, 0.5 + dice.next() * 0.7, Math.sin(a) * 1.5);
+      }
+      if (!wet) this.groundMarks.dig(c, d, wide, 0.4);
+    }
   }
 
   /** M3: a building finished: a settling puff of dust round its foot. */
@@ -2349,6 +2399,7 @@ export class GameRenderer implements GameRendererApi {
     this.guns.dispose();
     this.engines.dispose();
     this.wagons.dispose();
+    this.giants.dispose();
     this.hillTops.dispose();
     this.crews.dispose();
     this.markers.dispose();

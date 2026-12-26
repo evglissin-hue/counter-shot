@@ -17,9 +17,8 @@
 
 import { stockShare } from "./render/powderLogic";
 import { BRIDGES, CASTLE_SHAPE, DIST, hillAt, Load, MID_Z, payLines, PLOTS, plotCentre, ROUTE_NAMES, routeAt, SMOKE_GRID, streamOffset, type Stone } from "@keepfall/content";
-import type { GiantAt } from "./overviewMarks";
 import type { SmokeCells } from "./render/smokeLogic";
-import { CartState, GiantMode, MINION_STRIDE, PLOT_STRIDE, WAGON_STRIDE } from "@keepfall/sim";
+import { CartState, GIANT_STRIDE, GiantMode, MINION_STRIDE, PLOT_STRIDE, WAGON_STRIDE } from "@keepfall/sim";
 
 // ---- the worker's sections ----------------------------------------------------
 
@@ -197,9 +196,9 @@ export interface MinimapState {
   smoke?: Pick<SmokeCells, "any" | "box" | "over">;
   /** 5.2: the wagons on the pay roads (WAGON_STRIDE each); and whose men have each castle's gun hill (-1: nobody's), and is its gun served: null where they are only hills. */
   wagons?: { data: Float32Array; count: number };
+  /** 5.4: the giants (GIANT_STRIDE each). */
+  giants?: { data: Float32Array; count: number };
   hills?: Array<{ holder: number; served: boolean }> | null;
-  /** 5.4: the giants. */
-  giants?: readonly GiantAt[];
 }
 
 interface Plate {
@@ -508,8 +507,8 @@ export class Minimap {
     this.hills(st);
     this.guns(st);
     this.wagons(st);
-    const counts = this.men(st, dt);
     this.giants(st);
+    const counts = this.men(st, dt);
     this.smoke(st);
     this.marks(st);
     this.totals(st, counts);
@@ -1058,25 +1057,39 @@ export class Minimap {
     }
   }
 
-  /** 5.4: a giant is a big dot with shoulders, among the small ones: sunk to its chin while he is down on a knee, laid on its side and faint once he has fallen. */
+  /** 5.4: giants: a big head and shoulders in his side's colour, ringed while he is down on a knee; fallen, a few stones. */
   private giants(st: MinimapState) {
     if (!st.giants) return;
     const ctx = this.ctx!, tmp = [0, 0];
-    for (const g of st.giants) {
-      Minimap.px(st.me, g.x, g.z, tmp);
-      const down = g.mode === GiantMode.Kneel, lies = g.mode === GiantMode.Dead || g.mode === GiantMode.Still;
+    for (let i = 0; i < st.giants.count; i++) {
+      const o = i * GIANT_STRIDE, g = st.giants.data, team = g[o + 1], mode = g[o + 2];
+      Minimap.px(st.me, g[o + 8], g[o + 10], tmp);
+      const x = clampi(tmp[0], 11, VW - 11), y = tmp[1];
       ctx.save();
-      ctx.translate(tmp[0], tmp[1]);
-      if (lies) {
-        ctx.rotate(Math.PI / 2);
-        ctx.globalAlpha = 0.45;
+      ctx.translate(x, y);
+      if (mode >= GiantMode.Dead) {
+        ctx.globalAlpha = 0.65;
+        ctx.fillStyle = TEAM_INK[team];
+        for (const [a, b, r] of [[-4, 2, 3], [2.5, 2.6, 3.4], [-0.5, -2, 2.6]]) circle(ctx, a, b, r);
+        ctx.restore();
+        continue;
       }
-      for (const [grow, fill] of [[1.3, "#15130f"], [0, TEAM_CSS[g.team]]] as const) {
+      if (mode === GiantMode.Kneel) {
+        ctx.strokeStyle = PAPER;
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.arc(0, 0, 13, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      for (const [grow, fill] of [[1.6, TEAM_INK[team]], [0, TEAM_CSS[team]]] as const) {
         ctx.fillStyle = fill;
-        rrect(ctx, -8.4 - grow, -0.6 - grow, 16.8 + grow * 2, 8.4 + grow * 2, 4.2 + grow);
+        rrect(ctx, -8.5 - grow, -2.5 - grow, 17 + grow * 2, 9.5 + grow * 2, 3.2 + grow);
         ctx.fill();
-        circle(ctx, 0, down ? -0.8 : -3.4, 4.1 + grow);
+        circle(ctx, 0, -5.2, 4.1 + grow);
       }
+      ctx.fillStyle = "#f0c56a";
+      circle(ctx, -1.6, -5.2, 0.9);
+      circle(ctx, 1.6, -5.2, 0.9);
       ctx.restore();
     }
   }

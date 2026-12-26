@@ -66,6 +66,7 @@ import {
   EventKind,
   flightCoef,
   G,
+  GiantNews,
   leaves,
   throwAt,
   muzzle,
@@ -168,6 +169,7 @@ import { FireWatch } from "./march/fireWatch";
 import { SmokeWatch } from "./march/smokeWatch";
 import { SallyWatch } from "./march/sallyWatch";
 import { RoadWatch } from "./march/roadWatch";
+import { giantPart, TallWatch } from "./march/tallWatch";
 import { Purse, type PurseView } from "./march/purse";
 import { ChargeArc } from "./march/charge";
 import { besideEngine, engineRow, FILL_SECONDS, isEngine, layOf, scaleOf, swingNow } from "./engineSeat";
@@ -674,6 +676,20 @@ function hitMark(kind: HitKind, shot: number | null = tally ? tally.shot : null)
   if (view !== "sight" || player.playing || film.active || photo || mode === null || mode === "watch") return;
   if (hitGate.take(kind, shot)) flashHit($("hitmark"), kind);
 }
+/** 5.4: what a giant does is felt where you stand: each step a little, a knee more, and all of him most. Your own shot at one of theirs is told at the sight. */
+function giantFelt(f: FrameData, id: number, what: number, c: number, d: number, now: number, ear: { x: number; z: number }) {
+  const news = what & 31;
+  if (news === GiantNews.Struck) {
+    const at = giantPart(f, id, what >> 5);
+    if (at && at.team !== ME && tally && !tally.landed && c > 4) hitMark("keep");
+    return;
+  }
+  const most = news === GiantNews.Step ? 0.34 : news === GiantNews.Knee ? 0.6 : news === GiantNews.Falls || news === GiantNews.Lies ? 1 : 0;
+  if (!most) return;
+  const s = most * (1 - Math.hypot(c - ear.x, d - ear.z) / (news === GiantNews.Step ? 75 : 170));
+  // (A step never cuts short what shakes harder.)
+  if (s > 0.02 && s > shake.s * Math.exp(-(now - shake.at) / (shake.long ? 800 : 220))) shake = { at: now, s, long: news === GiantNews.Lies };
+}
 /** Open a shot's tally (the open one, if any, is shown first). */
 function openTally(shot: number, emp: number, x: number, y: number, z: number, landed: boolean, ms: number, r: number) {
   if (tally) showTally();
@@ -776,7 +792,10 @@ function fireNews(f: FrameData) {
   }
   for (const n of bloods.frame(f, ME)) if (isMatch() && goreLevel() === 2) voice.say(n.text, { prio: n.prio, tone: n.tone, key: n.key, again: 1e9 });
   if (isMatch()) for (const n of smokes.frame(f, ME, (e) => (ALL_EMP[e]?.z < MID_Z ? 1 : 0), !!matchInfo?.blind)) voice.say(n.text, { prio: n.prio, tone: n.tone, key: n.key, again: n.again });
-  if (isMatch()) payWatch.frame(f, ME);
+  if (isMatch()) {
+    payWatch.frame(f, ME);
+    tallWatch.frame(f, ME);
+  }
 }
 
 /** What the page knows with a frame that the frame does not carry (for the recorder): barrels, guns out, the storm rings, bridges, arms. */
@@ -918,7 +937,8 @@ function onFrame(f: FrameData) {
       if (cracks++ < 2) sound.woodHit(b, c, d, 0.8);
     } else if (kind >= EventKind.Strain && kind <= EventKind.Released) {
       structureEvent(kind, a, c, d, true);
-    } else if (kind === EventKind.Skip) skips++;
+    } else if (kind === EventKind.Giant) giantFelt(f, a, b, c, d, now, ear);
+    else if (kind === EventKind.Skip) skips++;
   }
   laidSounds = clearSounds = cracks = 0;
   fireNews(f);
@@ -1046,7 +1066,7 @@ function onFrame(f: FrameData) {
   soundscape.frame(f, ear);
   lastApplied = f;
   for (let k = 0; k < f.eventCount; k++) if (f.events[k * EVENT_STRIDE] === EventKind.Keg) groupMarks.kegSet(f.events[k * EVENT_STRIDE + 1] | 0);
-  groupMarks.update(f.minions, f.minionCount, f.tick);
+  groupMarks.update(f.minions, f.minionCount, f.tick, f.giants, f.giantCount);
   renderer.applyFrame(f);
   recorder.frame(f);
 }
@@ -1679,6 +1699,7 @@ function drawMap() {
     fires: renderer.fireView.hearts,
     smoke: renderer.smoke.cells,
     wagons: timeline.wagons,
+    giants: timeline.giants,
     hills: info?.road?.hills ? info.road.hills.map((h, c) => ({ holder: h.holder, served: !ALL_EMP[(c === 1 ? 0 : SLOTS) + HILL_SLOT].empty })) : null,
     ...mapPatch,
   });
@@ -3040,6 +3061,7 @@ function startMode(m: Mode, net?: OnlineStart, replay?: ReplayFile, siegeId?: st
   bloods.reset();
   sallies.reset();
   payWatch.reset();
+  tallWatch.reset();
   purse.reset(!duel && (!siege || siege.rules.barracks[ME]) ? "men" : "guns");
   purseTick = -1;
   EMP = match ? ALL_EMP.slice(BASE, BASE + SLOTS) : ALL_EMP.slice(0, RANGE_GUNS);
@@ -3746,7 +3768,7 @@ function momentsOf(prev: MatchInfo, info: MatchInfo) {
     if (n.out !== undefined) sound.horn(n.out);
   }
   // 5.2: the wagons, and the hills.
-  for (const n of payWatch.look(info.road, ME, info.tick)) {
+  for (const n of [...payWatch.look(info.road, ME, info.tick), ...tallWatch.look()]) {
     if (n.bell) sound.bell(659, 0.12);
     voice.say(n.text, { prio: n.prio, tone: n.tone, key: n.key, again: n.again });
     if (n.prio === 3 || n.key === "road-smashedTheirs" || n.key === "road-robbed") logMoment(n.text, n.tone === "bad", info.tick);
@@ -4055,6 +4077,7 @@ function showEnd() {
     ["Pay wagons home", st ? st[a].wagonsHome : "", st ? st[b].wagonsHome : ""],
     ["Pay wagons taken", st ? st[b].wagonsRobbed : "", st ? st[a].wagonsRobbed : ""],
     ["Pay wagons wrecked", st ? st[b].wagonsLost : "", st ? st[a].wagonsLost : ""],
+    ["Giants brought down", st ? st[b].giantsLost : "", st ? st[a].giantsLost : ""],
     ["Ladders raised", st ? st[a].laddersRaised : "", st ? st[b].laddersRaised : ""],
     ["Storms begun", st ? st[a].stormsBegun : "", st ? st[b].stormsBegun : ""],
     ["Shots fired", info.shots[a], info.shots[b]],
@@ -5063,6 +5086,7 @@ const player = new ReplayPlayer(
     setStones: (s, n) => renderer.setStones(s, n),
     setMoving: (tl) => {
       renderer.setWagons(tl.wagons.data, tl.wagons.count, tl.wagonBits.data, tl.wagonBits.count, tl.oxen.data, tl.oxen.count);
+      renderer.setGiants(tl.giants.data, tl.giants.count);
       if (tl.engineCount) renderer.setEngines(tl.engines, tl.engineCount);
     },
     setCamera: (pose) => renderer.setCamera(pose),
@@ -5345,6 +5369,7 @@ function frame(wall: number) {
   renderer.setProjectiles(timeline.proj, timeline.projCount, timeline.chains, timeline.chainCount);
   if (timeline.stoneCount) renderer.setStones(timeline.stones, timeline.stoneCount);
   renderer.setWagons(timeline.wagons.data, timeline.wagons.count, timeline.wagonBits.data, timeline.wagonBits.count, timeline.oxen.data, timeline.oxen.count);
+  renderer.setGiants(timeline.giants.data, timeline.giants.count);
   if (timeline.engineCount) renderer.setEngines(timeline.engines, timeline.engineCount, gid(current), charging && isEngine(EMP[current].weapon) ? needle : -1);
   if (follow) {
     const i = timeline.find(follow.id);
@@ -5482,6 +5507,8 @@ const bloods = new BloodWatch();
 const sallies = new SallyWatch();
 /** 5.2: and about the pay roads and the gun hills. */
 const payWatch = new RoadWatch();
+/** 5.4: and about giants. */
+const tallWatch = new TallWatch();
 const hints = new Hints(marchStore);
 hints.on = keyHintsBox.checked;
 layPaper();
@@ -5844,6 +5871,8 @@ const LOST_TIPS: Record<string, string> = {
   seat: "Break them up on the way across the valley. Once they are on the slope it is your men's work, and you have few.",
   logs: "Hot iron, low down, on the side the wind comes from. Then leave it alone.",
   cairn: "The first ball only cracks one. Do not touch the gun, and send another after it.",
+  knock: "Both guns for the same leg. The first puts him on his knee, and the second has to be there before he is up.",
+  tall: "Send your companies behind your own giant, not before him. What he opens, they can walk through.",
 };
 /** What the sergeant has to say at the end of each road, once it is walked. */
 const ROAD_ENDS = [
@@ -6268,7 +6297,7 @@ function stageFrame(now: number, _dt: number, blocked: boolean) {
     on: on || (looking && !front.page && !blocked) || (mode !== null && mode !== "show" && mode !== "watch" && !front.page && (estate.wheelOpen || endFlow !== null || !!info?.result) && !!$("end").hidden && !!$("menu").hidden),
     view: looking ? "sight" : view,
     order: dressed ? dressed.order : duel ? "The first banner down has lost" : mode === "practice" ? "The range" : "",
-    goal: !st || !goal ? null : goal.kind === "towers" || goal.kind === "guns" || goal.kind === "wagons" ? { kind: "pips", of: goal.kind, done: st.done, need: st.need } : goal.kind === "hold" ? { kind: "clock", left: Math.max(0, st.need - tick / 60), share: Math.min(1, tick / 60 / st.need) } : goal.kind === "hill" ? { kind: "hill", left: Math.max(0, st.need - tick / 60), ...hillNow(info) } : goal.kind === "burn" || goal.kind === "kills" ? { kind: "share", done: Math.min(st.done, st.need), need: st.need, of: goal.kind === "burn" ? "fire" : "men", going: goal.kind === "burn" ? fires.burning[FOE] : 0 } : null,
+    goal: !st || !goal ? null : goal.kind === "towers" || goal.kind === "guns" || goal.kind === "wagons" || goal.kind === "giants" ? { kind: "pips", of: goal.kind, done: st.done, need: st.need } : goal.kind === "hold" ? { kind: "clock", left: Math.max(0, st.need - tick / 60), share: Math.min(1, tick / 60 / st.need) } : goal.kind === "hill" ? { kind: "hill", left: Math.max(0, st.need - tick / 60), ...hillNow(info) } : goal.kind === "burn" || goal.kind === "kills" ? { kind: "share", done: Math.min(st.done, st.need), need: st.need, of: goal.kind === "burn" ? "fire" : "men", going: goal.kind === "burn" ? fires.burning[FOE] : 0 } : null,
     keeps: keepsOn ? [{ floors: keepsShown[ME], sound: floorShown[ME], name: "Ours" }, { floors: keepsShown[FOE], sound: floorShown[FOE], name: "Theirs" }] : null,
     // (A duel's runs down to the bell.)
     clock: duel ? clockText(Math.ceil(bellIn(info?.result ? info.result.tick : tick)) * 60) : clockText(info?.result ? info.result.tick : tick),

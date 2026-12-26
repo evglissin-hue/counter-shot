@@ -8,10 +8,11 @@
 // buildings rising and falling, masons' ropes, and your castle's alarms.
 
 import { BRIDGES, CRANE, hillAt, MID_Z, ORGAN_KINDS, STREAM, plotCentre, streamOffset, streamWidth, valleyHeight, type CastleLayout, type WeaponKind } from "@keepfall/content";
-import { CartNews, CartState, EVENT_STRIDE, EventKind, FIRE_STRIDE, HillNews, KEG_STRIDE, MINION_STRIDE, PART_STRIDE, PLOT_STRIDE, WAGON_STRIDE, WORKS_STRIDE, type FrameData } from "@keepfall/sim";
+import { CartNews, CartState, EVENT_STRIDE, EventKind, FIRE_STRIDE, GiantNews, HillNews, KEG_STRIDE, MINION_STRIDE, PART_STRIDE, PLOT_STRIDE, WAGON_STRIDE, WORKS_STRIDE, type FrameData } from "@keepfall/sim";
 import type { Listener } from "./render/api";
 import { organWatch } from "./organWatch";
 import type { Sound } from "./sound";
+import { giantPart } from "./march/tallWatch";
 
 export type Material = "stone" | "wood" | "earth" | "water";
 
@@ -369,6 +370,19 @@ export class Soundscape {
           this.sound.low(c, y, d);
         } else if (news === CartNews.Held || news === CartNews.Taken || news === CartNews.Back) this.sound.low(c, y, d);
         else if (news === CartNews.Home || news === CartNews.Robbed) this.sound.creak(c, y + 4, d, 1.6);
+      } else if (kind === EventKind.Giant) {
+        // 5.4: a giant: his feet, what he has to say, what hits him, and all of him coming down at once.
+        const news = b & 31, at = news === GiantNews.Struck ? giantPart(f, a, b >> 5) : null, y = valleyHeight(c, d);
+        if (news === GiantNews.Step) this.sound.giantStep(c, y, d);
+        else if (news === GiantNews.Comes) this.sound.giantVoice(c, y + 6, d, "wake");
+        else if (at) {
+          if (this.every(`giant-hit-${a}`, 0.12)) this.sound.giantHit(at.x, at.y, at.z, c / 40);
+          if (c > 12 && this.every(`giant-hurt-${a}`, 2.5)) this.sound.giantVoice(at.x, at.y, at.z, "hurt");
+        } else if (news === GiantNews.Knee) {
+          this.sound.giantVoice(c, y + 5, d, "kneel");
+          this.sound.giantStep(c, y, d);
+        } else if (news === GiantNews.Falls) this.sound.giantVoice(c, y + 6, d, "fall");
+        else if (news === GiantNews.Lies) this.sound.structureFall(c, y, d, 0.2);
       } else if (kind === EventKind.Hill) {
         if ((b | 0) === HillNews.Taken) {
           const h = hillAt(a | 0);

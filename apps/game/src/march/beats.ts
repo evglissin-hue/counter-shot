@@ -167,6 +167,19 @@ export const BEATS: Record<string, Beat[]> = {
     ...RANGING,
     ...TREB,
   ],
+  // (What the giants are about he says as it happens: tallWatch.ts.)
+  knock: [
+    { id: "hello", when: (c) => c.t > 0.6, prio: 2, say: "It is very quiet over there, captain. I do not care for it." },
+    { id: "g-lead", when: (c) => c.t > 15 && c.shots === 0, prio: 1, ms: 6500, say: "He is slow, but they are long steps. Lay on where the shin is going to be." },
+    { id: "g-pair", when: (c) => c.t > 32 && done(c) === 0, prio: 1, say: "Two guns, captain. One to put him on his knee, and the other while he is there." },
+    { id: "one", when: (c) => done(c) === 1, prio: 2, tone: "good", say: "That is one of them sitting down for good. I am told they come in pairs." },
+  ],
+  tall: [
+    { id: "hello", when: (c) => c.t > 0.6, prio: 2, ms: 6500, say: "All of them at once. It is the same job as ever, captain, only some of it is taller." },
+    { id: "g-swivel", when: (c) => c.t > 42, prio: 1, say: "The small ones you may leave to the swivel. Keep the long guns for the tall ones." },
+    { id: "g-after", when: (c) => c.t > 150, prio: 1, say: "Let ours go first, and send the lads in after him. He is better than a gate." },
+    { id: "g-keep", when: (c) => c.keepHolds < 0.6, prio: 2, tone: "good", say: "His keep is feeling its age. One good stone in the same place." },
+  ],
   daily: [
     // One of these each day, in turn.
     { id: "hello", when: (c) => c.t > 0.6, prio: 2, say: ["One castle, captain, and nobody counting but the whole valley.", "Fewest shots wins. It is our powder, so I would be obliged.", "Everybody in the valley gets this one today. Let us not be last.", "The same castle for everyone, and the same wind. No excuses.", "A short day's work, if you aim it right."] },

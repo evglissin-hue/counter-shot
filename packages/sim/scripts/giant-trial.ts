@@ -1,10 +1,10 @@
 // The giant's trial (phase 5, 5.4): how he walks, what brings him down, what he falls on, how long a wall holds him, whom he
-// treads on and what he costs. Prints a table of each; name the ones you want (road hits fall wall men cost twice), or none for all.
+// treads on and what he costs. Prints a table of each; name the ones you want (road hits gunner throw fall wall keep men pikes cost twice), or none for all.
 // npx rolldown packages/sim/scripts/giant-trial.ts --format esm --platform node -o node_modules/.scratch/giant-trial.mjs && node node_modules/.scratch/giant-trial.mjs road
 import RD from "@dimforge/rapier3d-deterministic-compat";
-import { BRIDGES, buildLayout, GAME_LAYOUT, GIANT_PARTS, Limb, MID_Z, routeAt, WEAPONS } from "@keepfall/content";
+import { BRIDGES, buildLayout, GAME_LAYOUT, GIANT_PARTS, layoutFor, Limb, MID_Z, routeAt, WEAPONS } from "@keepfall/content";
 import { hashBytes, Rng } from "@keepfall/core";
-import { Giant, GiantMode, MinionState, SandboxSim, Terrain, type Point, type Rapier } from "@keepfall/sim";
+import { Giant, GiantMode, Minions, MinionState, SandboxSim, Terrain, type Point, type Rapier } from "@keepfall/sim";
 
 await RD.init();
 const R = RD as unknown as Rapier;
@@ -118,6 +118,79 @@ if (wants("hits")) {
   }
 }
 
+/** A flat field. */
+function flat() {
+  const world = new R.World({ x: 0, y: -9.81, z: 0 });
+  world.timestep = 1 / 60;
+  world.numSolverIterations = 4;
+  world.createCollider(R.ColliderDesc.cuboid(300, 1, 300).setTranslation(0, -1, 0).setFriction(0.85));
+  return world;
+}
+
+if (wants("gunner")) {
+  console.log("\nHe comes on, and long guns are aimed at his shins, at the one or the other: how long he lasts from the first shot, and how many balls it took in his legs");
+  for (const [who, every, error] of [["a good gunner", 5, 0.5], ["an ordinary one", 9, 0.9]] as const) {
+    const lasts: number[] = [], legs: number[] = [];
+    let stumbled = 0;
+    for (let seed = 0; seed < 16; seed++) {
+      const world = flat(), events = new R.EventQueue(true), rng = new Rng(3000 + seed), g = new Giant(R, world, { heightAt: () => 0 }, 0, 0, 0), first = 300 + Math.floor(rng.range(0, 80)), P = WEAPONS.longGun.projectile;
+      const off = () => [0, 0, 0, 0, 0, 0].reduce((n) => n + rng.range(-1, 1), 0) * error * Math.SQRT1_2, balls: Array<{ body: ReturnType<typeof world.createRigidBody>; handle: number; v: { x: number; y: number; z: number }; spent: boolean }> = [];
+      g.walk([{ x: 0, z: 600 }]);
+      let hits = 0, t = 0, struck = 0;
+      for (; t < 60 * 240 && g.mode < GiantMode.Dead; t++) {
+        if (t >= first && (t - first) % (every * 60) === 0) {
+          const p = g.bodies[rng.next() < 0.5 ? Limb.ShinL : Limb.ShinR].translation();
+          const body = world.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(p.x + off(), Math.max(0.25, Math.max(p.y, 1) + off()), p.z + (g.way.z * 12) / 98 + 12).setLinvel(0, 0, -98).setCcdEnabled(true));
+          balls.push({ body, handle: world.createCollider(R.ColliderDesc.ball(P.radius).setDensity(P.density).setActiveEvents(R.ActiveEvents.COLLISION_EVENTS), body).handle, v: { x: 0, y: 0, z: -98 }, spent: false });
+        }
+        for (const b of balls) if (!b.spent) b.v = b.body.linvel();
+        g.before();
+        world.step(events);
+        events.drainCollisionEvents((a, b, began) => {
+          for (const [ball, other] of [[a, b], [b, a]]) {
+            const at = balls.find((k) => k.handle === ball && !k.spent), hit = g.own.get(other);
+            if (!began || !at || hit === undefined) continue;
+            at.spent = true;
+            struck = t;
+            if (hit >= Limb.ThighL) hits++;
+            at.body.setLinvel(g.struck(hit, at.v, at.body.linvel(), at.body.mass(), at.body.translation()), true);
+          }
+        });
+        g.after();
+      }
+      if (struck < t - 2) stumbled++;
+      lasts.push(Math.round((t - first) / 60));
+      legs.push(hits);
+      world.free();
+    }
+    console.log(`  ${who}, a ball every ${every} s, ${error} m of error: ${[...lasts].sort((a, b) => a - b).join(" ")} s, ${(lasts.reduce((a, b) => a + b) / 16).toFixed(0)} on the mean; balls in his legs ${legs.join(" ")}; ${stumbled} of 16 fell by losing their balance`);
+  }
+}
+
+if (wants("throw")) {
+  console.log("\nHe throws, ten stones at each aim: where they come down on flat ground, how far apart (standard deviation), and does he stand");
+  for (const [v, up] of [[22, 42], [20, 50], [17, 35], [24, 45]]) {
+    const world = flat(), g = new Giant(R, world, { heightAt: () => 0 }, 0, 0, 0), falls: Array<[number, number]> = [], a = (up * Math.PI) / 180;
+    let last = 0, gap = 0;
+    for (let t = 0; t < 12000 && falls.length < 10 && g.mode === GiantMode.Up; t++) {
+      if (t > 60) g.load();
+      if (g.ready) g.hurl(0, v * Math.sin(a), v * Math.cos(a));
+      g.before();
+      if (g.thrown) {
+        const { x, y, z, vx, vy, vz } = g.thrown, fly = (vy + Math.sqrt(vy * vy + 2 * 9.81 * y)) / 9.81;
+        falls.push([x + vx * fly, z + vz * fly]);
+        gap = Math.max(gap, last ? t - last : 0);
+        last = t;
+      }
+      world.step();
+      g.after();
+    }
+    const mean = [0, 1].map((k) => falls.reduce((n, f) => n + f[k], 0) / falls.length), apart = [0, 1].map((k) => Math.sqrt(falls.reduce((n, f) => n + (f[k] - mean[k]) ** 2, 0) / falls.length));
+    console.log(`  ${v} m/s at ${up} degrees: ${falls.length} thrown, ${mean[1].toFixed(1)} m on the mean, ${apart[0].toFixed(1)} m across and ${apart[1].toFixed(1)} m along; at most ${(gap / 60).toFixed(1)} s between two; he is ${["up", "on his knee", "dead", "dead"][g.mode]}`);
+    world.free();
+  }
+}
+
 if (wants("fall")) {
   console.log("\nHe falls against the front wall, from so far off, shoved over: how many pieces it costs (a long gun's ball through it: some 168)");
   for (const off of [3, 4, 5, 6, 7]) {
@@ -150,6 +223,57 @@ if (wants("wall")) {
     }
     const since = (a: number) => (a < 0 ? "never" : secs(a - began));
     console.log(`  at x ${x}: ${g.pulled} pieces by hand; a way for a man after ${since(man)}, for himself after ${since(his)}; ${g.mode >= GiantMode.Dead ? `fell after ${since(t)}` : g.middle.z >= -13 ? `through after ${since(t)}` : "not through"}`);
+  }
+}
+
+if (wants("keep")) {
+  console.log("\nHe takes the foot of a keep away from the yard, in three bites side by side");
+  for (const [fort, face, aside] of [["square", -1, 3.3], ["cairn", -0.6, 3], ["hold", -1, 3.3]] as const) {
+    const castle = layoutFor([fort, "square"]), sim = new SandboxSim(R, castle, { seed: 3, minions: 0 }), g = stand(sim, 0, -9, 0), keep = castle.stones.filter((s) => s.castle === 0 && (s.part === "keep" || s.part === "storey")), bites = [0, -aside, aside], said: string[] = [];
+    const stands = () => keep.reduce((n, s) => n + (sim.castle.dynamic[s.id] ? 0 : 1), 0), banner = () => sim.castle.bodies[castle.bannerIds[0]].translation().y;
+    let t = 0, down = -1;
+    for (; t < 24000 && g.mode < GiantMode.Dead && (down < 0 || t < down + 300); t++) {
+      if (!g.job && !g.walking && bites.length) {
+        if (g.pulled) said.push(`${secs(t)}: ${g.pulled} pulled, ${stands()} of ${keep.length} stand`);
+        g.breach(bites.shift()!, face, 0);
+      }
+      tick(sim, [g]);
+      if (down < 0 && t % 30 === 0 && banner() < 15) down = t;
+      if (!g.job && !bites.length && !g.walking && t > 600) break;
+    }
+    console.log(`  ${fort}: ${said.join("; ")}; at the end ${secs(t)}, ${g.pulled} pulled, ${stands()} of ${keep.length} stand, its banner ${down < 0 ? "still flies" : `is down after ${secs(down)}`}; he is ${["up", "on his knee", "dead", "dead"][g.mode]}`);
+  }
+}
+
+if (wants("pikes")) {
+  console.log("\nEight men with pikes round his feet; those he has not got close in again every two seconds");
+  for (let seed = 0; seed < 6; seed++) {
+    const world = new R.World({ x: 0, y: -9.81, z: 0 }), ground = new Terrain(R, world), men = new Minions(R, world, ground), rng = new Rng(70 + seed), g = new Giant(R, world, ground, 0, -36, rng.range(-3, 3));
+    world.timestep = 1 / 60;
+    world.numSolverIterations = 4;
+    for (let k = 0; k < 8; k++) {
+      const a = (k / 8) * 2 * Math.PI + rng.range(-0.2, 0.2), r = rng.range(1.9, 2.5), x = Math.cos(a) * r, z = -36 + Math.sin(a) * r;
+      men.spawn(1, x, z, x, z, x, z, true);
+    }
+    const upright = () => men.list.filter((m) => m.state === MinionState.Upright), knees: string[] = [];
+    let t = 0, mode: GiantMode = GiantMode.Up;
+    for (; t < 3600 && g.mode < GiantMode.Dead && upright().length; t++) {
+      g.before();
+      world.step();
+      g.after();
+      g.sweep(men, t, 0);
+      if (g.mode !== mode && g.mode === GiantMode.Kneel) knees.push(secs(t));
+      mode = g.mode;
+      if (t % 120 !== 119) continue;
+      for (const m of upright()) {
+        const feet = [Limb.FootL, Limb.FootR].map((k) => g.bodies[k].translation()).map((f) => ({ f, d: Math.hypot(f.x - m.x, f.z - m.z) })).sort((a, b) => a.d - b.d), { f, d } = feet[0];
+        if (d < 1.7) continue;
+        m.x += ((f.x - m.x) / d) * (d - 1.5);
+        m.z += ((f.z - m.z) / d) * (d - 1.5);
+      }
+    }
+    console.log(`  ${knees.length ? `on his knee after ${knees.join(", ")}` : "never on his knee"}; after ${secs(t)} he is ${["up", "on his knee", "dead", "dead"][g.mode]}, ${8 - upright().length} of them are down`);
+    world.free();
   }
 }
 

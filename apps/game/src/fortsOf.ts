@@ -15,6 +15,6 @@ export function fortsOf(mode: Mode, setup: MatchSetup, replay?: ReplayFile): [Fo
 
 /** 5.4: which nation each side of a match is (null: neither is of any). */
 export function nationsOf(mode: Mode, setup: MatchSetup, replay?: ReplayFile): readonly [Nation | null, Nation | null] {
-  const n: [NationName, NationName] | undefined = mode === "watch" ? replay?.setup.opts.nations : mode === "versus" || mode === "online" ? setup.nations : undefined;
+  const n: [NationName, NationName] | undefined = mode === "watch" ? replay?.setup.opts.nations : mode === "versus" || mode === "online" ? setup.nations : mode === "siege" ? marchSiege(setup.siege ?? "")?.rules.nations : undefined;
   return n ? [NATIONS[n[0]], NATIONS[n[1]]] : [null, null];
 }

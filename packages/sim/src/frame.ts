@@ -195,6 +195,8 @@ export const enum EventKind {
   Hill = 46,
   /** 5.2: [kind, wagon id, wagons.ts CartNews, x, z]. */
   Wagon = 47,
+  /** 5.4: [kind, giant id, giants.ts GiantNews (and the part struck, times 32), x and z, or how hard he was struck in thousands of N s and 0]. */
+  Giant = 48,
 }
 /** In a Torn event's joints: the man was of team 1. */
 export const TORN_TEAM = 1 << 10;
@@ -267,6 +269,9 @@ export interface FrameData {
   wagonBitCount: number;
   oxen: Float32Array;
   oxCount: number;
+  /** 5.4: the giants, GIANT_STRIDE floats each (giants.ts). */
+  giants: Float32Array;
+  giantCount: number;
   /** 3.7: the smoke, when it changed (null: as it was): two bytes for each cell of SMOKE_GRID, row by row (x inner): how thick it is, and how much of that is soot (0 to 255 each). */
   smoke: Uint8Array | null;
 }

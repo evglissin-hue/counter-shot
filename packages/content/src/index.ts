@@ -28,3 +28,4 @@ export * from "./engines";
 export * from "./duel";
 export * from "./giants";
 export * from "./nations";
+export * from "./giantDuty";
