@@ -15,8 +15,10 @@ export const BURSTS = {
   column: { name: "column", slots: 4, per: 20, life: [5, 9.5], color: 0x332d27, colorEnd: 0x857a6c, additive: false, glow: 1, speed: [1.2, 4.4], size: [0.8, 3.9], grow: 0.55, gravity: 0, rise: 3.3, drag: 0.9, windScale: 1, spread: 0.4, opacity: 0.86, floor: true, lighting: 0.85, clearAim: true, pours: 1.3 },
   /** The dust that stands up over a fallen tower or keep, the colour of its stone. */
   plume: { name: "plume", slots: 6, per: 22, life: [4.5, 8.5], color: 0xb19a7a, colorEnd: 0xc6b89f, additive: false, glow: 1, speed: [1.5, 5.5], size: [1.0, 4.4], grow: 0.55, gravity: 0, rise: 1.9, drag: 1.2, windScale: 0.85, spread: 0.7, opacity: 0.62, floor: true, lighting: 0.85, clearAim: true, pours: 0.5 },
+  /** The heavy dust low about the foot of such a fall. */
+  cloud: { name: "cloud", slots: 6, per: 20, life: [3.4, 6], color: 0xb3a284, colorEnd: 0xc9bca2, additive: false, glow: 1, speed: [1.4, 6.5], size: [1.0, 3.9], grow: 0.85, gravity: 0, rise: 0.4, drag: 1.8, windScale: 0.9, spread: 0.85, opacity: 0.7, floor: true, lighting: 0.9, clearAim: true },
   /** Dust thrown out along the ground by the blast, in a ring. */
-  skirt: { name: "skirt", slots: 4, per: 24, life: [1.5, 3.0], color: 0xa08a6a, colorEnd: 0xbbaa8c, additive: false, glow: 1, speed: [16, 22], size: [0.7, 2.9], grow: 2.6, gravity: 0, rise: 0.12, drag: 4.2, windScale: 0.55, spread: 0.14, ring: 1, flat: 0.62, opacity: 0.86, floor: true, lighting: 0.9, heap: 0.8, clearAim: true },
+  skirt: { name: "skirt", slots: 4, per: 26, life: [1.5, 3.0], color: 0xa08a6a, colorEnd: 0xbbaa8c, additive: false, glow: 1, speed: [16, 22], size: [0.85, 3.3], grow: 2.6, gravity: 0, rise: 0.12, drag: 4.2, windScale: 0.55, spread: 0.14, ring: 1, flat: 0.62, opacity: 0.86, floor: true, lighting: 0.9, heap: 0.8, clearAim: true },
   /** The dust of a blow, in the colour of what was struck. */
   puff: { name: "puff", slots: 16, per: 13, life: [1.0, 2.7], color: 0xffffff, additive: false, glow: 1, speed: [1.4, 9], size: [0.3, 1.75], grow: 3.2, gravity: 0, rise: 0.2, drag: 5.2, windScale: 0.45, spread: 0.72, opacity: 0.9, floor: true, clearAim: true },
   /** A gun's smoke: thrown out thick, rolled up, and gone off with the wind by the time its ball is there. */

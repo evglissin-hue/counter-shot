@@ -375,7 +375,7 @@ export class GameRenderer implements GameRendererApi {
     this.shock = new Shock(this.noise);
     this.scene.add(this.shock.root);
     this.blows = new Blows({ bursts: this.bursts, strokes: this.strokes, debris: this.debris, sparks: this.sparks, blink: this.blink, shock: this.shock, ground: groundAt, light: (...a) => this.pulseLight(...a) });
-    this.collapse = new Collapse((kind, x, y, z, sc, dx, dy, dz) => this.bursts[kind].spawn(this.now, x, y, z, sc, dx, dy, dz));
+    this.collapse = new Collapse((kind, x, y, z, sc, dx, dy, dz) => this.bursts[kind === "bank" ? "cloud" : kind].spawn(this.now, x, y, z, sc, dx, dy, dz));
     this.scene.add(this.collapse.root, this.eye.root);
     this.splashes = new Splashes(this.time, this.wind, this.sky.sunDir, this.noise, this.clear, glow);
     this.splashes.column = (now, x, y, z, size) => this.blows.water(now, x, y, z, size);
@@ -1147,8 +1147,7 @@ export class GameRenderer implements GameRendererApi {
     const d = Math.hypot(dx, dz) || 1;
     const ux = dx / d, uz = dz / d;
     const mx = p[0] + ux * 1.05 - uz * 0.1, my = p[1] + 1.45, mz = p[2] + uz * 1.05 + ux * 0.1;
-    this.bursts.flash.spawn(this.now, mx, my, mz, 0.3, ux, 0, uz);
-    this.bursts.muzzleSmoke.spawn(this.now, mx, my, mz, 0.4, ux, 0.1, uz);
+    this.blows.musket(this.now, mx, my, mz, ux, uz, eventChance(this.frameTick, mx, my, mz));
     this.pulseLight(mx, my, mz, 0.09, 0xffb070, 18);
   }
 
@@ -2337,6 +2336,7 @@ export class GameRenderer implements GameRendererApi {
     this.meadow.setShare(t.meadow);
     setWearChips(t.chips);
     this.smoke.setTier(this.tier);
+    this.blows.share = this.tier === "low" ? 0.55 : this.tier === "medium" ? 0.8 : 1;
     this.fineShadows();
     this.postDirty = true;
   }

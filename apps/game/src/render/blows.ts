@@ -45,9 +45,12 @@ export interface Hit {
   tint?: THREE.Color;
 }
 
-const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _d = new THREE.Vector3(), _v = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), WATER = new THREE.Color(0xc4d2d4), _c = new THREE.Color(), _t = new THREE.Color();
+const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _d = new THREE.Vector3(), _v = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), WATER = new THREE.Color(0xc4d2d4), SMOKE = new THREE.Color(0xc8c4ba), _c = new THREE.Color(), _t = new THREE.Color();
 
 export class Blows {
+  /** The share of strokes and bits that are thrown (a phone draws fewer). */
+  share = 1;
+
   constructor(private readonly t: Tools) {}
 
   /** A direction about an axis: `off` (0 along it, 1 square to it, more: behind), turned about it by `turn` (radians). Into _d. */
@@ -61,7 +64,7 @@ export class Blows {
   /** Bits of a voice's material thrown from a point about an axis: so many, so fast (m/s), so large (1: as the voice has them). */
   private bits(now: number, dice: Dice, v: Voice, x: number, y: number, z: number, axis: THREE.Vector3, many: number, speed: number, large: number, wide: number, tint?: THREE.Color) {
     const B = v.bits;
-    for (let i = 0; i < many; i++) {
+    for (let i = 0; i < many * this.share; i++) {
       // Many small ones, a few big; the big ones are slower.
       const q = dice.next(), big = q * q * q, s = (B.size[0] + (B.size[1] - B.size[0]) * big) * large;
       const d = this.about(axis, Math.abs(dice.bell()) * wide + dice.next() * 0.25, dice.next() * 6.283);
@@ -97,6 +100,7 @@ export class Blows {
   /** Strokes thrown out of a point about an axis: so many, so far (m). */
   private fan(now: number, dice: Dice, x: number, y: number, z: number, axis: THREE.Vector3, many: number, from: number, to: number, s: Omit<Stroke, "way" | "reach" | "wide" | "life">, reach: number, wide: number, life: number) {
     const turn = dice.next() * 6.283;
+    many = Math.max(2, Math.round(many * (0.4 + 0.6 * this.share)));
     for (let i = 0; i < many; i++) {
       // Every other one goes near the axis and far, those between lower and shorter.
       const far = i % 2 === 0, off = far ? from + dice.next() * (to - from) * 0.5 : from + (0.45 + dice.next() * 0.55) * (to - from);
@@ -172,7 +176,7 @@ export class Blows {
 
   /** Something falls into the stream, `size` as splashes.ts has it (0.1 a pellet, 1 a ball, 2.6 a shell going off in it): a column that stands and falls back, a crown round its foot, a second thin spout where the water closes, and rings. */
   water(now: number, x: number, y: number, z: number, size: number) {
-    const T = this.t, dice = new Dice((((x * 13.7 + z * 7.3 + now) % 1) + 1) % 1), s = Math.min(2.6, size);
+    const T = this.t, dice = new Dice((((x * 13.7 + z * 7.3) % 1) + 1) % 1), s = Math.min(2.6, size);
     const part = (off: number, reach: number, wide: number, life: number, after = 0) => {
       const w = this.about(UP, off, dice.next() * 6.283);
       T.strokes.lay(now, x + w.x * 0.2, y, z + w.z * 0.2, { kind: "jet", way: [w.x, w.y, w.z], reach, wide, life, drag: 5, fall: 9.8, foot: 0.05, colour: WATER, wet: 0.8, wind: 0.15, floor: y - 0.05, after }, dice.next());
@@ -200,6 +204,13 @@ export class Blows {
       T.strokes.lay(now, x, y + 0.2, z, { kind: "tongue", way: [w.x, w.y, w.z], reach: reach * (0.55 + dice.next() * 0.4), wide: 0.8 + dice.next() * 0.6, life: 0.3 + dice.next() * 0.25, drag: 9, fall: -2, foot: 0.3, colour: _c, heat: 1.8 }, dice.next());
     }
     T.light(x, y + 1.8, z, 0.34, 0xff8a3a, 4);
+  }
+
+  /** A musket: a lick of fire and a rag of white smoke, gone with the next breath of wind. */
+  musket(now: number, x: number, y: number, z: number, dx: number, dz: number, chance: number) {
+    const T = this.t, dice = new Dice(chance), way = [dx, 0.05, dz] as const;
+    T.strokes.lay(now, x, y, z, { kind: "tongue", way, reach: 0.75, wide: 0.3, life: 0.07, drag: 26, fall: -1, foot: 0.1, colour: SMOKE, heat: 2.4 }, dice.next());
+    for (let i = 0; i < 2; i++) T.strokes.lay(now, x, y, z, { kind: "brush", way: [dx + dice.bell() * 0.2, 0.08 + dice.next() * 0.12, dz + dice.bell() * 0.2], reach: 0.9 + i * 0.6, wide: 0.42 + i * 0.2, life: 0.7 + dice.next() * 0.5, drag: 7, fall: -0.7, foot: 0.4, colour: SMOKE, wind: 0.6 }, dice.next());
   }
 
   /** A gun goes off at its muzzle `p` along `d`: its tongue of fire, its ring, its smoke and the dust it shakes from the floor. */

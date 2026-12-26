@@ -36,17 +36,19 @@ export interface Billow {
 
 /**
  * The billow at a square's own coordinates (`uv`, -1..1 each way). `seed` (0..1) picks which of the sheet's, `turn` is the
- * square's turn in the picture as (cos, sin), `worn` (0..1) how far it has been eaten away.
+ * square's turn in the picture as (cos, sin), `worn` (0..1) how far it has been eaten away, `thin` (0..1) how little of it there
+ * is to see: what one sees through has soft edges and hardly any shape, or it would be a disc of glass.
  */
-export function billow(uv: N, seed: N, turn: N, worn: N): Billow {
+export function billow(uv: N, seed: N, turn: N, worn: N, thin: N = float(0)): Billow {
   const k: N = floor(clamp(seed, 0, 0.999).mul(PUFF_GRID * PUFF_GRID));
   const cell: N = vec2(k.mod(PUFF_GRID), floor(k.div(PUFF_GRID)));
   const s: N = texture(puffTexture(), clamp(uv, -1, 1).mul(0.49).add(0.5).add(cell).div(PUFF_GRID));
-  const x: N = s.r.mul(2).sub(1), y: N = s.g.mul(2).sub(1);
+  const flat: N = float(1).sub(thin.mul(0.7));
+  const x: N = s.r.mul(2).sub(1).mul(flat), y: N = s.g.mul(2).sub(1).mul(flat);
   const normal: N = vec3(x.mul(turn.x).sub(y.mul(turn.y)), x.mul(turn.y).add(y.mul(turn.x)), sqrt(max(float(1).sub(x.mul(x)).sub(y.mul(y)), 0)));
   // The older the softer: it is thinned from its edges in and torn to rags, not cut out of paper.
   const cut: N = worn.mul(0.6).add(0.02);
-  return { normal, light: s.b, body: smoothstep(cut, cut.add(worn.mul(0.42).add(0.3)), s.a) };
+  return { normal, light: mix(s.b, float(0.62), thin.mul(0.7)), body: smoothstep(cut, cut.add(worn.mul(0.42).add(0.3)).add(thin.mul(0.4)), s.a) };
 }
 
 /**
