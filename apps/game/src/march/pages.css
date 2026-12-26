@@ -230,25 +230,25 @@ body.unlit .fp-proof { opacity: 0.8; }
 .map-road .trod { stroke-dasharray: none; stroke-width: 7.4; opacity: 1; }
 .map-road .bridge path:first-child { fill: #f2e9d2; }
 .map-road .bridge path:last-child { stroke: currentColor; stroke-width: 1.1; }
-.front .stop { --w: clamp(88px, 11.4vw, 232px); position: absolute; width: calc(var(--w) * 1.16); transform: translate(-50%, calc(var(--w) * -0.61)); display: flex; flex-direction: column; align-items: center; text-align: center; }
-.front .stop.over { flex-direction: column-reverse; transform: translate(-50%, calc(var(--w) * 0.122 - 100%)); }
-.front .stop:focus-visible { outline: none; }
+.front .castle { --w: clamp(88px, 11.4vw, 232px); position: absolute; width: calc(var(--w) * 1.16); transform: translate(-50%, calc(var(--w) * -0.61)); display: flex; flex-direction: column; align-items: center; text-align: center; }
+.front .castle.over { flex-direction: column-reverse; transform: translate(-50%, calc(var(--w) * 0.122 - 100%)); }
+.front .castle:focus-visible { outline: none; }
 .stop-art { position: relative; width: var(--w); transition: transform 0.2s ease; }
-.stop:not([disabled]):hover .stop-art { transform: translateY(-3px); }
+.castle:not([disabled]):hover .stop-art { transform: translateY(-3px); }
 .stop-name { font: 400 max(15px, calc(21.5 * var(--u)))/1.05 var(--display); white-space: nowrap; text-decoration: underline 0 transparent; text-underline-offset: 5px; }
 .stop-name i { font-style: normal; color: var(--wax); }
-.stop:not([disabled]):hover .stop-name, .stop:focus-visible .stop-name { text-decoration: underline 2px var(--wax); }
+.castle:not([disabled]):hover .stop-name, .castle:focus-visible .stop-name { text-decoration: underline 2px var(--wax); }
 .stop-seals { display: flex; gap: calc(4 * var(--u)); min-height: calc(26 * var(--u)); padding: calc(5 * var(--u)) 0; }
 .stop-seals .seal { width: calc(25 * var(--u)); height: calc(25 * var(--u)); }
 /* One that is still ahead is printed pale (and not let through: the road goes behind it like any other). */
-.stop.shut .vig { color: #9c9584; }
-.stop.shut .vig .f { opacity: 0.45; }
-.stop.shut .stop-name { opacity: 0.6; }
+.castle.shut .vig { color: #9c9584; }
+.castle.shut .vig .f { opacity: 0.45; }
+.castle.shut .stop-name { opacity: 0.6; }
 /* We are camped before the next one. */
-.stop.here .stop-name { color: var(--wax); }
+.castle.here .stop-name { color: var(--wax); }
 .stop-art .camp { position: absolute; left: -15%; bottom: 5%; width: 33%; height: auto; }
 /* A castle taken since you last looked at the map: the colourist gets to it now. */
-.stop.fresh .w { animation: tint 1.4s 0.5s ease-out both; }
+.castle.fresh .w { animation: tint 1.4s 0.5s ease-out both; }
 @keyframes tint { from { opacity: 0; } }
 .fp-map footer { position: relative; display: flex; justify-content: space-between; align-items: baseline; gap: 6px 26px; flex-wrap: wrap; }
 .fp-ahead { display: flex; align-items: baseline; gap: 6px 18px; flex-wrap: wrap; font-style: italic; color: var(--press-dim); font-size: max(16px, calc(18 * var(--u))); }
@@ -361,12 +361,12 @@ body.unlit .fp-proof { opacity: 0.8; }
   .front .fp-sheets button { font-size: clamp(16px, 4.9vw, 21px); }
   .map-sheet { display: grid; margin: calc(8 * var(--u)) 0 calc(4 * var(--u)); }
   .map-road { display: none; }
-  .front .stop, .front .stop.over { --w: calc(98 * var(--u)); position: relative; left: auto !important; top: auto !important; transform: none; width: 100%; display: grid; grid-template-columns: var(--w) minmax(0, 1fr); grid-template-areas: "art name" "art seals"; column-gap: 16px; align-items: center; justify-items: start; text-align: left; padding: calc(3 * var(--u)) 0; }
-  .front .stop::before { content: ""; position: absolute; left: calc(var(--w) / 2 - 2.5px); top: calc(50% + var(--w) * 0.27); width: 3px; height: calc(100% - var(--w) * 0.5); border: solid var(--press); border-width: 0 1.2px; }
-  .front .stop:last-child::before { display: none; }
+  .front .castle, .front .castle.over { --w: calc(98 * var(--u)); position: relative; left: auto !important; top: auto !important; transform: none; width: 100%; display: grid; grid-template-columns: var(--w) minmax(0, 1fr); grid-template-areas: "art name" "art seals"; column-gap: 16px; align-items: center; justify-items: start; text-align: left; padding: calc(3 * var(--u)) 0; }
+  .front .castle::before { content: ""; position: absolute; left: calc(var(--w) / 2 - 2.5px); top: calc(50% + var(--w) * 0.27); width: 3px; height: calc(100% - var(--w) * 0.5); border: solid var(--press); border-width: 0 1.2px; }
+  .front .castle:last-child::before { display: none; }
   .stop-art { grid-area: art; }
   .stop-name { grid-area: name; font-size: calc(22 * var(--u)); align-self: center; grid-row: 1 / -1; }
-  .stop.won .stop-name, .stop.here .stop-name { grid-row: auto; align-self: end; }
+  .castle.won .stop-name, .castle.here .stop-name { grid-row: auto; align-self: end; }
   .stop-seals { grid-area: seals; min-height: 0; padding: 3px 0 0; align-self: start; }
   .stop-seals:empty { display: none; }
   .stop-art .camp { left: -6%; }

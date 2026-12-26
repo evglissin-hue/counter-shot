@@ -140,7 +140,7 @@ export class Front {
     this.hide();
   }
 
-  /** What is on the page is on its way out: it can be seen for a moment longer (`how`: pages.css), and nothing on it can be pressed. */
+  /** What is on the page is on its way out: it can be seen for a moment longer (`how`: pages.css), but nothing on it can be pressed, and no castle on it is a stop on the road any more. */
   private leave(how: string, ms: number) {
     if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     const gone = document.createElement("div");
@@ -148,7 +148,10 @@ export class Front {
     gone.setAttribute("aria-hidden", "true");
     gone.inert = true;
     gone.append(...this.root.childNodes);
-    gone.querySelectorAll("[data-do]").forEach((e) => e.removeAttribute("data-do"));
+    for (const e of gone.querySelectorAll("[data-do]")) {
+      e.removeAttribute("data-do");
+      e.classList.remove("stop");
+    }
     this.host.append(gone);
     setTimeout(() => gone.remove(), ms);
   }
@@ -205,7 +208,7 @@ export class Front {
     const stops = road.map((s, i) => {
       const r = m[s.id], open = unlocked(m, s.id), here = s.id === next && !all;
       const [x, y] = S.stops[i];
-      const cls = `stop${open ? "" : " shut"}${here ? " here" : ""}${won[i] ? " won" : ""}${over(S.stops[i]) ? " over" : ""}${won[i] && seen && !was[s.id]?.won ? " fresh" : ""}`;
+      const cls = `stop castle${open ? "" : " shut"}${here ? " here" : ""}${won[i] ? " won" : ""}${over(S.stops[i]) ? " over" : ""}${won[i] && seen && !was[s.id]?.won ? " fresh" : ""}`;
       return `<button class="${cls}" style="left:${x}%;top:${y}%;--cloth:${hex(s.lord.cloth)}" data-do="siege" data-v="${s.id}" title="${s.lord.name}" ${open ? "" : "disabled"} ${here || (all && i === road.length - 1) ? "data-first" : ""}>
         <span class="stop-art">${vignette(s)}${here ? CAMP : ""}</span>
         <span class="stop-name"><i>${numeral(s.n)}</i> ${s.name}</span>
