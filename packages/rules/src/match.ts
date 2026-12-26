@@ -425,6 +425,8 @@ export class Match {
     this.pay = pay ? new PayRoads(this.world, this.economy, !opts.siege, opts.powder !== false) : null;
     if (opts.gold === false) this.gold[0] = this.gold[1] = 0;
     this.nations = opts.nations ? [NATIONS[opts.nations[0]], NATIONS[opts.nations[1]]] : [null, null];
+    // 5.4: some of what a nation begins with takes its time: a great engine is put together where it stands.
+    for (const e of this.emplacements) if (!e.empty) this.world.reload[e.id] = this.nations[this.owner[e.id]]?.rigs[e.weapon] ?? 0;
     this.estate = new Estate(this.world, this.economy, this.emplacements, (emp) => this.owner[emp] ?? -1, this.nations);
     this.plan = opts.plan !== false;
     this.rotate = opts.rotate !== false;

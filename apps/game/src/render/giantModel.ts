@@ -352,7 +352,7 @@ export function giantMaterial(noise: THREE.Texture): THREE.MeshStandardNodeMater
   const grown: N = mix(aged, green, cover.mul(0.92));
   // The cracks run where two slow noises pass their middles; beside them the moss is off and the stone is new.
   const run: N = abs(big.sub(0.5)).mul(0.8).min(abs(other.sub(0.5)).mul(0.62));
-  const open: N = smoothstep(crack.mul(0.052), crack.mul(0.012), run).mul(smoothstep(0.02, 0.12, crack)), fresh: N = smoothstep(crack.mul(0.17), crack.mul(0.05), run).mul(smoothstep(0.05, 0.4, crack)).mul(0.8);
+  const open: N = smoothstep(crack.mul(0.031), crack.mul(0.008), run).mul(smoothstep(0.02, 0.12, crack)), fresh: N = smoothstep(crack.mul(0.13), crack.mul(0.035), run).mul(smoothstep(0.05, 0.4, crack)).mul(0.8);
   const col: N = mix(mix(grown, vec3(0.36, 0.34, 0.3), max(fresh, 0)), vec3(0.018, 0.016, 0.014), max(open, 0));
   m.colorNode = col;
   const top: N = smoothstep(-0.4, 0.9, normalWorld.y).mul(0.5).add(0.5);

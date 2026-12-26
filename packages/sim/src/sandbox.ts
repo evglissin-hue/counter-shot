@@ -291,7 +291,8 @@ export class SandboxSim {
     const emit = (k: EventKind, a: number, b: number, c: number, d: number) => this.event(k, a, b, c, d);
     this.mounts = new Mounts(this.castle, this.emplacements, emit);
     this.counted = opts.stones !== undefined;
-    this.engines = this.emplacements.some((e) => isEngine(e.weapon) && !e.empty) ? new Engines(R, layout, this.emplacements, this.terrain, emit, opts.stones) : null;
+    // (Or where one may be bought later.)
+    this.engines = this.emplacements.some((e) => (isEngine(e.weapon) && !e.empty) || e.allowed?.some(isEngine)) ? new Engines(R, layout, this.emplacements, this.terrain, emit, opts.stones) : null;
     if (this.engines) {
       const en = this.engines;
       this.mounts.floor = (emp) => en.floor(emp);

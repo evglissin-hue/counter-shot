@@ -23,6 +23,7 @@ import {
   UPGRADES,
   upgradesFor,
   priceOf,
+  sayOf,
   WAVE_MIXES,
   type Nation,
   WEAPON_COST,
@@ -388,7 +389,7 @@ export class BuildWheel {
         if (!allowedOn(k, i)) continue; // 3.5: a plot's page offers only the kinds that may stand there
         const b = BUILDINGS[k];
         const secs = Math.round(b.buildTicks / 60), price = priceOf(s.nation, k);
-        out.push({ label: b.name, icon: BUILD_ICON[k], detail: b.blurb, title: `${b.blurb}; ${secs} s to build`, secs, cost: price, ok: s.gold >= price, short: s.gold < price, input: { kind: "build", plot: i, building: k } });
+        out.push({ label: b.name, icon: BUILD_ICON[k], detail: sayOf(s.nation, k), title: `${sayOf(s.nation, k)}; ${secs} s to build`, secs, cost: price, ok: s.gold >= price, short: s.gold < price, input: { kind: "build", plot: i, building: k } });
       }
       return out;
     }
@@ -443,8 +444,8 @@ export class BuildWheel {
       const ok = free !== undefined && s.gold >= price && !one;
       const secs = Math.round(b.buildTicks / 60);
       const plotsChip = b.plots.length < PLOTS.length ? plotsText(b.plots) : undefined;
-      const detail = one ? "You have one" : free === undefined ? `No free plot: it takes ${plotsText(b.plots).toLowerCase()}` : b.blurb;
-      const title = one || free === undefined ? detail : `${b.blurb}; ${secs} s to build${plotsChip ? `. ${plotsChip}` : ""}`;
+      const detail = one ? "You have one" : free === undefined ? `No free plot: it takes ${plotsText(b.plots).toLowerCase()}` : sayOf(s.nation, k);
+      const title = one || free === undefined ? detail : `${sayOf(s.nation, k)}; ${secs} s to build${plotsChip ? `. ${plotsChip}` : ""}`;
       const can = free !== undefined && !one;
       out.push({ label: b.name, icon: BUILD_ICON[k], group: "Buildings", detail, title, secs, plotsChip, cost: price, ok, short: can && s.gold < price, kind: can ? k : undefined, input: can ? { kind: "build", plot: free, building: k } : null });
     }

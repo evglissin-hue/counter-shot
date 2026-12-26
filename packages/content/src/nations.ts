@@ -5,8 +5,8 @@
 // a match says which side is which (MatchOptions.nations); where it does not,
 // both sides are what they were before there were nations.
 //
-// - The Ashwright, the shooters: brick, good crews, four kinds of gun and,
-//   once they can pay for it, one great engine that needs no powder. Their men are few and dear to them.
+// - The Ashwright, the shooters: brick, good crews, four kinds of gun and one
+//   great engine that needs no powder, once they have put it together. Their men are few and dear to them.
 //   They want you at a distance.
 // - The Graniteborn, the army: rough stone, bigger companies, cheaper
 //   barracks that take their time, and with every third company somebody
@@ -35,6 +35,8 @@ export interface Nation {
   /** The gun in each of its places when a match begins (null: none), and what may be bought for a place that is empty. */
   guns: ReadonlyArray<WeaponKind | null>;
   places: ReadonlyArray<ReadonlyArray<WeaponKind>>;
+  /** A gun it begins with that takes so long to put together (ticks) before it can be used at all. */
+  rigs: Partial<Record<WeaponKind, number>>;
   /** Who is in a barracks' company, by its mix, rank by rank from the front. */
   companies: Record<MixName, UnitKind[]>;
   /** How long its barracks take over a company (ticks; WAVES.every where nations are not spoken of). */
@@ -54,8 +56,7 @@ const NONE = null;
 const FIRST: Wish[] = [{ have: "magazine", n: 1 }];
 /** What is left for the Graniteborn once a list's own things are had. */
 const ROCK_REST: Wish[] = [
-  { have: "barracks", n: 2 }, { have: "barracks", n: 3 }, { have: "mill", n: 1 }, { gun: "swivel", n: 2 }, { have: "foundry", n: 1 }, { better: "quickLoader" }, { gun: "mortar", n: 1 }, { have: "spotter", n: 1 }, { gun: "swivel", n: 3 },
-  { better: "canister" }, { better: "heavyShell" },
+  { have: "barracks", n: 2 }, { have: "barracks", n: 3 }, { have: "mill", n: 1 }, { gun: "swivel", n: 2 }, { have: "foundry", n: 1 }, { better: "canister" }, { have: "spotter", n: 1 }, { gun: "swivel", n: 3 }, { gun: "swivel", n: 4 },
 ];
 
 export const NATIONS: Record<NationName, Nation> = {
@@ -65,7 +66,8 @@ export const NATIONS: Record<NationName, Nation> = {
     kind: "the shooters",
     blurb: "Good guns, good crews, and a great engine that needs no powder. Keep them at a distance.",
     fort: "square",
-    guns: ["longGun", "mortar", "chainShot", "swivel", NONE, NONE, NONE, NONE, NONE, "longGun"],
+    guns: ["longGun", "mortar", "chainShot", "swivel", NONE, NONE, NONE, NONE, "trebuchet", "longGun"],
+    rigs: { trebuchet: 120 * 60 },
     places: [["longGun"], ["mortar"], ["chainShot"], ["swivel"], ["longGun", "chainShot", "swivel"], ["longGun", "chainShot", "swivel"], ["longGun", "chainShot", "swivel"], ["mortar"], ["trebuchet"], []],
     companies: {
       pikemen: pikes(8),
@@ -78,7 +80,7 @@ export const NATIONS: Record<NationName, Nation> = {
     giants: { every: 0, from: 0, most: 0 },
     purse: {
       men: PURSE.men,
-      guns: [...FIRST, { have: "mill", n: 1 }, { gun: "trebuchet", n: 1 }, ...PURSE.guns.slice(2)],
+      guns: PURSE.guns,
       walls: PURSE.walls,
     },
     plans: {
@@ -87,12 +89,10 @@ export const NATIONS: Record<NationName, Nation> = {
         { kind: "buy", slot: 4, weapon: "swivel", after: 140 },
         { kind: "build", plot: 2, building: "barracks", mix: "volley", route: "centre", after: 220 },
         { kind: "buy", slot: 5, weapon: "chainShot", after: 340 },
-        { kind: "buy", slot: 8, weapon: "trebuchet", after: 420 },
         { kind: "build", plot: 4, building: "mill", after: 540 },
       ],
       knight: [
         { kind: "build", plot: 2, building: "barracks", mix: "volley", route: "left", after: 45 },
-        { kind: "buy", slot: 8, weapon: "trebuchet", after: 120 },
         { kind: "build", plot: 1, building: "mill", after: 170 },
         { kind: "buy", slot: 4, weapon: "chainShot", after: 210 },
         { kind: "buy", slot: 5, weapon: "swivel", after: 250 },
@@ -106,7 +106,6 @@ export const NATIONS: Record<NationName, Nation> = {
       warlord: [
         { kind: "build", plot: 2, building: "barracks", mix: "volley", route: "left", after: 20 },
         { kind: "build", plot: 1, building: "mill", after: 60 },
-        { kind: "buy", slot: 8, weapon: "trebuchet", after: 100 },
         { kind: "buy", slot: 4, weapon: "chainShot", after: 90 },
         { kind: "build", plot: 3, building: "foundry", after: 130 },
         { kind: "upgrade", slot: 1, upgrade: "quickLoader" },
@@ -123,17 +122,18 @@ export const NATIONS: Record<NationName, Nation> = {
     name: "graniteborn",
     title: "The Graniteborn",
     kind: "the army",
-    blurb: "Big companies, cheap barracks, and giants who take a wall apart by hand. Get to it.",
+    blurb: "Big companies, few guns, and giants who take a wall apart by hand. Get to it.",
     fort: "cairn",
     guns: ["swivel", NONE, "catapult", "catapult", NONE, NONE, NONE, NONE, NONE, "longGun"],
-    places: [["swivel"], ["mortar"], ["catapult"], ["catapult"], ["swivel"], ["swivel"], ["swivel"], [], [], []],
+    rigs: {},
+    places: [["swivel"], [], ["catapult"], ["catapult"], ["swivel"], ["swivel"], ["swivel"], [], [], []],
     companies: { pikemen: pikes(10), breach: pikes(10), volley: pikes(10), mixed: pikes(10) },
     muster: 35 * 60,
     price: { barracks: 0.8 },
     giants: { every: 3, from: 2, most: 2 },
     purse: {
       men: [...FIRST, { have: "barracks", n: 2 }, { have: "barracks", n: 3 }, { have: "mill", n: 1 }, ...ROCK_REST],
-      guns: [...FIRST, { gun: "mortar", n: 1 }, { have: "mill", n: 1 }, { gun: "swivel", n: 2 }, { have: "foundry", n: 1 }, { better: "quickLoader" }, { gun: "swivel", n: 3 }, ...ROCK_REST],
+      guns: [...FIRST, { gun: "swivel", n: 2 }, { have: "mill", n: 1 }, { gun: "swivel", n: 3 }, { have: "foundry", n: 1 }, { better: "canister" }, { gun: "swivel", n: 4 }, ...ROCK_REST],
       walls: [...FIRST, { have: "barracks", n: 2 }, { have: "mill", n: 1 }, { have: "spotter", n: 1 }, { gun: "swivel", n: 2 }, ...ROCK_REST],
     },
     plans: {
@@ -141,31 +141,29 @@ export const NATIONS: Record<NationName, Nation> = {
         { kind: "build", plot: 1, building: "barracks", mix: "pikemen", route: "centre", after: 80 },
         { kind: "build", plot: 4, building: "mill", after: 170 },
         { kind: "buy", slot: 4, weapon: "swivel", after: 260 },
-        { kind: "buy", slot: 1, weapon: "mortar", after: 360 },
-        { kind: "build", plot: 2, building: "barracks", mix: "pikemen", route: "left", after: 460 },
-        { kind: "buy", slot: 5, weapon: "swivel", after: 560 },
+        { kind: "build", plot: 2, building: "barracks", mix: "pikemen", route: "left", after: 380 },
+        { kind: "buy", slot: 5, weapon: "swivel", after: 480 },
       ],
       knight: [
         { kind: "build", plot: 1, building: "barracks", mix: "pikemen", route: "left", after: 45 },
         { kind: "buy", slot: 4, weapon: "swivel", after: 110 },
         { kind: "build", plot: 4, building: "mill", after: 150 },
         { kind: "build", plot: 2, building: "barracks", mix: "pikemen", route: "right", after: 240 },
-        { kind: "buy", slot: 1, weapon: "mortar", after: 300 },
-        { kind: "build", plot: 3, building: "foundry", after: 360 },
-        { kind: "upgrade", slot: 1, upgrade: "quickLoader" },
-        { kind: "build", plot: 7, building: "spotter", after: 380 },
-        { kind: "buy", slot: 5, weapon: "swivel" },
+        { kind: "buy", slot: 5, weapon: "swivel", after: 300 },
+        { kind: "build", plot: 3, building: "foundry", after: 340 },
+        { kind: "upgrade", slot: 0, upgrade: "canister" },
+        { kind: "build", plot: 7, building: "spotter", after: 400 },
       ],
       warlord: [
         { kind: "build", plot: 1, building: "barracks", mix: "pikemen", route: "left" },
-        { kind: "buy", slot: 1, weapon: "mortar", after: 60 },
+        { kind: "buy", slot: 4, weapon: "swivel", after: 60 },
         { kind: "build", plot: 4, building: "mill", after: 90 },
         { kind: "build", plot: 2, building: "barracks", mix: "pikemen", route: "right", after: 120 },
         { kind: "build", plot: 3, building: "foundry", after: 170 },
-        { kind: "upgrade", slot: 1, upgrade: "quickLoader" },
+        { kind: "upgrade", slot: 0, upgrade: "canister" },
         { kind: "build", plot: 7, building: "spotter", after: 220 },
-        { kind: "buy", slot: 4, weapon: "swivel" },
         { kind: "buy", slot: 5, weapon: "swivel" },
+        { kind: "buy", slot: 6, weapon: "swivel" },
       ],
     },
   },
@@ -174,4 +172,11 @@ export const NATIONS: Record<NationName, Nation> = {
 /** What a building costs a nation (null: whoever everybody was before there were nations). */
 export function priceOf(nation: Nation | null | undefined, kind: BuildingKind): number {
   return Math.round(BUILDINGS[kind].cost * (nation?.price[kind] ?? 1));
+}
+
+const NUMBERS = ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten", "Eleven", "Twelve"];
+/** What a building does for a nation, in a line: a barracks sends what that nation's barracks send. */
+export function sayOf(nation: Nation | null | undefined, kind: BuildingKind): string {
+  if (!nation || kind !== "barracks") return BUILDINGS[kind].blurb;
+  return `${NUMBERS[nation.companies.pikemen.length]} men every ${Math.round(nation.muster / 60)} seconds, by the road you choose`;
 }
