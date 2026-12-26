@@ -326,8 +326,8 @@ export function masonry(style: StylePreset, wedge: WedgeSpec, noise: THREE.Textu
     c.mulAssign(rim.add(1));
     // The mortar: pale, dark only where the stone above hangs over it.
     const inJoint: N = select(under.lessThan(over), half.sub(under), half.add(over)).div(half.mul(2));
-    const bed2: N = mix(color(S.mortar).mul(0.62), color(S.mortar), clamp(inJoint, 0, 1)).mul(dab.mul(0.5).add(1));
-    c.assign(mix(c, mix(bed2, c.mul(0.8), 0.25), joint));
+    const bedding: N = mix(color(S.mortar).mul(0.62), color(S.mortar), clamp(inJoint, 0, 1)).mul(dab.mul(0.5).add(1));
+    c.assign(mix(c, mix(bedding, c.mul(0.8), 0.25), joint));
 
     // Brick: long courses and short ones, each brick its own tint, some burnt dark in the clamp, and diamonds of those on towers and keep.
     const cu: N = bc.add(0.5).sub(short.mul(0.5)).mul(bl), cv: N = br.add(0.5).mul(BRICK_HIGH);
@@ -390,7 +390,7 @@ export function masonry(style: StylePreset, wedge: WedgeSpec, noise: THREE.Textu
     c.assign(mix(c, c.mul(vec3(1.34, 1.3, 1.2)), chip));
     // Cracks run out from there, crooked, never thinner than the eye can follow from the guns; and the joints about it have opened.
     const crack = (k: number, bend: N): N => {
-      const a: N = r(k).add(k).mul(3.1416 / 3), off: N = abs(hit.x.mul(sin(a)).add(hit.y.mul(cos(a))).add(bend.sub(0.5).mul(0.3)).add(crumble.mul(0.035)));
+      const a: N = r(k * 23.7 + 5.3).add(k).mul(3.1416 / 3), off: N = abs(hit.x.mul(sin(a)).add(hit.y.mul(cos(a))).add(bend.sub(0.5).mul(0.3)).add(crumble.mul(0.035)));
       return until(px.mul(0.5), px.mul(1.3).add(0.011), off).mul(until(hurt.mul(0.45), hurt.mul(1.5), length(hit)));
     };
     const cracks: N = max(max(crack(0, lump.r), crack(1, lump.g)), crack(2, lump.b)).mul(smoothstep(0.1, 0.3, hurt));

@@ -82,11 +82,12 @@ test("what stands in the yard is against a wall, off the plots, clear of the gat
 });
 
 test("what masonry comes down on is broken and stays so, and a replay finds it as it was", () => {
-  const y = new YardState(), hay = THINGS.findIndex((t) => t.kind === "hay"), at = thingAt(0, THINGS[hay]);
-  y.stones([5, at.x, 0.4, at.z + 9, 0, 0, 0, 1], 1);
+  const y = new YardState(), hay = THINGS.findIndex((t) => t.kind === "hay"), at = thingAt(0, THINGS[hay]), built = layout.stones;
+  y.stones([5, at.x, 0.4, at.z + 9, 0, 0, 0, 1], 1, built);
+  y.stones(built.flatMap((s) => [s.id, s.x, s.y + 0.02, s.z, ...s.q]), built.length, built);
   y.step(1);
-  assert.ok(y.crushed.every((v) => v === 0), "a stone nine metres off touches nothing");
-  y.stones([5, at.x + 0.3, 0.6, at.z, 0, 0, 0, 1, 6, 0, -1000, 0, 0, 0, 0, 1], 2);
+  assert.ok(y.crushed.every((v) => v === 0), "a stone nine metres off touches nothing, nor do walls and houses that stand");
+  y.stones([5, at.x + 0.3, 0.6, at.z, 0, 0, 0, 1, 6, 0, -1000, 0, 0, 0, 0, 1], 2, built);
   y.step(0.05);
   const half = y.capture();
   assert.ok(y.crushed[hay] > 0 && y.crushed[hay] < 1);

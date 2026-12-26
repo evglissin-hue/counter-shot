@@ -1037,7 +1037,7 @@ export class GameRenderer implements GameRendererApi {
     if (this.stones && frame.stoneCount > 0) {
       this.stones.updateBodies(frame.stones, frame.stoneCount);
       this.braziers.bodies(frame.stones, frame.stoneCount);
-      this.yard.state.stones(frame.stones, frame.stoneCount);
+      this.yard.state.stones(frame.stones, frame.stoneCount, this.stones.layout.stones);
       this.trickleDust(frame.stones, frame.stoneCount, frame.tick);
     }
     this.minions.update(frame);

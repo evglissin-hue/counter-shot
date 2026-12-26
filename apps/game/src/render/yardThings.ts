@@ -56,13 +56,16 @@ export class YardState {
   private busy = false;
   private readonly at = [0, 1].flatMap((c) => THINGS.map((t) => ({ ...thingAt(c, t), r: Math.hypot(t.half, t.deep) * 0.85, high: t.high })));
 
-  /** Loose masonry of a frame: [id, x, y, z, ...] in eights. What it touches is broken. */
-  stones(data: ArrayLike<number>, count: number) {
+  /** The stones that moved in a frame, [id, x, y, z, ...] in eights, and where each was built. What a fallen one touches is broken. */
+  stones(data: ArrayLike<number>, count: number, built: ReadonlyArray<{ x: number; y: number; z: number }>) {
     for (let i = 0; i < count; i++) {
       const y = data[i * 8 + 2];
       if (y > 4 || y < -1) continue;
       const x = data[i * 8 + 1], z = data[i * 8 + 3];
       if (Math.abs(x) > 15.2) continue;
+      // (One that only shivers in its wall, or is laid in it, has not come down on anything.)
+      const s = built[data[i * 8]];
+      if (Math.hypot(x - s.x, y - s.y, z - s.z) < 0.5) continue;
       this.hit(x, y - STONE, z, STONE);
     }
   }
