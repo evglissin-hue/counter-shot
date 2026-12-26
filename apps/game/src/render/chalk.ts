@@ -1,9 +1,13 @@
 // 3.2: the marks of your own battery, drawn as chalk crosses on the ground (or on
 // the masonry a shot came down on) with the mark's number standing over each, so
-// they read in the sight and from the overview. A cross fades with the mark's time.
+// they read in the sight and from the overview. Two strokes of a lump of chalk each,
+// broken where they skip over the grain. A cross fades with the mark's time.
 // Render only: the marks come from the worker (MatchInfo.marks, your team's alone).
 
 import * as THREE from "three/webgpu";
+import { abs, float, materialOpacity, positionLocal, smoothstep, texture, vec2 } from "three/tsl";
+import { getNoiseTexture } from "./noiseTexture";
+import type { N } from "./tslUtils";
 
 const MAX = 6;
 /** Chalk white, and how long (m) a cross's arms are and how wide. */
@@ -11,6 +15,7 @@ const CHALK = 0xf3eedb;
 const ARM = 3.4, WIDTH = 0.42;
 /** How high the number stands over its cross (in the cross's scale: the crosshair sits on the cross, so the number is lifted clear of it), and its size (m). */
 const TAG_LIFT = 4.4, TAG_SIZE = 1.8;
+const FIGURES = '100px "IM Fell English", Georgia, serif';
 const _v = new THREE.Vector3();
 /** Turns a cross lying flat (its face up) to face along +z: with the camera's turn, it faces the camera. */
 const FACE = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.PI / 2);
@@ -45,6 +50,12 @@ export class Chalk {
         const m = new THREE.MeshBasicNodeMaterial();
         m.color = new THREE.Color(hex);
         if (map) m.map = map;
+        else if (hex === CHALK) {
+          // The lump skips along the stroke and wears off at its sides (each stroke in its own way, by its number).
+          const at: N = vec2(positionLocal.x.mul(0.16).add(i * 0.37 + mats.length * 0.21), positionLocal.z.mul(0.9)), n: N = texture(getNoiseTexture(), at).g;
+          const side: N = abs(positionLocal.z).mul(2 / WIDTH);
+          m.opacityNode = materialOpacity.mul(smoothstep(0.3, 0.46, n).mul(0.6).add(0.4)).mul(float(1).sub(smoothstep(0.66, 1.0, side.add(n.sub(0.5).mul(0.9)))));
+        }
         m.transparent = true;
         m.depthWrite = false;
         m.fog = false;
@@ -82,11 +93,23 @@ export class Chalk {
     }
   }
 
-  /** The number as a white figure on a dark disc (a canvas texture). */
+  /** The number as a white figure on a dark disc (a canvas texture), in the page's own face once the browser has it. */
   private numberTexture(n: number): THREE.Texture {
     const c = document.createElement("canvas");
     c.width = c.height = 128;
+    const t = new THREE.CanvasTexture(c);
+    t.colorSpace = THREE.SRGBColorSpace;
+    this.drawNumber(c, n);
+    void document.fonts?.load(FIGURES).then(() => {
+      this.drawNumber(c, n);
+      t.needsUpdate = true;
+    });
+    return t;
+  }
+
+  private drawNumber(c: HTMLCanvasElement, n: number) {
     const ctx = c.getContext("2d")!;
+    ctx.clearRect(0, 0, 128, 128);
     ctx.fillStyle = "rgba(11, 13, 16, 0.78)";
     ctx.beginPath();
     ctx.arc(64, 64, 58, 0, Math.PI * 2);
@@ -95,13 +118,11 @@ export class Chalk {
     ctx.strokeStyle = "#f3eedb";
     ctx.stroke();
     ctx.fillStyle = "#f3eedb";
-    ctx.font = "700 84px system-ui, sans-serif";
+    ctx.font = FIGURES;
     ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.fillText(String(n), 64, 70);
-    const t = new THREE.CanvasTexture(c);
-    t.colorSpace = THREE.SRGBColorSpace;
-    return t;
+    // (Old figures: some stand on the line and some hang under it. Each is set in the middle by what it measures.)
+    const text = String(n), m = ctx.measureText(text);
+    ctx.fillText(text, 64, 64 + (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2);
   }
 
   /** Your team's marks as the worker last said them (none: clear). `height` is the ground's height at a point. */
