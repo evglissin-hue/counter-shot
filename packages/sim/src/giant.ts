@@ -1135,7 +1135,7 @@ export class Giant {
 
   /** The highest piece in the way he makes, on this hand's side of him (-1: none that he would not step over). */
   private next(i: number, castle: CastleSim): number {
-    const W = this.job!, f = front(W.yaw), near: number[] = [], y0 = this.ground.heightAt(W.x, W.z);
+    const W = this.job!, f = front(W.yaw), near: number[] = [], y0 = this.ground.heightAt(W.x, W.z), alone = !this.whole[i ? Limb.HandL : Limb.HandR];
     let best = -1, top = -1;
     for (let y = 1.5; y < 10; y += 3) castle.standingNear(W.x + f.x, y0 + y, W.z + f.z, 2.8, near);
     for (const k of castle.dynList) {
@@ -1145,7 +1145,7 @@ export class Giant {
     }
     for (const k of near.sort((a, b) => a - b)) {
       const at = this.inWay(k, castle), out = at ? at.across * (i ? -1 : 1) : 0;
-      if (!at || out < -0.3 || this.hands[1 - i].id === k) continue;
+      if (!at || (out < -0.3 && !alone) || this.hands[1 - i].id === k) continue;
       const v = at.high - out * 0.05 - at.deep * 0.1;
       if (v <= top) continue;
       top = v;
@@ -1222,9 +1222,11 @@ export class Giant {
         h.id = k;
         h.from = { ...this.p[i ? Limb.HandR : Limb.HandL] };
       }
-      if (this.hands[0].at === Busy.Free && this.hands[1].at === Busy.Free && this.next(0, castle) < 0 && this.next(1, castle) < 0) {
-        // There is a way through.
+      const none = this.throws < 0;
+      if (none || (this.hands[0].at === Busy.Free && this.hands[1].at === Busy.Free && this.next(0, castle) < 0 && this.next(1, castle) < 0)) {
+        // There is a way through. (Or he has no hands left, and stays where he is.)
         this.wade(castle);
+        if (none) this.route.length = 0;
         this.job = null;
         this.goal = this.route.shift() ?? this.goal;
         this.there = false;
@@ -1691,7 +1693,8 @@ export class Giant {
   private bruise(castle: CastleSim) {
     const H = GIANT_HURT;
     for (let i = 0; i < N; i++) {
-      if (!this.whole[i]) continue;
+      // (Arms that push against nothing feel nothing either: the engine keeps no forces for them.)
+      if (!this.whole[i] || (this.slim > 0 && i >= Limb.UpperArmL && i <= Limb.HandR)) continue;
       let n = 0;
       this.world.contactPairsWith(this.colliders[i], (other) => {
         const id = castle.stoneOf(other.handle);
