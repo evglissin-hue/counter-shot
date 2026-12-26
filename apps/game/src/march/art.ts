@@ -20,6 +20,9 @@ export const GUN_ART: Record<WeaponKind, string> = {
 /** A tower: one for each a siege is after. */
 export const TOWER = svg("0 0 16 20", '<path d="M2.6 19V8.4H1.2V2H4v2.2h2.6V2h2.8v2.2H12V2h2.8v6.4h-1.4V19z"/>');
 
+/** A covered wagon: one for each a siege is to stop. */
+export const WAGON = svg("0 0 26 20", '<path d="M3 11.4C2.4 5.6 4.6 2.6 7.6 2.6h8.8c3 0 5.2 3 4.6 8.8z"/><path d="M1.6 12.4h22.8v2.2H1.6z"/><path fill-rule="evenodd" d="M3.6 15.8a3.2 3.2 0 1 0 6.4 0a3.2 3.2 0 1 0-6.4 0zM5.7 15.8a1.1 1.1 0 1 1 2.2 0a1.1 1.1 0 1 1-2.2 0zM15.2 15.8a3.2 3.2 0 1 0 6.4 0a3.2 3.2 0 1 0-6.4 0zM17.3 15.8a1.1 1.1 0 1 1 2.2 0a1.1 1.1 0 1 1-2.2 0z"/>');
+
 /** What each kind of honour is pressed into its wax with (a square of 24). */
 const DEVICE = {
   shot: "M12 4.2a3.7 3.7 0 1 1 0 7.4a3.7 3.7 0 1 1 0-7.4zM7.8 11.6a3.7 3.7 0 1 1 0 7.4a3.7 3.7 0 1 1 0-7.4zM16.2 11.6a3.7 3.7 0 1 1 0 7.4a3.7 3.7 0 1 1 0-7.4z",
@@ -35,8 +38,10 @@ const DEVICE = {
   flame: "M12.6 2.6c.7 3.4-1.2 5-2.9 7-1.8 2-3.7 3.8-3.7 7 0 3.6 2.7 5.8 6 5.8s6-2.3 6-5.8c0-2.5-1.1-4-2.2-5.5-.3 1.6-1 2.6-2.1 3.1.6-4-.3-8.7-1.1-11.6z",
   bucket: "M5.2 9.4h13.6l-1.9 11H7.1zM5.8 8.2a6.2 6.2 0 0 1 12.4 0h-1.8a4.4 4.4 0 0 0-8.8 0z",
   flag: "M6.4 2.8h1.8v18.4H6.4zM9 4h10.2l-3 4 3 4H9z",
+  wheel: "M12 2.6a9.4 9.4 0 1 1 0 18.8a9.4 9.4 0 1 1 0-18.8zM12 4.7a7.3 7.3 0 1 0 0 14.6a7.3 7.3 0 1 0 0-14.6zM11 4.4h2v5.8h-2zM11 13.8h2v5.8h-2zM4.4 11h5.8v2H4.4zM13.8 11h5.8v2h-5.8zM12 9.2a2.8 2.8 0 1 1 0 5.6a2.8 2.8 0 1 1 0-5.6z",
 } as const;
-const HONOUR_DEVICE: Record<SiegeHonour["kind"], keyof typeof DEVICE> = {
+/** (The last two are for the pay road and the hill above it, which are on their way.) */
+const HONOUR_DEVICE: Record<SiegeHonour["kind"] | "wagons" | "hill", keyof typeof DEVICE> = {
   shots: "shot",
   time: "glass",
   losses: "helm",
@@ -56,6 +61,8 @@ const HONOUR_DEVICE: Record<SiegeHonour["kind"], keyof typeof DEVICE> = {
   unburnt: "flame",
   silenced: "gun",
   bucket: "bucket",
+  wagons: "wheel",
+  hill: "flag",
 };
 
 const n = (v: number) => String(Math.round(v * 10) / 10);
