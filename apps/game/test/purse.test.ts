@@ -1,8 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { BUILDING_KINDS, BUILDINGS, MATCH_EMPLACEMENTS, PLOTS, PURSE, PURSE_LINES, UPGRADES, WEAPON_COST, type Emplacement, type PurseLine } from "@keepfall/content";
+import { BUILDING_KINDS, BUILDINGS, HIRE, HIRE_KINDS, MATCH_EMPLACEMENTS, NATIONS, PLOTS, PURSE, PURSE_LINES, UPGRADES, WEAPON_COST, type Emplacement, type PurseLine } from "@keepfall/content";
 import type { MatchInput } from "@keepfall/rules";
-import { nextErrand, Purse, type PurseView } from "../src/march/purse.ts";
+import { hiredLine, nextErrand, Purse, type PurseView } from "../src/march/purse.ts";
 
 const kind = (k: string) => BUILDING_KINDS.indexOf(k as never);
 
@@ -153,5 +153,49 @@ test("a gun whose place is shot away is not bought, and what cannot be had now d
   // No place for a swivel: the foundry then.
   assert.equal(nextErrand("guns", v)!.what, "a foundry");
   // Every list names only things that exist.
-  for (const l of PURSE_LINES) for (const w of PURSE[l]) assert.ok("have" in w ? w.have in BUILDINGS : "gun" in w ? w.gun in WEAPON_COST : "better" in w ? w.better in UPGRADES : ["front", "back", "left", "right"].includes(w.prop));
+  for (const l of PURSE_LINES) for (const w of PURSE[l]) assert.ok("have" in w ? w.have in BUILDINGS : "gun" in w ? w.gun in WEAPON_COST : "better" in w ? w.better in UPGRADES : "hire" in w ? HIRE_KINDS.includes(w.hire) : ["front", "back", "left", "right"].includes(w.prop));
+});
+
+/** A castle with everything built, bought and bettered there is room for. */
+function full(line: PurseLine = "men", nation = null as PurseView["nation"]) {
+  const v = { ...castle(), nation };
+  spree(line, v);
+  return v;
+}
+
+test("with nothing left to build he hires, again and again, and never before the match would have it; where nobody is for hire the castle has everything", () => {
+  const v = full() as ReturnType<typeof castle>, p = new Purse();
+  assert.equal(nextErrand("men", v), null, "nobody is for hire here");
+  v.hire = { wait: 0, tall: 0 };
+  for (const line of PURSE_LINES) assert.deepEqual(nextErrand(line, v)!.input, { kind: "hire", what: "company" });
+  p.reset("walls");
+  v.gold = HIRE.price.company - 1;
+  assert.deepEqual(p.tick(0, v).inputs.filter((i) => i.kind === "hire"), []);
+  assert.equal(p.next!.what, "another company");
+  v.gold = 5000;
+  const first = p.tick(1000, v);
+  assert.deepEqual(first.inputs, [{ kind: "hire", what: "company" }]);
+  assert.match(first.say, /nothing left to build/);
+  // The match has them come: the next may follow in a while. He is saving for it, and says nothing.
+  v.hire = { wait: 900, tall: 0 };
+  assert.deepEqual(p.tick(4000, v).inputs, []);
+  assert.equal(p.next!.what, "another company");
+  v.hire = { wait: 0, tall: 0 };
+  assert.deepEqual(p.tick(21_000, v), { inputs: [{ kind: "hire", what: "company" }], say: "" });
+  // Refused (there are as many men about as there may be): he leaves it for a while.
+  assert.deepEqual(p.tick(24_000, v).inputs, []);
+  assert.equal(p.next, null);
+  assert.deepEqual(p.tick(45_000, v).inputs, [{ kind: "hire", what: "company" }]);
+  // A barracks first: with none standing nobody comes.
+  v.plots.forEach((q) => q.kind === kind("barracks") && (q.state = 3));
+  assert.equal(nextErrand("men", v)!.what, "the barracks again");
+  assert.equal([0, 1, 2, 3, 4, 8].map((n) => (hiredLine("company", n) ? "x" : "-")).join(""), "x---xx");
+});
+
+test("the army's people hire giants, and companies when three of those are about", () => {
+  const v = full("men", NATIONS.graniteborn) as ReturnType<typeof castle>;
+  v.hire = { wait: 0, tall: 1 };
+  assert.deepEqual(nextErrand("men", v)!.input, { kind: "hire", what: "giant" });
+  v.hire = { wait: 0, tall: HIRE.tall };
+  assert.deepEqual(nextErrand("men", v)!.input, { kind: "hire", what: "company" });
 });

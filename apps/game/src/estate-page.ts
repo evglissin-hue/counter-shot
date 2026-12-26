@@ -59,6 +59,8 @@ export class Estate {
   readonly wheel: BuildWheel;
   /** 5.4: your nation, whose prices the wheel shows. */
   nation: Nation | null = null;
+  /** 5.5: when we may hire again, and how many giants of ours are about; null where nobody is for hire (main.ts knows). */
+  hireNow: (info: MatchInfo) => { wait: number; tall: number } | null = () => null;
   private mode: Mode | null = null;
   /** The team this page plays (M5: online, the guest plays team 0). */
   private team: 0 | 1 = 1;
@@ -268,7 +270,7 @@ export class Estate {
       // A number where it was earned when that is in view, else a line in the feed under the match bar: never both.
       if (!this.float(e[k + 3], e[k + 4], e[k + 5], amount, deed ?? "")) this.feedSum.set(kind, (this.feedSum.get(kind) ?? 0) + amount);
     }
-    this.wheel.update(this.lastPlots, this.lastPlotCount, { gold: this.gold, team: this.team, barracks: info.barracks, foundry: info.foundry[this.team], gun, gunSlot: slot, guns, mountDown, powder: info.powder ? info.powder[this.team] : null, buttresses: info.buttresses?.[this.team], nation: this.nation });
+    this.wheel.update(this.lastPlots, this.lastPlotCount, { gold: this.gold, team: this.team, barracks: info.barracks, foundry: info.foundry[this.team], gun, gunSlot: slot, guns, mountDown, powder: info.powder ? info.powder[this.team] : null, buttresses: info.buttresses?.[this.team], nation: this.nation, hire: this.hireNow(info) });
   }
 
   private toast(name: string, amount: number) {

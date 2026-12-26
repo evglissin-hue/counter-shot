@@ -13,6 +13,8 @@ import {
   BUILDING_REBUILD,
   BUTTRESS,
   BUTTRESS_FACES,
+  HIRE,
+  HIRE_KINDS,
   allowedOn,
   BUILDINGS,
   MIX_NAMES,
@@ -119,6 +121,8 @@ export interface WheelState {
   buttresses?: number[];
   /** 5.4: your nation: its prices and who walks in its companies. */
   nation?: Nation | null;
+  /** 5.5: ticks until you may hire again, and how many giants of yours are about; null where nobody is for hire. */
+  hire?: { wait: number; tall: number } | null;
 }
 
 export class BuildWheel {
@@ -453,6 +457,13 @@ export class BuildWheel {
     if (s.powder !== null) {
       const why = powderBuyWhy(s.powder ?? null, s.gold);
       out.push({ label: `Powder, ${POWDER.buy.charges} for ${POWDER.buy.gold} gold`, icon: "keg", group: "Supplies", detail: why || "Into the magazine at once", cost: POWDER.buy.gold, ok: !why, short: why.startsWith("Not enough gold"), input: { kind: "powder" } });
+    }
+    // 5.5: men for gold, over and above what the barracks send: a company, or a giant where the nation has them.
+    if (s.hire) for (const what of HIRE_KINDS) {
+      if (what === "giant" && !s.nation?.giants.every) continue;
+      const cost = HIRE.price[what], home = this.plots.some((v) => v.kind >= 0 && BUILDING_KINDS[v.kind] === "barracks" && v.state === STANDING);
+      const why = !home ? "No barracks stands for them to come to" : what === "giant" && s.hire.tall >= HIRE.tall ? "No more of them for now" : s.hire.wait > 0 ? "The last ones have only just come" : "";
+      out.push({ label: what === "giant" ? "Hire a giant" : "Hire a company", icon: "men", group: "Supplies", detail: why || "At the gate at once", cost, ok: !why && s.gold >= cost, short: !why && s.gold < cost, input: { kind: "hire", what } });
     }
     // Guns: one row for the next empty place on the wall and one for the second mortar's (a place pressed in the rack opens its own page).
     const down = (slot: number) => s.mountDown?.[slot] === true;

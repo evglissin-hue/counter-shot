@@ -241,6 +241,8 @@ export interface MatchInfo extends RegisterInfo {
   structures: StructureInfo[] | null;
   /** 3.4: each team's keep buttresses on its four faces (BUTTRESS_FACES order): 0 empty, 1 rising, 2 standing. */
   buttresses: [number[], number[]];
+  /** 5.5: ticks until each side may hire again, and how many of its giants are about. */
+  hire: { wait: [number, number]; tall: [number, number] };
   /** 3.5: each team's organs (content ORGAN_KINDS order: the bell, the crane, the signal mast). */
   organs: [OrganInfo[], OrganInfo[]];
   /** 3.5: does each team have a working spotter's tower (its marks last longer and every gun shares them; the aim help and the mason's eye read it)? 3.6: and its spotter at his post. */

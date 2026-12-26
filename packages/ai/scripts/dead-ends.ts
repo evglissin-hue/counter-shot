@@ -44,11 +44,11 @@
 // 60 s. The summary says how much of the match each castle's road was hidden, and how many smoke shells burst.
 // And a mason who has been on his way for over 8 s without getting anywhere (one walked on the spot at the edge of a heap for minutes).
 // Prints one line per flag and a summary; exits 1 if anything was flagged.
-// npx rolldown packages/ai/scripts/dead-ends.ts --format esm --platform node -o node_modules/.scratch/dead-ends.mjs && node node_modules/.scratch/dead-ends.mjs [enemy=knight|idle] [player=knight|idle] [secs=720] [seed=21] [plots=full]
+// npx rolldown packages/ai/scripts/dead-ends.ts --format esm --platform node -o node_modules/.scratch/dead-ends.mjs && node node_modules/.scratch/dead-ends.mjs [enemy=knight|idle] [player=knight|idle] [secs=720] [seed=21] [plots=full] [nations=graniteborn,ashwright]
 import RD from "@dimforge/rapier3d-deterministic-compat";
-import { allowedOn, BUILDING_KINDS, keepDoor, postFoot, StationKind, BUILDING_REBUILD, BUILDINGS, buildLayout, CRANE, ENGINE_SLOT, GAME_LAYOUT, holdMarker, inCourtyard, KEEP_STOREYS, masonYard, MEADOW, MUSTER, ORGAN_KINDS, ORGANS, PLOTS, powderFoot, REPAIR, repairSections, ROUTE_NAMES, sectionOf, SLOTS_PER_CASTLE, stoneBounds, Unit, WEAPON_COST, workSpot, type BuildingKind, type Difficulty, type Stone, tinder } from "@keepfall/content";
+import { allowedOn, layoutFor, NATION_NAMES, NATIONS, type NationName, BUILDING_KINDS, keepDoor, postFoot, StationKind, BUILDING_REBUILD, BUILDINGS, buildLayout, CRANE, ENGINE_SLOT, GAME_LAYOUT, holdMarker, inCourtyard, KEEP_STOREYS, masonYard, MEADOW, MUSTER, ORGAN_KINDS, ORGANS, PLOTS, powderFoot, REPAIR, repairSections, ROUTE_NAMES, sectionOf, SLOTS_PER_CASTLE, stoneBounds, Unit, WEAPON_COST, workSpot, type BuildingKind, type Difficulty, type Stone, tinder } from "@keepfall/content";
 import { Action, breachField, EVENT_STRIDE, EventKind, FLOW_INF, LadderState, LOCAL_INF, LocalFields, MasonTask, MinionState, Order, OrganWait, PlotState, Role, routeField, SeatState, StaticState, type Minion, type Rapier } from "@keepfall/sim";
-import { Match } from "@keepfall/rules";
+import { Match, nationOptions } from "@keepfall/rules";
 import { AiPlayer } from "@keepfall/ai";
 
 await RD.init();
@@ -86,7 +86,11 @@ const ARMY = {
   noSpot: 60, // s a ladder crew may carry near the wall with no spot
 };
 
-const m = new Match(R, buildLayout(1, GAME_LAYOUT), { seed, plan: false, rotate: false, ...(full ? { startBuildings: [fullPlots, fullPlots] } : {}) });
+/** nations=graniteborn,ashwright: one nation against another, each in its own castle with its own guns and companies. */
+const nations = arg("nations", "").split(",").filter((n): n is NationName => (NATION_NAMES as string[]).includes(n));
+const m = nations.length === 2
+  ? new Match(R, layoutFor([NATIONS[nations[0]].fort, NATIONS[nations[1]].fort]), nationOptions(seed, [nations[0], nations[1]]))
+  : new Match(R, buildLayout(1, GAME_LAYOUT), { seed, plan: false, rotate: false, ...(full ? { startBuildings: [fullPlots, fullPlots] } : {}) });
 const ais = sides.map((s, team) => (s === "idle" ? null : new AiPlayer(m, team, s as Difficulty, seed)));
 const M = m.world.mounts;
 const castleOf = (i: number) => (m.emplacements[i].z < -75 ? 1 : 0);

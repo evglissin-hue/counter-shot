@@ -348,7 +348,7 @@ export class Siege {
           break;
         case "built":
           needs = true;
-          reached = m.applied.reduce((n, a) => n + (a[1] === 1 && a[2] !== "powder" ? 1 : 0), 0) >= h.min;
+          reached = m.applied.reduce((n, a) => n + (a[1] === 1 && a[2] !== "powder" && !a[2].startsWith("hire") ? 1 : 0), 0) >= h.min;
           break;
       }
       if (reached) this.honours[i] = HonourState.Won;

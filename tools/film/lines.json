@@ -1,0 +1,118 @@
+{
+ "01": [
+  {
+   "t": "Two castles, one valley.",
+   "s": 0.88
+  },
+  0.35,
+  {
+   "t": "Nobody remembers who started it.",
+   "s": 0.92
+  }
+ ],
+ "02": [
+  {
+   "t": "You lay the gun yourself, captain.",
+   "s": 0.92
+  },
+  0.25,
+  {
+   "t": "By eye, and by the wind.",
+   "s": 0.9
+  }
+ ],
+ "03": [
+  {
+   "t": "Every stone in that wall is a real stone.",
+   "s": 0.92
+  },
+  0.3,
+  {
+   "t": "Take out the right ones, and the tower does the rest.",
+   "s": 0.92
+  }
+ ],
+ "04": [
+  {
+   "t": "The trebuchet wants two presses.",
+   "s": 0.94
+  },
+  0.25,
+  {
+   "t": "One lets go of the weight.",
+   "s": 0.92
+  },
+  0.3,
+  {
+   "t": "And one lets go of the stone.",
+   "s": 0.88
+  }
+ ],
+ "05": [
+  {
+   "t": "Timber burns.",
+   "s": 0.88
+  },
+  0.3,
+  {
+   "t": "And the smoke goes where the wind goes.",
+   "s": 0.92
+  }
+ ],
+ "06": [
+  {
+   "t": "Left road: your gold.",
+   "s": 0.94
+  },
+  0.25,
+  {
+   "t": "Right road: a hill, with a gun on it.",
+   "s": 0.95
+  },
+  0.25,
+  {
+   "t": "Down the middle: his front door.",
+   "s": 0.92
+  }
+ ],
+ "07": [
+  {
+   "t": "Some of his people are rather tall.",
+   "s": 0.88
+  },
+  0.5,
+  {
+   "t": "Legs, captain. Go for the legs.",
+   "s": 0.95
+  }
+ ],
+ "08": [
+  {
+   "t": "Or climb up on one of ours, and point at something.",
+   "s": 0.92
+  }
+ ],
+ "09": [
+  {
+   "t": "Twenty-three sieges, and a new one every morning.",
+   "s": 0.95
+  },
+  0.2,
+  {
+   "t": "Or call a friend, and knock his castle down.",
+   "s": 0.93
+  }
+ ],
+ "10": [
+  {
+   "t": "Keep fall.",
+   "s": 0.8,
+   "tail": 0.12
+  },
+  0.62,
+  {
+   "t": "Mind your toes.",
+   "s": 0.88
+  }
+ ]
+}

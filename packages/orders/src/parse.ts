@@ -4,6 +4,7 @@ import {
   BUILDINGS,
   BUTTRESS,
   BUTTRESS_FACES,
+  HIRE,
   plotName,
   POWDER,
   REPAIR_KINDS,
@@ -16,6 +17,7 @@ import {
   type BuildingKind,
   type ButtressFace,
   type FirstKind,
+  type HireKind,
   type MixName,
   type RepairKind,
   type RouteName,
@@ -36,6 +38,8 @@ import {
   FILLER,
   FIRE_WORDS,
   GUN_PLACE_WORDS,
+  HIRE_FILLER,
+  HIRE_WORDS,
   MAN_VERBS,
   MAX_PARTS,
   MIX_WORDS,
@@ -258,6 +262,9 @@ function apply(w: OrdersView, s: Step): void {
     case "powder":
       if (w.powder) w.powder = { ...w.powder, stock: w.powder.stock + POWDER.buy.charges };
       break;
+    case "hire":
+      if (w.hire) w.hire = { wait: HIRE.every, tall: w.hire.tall + (i.what === "giant" ? 1 : 0) };
+      break;
     case "repair":
       w.repairs[i.repair] = i.on;
       break;
@@ -372,6 +379,8 @@ function parsePart(p: Part, w: OrdersView): Res {
   if (replaced) return replaced;
   // Buttresses for the keep (3.4).
   if (t.includes("buttress")) return buttress(t, w, notUnderstood);
+  // Men for gold (5.5).
+  if (t.some((x) => HIRE_WORDS.has(x))) return hire(t, w, notUnderstood);
   // The waves: an order, a road, or both, said any of the ways people say them.
   const waves = wave(p, w);
   if (waves) return waves;
@@ -446,6 +455,21 @@ function powder(t: Tokens, w: OrdersView, nope: () => Res): Res {
   if (p.cap - p.stock < POWDER.buy.charges) return fail("The magazine is full");
   if (POWDER.buy.gold > w.gold) return fail(`Not enough gold: ${POWDER.buy.gold - w.gold} short`);
   return ok(input({ kind: "powder" }, `Powder: ${POWDER.buy.charges} for ${POWDER.buy.gold} gold`, POWDER.buy.gold));
+}
+
+// Hiring (5.5)
+
+/** A company for gold, or a giant where the nation has them: the same refusals the match would make, said first. */
+function hire(t: Tokens, w: OrdersView, nope: () => Res): Res {
+  if (t.some((x) => !HIRE_FILLER.has(x))) return nope();
+  if (!w.hire) return fail("Nobody is for hire here");
+  const what: HireKind = t.some((x) => x === "giant" || x === "giants" || x === "tall") ? "giant" : "company", cost = HIRE.price[what];
+  if (what === "giant" && !w.nation?.giants.every) return fail("No giant will come to us");
+  if (!w.plots.some((p) => p.kind === "barracks" && p.state === "standing")) return fail("No barracks standing for them to come to");
+  if (w.hire.wait > 0) return fail("Not yet: the last ones have only just come");
+  if (what === "giant" && w.hire.tall >= HIRE.tall) return fail("There are no more giants to be had for now");
+  if (cost > w.gold) return fail(`Not enough gold: ${cost - w.gold} short`);
+  return ok(input({ kind: "hire", what }, `Hire: another ${what} for ${cost} gold`, cost));
 }
 
 /** Does the team hold a magazine, standing or rising? (The match allows one.) */
