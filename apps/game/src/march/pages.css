@@ -233,12 +233,11 @@ body.unlit .fp-proof { opacity: 0.8; }
 .fp-map::before { content: ""; position: absolute; inset: calc(12px + var(--safe-t)) calc(12px + var(--safe-r)) calc(12px + var(--safe-b)) calc(12px + var(--safe-l)); border: 2.5px solid var(--press); box-shadow: inset 0 0 0 3px #f2e8d0, inset 0 0 0 4px var(--ink-1); opacity: 0.8; pointer-events: none; }
 .fp-map header { position: relative; display: flex; align-items: baseline; gap: 8px calc(30 * var(--u)); flex-wrap: wrap; }
 .fp-map h2 { font: 400 calc(70 * var(--u))/0.95 var(--display); }
-.fp-map header p { flex: 1 1 260px; max-width: 19em; font-style: italic; color: var(--press-dim); font-size: max(16px, calc(20 * var(--u))); line-height: 1.25; text-wrap: balance; }
+.fp-map header p { flex: 1 1 220px; max-width: 15em; font-style: italic; color: var(--press-dim); font-size: max(16px, calc(20 * var(--u))); line-height: 1.25; text-wrap: balance; }
 /* The roads, as the tabs of an atlas. */
 .fp-sheets { flex: none; display: flex; gap: 6px calc(24 * var(--u)); margin-left: auto; align-self: center; }
 .front .fp-sheets button { font: 400 max(17px, calc(22 * var(--u)))/1 var(--display); color: var(--press-dim); padding: 6px 2px; border-bottom: 2px solid transparent; }
 .front .fp-sheets button[aria-pressed="true"] { color: var(--press); border-color: var(--wax); }
-.fp-sheets button::first-letter { text-transform: uppercase; }
 .front .fp-sheets button:hover { color: var(--wax); }
 .map-sheet { position: relative; flex: 1; min-height: 0; margin: calc(6 * var(--u)) 0; }
 .map-road svg { display: block; width: 100%; height: 100%; }
@@ -333,8 +332,7 @@ body.unlit .fp-proof { opacity: 0.8; }
   .fp-blurb { margin-top: 4px !important; min-height: 0; }
   .fp-map h2 { font-size: 36px; }
   .fp-map header p { flex-basis: 150px; }
-  .fp-sheets span { display: none; }
-  .front .fp-sheets button { display: inline-block; font-size: 17px; }
+  .front .fp-sheets button { font-size: 17px; }
   .fp-map { padding-top: calc(20px + var(--safe-t)); padding-bottom: calc(19px + var(--safe-b)); }
   .fp-map::before { inset: calc(7px + var(--safe-t)) calc(7px + var(--safe-r)) calc(7px + var(--safe-b)) calc(7px + var(--safe-l)); border-width: 2px; }
   .map-road { --edge: 11px; }
@@ -407,8 +405,7 @@ body.unlit .fp-proof { opacity: 0.8; }
   .fp-map h2 { font-size: calc(48 * var(--u)); }
   .fp-map header p { font-size: calc(17 * var(--u)); flex-basis: 100%; max-width: none; }
   .fp-sheets { width: 100%; margin-left: 0; gap: 4px 20px; flex-wrap: wrap; }
-  .fp-sheets span { display: none; }
-  .front .fp-sheets button { display: inline-block; font-size: clamp(16px, 4.7vw, 20px); }
+  .front .fp-sheets button { font-size: clamp(16px, 4.7vw, 20px); }
   .map-sheet { display: grid; margin: calc(8 * var(--u)) 0 calc(4 * var(--u)); }
   .map-road { display: none; }
   .front .castle, .front .castle.over { --w: calc(98 * var(--u)); position: relative; left: auto !important; top: auto !important; transform: none; width: 100%; display: grid; grid-template-columns: var(--w) minmax(0, 1fr); grid-template-areas: "art name" "art seals"; column-gap: 16px; align-items: center; justify-items: start; text-align: left; padding: calc(3 * var(--u)) 0; }
