@@ -125,6 +125,7 @@ Each light is a picture of its own, after the painters of the game's own century
 - **Two suns never cross.** Where one light turns into another on the other side of the sky, the one goes down before the other comes up (`blendMoods`).
 - **Mist lies where cold air would** (`mistLogic.ts`): over the stream and along the foot of the hills, hardly at all on the field where men are watched.
 - **Nothing burns out.** What is brighter than white is held back with its hue (`held` in `post.ts`), and one curve of our own takes light to paint (`film`), at every tier.
+- **Each light opens under a sky of its own** (`sky` in `moods.ts`: where the clouds stand), composed for the view from the guns; from there the wind takes it.
 - Clouds are laid in with a brush: each dab keeps which way the cloud faces where it was put, so any sun can light it (`cloudSheet.ts`).
 
 ## The dry year (versions 33 and 34)
