@@ -67,9 +67,9 @@ function manMaterial(sheet: N): THREE.MeshStandardNodeMaterial {
   const px = (i: N): N => sheet.load(ivec2(i, row));
   const bone: N = attribute("aBone", "vec4"), more: N = attribute("aMore", "vec4"), paint: N = attribute("aPaint", "vec4");
   const rest: N = px(int(AT_REST));
-  const has = (bits: N, n: N): N => uint(bits).shiftRight(uint(max(n, float(0)))).bitAnd(uint(1)).equal(uint(1));
+  const has = (bits: N, n: N): N => float(uint(bits).shiftRight(uint(max(n, float(0)))).bitAnd(uint(1)));
   // Where a joint is torn, each side of it keeps to its own bone.
-  const second: N = select(bone.w.greaterThanEqual(0.0).and(has(rest.z, bone.w)), float(0), bone.z);
+  const second: N = select(bone.w.greaterThanEqual(0.0), float(1).sub(has(rest.z, bone.w)), float(1)).mul(bone.z);
   const a: N = int(bone.x).mul(2), b: N = int(bone.y).mul(2);
   const ta: N = px(a.add(1)), tb: N = px(b.add(1));
   m.positionNode = Fn(() => {
@@ -79,8 +79,9 @@ function manMaterial(sheet: N): THREE.MeshStandardNodeMaterial {
     const p: N = positionGeometry.add(normalGeometry.mul(more.y.mul(rest.y))).mul(rest.w).toVar();
     normalLocal.assign((mix(qrot(qa, normalGeometry), qrot(qb, normalGeometry), w) as N).normalize());
     const at: N = mix(qrot(qa, p).add(ta.xyz), qrot(qb, p).add(tb.xyz), w);
-    // A piece he does not wear is folded away to nothing.
-    return select(more.x.lessThan(0.0).or(has(rest.x, more.x)), at, vec3(0, -500, 0));
+    // A piece he does not wear is folded away to nothing. (-2 and below: what shows only where he has none of a piece.)
+    const worn: N = select(more.x.greaterThanEqual(0.0), has(rest.x, more.x), select(more.x.lessThan(-1.5), float(1).sub(has(rest.x, more.x.negate().sub(2))), float(1)));
+    return select(worn.greaterThan(0.5), at, vec3(0, -500, 0));
   })();
   const dye: N = varying(px(int(paint.w).add(AT_COLOURS)).rgb.mul(paint.rgb), "vManDye");
   const kind: N = varying(more.zw, "vManKind");

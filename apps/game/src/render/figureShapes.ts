@@ -28,7 +28,7 @@ export interface Shape {
   idx: number[];
 }
 
-/** A shape tied to bones. `bone`: the bone a corner goes with, a second one, that one's share (0 to 1), and the joint between them (-1: none). `more`: what it is a part of (FEATURE, -1: every man has it), how far it swells on a stout man (m), how it shines (0 cloth, 1 steel), how much cloth's folds show on it. */
+/** A shape tied to bones. `bone`: the bone a corner goes with, a second one, that one's share (0 to 1), and the joint between them (-1: none). `more`: what it is a part of (FEATURE; -1: every man has it; `without(f)`: every man without f), how far it swells on a stout man (m), how it shines (0 cloth, 1 steel), how much cloth's folds show on it. */
 export interface FigureShape extends Shape {
   bone: number[];
   more: number[];
@@ -69,6 +69,9 @@ export const FEATURE = {
   pot: 22,
   chisel: 23,
 } as const;
+
+/** What only a man without `feature` shows, as `more` holds it. */
+const without = (feature: number) => -2 - feature;
 
 /** The joints that may be torn, in the order of the sim's bits (its MINION_JOINTS). */
 const J = { waist: 0, neck: 1, shoulderL: 2, elbowL: 3, shoulderR: 4, elbowR: 5, hipL: 6, kneeL: 7, hipR: 8, kneeR: 9 } as const;
@@ -154,7 +157,7 @@ const IRON = lin(0x26272a);
 type V3 = [number, number, number];
 type Face = { a: V3; b: V3; c: V3; p: Paint };
 
-export function newShape(): Shape {
+function newShape(): Shape {
   return { pos: [], nor: [], paint: [], idx: [] };
 }
 
@@ -240,7 +243,7 @@ function onRing(r: Ring, a: number): V3 {
  * Rings joined along y, closed at both ends. `paint` may paint a face for itself: its band (from the first ring), and the
  * middle of the face round the axis (0 the front, a quarter turn his left).
  */
-export function loft(rings: Ring[], seg: number, paint?: (band: number, turn: number) => Paint | null, open?: { low?: boolean; high?: boolean }): Shape {
+function loft(rings: Ring[], seg: number, paint?: (band: number, turn: number) => Paint | null, open?: { low?: boolean; high?: boolean }): Shape {
   const faces: Face[] = [];
   const at = (r: Ring, k: number): V3 => onRing(r, (k / seg) * Math.PI * 2);
   const up = rings[rings.length - 1].y >= rings[0].y;
@@ -608,8 +611,9 @@ export function figureShape(b: Build, d: Detail): FigureShape {
     );
     if (close) {
       // A garter tied outside the knee.
-      m.add(loft(on([[K - 0.03, 0.062, 0.067, 0, 0, of(SLOT.team, 0.75)], [K - 0.052, 0.062, 0.067, 0, 0, of(SLOT.team, 0.75)]]), n, undefined, { low: true, high: true }), rigid(shin));
-      for (const q of [-1, 1]) m.add(ribbon([[x0 + 0.064 * side, K - 0.042, 0.004 * q], [x0 + 0.078 * side, K - 0.075, 0.026 * q], [x0 + 0.07 * side, K - 0.108, 0.03 * q]], [[0, 0.004, 0.009], [0, 0.006, 0.013], [0, 0.004, 0.012]], of(SLOT.team, 0.85)), rigid(shin));
+      const garter = { feature: without(FEATURE.boots) };
+      m.add(loft(on([[K - 0.03, 0.062, 0.067, 0, 0, of(SLOT.team, 0.75)], [K - 0.052, 0.062, 0.067, 0, 0, of(SLOT.team, 0.75)]]), n, undefined, { low: true, high: true }), rigid(shin), garter);
+      for (const q of [-1, 1]) m.add(ribbon([[x0 + 0.064 * side, K - 0.042, 0.004 * q], [x0 + 0.078 * side, K - 0.075, 0.026 * q], [x0 + 0.07 * side, K - 0.108, 0.03 * q]], [[0, 0.004, 0.009], [0, 0.006, 0.013], [0, 0.004, 0.012]], of(SLOT.team, 0.85)), rigid(shin), garter);
     }
     // Boots to below the knee, their tops turned down.
     const bo = (k: number) => of(SLOT.leather, k);
@@ -651,8 +655,8 @@ export function figureShape(b: Build, d: Detail): FigureShape {
     m.add(shift(shoe, x0, 0, 0), rigid(foot), { shine: 0.3 });
     if (close) {
       m.add(shift(box(0.037 * f, 0.012 * f, 0.028 * f, SOLE), x0, 0.01, -0.052 * f), rigid(foot));
-      // The tongue and its rose.
-      m.add(shift(turn(box(0.022, 0.024, 0.006, of(SLOT.team, 0.7)), "x", -0.7), x0, 0.098 * f, 0.052 * f), rigid(foot));
+      // The rose on its tongue.
+      m.add(shift(turn(box(0.022, 0.024, 0.006, of(SLOT.team, 0.7)), "x", -0.7), x0, 0.098 * f, 0.052 * f), rigid(foot), { feature: without(FEATURE.boots) });
     }
   }
 
@@ -795,12 +799,22 @@ function headAndHat(m: Maker, b: Build, d: Detail) {
       if (close) put(two([at(0.023, 0.008, 0.0044), at(0.048, 0.009, 0.005), at(0.047, 0.0195, 0.0046), at(0.024, 0.019, 0.0044)], WHITE), BONE.head, { shine: 0.4 });
       put(two([at(0.0305, 0.0075, 0.0066), at(0.0415, 0.0075, 0.0068), at(0.0415, 0.02, 0.0066), at(0.0305, 0.02, 0.0066)], EYE), BONE.head, { shine: 0.6 });
       put(two([at(0.012, 0.026, 0.005), at(0.058, 0.031, 0.004), at(0.06, 0.041, 0.003), at(0.012, 0.038, 0.007)], hair(0.7)), BONE.head);
-      if (close) put(shift(box(0.009, 0.021, 0.013, sk(1.06, 0.92, 0.88)), 0.089 * s, 0.0, -0.006), BONE.head, { shine: 0.12 });
+      if (close) {
+        const q = (x: number, y: number, z: number): V3 => [x * s, y, z];
+        const a = q(0.083, 0.021, 0.012), b = q(0.083, -0.023, 0.01), c = q(0.107, 0.025, -0.017), e = q(0.099, -0.014, -0.014), f = q(0.08, 0.019, -0.026), g = q(0.08, -0.016, -0.022);
+        const lug = sk(1.04, 0.84, 0.78), back = sk(0.86, 0.72, 0.68);
+        const faces: Face[] = [{ a, b, c, p: lug }, { a: b, b: e, c, p: lug }, { a: c, b: e, c: f, p: back }, { a: e, b: g, c: f, p: back }, { a, b: c, c: f, p: lug }, { a: b, b: g, c: e, p: back }];
+        // (Long hair hangs over it.)
+        put(build(s > 0 ? faces : faces.map((v) => ({ a: v.a, b: v.c, c: v.b, p: v.p }))), BONE.head, { feature: without(FEATURE.hair), shine: 0.12 });
+      }
     }
     // A mouth.
     if (close) {
-      const f = (x: number, y: number): V3 => [x, y, faceZ(x, y) + 0.0025];
-      put(build([{ a: f(-0.024, -0.071), b: f(0.024, -0.071), c: f(0.02, -0.064), p: LIP }, { a: f(-0.024, -0.071), b: f(0.02, -0.064), c: f(-0.02, -0.064), p: LIP }]), BONE.head);
+      const f = (x: number, y: number): V3 => [x, y, faceZ(x, y) + 0.0032], low = f(0, -0.0735), top = f(0, -0.065);
+      for (const s of [1, -1]) {
+        const end = f(0.026 * s, -0.0705), up = f(0.018 * s, -0.064), faces: Face[] = [{ a: low, b: end, c: up, p: LIP }, { a: low, b: up, c: top, p: LIP }];
+        put(build(s > 0 ? faces : faces.map((v) => ({ a: v.a, b: v.c, c: v.b, p: v.p }))), BONE.head);
+      }
     }
   }
   // A full beard, from ear to ear and down to the collar.
@@ -886,18 +900,18 @@ function worn(
   const close = d === 2, some = d >= 1;
   const pick = (far: number, field: number, near: number) => (d === 0 ? far : d === 1 ? field : near);
   const W = b.waist, R = b.ribs, S = b.shoulder, N = b.neck, H = b.hip, K = b.knee, G = b.girth;
-  // A falling collar of linen, open at the throat.
-  m.add(
-    drape(
+  // A falling collar of linen, open at the throat, lying on his shoulders.
+  {
+    const collar = drape(
       [{ y: N - 0.05, x: 0.188 * G, z: 0.136 * G, oz: -0.008, p: of(SLOT.linen) }, { y: N + 0.016, x: 0.138 * G, z: 0.108 * G, oz: -0.008, p: of(SLOT.linen) }, { y: N + 0.062, x: 0.07, z: 0.073, oz: -0.002, p: of(SLOT.linen) }],
       pick(6, 8, 14),
       (i) => [0.34, 0.2, 0.1][i],
       (i) => Math.PI * 2 - [0.34, 0.2, 0.1][i],
       of(SLOT.linen, 0.5),
-    ),
-    rigid(BONE.chest),
-    { feature: FEATURE.collar },
-  );
+    );
+    for (let i = 0; i < collar.pos.length; i += 3) if (collar.pos[i + 1] < N) collar.pos[i + 1] += 0.04 * (collar.pos[i] / (0.188 * G)) ** 2;
+    m.add(collar, rigid(BONE.chest), { feature: FEATURE.collar });
+  }
   // A ruff: a starched wheel in figures of eight.
   {
     const n = pick(8, 14, 32), faces: Face[] = [];
@@ -970,7 +984,7 @@ function worn(
     );
     if (some)
       for (const s of [1, -1]) {
-        const rings = [[W - 0.02, 0.174, 0.142], [W - 0.1, 0.2, 0.172], [W - 0.18, 0.222, 0.2]].map(([y, x, z], i) => ({ y, x: x * G, z: z * G, p: i === 1 ? STEEL : DARK_STEEL }));
+        const rings = [[W - 0.02, 0.178, 0.148], [W - 0.1, 0.214, 0.194], [W - 0.18, 0.243, 0.227]].map(([y, x, z], i) => ({ y, x: x * G, z: z * G, p: i === 1 ? STEEL : DARK_STEEL }));
         m.add(drape(rings, 3, (i) => (s > 0 ? 0.12 + i * 0.03 : -1.05), (i) => (s > 0 ? 1.05 : -0.12 - i * 0.03), DARK_STEEL), hung(0.75, W - 0.2), { feature: FEATURE.breast, swell: stout, shine: 1 });
       }
   }
@@ -1136,7 +1150,7 @@ function softCap(d: Detail): Shape {
 
 const rod = (y0: number, y1: number, r0: number, r1: number, seg: number, p: Paint): Shape => loft([{ y: y0, x: r0, z: r0, p }, { y: y1, x: r1, z: r1, p }], seg);
 
-/** A pike, 4.5 m from its butt (local +y up): an ash shaft, a long leaf of steel, a tassel under it to stop the wet. */
+/** A pike, 4.5 m from its butt (local +y up): an ash shaft and a long leaf of steel. */
 export function pike(): Shape {
   const leaf = loft([{ y: 4.14, x: 0.02, z: 0.02, p: DARK_STEEL }, { y: 4.22, x: 0.024, z: 0.02, p: STEEL }, { y: 4.31, x: 0.052, z: 0.014, p: STEEL }, { y: 4.52, x: 0.004, z: 0.004, p: STEEL }], 6);
   return join(rod(0, 4.18, 0.027, 0.02, 5, ASH), leaf);

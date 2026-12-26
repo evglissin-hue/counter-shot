@@ -58,7 +58,7 @@ export const XF_SCALE = XF_ROD + XF_STRIDE;
 export const XF_N = XF_SCALE + 1;
 
 /** A quaternion a function may write to. */
-export interface Quat {
+interface Quat {
   qx: number;
   qy: number;
   qz: number;
@@ -436,8 +436,8 @@ const OWN: ReadonlyArray<readonly [bone: number, from: number]> = [
 ];
 /** Numbers `holdOwn` keeps: a quaternion a bone. */
 export const OWN_N = OWN.length * 4;
-/** How a dead man's own bones hang on the parts the sim moves: his hands from the wrist, his fingers half closed, his toes dropped (pitch, roll). */
-const LIMP: ReadonlyArray<readonly [number, number]> = [[0, 0], [0, 0], [0, 0], [-0.35, -0.3], [-0.35, 0.3], [0, -0.62], [0, 0.62], [0.55, 0], [0.55, 0]];
+/** How a dead man's own bones but his feet hang on the parts the sim moves: his hands from the wrist, his fingers half closed (pitch, roll). */
+const LIMP: ReadonlyArray<readonly [number, number]> = [[0, 0], [0, 0], [0, 0], [-0.35, -0.3], [-0.35, 0.3], [0, -0.62], [0, 0.62]];
 const _own: Quat = { qx: 0, qy: 0, qz: 0, qw: 1 };
 
 /** How the page's own bones are turned on the ones they hang from, for the figure at X[xo]: into `out` (OWN_N numbers). */
@@ -461,7 +461,11 @@ export function follow(X: Float32Array, xo: number, sk: Skeleton, own: Float32Ar
   const R = sk.rest, sc = X[xo + XF_SCALE], q = _own;
   for (let i = 0; i < OWN.length; i++) {
     const bone = OWN[i][0], from = OWN[i][1], f = xo + from * XF_STRIDE, t = xo + bone * XF_STRIDE;
-    euler(0, LIMP[i][1], LIMP[i][0], q);
+    if (from === BONE.shinL || from === BONE.shinR) {
+      // On his back his feet fall outwards; on his face they lie flat, toes back.
+      const up = 2 * (X[f + 4] * X[f + 5] - X[f + 6] * X[f + 3]);
+      euler((from === BONE.shinL ? 0.85 : -0.85) * Math.max(0, up), 0, 0.5 + 0.55 * Math.max(0, -up), q);
+    } else euler(0, LIMP[i][1], LIMP[i][0], q);
     if (own && w > 0) {
       const o = i * 4, k = q.qx * own[o] + q.qy * own[o + 1] + q.qz * own[o + 2] + q.qw * own[o + 3] < 0 ? -w : w;
       q.qx += (own[o] * Math.sign(k) - q.qx) * w;

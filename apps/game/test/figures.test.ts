@@ -23,7 +23,7 @@ test("a man is whole at every distance: painted, tied to his bones, and lighter 
     for (let i = 0; i < n; i++) {
       const [a, b, w, j] = s.bone.slice(i * 4, i * 4 + 4), f = s.more[i * 4], slot = s.paint[i * 4 + 3];
       assert.ok(a >= 0 && a < BONES && b >= 0 && b < BONES && w >= 0 && w <= 1 && j >= -1 && j <= 9, `corner ${i} hangs from a bone`);
-      assert.ok(f >= -1 && f < 24 && Number.isInteger(f), "a piece has a bit of its own (24 of them pass through a float)");
+      assert.ok(f >= -25 && f < 24 && Number.isInteger(f), "a piece goes with one bit, or with its absence (24 of them pass through a float)");
       assert.ok(slot >= 0 && slot < SLOTS && Number.isInteger(slot));
     }
     // Every triangle belongs to one piece, so a piece that is not worn folds away whole.

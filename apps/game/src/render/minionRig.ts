@@ -97,8 +97,6 @@ const PELVIS_Y = MAN.hip + 0.03;
 const EASY = PELVIS_Y - 0.014;
 const LEG = MAN.hip - MAN.ankle;
 const HIP_DROP = 0.03;
-const SHOULDER = MAN.shoulder;
-const SHX = MAN.shoulderX;
 /** Behind the ankle to the heel's edge, ahead of it to where the foot rolls over the toes. */
 const HEEL = 0.075 * MAN.footSize, TOES = 0.165 * MAN.footSize;
 
