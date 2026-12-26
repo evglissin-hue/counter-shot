@@ -168,7 +168,7 @@ test("a jump in a replay finds men ducking and cheering just as they were, whoev
     for (let k = 0; k < 90; k++) {
       frame(a, k);
       if (k === 50) a.cheerAt[1] = a.time;
-      if (k === 66) a.burst(5, 0, 5);
+      if (k === 66) a.burst(5, 0, 4);
       a.animate(1 / 60, flat, 0, 2, -5, 0.577, A);
     }
     // What a keyframe holds of them (minions.ts), put back into a world that knows nothing of them.
