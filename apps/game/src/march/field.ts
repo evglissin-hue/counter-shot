@@ -227,7 +227,7 @@ export class Field {
   /** A keep: its three storeys, the top one as full as it is sound, and only a dotted line where one has come down. */
   private keepHtml(k: { floors: number; sound: number; name: string }): string {
     let s = "";
-    for (let f = 2; f >= 0; f--) s += `<i class="${f >= k.floors ? "gone" : f === k.floors - 1 ? "top" : ""}" style="--s:${f === k.floors - 1 ? Math.max(0.12, Math.round(k.sound * 12) / 12) : 1}"></i>`;
+    for (let f = 2; f >= 0; f--) s += `<i class="${f >= k.floors ? "gone" : f === k.floors - 1 ? "crown" : ""}" style="--s:${f === k.floors - 1 ? Math.max(0.12, Math.round(k.sound * 12) / 12) : 1}"></i>`;
     return `<small>${k.name}</small><span class="f-tower">${s}</span>`;
   }
 
@@ -355,6 +355,7 @@ export class Field {
       const load = String(Math.round(t.load * 60) / 60);
       if (b.style.getPropertyValue("--load") !== load) b.style.setProperty("--load", load);
       let pips = "";
+      // (A shot in its box is a stroke of a second line, under the one that says it is loaded.)
       if (t.pips && t.pips[1] > 0) for (let k = 0; k < t.pips[1]; k++) pips += `<i class="${k < t.pips[0] ? "on" : ""}"></i>`;
       // 3.7: a flame by a gun that has another round to hand, burning when that is what it is loaded with (a puff of smoke for a smoke shell).
       const flame = t.round !== null && t.weapon ? `<span class="gt-round${t.round === 2 ? " puff" : t.round ? " lit" : ""}">${t.round === 2 ? PUFF : FLAME}</span>` : "";
