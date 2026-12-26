@@ -3,7 +3,7 @@
 // shader's versions are in valleyNodes.ts. Render only: these follow
 // @keepfall/content's map.ts but never feed the physics. No three.js in here.
 
-import { BRIDGES, MID_Z, ROUTE_HALF, VALLEY_GRID, flankX, roadX, streamOffset, streamSlope, streamWidth, valleyGrid, valleyHeight } from "@keepfall/content";
+import { BRIDGES, HILL, MID_Z, PAY_FROM, PAY_HALF, ROUTE_HALF, VALLEY_GRID, flankX, hillAt, payU, roadX, streamOffset, streamSlope, streamWidth, valleyGrid, valleyHeight } from "@keepfall/content";
 
 /** Distance (m) from the water's edge: negative in the water. */
 export function streamEdge(x: number, z: number): number {
@@ -11,7 +11,19 @@ export function streamEdge(x: number, z: number): number {
   return Math.abs(z - MID_Z - streamOffset(x)) / Math.sqrt(1 + s * s) - streamWidth(x) / 2;
 }
 
-/** Distance (m) from the nearest route's edge (negative on it); Infinity beyond the routes. */
+/** Distance (m) from the edge of the nearest pay road (negative on it), from where it leaves the flank path to where it comes out of the hills. */
+function payEdge(x: number, u: number): number {
+  const one = (px: number, pu: number) => (px < 50 || px > PAY_FROM ? Infinity : Math.abs(pu - payU(px)) - PAY_HALF);
+  return Math.min(one(x, u), one(-x, -u));
+}
+
+/** Distance (m) from the foot of the nearest gun hill (negative on the hill). */
+export function hillEdge(x: number, z: number): number {
+  const a = hillAt(0), b = hillAt(1);
+  return Math.min(Math.hypot(x - a.x, z - a.z), Math.hypot(x - b.x, z - b.z)) - HILL.foot;
+}
+
+/** Distance (m) from the nearest road's edge, pay roads too (negative on it); Infinity beyond them. */
 export function routeEdge(x: number, z: number): number {
   const u = z - MID_Z;
   if (Math.abs(u) > 61) return Infinity;
@@ -22,7 +34,7 @@ export function routeEdge(x: number, z: number): number {
   const k = Math.sqrt(1 + fs * fs);
   const left = Math.abs(x - flankX(u)) / k - ROUTE_HALF.left;
   const right = Math.abs(x + flankX(u)) / k - ROUTE_HALF.right;
-  return Math.min(road, left, right);
+  return Math.min(road, left, right, payEdge(x, u));
 }
 
 /** Distance (m) from the nearest bridge's footprint. */

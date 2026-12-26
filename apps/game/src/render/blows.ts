@@ -157,7 +157,7 @@ export class Blows {
     B.smoke.spawn(now, x, y + 0.6, z, r * 0.36, 0, 0.7, 0);
     B.column.spawn(now, x, y + 0.8, z, r * 0.31, 0, 1, 0);
     T.shock.spawn(now, x, y, z, r, wet ? null : ground);
-    T.light(x, y + 2.4 + r * 0.4, z, 0.2 + 0.055 * r, 0xffa050, 6);
+    T.light(x, y + 2.4 + r * 0.4, z, 0.45 + 0.12 * r, 0xffa050, 5);
     const axis = UP.clone();
     this.sparks(now, dice, x, y + 0.4, z, axis, Math.round(22 + 16 * k), 9 + 7 * k, 1, 0.016);
     if (wet) return;
@@ -206,7 +206,7 @@ export class Blows {
       const w = this.about(UP, 0.35 + dice.next() * 0.5, ((i + dice.next() * 0.7) / 7) * 6.283);
       T.strokes.lay(now, x, y + 0.2, z, { kind: "tongue", way: [w.x, w.y, w.z], reach: reach * (0.55 + dice.next() * 0.4), wide: 0.8 + dice.next() * 0.6, life: 0.3 + dice.next() * 0.25, drag: 9, fall: -2, foot: 0.3, colour: _c, heat: 1.8 }, dice.next());
     }
-    T.light(x, y + 1.8, z, 0.34, 0xff8a3a, 4);
+    T.light(x, y + 1.8, z, 0.8, 0xff8a3a, 4);
   }
 
   /** A musket: a lick of fire and a rag of white smoke, gone with the next breath of wind. */

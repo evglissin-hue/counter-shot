@@ -166,7 +166,7 @@ if (only.includes("smoke")) {
   await sleep(4000);
   await shot(page, "smoke-field");
   await page.keyboard.press("KeyR");
-  ok("R goes round to the plain shell", (await round(0)) && !(await S(page, () => !!document.querySelector(".gt-round.puff"))));
+  ok("R goes round to the plain shell", (await round(0)) && (await matchIs(page, () => !document.querySelector(".gt-round.puff"))));
   await page.keyboard.press("KeyR");
   ok("then to the fire shell", (await round(1)) && (await matchIs(page, () => !!document.querySelector(".gt-round.lit"))));
   await page.keyboard.press("KeyR");

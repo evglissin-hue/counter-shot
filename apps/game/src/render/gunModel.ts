@@ -601,6 +601,9 @@ function coil(x: number, y: number, z: number, r: number): Geo[] {
   return out;
 }
 
+/** A basket of earth by itself, for other places than a gun's platform (hillTops.ts): its foot at 0, in the guns' own wood. */
+export const gabionGeometry = (r: number, h: number, which: number): Geo => merge(gabion(0, 0, 0, r, h, which))!;
+
 /**
  * Where a gun on a wall fires through: two baskets of earth on the platform's outriggers, one either side of its muzzle, low
  * enough that they stand under the sight wherever it looks; and what is kept handy at the front of the deck. In the
