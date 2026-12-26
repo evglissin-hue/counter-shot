@@ -603,8 +603,8 @@ function coil(x: number, y: number, z: number, r: number): Geo[] {
 
 /**
  * Where a gun on a wall fires through: two baskets of earth on the platform's outriggers, one either side of its muzzle, low
- * enough that they stand under the sight wherever it looks; what is handy at the front of the deck; and the black the powder
- * has left there. In the platform's frame (its deck at y = 0), `h` and `out` as in `platformGeos`.
+ * enough that they stand under the sight wherever it looks; and what is kept handy at the front of the deck. In the
+ * platform's frame (its deck at y = 0), `h` and `out` as in `platformGeos`.
  */
 export function batteryGeos(h: number, out: number | null): { wood: Geo[]; iron: Geo[] } {
   const wood: Geo[] = [], iron: Geo[] = [], dim = (g: Geo, k: number) => paint(g, k, k * 0.97, k * 0.93);
