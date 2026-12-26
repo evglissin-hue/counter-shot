@@ -135,7 +135,7 @@ export class Giant {
   // for looking at
   P: V = vec(0, 0, 0); xi: V = vec(0, 0, 0); com: V = vec(0, 0, 0); F: V = vec(0, 0, 0);
   dbg: number[] = [];
-  static EXTRA = 4; static UP = 30; static GIVE = 0; static HELP = 0; static MODE = 1; static OWN = 0.5; static PF = 0.42; static PS = 0.24; static CF = 0.6; static CS = 0.33; static ANK = 1; static ZP = 5; static ZD = 11; static ZUP = 0.8; static SWING = 110; static GYRO = 200000; static WIDE = 0.4; static FIRM = 0.3; static LEVEL = 0.5; static CARE = 0.5; static STEER = 1; static PLANT = 1; static ALONG = 0.78; static LANDK = 0.2; static STK = 0.15; static ANKL = 0.3; static TWIST = 4;
+  static EXTRA = 4; static UP = 30; static GIVE = 0; static HELP = 0; static MODE = 1; static OWN = 0.5; static PF = 0.42; static PS = 0.24; static CF = 0.6; static CS = 0.33; static ANK = 1; static ZP = 5; static ZD = 11; static ZUP = 0.8; static SWING = 110; static GYRO = 200000; static WIDE = 0.4; static FIRM = 0.3; static LEVEL = 0.5; static CARE = 0.5; static STEER = 1; static KP = 0.5; static LEARN = 0.12; static DRIVE = 0.45; static LOG = 0; static PLANT = 1; static ALONG = 0.78; static LANDK = 0.2; static STK = 0.15; static ANKL = 0.3; static TWIST = 4;
 
   constructor(private R: Rapier, private world: World, private ground: Ground, x: number, z: number, yaw: number, readonly bit = 0x0020) {
     this.heading = yaw;
@@ -328,9 +328,9 @@ export class Giant {
         const Er = dexp((w0 * A.step * clamp(1 - this.phase, 0, 1)) / rate), Jr = (Jn * Er) / En / rate;
         const land = (p: V): V => {
           const D = sub(sub(sub(mul(xi, Er), mul(p, Er - 1)), mul(sub(flat(feet[sw]), p), Jr)), S);
-          return add(S, sub(D, mul(sub(r2, mul(D, J)), 1 / (E - J))));
+          return mad(add(S, sub(D, mul(sub(r2, mul(D, J)), 1 / (E - J)))), ff, -this.drive);
         };
-        const miss = sub(land(S), this.seen.fixed ? flat(this.to as V) : uN), kP = (E - J) / E / (Er - 1 - Jr + 0.15), dP = mul(miss, kP);
+        const miss = sub(land(S), this.seen.fixed ? flat(this.to as V) : uN), kP = (Giant.KP * (E - J)) / E / (Er - 1 - Jr + 0.15), dP = mul(miss, kP);
         const p = add(S, add(mul(ux, clamp(dot(dP, ux), t[0] * 0.6 - wide, t[1] * 0.6 + wide)), mul(ul, clamp(dot(dP, ul), t[2] * 0.6 - wide, t[3] * 0.6 + wide))));
         const u = land(p), r = sub(u, S);
         return { P: p, u, f: dot(r, ff), l: dot(r, ll) * -sg };
@@ -360,6 +360,10 @@ export class Giant {
       this.phase += (this.rate * DT) / A.step;
       if ((this.phase >= 1 || (this.phase > 0.82 && len(flat(sub(this.to as V, feet[sw]))) < 0.45)) && (this.grip[sw] > 0 || this.phase > 1.6)) {
         // It is down: that is the foot he stands on now.
+        // (Each step costs him some of his way: what he loses he makes good by putting his feet down a little sooner. Learnt from one step to the next.)
+        const made = dot(sub(flat(feet[sw]), S), ff);
+        if (this.rate < 1.2 && this.stride > 0.8) this.drive = clamp(this.drive + (this.stride - made) * Giant.LEARN, -0.25, Giant.DRIVE);
+        else this.drive *= 0.7;
         this.stance = sw; this.phase = 0; this.steps++;
         this.heading = this.to.yaw; this.footYaw[sw] = this.to.yaw; this.lies[sw] = this.to.up; this.firm[sw] = this.rough < Giant.FIRM;
         this.lifted(st);
@@ -404,12 +408,13 @@ export class Giant {
     for (const i of [0, 1]) {
       const air = this.walking && i !== this.stance && this.phase >= A.both;
       if (air && s < 0.25) continue;
-      // (By the time it lands he is that much further on.)
-      const hip = mad(add(pel, turned(this.q[Limb.Pelvis], vec(i ? -HIP_X : HIP_X, HIP_Y, 0))), cv, air ? ((1 - s) * (1 - A.both) * A.step) / this.rate : 0);
-      const at = air ? vec(this.to.x, this.to.y + ANKLE, this.to.z) : sub(foot(i), turned(this.q[FEET[i]], FOOT_AT)), d2 = (hip.x - at.x) * (hip.x - at.x) + (hip.z - at.z) * (hip.z - at.z);
+      // (By the time it lands he is that much further on: he falls that way, faster and faster.)
+      const t = air ? ((1 - s) * (1 - A.both) * A.step) / this.rate : 0, hip = mad(mad(add(pel, turned(this.q[Limb.Pelvis], vec(i ? -HIP_X : HIP_X, HIP_Y, 0))), cv, t), sub(c, P), 0.5 * w0 * w0 * t * t);
+      const at = air ? add(vec(this.to.x, this.to.y + ANKLE, this.to.z), mul(front(this.to.yaw), -FOOT_AT.z)) : sub(foot(i), turned(this.q[FEET[i]], FOOT_AT)), d2 = (hip.x - at.x) * (hip.x - at.x) + (hip.z - at.z) * (hip.z - at.z);
       if (!air && share[i] < 0.3) continue;
       const most = at.y + dsqrt(clamp(LEG * LEG - d2, 1.6, LEG * LEG)) - HIP_Y;
       if (most < hips) hips = most;
+      if (Giant.LOG) console.log('  hips', i, air ? 'air' : 'down', 'd', dsqrt(d2).toFixed(2), 'most', most.toFixed(2), 'share', share[i].toFixed(2), 'base', this.base.toFixed(2), 'pel', pel.y.toFixed(2), 'phase', this.phase.toFixed(2), 'rise', rise.toFixed(2), 'fright', this.fright.toFixed(2));
     }
     // (He lets himself down and pushes himself up no faster than so: sprung up, he would leave the ground, and off it he has no hold on anything.)
     const climb = clamp(Giant.ZP * (hips - pel.y), -2.4, Giant.ZUP), av = clamp(Giant.ZD * (climb - pv.y), -6, 9);
@@ -489,6 +494,7 @@ export class Giant {
 
   /** How long the step he is taking is, and how far he turns in it: settled when a foot comes down, and kept to until the next. */
   stride = 0;
+  private drive = 0;
   veer = 0;
   private way = { far: 0, off: 0 };
   /** Where he would like to be going (true: he has reason to take a step). */
