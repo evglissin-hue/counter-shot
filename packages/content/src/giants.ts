@@ -115,21 +115,79 @@ export const GIANT_GAIT = {
   /** Seconds a step takes, and the share of it he has both feet on the ground. */
   step: 1.3,
   both: 0.24,
-  /** How far apart his feet go down (their middles), and how high the one in the air is lifted. */
+  /** The paces he may go at, as multiples of his own: a little sooner or later, or much sooner when he is thrown off his balance. */
+  paces: [0.8, 0.9, 1, 1.12, 1.27, 1.5, 1.8, 2.1],
+  /** How far apart his feet go down (their middles), and how high the one in the air is carried. */
   width: 1.35,
   lift: 0.45,
   /** How high his hips ride over his ankles, and how much they rise and sink in a stride. */
   hips: 2.96,
   bob: 0.09,
-  /** The longest step he can take to save himself. */
+  /** The longest step he can take to save himself; how far out to the side; and, when he must, how far across the foot he stands on. */
   reach: 2.7,
-  /** ... and how far out to the side. */
   wide: 2.5,
-  /** ... and, when he must, how far across the foot he stands on. */
   cross: 0.7,
   /** How far his arms swing (rad), and how much his chest turns against his hips. */
   arms: 0.42,
   twist: 0.12,
   /** The most he turns in a step (rad). */
   turn: 0.42,
+  /** Ground steeper than this (a slope: up over along) he goes round if he can, and low and careful if he cannot. */
+  steep: 0.4,
+} as const;
+
+/** How he keeps upright. */
+export const GIANT_POISE = {
+  /** How far the spot he stands on can move inside a foot, as a share of the foot; and how much of the foot his posture may use. */
+  spot: 0.6,
+  foot: 0.85,
+  /**
+   * What his feet cannot bear of keeping him upright, the weight in his chest does, up to so much (N m): a turning moment, never a
+   * push, and only while a sound leg stands on the ground. It lets the spot he stands on seem to lie so far (m) outside his foot.
+   * This one number is how steady he is: without it half the shoves of a ball's weight throw him, with it hardly any.
+   */
+  gyro: 200000,
+  beyond: 0.4,
+  /** How hard he brings his trunk upright (its own turn, squared; rad a second). */
+  upright: 30,
+  /** The most he lets himself down and pushes himself up (m/s). */
+  down: 2.4,
+  up: 0.8,
+} as const;
+
+/**
+ * What it takes to hurt him. He is stone: every blow cracks what it strikes by what it brings (N s: a long gun's ball some
+ * 33,000, one of a pair on a chain 10,000, a trebuchet's stone 80,000, a pellet of canister 240), and what has taken as much as
+ * it holds comes off. Nothing else is counted.
+ */
+export const GIANT_HURT = {
+  holds: { pelvis: 150000, chest: 160000, head: 26000, upperArm: 32000, lowerArm: 28000, hand: 20000, thigh: 72000, shin: 48000, foot: 48000 },
+  /** Less than this rattles off him. */
+  least: 2500,
+  /** A blow like this on a leg and it gives: he goes down on that knee. */
+  buckle: 12000,
+  /** Ticks a struck leg has no strength at all, and how long he stays on his knee before he gets up again, limping. */
+  numb: 24,
+  kneel: 9 * 60,
+  /** What a limping leg is still good for, and how much shorter his steps are. */
+  limp: 0.6,
+  /** A burst at his feet or against him: the blow (N s) on a part right beside it, falling to nothing at so many metres. */
+  burst: { blow: 34000, reach: 5.5 },
+  /** What is left in the muscles of a dead giant: stone does not go quite slack. */
+  slack: 0.03,
+  /** Dead, he comes apart where he strikes harder than this (m/s taken from a part in one tick). */
+  shatter: 7,
+} as const;
+
+/** What he does to masonry he falls on, leans on or strikes. */
+export const GIANT_CRASH = {
+  /** A part going slower than this (m/s) breaks nothing. */
+  speed: 1.6,
+  /** The blow (N s) that knocks an ordinary piece loose; harder masonry takes as many times more as a ball's blast reaches less into it. */
+  piece: 5200,
+  /** ... and how far round the piece it strikes the wall comes loose, for every 10,000 N s it brings beyond that (m), and the most. */
+  spread: 0.55,
+  most: 2.6,
+  /** What a part keeps of its speed when it goes through what it has broken. */
+  through: 0.72,
 } as const;
