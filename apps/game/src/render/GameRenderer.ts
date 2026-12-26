@@ -1033,7 +1033,8 @@ export class GameRenderer implements GameRendererApi {
       const x = ev[o + 1], y = ev[o + 2], z = ev[o + 3], v = ev[o + 4];
       this.wear?.event(kind, x, y, z, v);
       // (A burst tells of itself as a blow too: it has its own picture.)
-      if (kind === EventKind.Impact) this.burstsAt(frame, x, y, z) || this.spawnImpact(x, y, z, v);
+      if (kind === EventKind.Impact && this.burstsAt(frame, x, y, z)) continue;
+      if (kind === EventKind.Impact) this.spawnImpact(x, y, z, v);
       else if (kind === EventKind.Explosion) this.spawnExplosion(x, y, z, v);
       else if (kind === EventKind.Muzzle) this.spawnMuzzle(x | 0);
       else if (kind === EventKind.Pin) this.guns.fire(x | 0);
