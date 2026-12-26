@@ -556,7 +556,7 @@ function gabion(x: number, y: number, z: number, r: number, h: number, which: nu
   out.push(soil);
   // The stakes it was woven round stand out at the top, no two alike.
   for (let k = 0; k < 11; k++) {
-    const a = (k / 11) * Math.PI * 2 + 0.2, tall = 0.045 + 0.035 * own(k, which);
+    const a = (k / 11) * Math.PI * 2 + 0.2, tall = 0.03 + 0.032 * own(k, which);
     out.push(paint(rod(new THREE.Vector3(Math.sin(a) * r + lean * h, h - 0.05, Math.cos(a) * r), new THREE.Vector3(Math.sin(a) * r * 1.02 + lean * h, h + tall, Math.cos(a) * r * 1.02), 0.011, 5), 1.15, 1.12, 1.05));
   }
   // Grass has taken in it: a tuft of blades, seen from either side.
@@ -602,19 +602,19 @@ function coil(x: number, y: number, z: number, r: number): Geo[] {
  */
 export function batteryGeos(h: number, out: number | null): { wood: Geo[]; iron: Geo[] } {
   const wood: Geo[] = [], iron: Geo[] = [], dim = (g: Geo, k: number) => paint(g, k, k * 0.97, k * 0.93);
-  const X = 1.44, Z = 0.74;
-  for (const z of [0.44, 1.02]) wood.push(dim(box(2 * X + 0.72, 0.15, 0.17, 0, -0.145, z), 0.82));
+  const X = 1.5, Z = 0.66;
+  for (const z of [0.38, 0.94]) wood.push(dim(box(2 * X + 0.66, 0.15, 0.17, 0, -0.145, z), 0.82));
   for (const sx of [-1, 1]) {
-    for (let k = 0; k < 3; k++) wood.push(dim(box(0.22, 0.055, 0.86, sx * (1.2 + k * 0.235), -0.04, Z - 0.01 + ((k + 1) % 2) * 0.02), 0.92 + k * 0.07));
+    for (let k = 0; k < 3; k++) wood.push(dim(box(0.22, 0.055, 0.86, sx * (1.24 + k * 0.235), -0.04, Z + ((k + 1) % 2) * 0.02), 0.92 + k * 0.07));
     if (out !== null) {
       // Struts back to the wall's face, as under the deck.
-      const y1 = -0.2, y0 = y1 - 1.1, z0 = out + 0.08, z1 = 1.02, len = Math.hypot(y1 - y0, z1 - z0), s = box(0.13, len, 0.13, 0, 0, 0);
+      const y1 = -0.2, y0 = y1 - 1.1, z0 = out + 0.08, z1 = 0.94, len = Math.hypot(y1 - y0, z1 - z0), s = box(0.13, len, 0.13, 0, 0, 0);
       s.rotateX(Math.atan2(z1 - z0, y1 - y0));
       s.translate(sx * (X + 0.02), (y0 + y1) / 2, (z0 + z1) / 2);
       wood.push(dim(s, 0.8), dim(box(0.15, 0.95, 0.12, sx * (X + 0.02), y0 + 0.4, z0 - 0.02), 0.72));
       iron.push(box(0.17, 0.045, 0.19, sx * (X + 0.02), y1 - 0.03, z1));
-    } else for (const z of [0.44, 1.02]) wood.push(dim(box(0.15, Math.max(0.05, h - 0.2), 0.15, sx * (X + 0.02), -0.2 - (h - 0.2) / 2, z), 0.78));
-    wood.push(...gabion(sx * X, -0.012, Z, sx > 0 ? 0.335 : 0.32, sx > 0 ? 0.44 : 0.48, sx > 0 ? 1 : 2));
+    } else for (const z of [0.38, 0.94]) wood.push(dim(box(0.15, Math.max(0.05, h - 0.2), 0.15, sx * (X + 0.02), -0.2 - (h - 0.2) / 2, z), 0.78));
+    wood.push(...gabion(sx * X, -0.012, Z, sx > 0 ? 0.335 : 0.32, sx > 0 ? 0.42 : 0.44, sx > 0 ? 1 : 2));
   }
   // The spare sponge lies along the deck's edge with its head out over the front, a coil of rope and a few balls by the other basket.
   const a = new THREE.Vector3(-0.93, 0.03, -1.15), b = new THREE.Vector3(-0.965, 0.045, 1.42);
@@ -911,11 +911,12 @@ export function propsFor(kind: "longGun" | "mortar" | "chainShot" | "swivel"): P
   if (kind === "longGun") {
     kegs = powderBox(1.95, -1.75, 0, wood, iron);
     garland("round", -1.95, -1.75, 0, wood, iron);
-    match = linstock(1.2, -1.95, toGun(1.2, -1.95), wood);
+    // (Out to the side: anywhere behind the gun, or before it, it stands up into the gunner's view when he has turned that way.)
+    match = linstock(2.55, -1.35, toGun(2.55, -1.35), wood);
   } else if (kind === "chainShot") {
     kegs = powderBox(1.35, -0.85, 0, wood, iron);
     garland("chain", -1.5, -0.5, Math.PI / 2, wood, iron);
-    match = linstock(1.15, 0.8, toGun(1.15, 0.8), wood);
+    match = linstock(2.05, -0.35, toGun(2.05, -0.35), wood);
   } else if (kind === "mortar") {
     kegs = powderBox(1.9, -0.9, 0, wood, iron);
     shellCrate(-1.9, -0.5, 0, wood, iron);
