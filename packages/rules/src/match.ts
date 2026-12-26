@@ -18,6 +18,7 @@ import {
   BELL,
   ENEMY_ROUTES,
   GARRISON,
+  GIANT_AIM,
   KEEP_STOREYS,
   HILL_MEN,
   HILL_SLOT,
@@ -65,7 +66,7 @@ import {
   type WeaponKind,
 } from "@keepfall/content";
 import { DPI, dcos, dsin, dsqrt, hashBytes, hashString, hex8, Rng } from "@keepfall/core";
-import { CartState, clearOfCastle, isWorker, MinionState, Order, Role, SandboxSim, SapperTask, solveAim, Spin, stepAim, yawTowards, type Rapier, type SandboxInput } from "@keepfall/sim";
+import { CartState, clearOfCastle, GiantMode, isWorker, MinionState, Order, Role, SandboxSim, SapperTask, solveAim, Spin, stepAim, yawTowards, type Rapier, type SandboxInput } from "@keepfall/sim";
 import { Economy } from "./economy";
 import { Estate, firstSlot } from "./estate";
 import { PayRoads } from "./pay";
@@ -243,7 +244,7 @@ export interface Gun {
   marked: boolean;
   /** 3.7: there is somebody it would lay on, but it cannot see him through the smoke (for the page: not hashed). */
   blind: boolean;
-  /** 5.2: the wagon the gun on a hill is laying on (its id; -1: none). */
+  /** What it is laying on that is not a man (-1: nothing): 5.2, a wagon by its id (the gun on a hill); 5.4, a giant (TALL_KEY and his id). */
   cart: number;
 }
 
@@ -332,6 +333,8 @@ function wellFormed(input: MatchInput): boolean {
 const LOOK_EVERY = 30;
 /** An unmanned gun fires when it is this close to its aim (rad). */
 const ON_MARK = 0.0015;
+/** 5.4: Gun.cart from here up is a giant (and his id). */
+const TALL_KEY = 100000;
 
 export class Match {
   readonly world: SandboxSim;
@@ -836,7 +839,7 @@ export class Match {
       const hill = this.world.hills?.is(e.id) === true;
       if ((tick + e.id * 7) % LOOK_EVERY === 0 && this.world.reload[e.id] <= 60) {
         if (hill) this.layHill(e, g, team);
-        else this.lay(e, g, team, U);
+        else if (!this.layTall(e, g, team, U)) this.lay(e, g, team, U);
       }
       if (g.target < 0 && g.cart < 0) continue;
       const a = stepAim({ yaw: g.yaw, pitch: g.pitch }, { dYaw: g.aimYaw - g.yaw, dPitch: g.aimPitch - g.pitch, fine: false }, e, w);
@@ -856,6 +859,37 @@ export class Match {
   }
 
   /** Choose a target for an unmanned gun and work out its aim (leading it, plus the gun's error). */
+  /**
+   * 5.4: a long gun nobody rides lays on a giant of the other side's before it looks at any man: at his shins, where he will be
+   * when the ball gets there, and not very well (he is big, his legs are not). True if it has one to lay on.
+   */
+  private layTall(e: Emplacement, g: Gun, team: Team, U: UnmannedDef): boolean {
+    const G = this.world.giants;
+    if (g.cart >= TALL_KEY) g.cart = -1;
+    if (!G || e.weapon !== "longGun") return false;
+    let best: (typeof G.list)[number] | null = null, near = Infinity;
+    for (const t of G.list) {
+      if (t.team === team || t.g.mode >= GiantMode.Dead) continue;
+      const p = t.g.middle, dx = p.x - e.x, dz = p.z - e.z, d = dsqrt(dx * dx + dz * dz);
+      if (d < U.minRange || d > U.maxRange || d >= near || yawTowards(e, p.x, p.z) === null || this.ownNear(team, p.x, p.z, 2)) continue;
+      best = t;
+      near = d;
+    }
+    if (!best) return false;
+    const p = best.g.middle, v = best.g.way, y = this.world.terrain.heightAt(p.x, p.z) + GIANT_AIM.shin, first = solveAim(e, p.x, y, p.z);
+    if (!first) return false;
+    const r = (GIANT_AIM.errBase + GIANT_AIM.errPerM * near) / this.keen[team], rr = r * dsqrt(this.rng.next()), th = this.rng.range(0, 2 * DPI);
+    const s = solveAim(e, p.x + v.x * first.time + rr * dcos(th), y + rr * 0.5 * dsin(th), p.z + v.z * first.time);
+    if (!s || !clearOfCastle(e, s.yaw, s.pitch, s.charge, team, p.x, p.z)) return false;
+    g.target = -1;
+    g.marked = g.blind = false;
+    g.cart = TALL_KEY + best.id;
+    g.aimYaw = s.yaw;
+    g.aimPitch = s.pitch;
+    g.charge = s.charge;
+    return true;
+  }
+
   private lay(e: Emplacement, g: Gun, team: Team, U: UnmannedDef) {
     const gate = MUSTER[team];
     let best = -1, bestD = Infinity, bestMarked = false;

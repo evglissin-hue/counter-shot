@@ -9,7 +9,7 @@
 // minimap) live on the war table; this file moves the ones it needs.
 
 import { PURSE_LINES, type PurseLine, type Round, type WeaponKind } from "@keepfall/content";
-import { BANNER, COIN, FLAME, GUN_ART, PUFF, TOWER, WAGON, WAX } from "./art";
+import { BANNER, COIN, FLAME, GUN_ART, PUFF, TOWER, GIANT, WAGON, WAX } from "./art";
 import type { Line } from "./voice";
 
 export interface GunToken {
@@ -103,7 +103,7 @@ const LINE_NAME: Record<PurseLine, [string, string]> = {
 };
 
 /** What a siege is after, one by one. */
-const ONE_OF = { towers: TOWER, guns: GUN_ART.longGun, wagons: WAGON };
+const ONE_OF = { towers: TOWER, guns: GUN_ART.longGun, wagons: WAGON, giants: GIANT };
 
 const GLASS = '<svg class="art" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="10" cy="10" r="6.2"/><path d="m14.8 14.8 6 6"/></svg>';
 const EYE = '<svg class="art" viewBox="0 0 28 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="M2 10C6 4 10 2.4 14 2.4S22 4 26 10c-4 6-8 7.600-12 7.600S6 16 2 10z"/><circle cx="14" cy="10" r="3.600" fill="currentColor" stroke="none"/></svg>';

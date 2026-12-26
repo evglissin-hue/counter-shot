@@ -2084,6 +2084,70 @@ export class Sound {
     }
   }
 
+  // --- giants (5.4) -------------------------------------------------------------------
+
+  /** A foot of his comes down: felt before it is heard, and all the stone above it settles. */
+  giantStep(x: number, y: number, z: number) {
+    if (!this.ctx) return;
+    const c = this.out(this.place(x, y, z, 58), 0.28, 2.2);
+    this.tone(c.input, c.t0, 60, 25, 0.24, 0.004, 0.5, 0.8, 2.2);
+    this.burstNoise(c.input, c.t0, this.brown, "lowpass", 190, 0.7, 0.004, 0.4, 0.7);
+    this.burstNoise(c.input, c.t0 + 0.015, this.white, "bandpass", 640, 0.9, 0.002, 0.08, 0.12);
+    for (let i = 0; i < 6; i++) {
+      const u = Math.random();
+      this.burstNoise(c.input, c.t0 + 0.05 + 0.5 * u, this.white, "bandpass", 500 + 1700 * Math.random(), 1.6, 0.001, 0.012 + 0.025 * Math.random(), 0.03 + 0.05 * Math.random());
+    }
+  }
+
+  /** A ball meets him: stone on stone, a crack and bits falling a long way. */
+  giantHit(x: number, y: number, z: number, strength: number) {
+    if (!this.ctx) return;
+    const s = Math.max(0.25, Math.min(1, strength)), c = this.out(this.place(x, y, z, 60), 0.35, 2.6);
+    this.burstNoise(c.input, c.t0, this.white, "bandpass", 1900, 0.8, 0.001, 0.05, 0.5 * s);
+    this.burstNoise(c.input, c.t0, this.brown, "lowpass", 620, 0.8, 0.002, 0.3, 0.7 * s);
+    this.tone(c.input, c.t0, 130, 58, 0.12, 0.002, 0.3, 0.5 * s, 2);
+    for (let i = 0; i < 12; i++) {
+      const u = Math.random();
+      this.burstNoise(c.input, c.t0 + 0.12 + 1.5 * u * u, this.white, "bandpass", 700 + 2200 * Math.random(), 2, 0.001, 0.012 + 0.02 * Math.random(), (0.05 + 0.08 * Math.random()) * s);
+    }
+  }
+
+  /** What he has to say: as he gets up, when he is hurt, when a leg gives, as he goes down. A quarry clearing its throat. */
+  giantVoice(x: number, y: number, z: number, mood: "wake" | "hurt" | "kneel" | "fall") {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    const [f0, f1, f2, len, level] = { wake: [44, 63, 47, 3, 0.42], hurt: [76, 88, 58, 1.2, 0.4], kneel: [70, 78, 43, 2.1, 0.46], fall: [80, 66, 27, 3.4, 0.6] }[mood];
+    const p = this.place(x, y, z, 85), c = this.out(p, 0.35 + 0.25 * Math.min(1, p.dist / 150), len + 1.6);
+    const g = ctx.createGain();
+    this.envelope(g, c.t0, len * 0.18, len * 0.85, level);
+    // Two throats a little apart, one mouth that opens and shuts again.
+    for (const [k, w] of [[1, 1], [1.013, 0.8], [0.5, 0.7]] as const) {
+      const osc = ctx.createOscillator();
+      osc.type = "sawtooth";
+      osc.frequency.setValueAtTime(f0 * k, c.t0);
+      osc.frequency.linearRampToValueAtTime(f1 * k, c.t0 + len * 0.35);
+      osc.frequency.linearRampToValueAtTime(f2 * k, c.t0 + len);
+      for (const [a, b, q, v] of [[150, 330, 3, 1], [420, 760, 5, 0.34]] as const) {
+        const bp = ctx.createBiquadFilter();
+        bp.type = "bandpass";
+        bp.Q.value = q;
+        bp.frequency.setValueAtTime(a, c.t0);
+        bp.frequency.linearRampToValueAtTime(b, c.t0 + len * 0.4);
+        bp.frequency.linearRampToValueAtTime(a, c.t0 + len);
+        const fg = ctx.createGain();
+        fg.gain.value = v * w;
+        osc.connect(bp);
+        bp.connect(fg);
+        fg.connect(g);
+      }
+      osc.start(c.t0);
+      osc.stop(c.t0 + len + 0.6);
+    }
+    g.connect(c.input);
+    this.sweptNoise(c.input, c.t0, this.brown, 300, 90, len * 0.8, len * 0.2, len * 0.8, 0.35 * level);
+    for (let i = 0; i < 9; i++) this.burstNoise(c.input, c.t0 + Math.random() * len, this.white, "bandpass", 400 + 1400 * Math.random(), 3, 0.001, 0.02, 0.05 * level);
+  }
+
   /** One short stroke of a bell for an alarm (not placed). */
   private alarmStrike(f: number, level: number, at: number) {
     if (!this.ctx) return;

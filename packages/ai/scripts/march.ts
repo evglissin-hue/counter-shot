@@ -7,7 +7,7 @@
 import RD from "@dimforge/rapier3d-deterministic-compat";
 import { dailyId, ENGINE_SLOT, EVERY_SIEGE, HILL_SLOT, isEngine, GALLERY, layoutFor, Load, marchSiege, plotCentre, SLOTS_PER_CASTLE, structureList, tinder, type MarchSiege, type Round } from "@keepfall/content";
 import { Rng } from "@keepfall/core";
-import { CartState, MinionState, Order, solveAim, Spin, throwAt, type Rapier } from "@keepfall/sim";
+import { CartState, GiantMode, MinionState, Order, solveAim, Spin, throwAt, type Rapier } from "@keepfall/sim";
 import { Match, siegeOptions, Team } from "@keepfall/rules";
 import { AiPlayer, crowdNear } from "@keepfall/ai";
 
@@ -182,6 +182,16 @@ function hand(m: Match, s: MarchSiege, rng: Rng, err: number, wait: number) {
       if (c && flight) {
         W.ahead(c, flight * 60, at);
         shot = fire(0, at[0], T.heightAt(at[0], at[1]) + 0.9, at[1]);
+      }
+    } else if (g.kind === "giants") {
+      // The one nearest the wall, at the shins, where he will be; not one who has got in under the guns.
+      const G = m.world.giants!.list.filter((q) => q.team === 0 && q.g.mode < GiantMode.Dead).sort((p, q) => p.g.middle.z - q.g.middle.z)[0];
+      if (G) {
+        const p = G.g.middle, v = G.g.way, lead = Math.hypot(p.x - 10, p.z + 150) / 95, y = m.world.terrain.heightAt(p.x, p.z) + 1.4;
+        for (const slot of [0, 4]) if (fire(slot, p.x + v.x * lead, y, p.z + v.z * lead)) {
+          shot = true;
+          break;
+        }
       }
     } else if (g.kind === "hill") {
       // From the hill: whoever comes at it in the thickest bunch, led a little.

@@ -47,6 +47,8 @@ export type SiegeGoal =
   | { kind: "wagons"; count: number }
   /** 5.2: have your men on your own hill when so many seconds are up (lost if the other side takes it). */
   | { kind: "hill"; seconds: number }
+  /** 5.4: bring down so many of their giants. */
+  | { kind: "giants"; count: number }
   /** Keep or courtyard, as in a skirmish. */
   | { kind: "match" };
 
@@ -92,11 +94,15 @@ export type SiegeHonour =
   | { kind: "bucket"; min: number }
   /** 5.2: at most so many of their wagons came home; and the hill never taken from your men. */
   | { kind: "wagons"; max: number }
-  | { kind: "hill" };
+  | { kind: "hill" }
+  /** 5.4: no giant of theirs lays a hand on your wall. */
+  | { kind: "untouched" }
+  /** 5.4: take the head off one of them. */
+  | { kind: "headless" };
 
 /** Yours from the start until you break it (a limit to keep), rather than something still to be done. */
 export const honourHeld = (h: SiegeHonour): boolean =>
-  h.kind === "shots" || h.kind === "time" || h.kind === "losses" || h.kind === "gate" || h.kind === "gunsKept" || h.kind === "without" || h.kind === "keepWhole" || h.kind === "court" || h.kind === "unburnt" || h.kind === "wagons" || h.kind === "hill";
+  h.kind === "shots" || h.kind === "time" || h.kind === "losses" || h.kind === "gate" || h.kind === "gunsKept" || h.kind === "without" || h.kind === "keepWhole" || h.kind === "court" || h.kind === "unburnt" || h.kind === "wagons" || h.kind === "hill" || h.kind === "untouched";
 
 /** A company the script sends: when (seconds), whose, down which road, who is in it. */
 export interface SiegeWave {

@@ -20,6 +20,8 @@ export const GUN_ART: Record<WeaponKind, string> = {
 /** A tower: one for each a siege is after. */
 export const TOWER = svg("0 0 16 20", '<path d="M2.6 19V8.4H1.2V2H4v2.2h2.6V2h2.8v2.2H12V2h2.8v6.4h-1.4V19z"/>');
 
+/** 5.4: a giant as he stands: one for each a siege is to fell. */
+export const GIANT = svg("0 0 20 20", '<path d="M8 1.4h4v3.8H8zM4.8 5.8h10.4l1.9 1.8v6h-2.5V9.6h-.8v3.6l1.3 5.8h-3.7l-1-4.4h-.8l-1 4.4H4.9l1.3-5.8V9.6h-.8v4H2.9v-6z"/>');
 /** A covered wagon: one for each a siege is to stop. */
 export const WAGON = svg("0 0 26 20", '<path d="M3 11.4C2.4 5.6 4.6 2.6 7.6 2.6h8.8c3 0 5.2 3 4.6 8.8z"/><path d="M1.6 12.4h22.8v2.2H1.6z"/><path fill-rule="evenodd" d="M3.6 15.8a3.2 3.2 0 1 0 6.4 0a3.2 3.2 0 1 0-6.4 0zM5.7 15.8a1.1 1.1 0 1 1 2.2 0a1.1 1.1 0 1 1-2.2 0zM15.2 15.8a3.2 3.2 0 1 0 6.4 0a3.2 3.2 0 1 0-6.4 0zM17.3 15.8a1.1 1.1 0 1 1 2.2 0a1.1 1.1 0 1 1-2.2 0z"/>');
 
@@ -63,6 +65,8 @@ const HONOUR_DEVICE: Record<SiegeHonour["kind"], keyof typeof DEVICE> = {
   bucket: "bucket",
   wagons: "wheel",
   hill: "flag",
+  untouched: "gate",
+  headless: "helm",
 };
 
 const n = (v: number) => String(Math.round(v * 10) / 10);
