@@ -10,7 +10,8 @@ import { ESTATE_MATCH_HASH, Match, runEstateMatch, Team } from "@keepfall/rules"
 await RD.init();
 const R = RD as unknown as Rapier;
 const layout = buildLayout(1, GAME_LAYOUT);
-const quiet = (seed = 3) => new Match(R, layout, { seed, barracks: false, plan: false });
+// (Without a pay road: a keep that earns all of its castle's gold, and nobody on a hill.)
+const quiet = (seed = 3) => new Match(R, layout, { seed, barracks: false, plan: false, pay: false });
 const run = (m: Match, ticks: number, each?: (m: Match) => void) => {
   for (let i = 0; i < ticks; i++) {
     m.step();

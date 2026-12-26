@@ -233,8 +233,9 @@ export interface Gun {
   marked: boolean;
   /** 3.7: there is somebody it would lay on, but it cannot see him through the smoke (for the page: not hashed). */
   blind: boolean;
-  /** 5.2: the wagon the gun on a hill is laying on (its id; -1: none). */
+  /** 5.2: the wagon the gun on a hill is laying on (its id; -1: none), and the wagons its crew's last shots at any were for. */
   cart: number;
+  had: number[];
 }
 
 /** Which team an emplacement belongs to: the castle on its side of the field. */
@@ -409,7 +410,7 @@ export class Match {
     this.guns = this.emplacements.map((e) => {
       const w = WEAPONS[e.weapon];
       const pitch = w.restPitch < w.minPitch ? w.minPitch : w.restPitch > w.maxPitch ? w.maxPitch : w.restPitch;
-      return { yaw: e.baseYaw, pitch, target: -1, aimYaw: e.baseYaw, aimPitch: pitch, charge: 1, errX: 0, errZ: 0, skip: -1, marked: false, blind: false, cart: -1 };
+      return { yaw: e.baseYaw, pitch, target: -1, aimYaw: e.baseYaw, aimPitch: pitch, charge: 1, errX: 0, errZ: 0, skip: -1, marked: false, blind: false, cart: -1, had: [-1, -1, -1, -1, -1, -1] };
     });
     this.rng = new Rng((hashString("unmanned") ^ opts.seed) >>> 0);
     this.barracks = opts.barracks !== false;
@@ -832,6 +833,7 @@ export class Match {
       const cart = g.cart;
       g.target = g.cart = -1;
       if (cart < 0 && (!m || m.state !== MinionState.Upright)) continue;
+      if (cart >= 0) g.had = [cart, ...g.had.slice(0, 5)];
       this.autoShots[team]++;
       if (g.marked) this.autoOnMark[team]++;
       this.world.queue(tick, { kind: "fire", emplacement: e.id, yaw: g.yaw, pitch: g.pitch, charge: g.charge, fuse: 0, spin: Spin.None, auto: true, reload: ((g.marked ? REGISTER.reload : hill ? HILL_MEN.reload : U.reload) * this.reloadScale()) / this.keen[team] });
@@ -908,14 +910,14 @@ export class Match {
 
   /**
    * 5.2: the gun on a hill, when nobody rides it: its crew lay it on whatever the other side has on the road below (a wagon
-   * with something on it, where it will be when the shot gets there), or else on the nearest of their men within reach.
+   * with something on it, where it will be when the shot gets there; a go or two at each), or else on the nearest of their men within reach.
    */
   private layHill(e: Emplacement, g: Gun, team: Team) {
     const w = this.world, H = HILL_MEN;
     const ground = (x: number, z: number) => w.terrain.heightAt(x, z);
     let x = 0, z = 0, y = 0, key = -1, cart = -1, man = -1, best = Infinity;
     for (const c of w.wagons?.list ?? []) {
-      if (c.team === team || c.load === Load.None || c.state > CartState.Turn) continue;
+      if (c.team === team || c.load === Load.None || c.state > CartState.Turn || g.had.filter((id) => id === c.id).length >= H.goes) continue;
       const dx = c.x - e.x, dz = c.z - e.z, d = dsqrt(dx * dx + dz * dz);
       if (d > H.range || d >= best || yawTowards(e, c.x, c.z) === null || this.ownNear(team, c.x, c.z, 3.5)) continue;
       const first = solveAim(e, c.x, ground(c.x, c.z) + WAGON.floor, c.z);
@@ -935,7 +937,8 @@ export class Match {
         if (m.state !== MinionState.Upright || m.wave < 0 || m.team === team || isWorker(m)) continue;
         const dx = m.x - e.x, dz = m.z - e.z, d = dsqrt(dx * dx + dz * dz);
         if (d < 9 || d > H.range || d >= best || yawTowards(e, m.x, m.z) === null) continue;
-        if (nearBridge(m.x, m.z, 4) || this.ownNear(team, m.x, m.z, 4)) continue;
+        // (Nor at a man beside a wagon: they have had their goes at that.)
+        if (nearBridge(m.x, m.z, 4) || this.ownNear(team, m.x, m.z, 4) || w.wagons?.list.some((c) => dsqrt((c.x - m.x) * (c.x - m.x) + (c.z - m.z) * (c.z - m.z)) < H.beside)) continue;
         const first = solveAim(e, m.x, m.y + 1, m.z);
         if (!first) continue;
         best = d;
@@ -950,7 +953,7 @@ export class Match {
     g.marked = false;
     if (key === -1) return;
     // Their error, drawn anew for every shot they lay.
-    const r = ((H.errBase + H.errPerM * best) * dsqrt(this.rng.next())) / this.keen[team], th = this.rng.range(0, 2 * DPI);
+    const r = ((H.errBase + H.errPerM * best) * (cart < 0 ? 1 : H.wagon) * dsqrt(this.rng.next())) / this.keen[team], th = this.rng.range(0, 2 * DPI);
     x += r * dcos(th);
     z += r * dsin(th);
     const s = solveAim(e, x, ground(x, z) + y, z);
@@ -1040,7 +1043,7 @@ export class Match {
     nums.push(this.storm[0], this.storm[1], this.stormsBegun[0], this.stormsBegun[1], this.stormsHeld[0], this.stormsHeld[1]);
     for (const r of this.repairs) for (const k of REPAIR_KINDS) nums.push(r[k] ? 1 : 0);
     if (r) nums.push(r.reason === "keep" ? 0 : r.reason === "storm" ? 1 : r.reason === "goal" ? 3 : 2);
-    for (const g of this.guns) nums.push(g.yaw, g.pitch, g.target, g.aimYaw, g.aimPitch, g.charge, g.errX, g.errZ, g.marked ? 1 : 0, g.cart);
+    for (const g of this.guns) nums.push(g.yaw, g.pitch, g.target, g.aimYaw, g.aimPitch, g.charge, g.errX, g.errZ, g.marked ? 1 : 0, g.cart, ...g.had);
     // M3: gold earned and spent, open trick-shot tallies, what is built and bought, the enemy's build order, each barracks' waves.
     this.economy.hashInto(nums);
     this.estate.hashInto(nums);

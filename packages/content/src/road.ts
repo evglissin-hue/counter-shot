@@ -168,11 +168,14 @@ export const HILL_MEN = {
   high: 0.7,
   /** Ticks they must stand there alone before the gun is ready: the first time (it is dug in under a cloth), and again after others had the hill. */
   dig: 10 * 60,
-  /** Its crew lay it themselves on what is on the other side's road, and on men below: from so near to so far (m); its error at the mark (m, and more for each metre), and its reload as a multiple of the gun's own. */
+  /** Its crew lay it themselves on what is on the other side's road, and on men below: from so near to so far (m); its error at the mark (m, and more for each metre; at a wagon, which does not stand still, so many times as much), and its reload as a multiple of the gun's own. They have so many goes at a wagon and no more, nor do they fire at men this near one (m): whoever wants it stopped climbs up and lays the gun himself. */
   range: 75,
   errBase: 1.1,
   errPerM: 0.05,
-  reload: 2.4,
+  wagon: 2.2,
+  goes: 1,
+  beside: 6,
+  reload: 3.6,
   /** Which way it points at rest (rad, from straight at the other bank), and how far it turns either way. */
   yaw: 0.05,
   yawLimit: 0.92,
