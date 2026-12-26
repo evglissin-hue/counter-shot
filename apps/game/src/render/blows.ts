@@ -124,7 +124,7 @@ export class Blows {
     _t.setHex(v.stroke);
     if (h.tint) _t.multiply(h.tint);
     const stroke = { kind: v.as, drag: 9 - 1.5 * s, fall: v.fall, foot: 0.3, colour: _t, wind: 0.2, floor: g - 0.05 };
-    this.fan(now, dice, px, py, pz, ax, Math.max(2, Math.round(v.strokes * (0.25 + 0.75 * s))), h.of === "earth" ? 0.1 : 0.3, h.of === "earth" ? 0.62 : 0.95, stroke, v.reach * (0.2 + 0.9 * s), (0.35 + 1.35 * s) * (v.as === "jet" ? 1 : 0.8), 0.5 + 0.75 * s);
+    this.fan(now, dice, px, py, pz, ax, Math.max(2, Math.round(v.strokes * (0.25 + 0.75 * s))), h.of === "earth" ? 0.1 : 0.3, h.of === "earth" ? 0.62 : 0.95, stroke, v.reach * (0.2 + 0.9 * s), (0.35 + 1.35 * s) * (v.as === "jet" ? 1 : 0.8), v.as === "jet" ? 0.5 + 0.75 * s : 0.4 + 0.45 * s);
     this.bits(now, dice, v, px, py, pz, ax, Math.round(v.many * (s < 0.4 ? s * 0.35 : s)), 4 + 8.5 * s, 0.55 + 0.5 * s, 0.85, h.tint);
     if (v.sparks) this.sparks(now, dice, px, py, pz, ax, Math.round(v.sparks * (0.3 + 0.7 * s)), 6 + 9 * s);
     if (!v.veil || s < 0.45 || Math.abs(h.face.y) > 0.6 || y - g < 1.6) return;
