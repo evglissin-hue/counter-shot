@@ -14,7 +14,7 @@ import { BRIDGES, CASTLE_SHAPE, isEngine, STREAM } from "@keepfall/content";
 import type { CameraPose, GameRendererApi, InsetPose, InsetRect, Listener, PathHit, Picture, QualityTier, RenderStats } from "./api";
 import { Burst, lieOfGround, type FlashLight } from "./bursts";
 import { BURSTS } from "./burstKinds";
-import { Blows, type Bursts } from "./blows";
+import { Blows, type Bursts, type Hit } from "./blows";
 import { Debris } from "./debris";
 import { Sparks } from "./sparks";
 import { Strokes } from "./strokes";
@@ -88,7 +88,11 @@ export type { KeyframePart, RenderKeyframe } from "./keyframe";
 
 const STYLE = PAINTED;
 
-/** Scratch: the way a blow went, two vectors, a stump. */
+const UPWARD = new THREE.Vector3(0, 1, 0);
+/** Ticks for which turf struck is news. A replay rolls seconds of battle forward in one go before it shows any of it: what flew up in them is long down. */
+const FRESH = 12;
+
+/** Scratch: the way a blow went and the way the face it struck looks, the lie of the ground, two vectors, a stump. */
 const _way = new THREE.Vector3(), _face = new THREE.Vector3(), _lie = new THREE.Vector4(), _v1 = new THREE.Vector3(), _v2 = new THREE.Vector3();
 const _stump = new Float32Array(6);
 
@@ -152,8 +156,9 @@ export class GameRenderer implements GameRendererApi {
   private debris: Debris;
   private sparks: Sparks;
   private blows: Blows;
-  /** Where shots meet the turf. */
+  /** Where shots meet the turf, and the blows on it since the last picture. */
   private touches = new Touches();
+  private turf: Array<{ tick: number; hit: Hit }> = [];
   /** How big a blow the shot wayOf found gives. */
   private big = 1;
   /** M3: the plots' stakes, scaffolds and trades, set kegs; pieces rising into place (stone id -> when it started). */
@@ -643,6 +648,7 @@ export class GameRenderer implements GameRendererApi {
           for (const b of Object.values(this.bursts)) b.reset();
           for (const p of [this.strokes, this.debris, this.sparks]) p.reset();
           this.touches.clear();
+          this.turf.length = 0;
           this.shock.reset();
           this.blink.reset();
           this.splashes.reset();
@@ -1126,7 +1132,7 @@ export class GameRenderer implements GameRendererApi {
     else {
       // A low spurt of dry earth the way it went, and the ball is gone before it has risen.
       this.wayOf(this.lastFrame!, x, y, z);
-      this.blows.strike(this.now, { x, y, z, of: "earth", strength: 0.3 + s * 0.3, way: _way, face: _face.set(0, 1, 0) }, eventChance(this.frameTick, x, y, z));
+      this.turf.push({ tick: this.frameTick, hit: { x, y, z, of: "earth", strength: 0.3 + s * 0.3, way: _way.clone(), face: UPWARD } });
       this.groundMarks.dig(x, z, 0.9, 0.55);
     }
   }
@@ -1230,6 +1236,7 @@ export class GameRenderer implements GameRendererApi {
     for (const b of Object.values(this.bursts)) b.clear();
     for (const p of [this.strokes, this.debris, this.sparks]) p.reset();
     this.touches.clear();
+    this.turf.length = 0;
     this.shock.clear();
     this.collapse.clear();
     this.eye.clear();
@@ -1355,9 +1362,15 @@ export class GameRenderer implements GameRendererApi {
     }
     const v = Math.hypot(t.vx, t.vy, t.vz), strength = Math.min(1, (v / 95) * Math.min(1.6, t.r / 0.2));
     if (strength < 0.03) return;
-    this.blows.strike(this.now, { x: t.x, y: t.y + 0.05, z: t.z, of: "earth", strength, way: _way.set(t.vx, t.vy, t.vz).multiplyScalar(1 / v), face: _face.set(0, 1, 0), big: bigness(t.r) }, eventChance(this.frameTick, t.x, t.y, t.z));
+    this.turf.push({ tick: this.frameTick, hit: { x: t.x, y: t.y + 0.05, z: t.z, of: "earth", strength, way: new THREE.Vector3(t.vx, t.vy, t.vz).multiplyScalar(1 / v), face: UPWARD, big: bigness(t.r) } });
     if (t.r > 0.1) this.groundMarks.dig(t.x, t.z, 0.7 + t.r * 1.6, 0.45 + strength * 0.4);
   };
+
+  /** Once a rendered frame: the turf struck since the last one flies up. */
+  private throwTurf() {
+    for (const { tick, hit } of this.turf) if (this.frameTick - tick <= FRESH) this.blows.strike(this.now, hit, eventChance(tick, hit.x, hit.y, hit.z));
+    this.turf.length = 0;
+  }
 
   /** Each castle's stone has its lord's tint. */
   private tintOf(of: Struck): THREE.Color | undefined {
@@ -2009,6 +2022,7 @@ export class GameRenderer implements GameRendererApi {
     if (!this.initialized) return;
     const real = Math.max(0, Math.min(0.25, dtSeconds || 0));
     const dt = real * this.timeScale;
+    this.throwTurf();
     this.now += dt;
     this.time.value = this.now;
     this.sky.time.value = this.now;

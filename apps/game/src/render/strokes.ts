@@ -7,6 +7,7 @@
 import * as THREE from "three/webgpu";
 import { Fn, attribute, cameraPosition, cameraViewMatrix, cameraWorldMatrix, clamp, cross, dot, exp, float, floor, max, mix, normalize, positionGeometry, select, smoothstep, varying, vec2, vec3, vec4 } from "three/tsl";
 import { billowLight, daylight, fireColour, strokeBillow } from "./billow";
+import { GORE } from "./blood";
 import type { FlashLight } from "./bursts";
 import type { ClearView } from "./clearview";
 import { Pool } from "./pool";
@@ -14,8 +15,8 @@ import { STROKES, type StrokeName } from "./strokeSheet";
 import { noAoNormal, type N } from "./tslUtils";
 
 export const MAX_STROKES = 420;
-/** Columns across the sheet. */
-const ACROSS = 8;
+/** Columns across the sheet, and the first of the cells that hold blood. */
+const ACROSS = 8, ROPES = STROKES.rope.row * ACROSS + STROKES.rope.col;
 
 export interface Stroke {
   kind: StrokeName;
@@ -81,7 +82,9 @@ export class Strokes {
     const uv: N = varying(vec2(q.x.mul(2), q.y.add(0.5)), "vStUv"), vAge: N = varying(vec2(age, E.y), "vStAge");
     const seen: N = cameraViewMatrix.mul(vec4(side, 0)).xy, turn: N = varying(seen.div(max(seen.length(), 0.001)), "vStTurn");
     const colour: N = varying(D, "vStColour");
-    const vA: N = varying(smoothstep(0, 0.03, t).mul(float(1).sub(smoothstep(0.5, 1, age))).mul(clear ? clear.fade(p) : 1), "vStA");
+    // (Blood that is in the air when the player turns it off is gone at once, though the match stands still.)
+    const blood: N = kind.greaterThan(ROPES - 0.5).and(kind.lessThan(ROPES + STROKES.rope.n - 0.5));
+    const vA: N = varying(smoothstep(0, 0.03, t).mul(float(1).sub(smoothstep(0.5, 1, age))).mul(clear ? clear.fade(p) : 1).mul(select(blood, GORE, float(1))), "vStA");
     const near: N = flash ? varying(flash.at(mid), "vStFlash") : float(0);
     const sun: N = normalize(cameraViewMatrix.mul(vec4(sunDir, 0)).xyz);
     const b = strokeBillow(cell, uv.x, uv.y, turn, vAge.y, smoothstep(0.1, 1, vAge.x));
