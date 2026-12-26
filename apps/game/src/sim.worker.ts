@@ -8,7 +8,7 @@
 import { boxSize, CASTLE_SHAPE, Earn, UNMANNED, KEEP_STOREYS, MID_Z, MIX_NAMES, PLOTS, RANGE_EMPLACEMENTS, RANGE_GUNS, REGISTER, ROUTE_NAMES, shotCost, UPGRADE_KINDS, WEAPON_KINDS, layoutFor, type CastleLayout, type Emplacement } from "@keepfall/content";
 import { marchSiege } from "@keepfall/content";
 import { AiPlayer } from "@keepfall/ai";
-import { duelOptions, GUIDED_OPTIONS, Match, Register, siegeOptions, Team, teamOf, TUTOR_TEAM, type MatchInput, type MatchOptions, type RegisterHost } from "@keepfall/rules";
+import { duelOptions, GUIDED_OPTIONS, Match, nationOptions, Register, siegeOptions, Team, teamOf, TUTOR_TEAM, type MatchInput, type MatchOptions, type RegisterHost } from "@keepfall/rules";
 import { CREW_STRIDE, RULES_VERSION, SandboxSim, type HouseholdRoster, type Rapier } from "@keepfall/sim";
 import { BUTTRESS_FACES, ORGAN_KINDS, StationKind, STRUCTURE } from "@keepfall/content";
 import { Lockstep, netHash } from "./lockstep";
@@ -168,7 +168,7 @@ function build(mode: Mode, seed: number, minions: number, setup: MatchSetup = {}
   } else if (mode === "versus" || mode === "online") {
     // Someone commands the enemy castle now (the AI, or a friend): no fixed build order, no routes in turn.
     // (Phase 5: or the gunners' duel: the guns, five minutes and nothing else.)
-    opts = { ...(setup.duel ? duelOptions(seed) : { seed, plan: false, rotate: false }), ...(setup.forts ? { forts: setup.forts } : {}) };
+    opts = { ...(setup.duel ? duelOptions(seed) : setup.nations ? nationOptions(seed, setup.nations) : { seed, plan: false, rotate: false }), ...(setup.forts ? { forts: setup.forts } : {}) };
     match = new Match(R, layout, opts);
     sim = match.world;
     if (mode === "versus") ai = new AiPlayer(match, Team.Enemy, setup.difficulty ?? "knight", seed, setup.duel ? { plan: [] } : undefined);

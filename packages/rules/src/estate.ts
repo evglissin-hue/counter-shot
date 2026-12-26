@@ -34,9 +34,9 @@ import {
   type RouteName,
   type UpgradeKind,
   type WeaponKind,
+  priceOf,
   type Nation,
 } from "@keepfall/content";
-import { priceOf } from "./nations";
 import { ButtressState, PlotState, type SandboxSim } from "@keepfall/sim";
 import type { Economy } from "./economy";
 

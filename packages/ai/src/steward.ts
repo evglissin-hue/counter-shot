@@ -33,10 +33,11 @@ import {
   type MixName,
   type RepairKind,
   type RouteName,
+  priceOf,
 } from "@keepfall/content";
 import type { Rng } from "@keepfall/core";
 import { Order, PlotState, StaticState } from "@keepfall/sim";
-import { firstSlot, priceOf, type Match, type MatchInput } from "@keepfall/rules";
+import { firstSlot, type Match, type MatchInput } from "@keepfall/rules";
 import * as V from "./view";
 
 /** 3.3: the building kind number of a magazine, and the stock under which it buys powder. */

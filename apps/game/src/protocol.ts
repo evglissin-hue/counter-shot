@@ -1,6 +1,6 @@
 // Messages between the game page and its simulation worker.
 
-import type { Difficulty, FortName, RepairKind, RouteName } from "@keepfall/content";
+import type { Difficulty, FortName, NationName, RepairKind, RouteName } from "@keepfall/content";
 import type { MatchInput, MatchResult, SiegeStatus, TeamStats } from "@keepfall/rules";
 import type { FrameData, HouseholdRoster, SandboxInput, TerrainPatch } from "@keepfall/sim";
 import type { NetState } from "./lockstep";
@@ -30,6 +30,8 @@ export interface MatchSetup {
   duel?: boolean;
   /** 5.3: what each castle is built as in a match (the enemy's, yours; a siege says it for itself). Absent: two Squares. */
   forts?: [FortName, FortName];
+  /** 5.4: which nation each side is (the enemy's castle's, yours): its castle, guns, companies and prices. Absent: neither is of any. */
+  nations?: [NationName, NationName];
 }
 
 export type ToWorker =

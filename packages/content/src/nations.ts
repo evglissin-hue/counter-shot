@@ -17,7 +17,7 @@
 
 import type { AiStep } from "./ai";
 import type { MixName, UnitKind } from "./army";
-import type { BuildingKind } from "./buildings";
+import { BUILDINGS, type BuildingKind } from "./buildings";
 import type { FortName } from "./forts";
 import { PURSE, type PurseLine, type Wish } from "./purse";
 import type { WeaponKind } from "./weapons";
@@ -130,3 +130,8 @@ export const NATIONS: Record<NationName, Nation> = {
     },
   },
 };
+
+/** What a building costs a nation (null: whoever everybody was before there were nations). */
+export function priceOf(nation: Nation | null | undefined, kind: BuildingKind): number {
+  return Math.round(BUILDINGS[kind].cost * (nation?.price[kind] ?? 1));
+}

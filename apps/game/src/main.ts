@@ -19,6 +19,7 @@ import {
   BUILDING_KINDS,
   layoutFor,
   type CastleLayout,
+  type Nation,
   KEEP_STOREYS,
   MATCH_EMPLACEMENTS,
   MID_Z,
@@ -110,7 +111,7 @@ import {
   shotsGone,
   updateImpactCam,
 } from "./impactCam";
-import { fortsOf } from "./fortsOf";
+import { fortsOf, nationsOf } from "./fortsOf";
 import { BOY_STRIDE, EARN_STRIDE, type FromWorker, type MasonInfo, type MatchInfo, type MatchSetup, type Mode, type RegisterInfo, type StructureInfo, type ToWorker } from "./protocol";
 import { bearWhy, MarkChips, newestMark, SalvoKeys, salvoLine } from "./marks";
 import { Online, type OnlineStart } from "./online";
@@ -185,6 +186,8 @@ const input = new Input(canvas);
 const sound = new Sound();
 /** The castles that stand there: a siege or a match between nations may have others (raise). */
 let layout = layoutFor();
+/** 5.4: the nations of this match (the enemy castle's, yours), or neither of any. */
+let nations: readonly [Nation | null, Nation | null] = [null, null];
 /** 3.4: the keeps and towers of both castles (castle c's keep is c * 5), where they stand and what the owner calls them. */
 let STRUCTS = structureList(layout);
 /** 3.4: the mason's eye on the page: the structures as last reported, what to show, the labels. */
@@ -258,8 +261,8 @@ const steward = createSteward({
   $,
   canvas,
   available: () => ready && isMatch() && (showsNow().army || showsNow().build || showsNow().works) && !player.playing && !film.active && !photo && !!matchInfo && !matchInfo.result && !ride && !!$("menu").hidden && !!$("end").hidden && !!$("gone").hidden,
-  view: () => (matchInfo && isMatch() ? buildView({ team: ME, gold: matchInfo.gold[ME], plots: estate.ownPlots(), guns: EMP, mountDown: EMP.map((_, i) => (gunOut[gid(i) * 2] ?? 0) === 2), foundry: matchInfo.foundry[ME], barracks: matchInfo.barracks, repairs: matchInfo.repairs, order: matchInfo.order, route: matchInfo.route, riding: view === "sight" ? current : -1, standing: steward.standing(), powder: matchInfo.powder?.[ME] ?? null, buttresses: matchInfo.buttresses?.[ME] }) : null),
-  standingCtx: () => (matchInfo && isMatch() && !matchInfo.result ? { gateOpen: matchInfo.gateOpen[ME], gold: matchInfo.gold[ME], repairs: matchInfo.repairs, plots: estate.ownPlots(), powder: matchInfo.powder?.[ME] ?? null } : null),
+  view: () => (matchInfo && isMatch() ? buildView({ team: ME, nation: nations[ME], gold: matchInfo.gold[ME], plots: estate.ownPlots(), guns: EMP, mountDown: EMP.map((_, i) => (gunOut[gid(i) * 2] ?? 0) === 2), foundry: matchInfo.foundry[ME], barracks: matchInfo.barracks, repairs: matchInfo.repairs, order: matchInfo.order, route: matchInfo.route, riding: view === "sight" ? current : -1, standing: steward.standing(), powder: matchInfo.powder?.[ME] ?? null, buttresses: matchInfo.buttresses?.[ME] }) : null),
+  standingCtx: () => (matchInfo && isMatch() && !matchInfo.result ? { gateOpen: matchInfo.gateOpen[ME], gold: matchInfo.gold[ME], repairs: matchInfo.repairs, plots: estate.ownPlots(), powder: matchInfo.powder?.[ME] ?? null, nation: nations[ME] } : null),
   act: stewardAct,
   note: (text, ms) => showNote(text, ms),
   answer: (text, bad) => {
@@ -356,6 +359,7 @@ function purseStep(info: MatchInfo) {
     buttresses: info.buttresses?.[ME] ?? null,
     men: sendsMen(),
     repairs: info.repairs,
+    nation: nations[ME],
   };
   const { inputs, say } = purse.tick((info.tick * 1000) / 60, v);
   purseInputs(inputs);
@@ -3013,6 +3017,8 @@ function startMode(m: Mode, net?: OnlineStart, replay?: ReplayFile, siegeId?: st
   }
   // M3: a match starts with its emplacements as built (empty slots empty); your guns are your castle's eight.
   raise(layoutFor(fortsOf(m, setup, replay)));
+  nations = nationsOf(m, setup, replay);
+  estate.nation = nations[ME];
   const built = siege ? siegeOptions(siege.rules, seed, layout) : m === "watch" && replay ? replay.setup.opts : duel ? duelOptions(seed) : null;
   // (The range is as it is. A match says which of its places are empty as soon as it runs.)
   (m === "practice" ? RANGE_EMPLACEMENTS : MATCH_EMPLACEMENTS).forEach((e, i) => Object.assign(ALL_EMP[i], e, { upgrade: undefined, empty: m === "practice" ? e.empty : undefined }, built?.emplacements?.[i] ?? {}));

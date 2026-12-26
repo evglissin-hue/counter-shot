@@ -2,7 +2,7 @@
 // guns it begins with and the places it may buy more for. What its companies
 // are and what things cost it the estate reads from the nation itself.
 
-import { BUILDINGS, MATCH_EMPLACEMENTS, NATIONS, SLOTS_PER_CASTLE, type BuildingKind, type Emplacement, type Nation, type NationName } from "@keepfall/content";
+import { MATCH_EMPLACEMENTS, NATIONS, SLOTS_PER_CASTLE, type Emplacement, type NationName } from "@keepfall/content";
 import type { MatchOptions } from "./match";
 import { armPlaces } from "./siege";
 
@@ -28,9 +28,4 @@ export function nationOptions(seed: number, nations: readonly [NationName, Natio
     forts: [NATIONS[nations[0]].fort, NATIONS[nations[1]].fort],
     emplacements: nationPlaces(nations),
   };
-}
-
-/** What a building costs a nation (null: whoever everybody was before there were nations). */
-export function priceOf(nation: Nation | null, kind: BuildingKind): number {
-  return Math.round(BUILDINGS[kind].cost * (nation?.price[kind] ?? 1));
 }

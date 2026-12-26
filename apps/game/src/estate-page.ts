@@ -5,7 +5,7 @@
 // foundries at work, of muskets and burning fuses. It reads what the worker
 // reports and sends the player's inputs; the match decides everything.
 
-import { BUILDING_KINDS, BUILDINGS, Earn, KEG, PLOTS, plotCentre, type Emplacement, type BuildingKind } from "@keepfall/content";
+import { BUILDING_KINDS, BUILDINGS, Earn, KEG, PLOTS, plotCentre, type Emplacement, type BuildingKind, type Nation } from "@keepfall/content";
 import type { MatchInput } from "@keepfall/rules";
 import { EVENT_STRIDE, EventKind, PLOT_STRIDE, type FrameData } from "@keepfall/sim";
 import { BuildWheel } from "./buildwheel";
@@ -57,6 +57,8 @@ const BUILT: Record<BuildingKind, string> = {
 
 export class Estate {
   readonly wheel: BuildWheel;
+  /** 5.4: your nation, whose prices the wheel shows. */
+  nation: Nation | null = null;
   private mode: Mode | null = null;
   /** The team this page plays (M5: online, the guest plays team 0). */
   private team: 0 | 1 = 1;
@@ -266,7 +268,7 @@ export class Estate {
       // A number where it was earned when that is in view, else a line in the feed under the match bar: never both.
       if (!this.float(e[k + 3], e[k + 4], e[k + 5], amount, deed ?? "")) this.feedSum.set(kind, (this.feedSum.get(kind) ?? 0) + amount);
     }
-    this.wheel.update(this.lastPlots, this.lastPlotCount, { gold: this.gold, team: this.team, barracks: info.barracks, foundry: info.foundry[this.team], gun, gunSlot: slot, guns, mountDown, powder: info.powder ? info.powder[this.team] : null, buttresses: info.buttresses?.[this.team] });
+    this.wheel.update(this.lastPlots, this.lastPlotCount, { gold: this.gold, team: this.team, barracks: info.barracks, foundry: info.foundry[this.team], gun, gunSlot: slot, guns, mountDown, powder: info.powder ? info.powder[this.team] : null, buttresses: info.buttresses?.[this.team], nation: this.nation });
   }
 
   private toast(name: string, amount: number) {

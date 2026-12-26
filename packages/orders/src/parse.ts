@@ -9,6 +9,7 @@ import {
   REPAIR_KINDS,
   UPGRADES,
   upgradesFor,
+  priceOf,
   WAVE_MIXES,
   WEAPON_COST,
   WEAPONS,
@@ -493,7 +494,7 @@ function build(t: Tokens, w: OrdersView, nope: () => Res): Res {
     const i = ruins[0];
     const k = w.plots[i].kind as BuildingKind;
     if (k === "magazine" && magazineUp(w)) return fail("You have a magazine already");
-    const cost = Math.round(BUILDINGS[k].cost * BUILDING_REBUILD);
+    const cost = Math.round(priceOf(w.nation, k) * BUILDING_REBUILD);
     if (cost > w.gold) return fail(`Not enough gold: ${cost - w.gold} short`);
     return ok(input({ kind: "build", plot: i, building: k }, `Rebuild the ${BUILDINGS[k].name} on ${plotSay(i)}: ${cost} gold`, cost));
   }
@@ -511,7 +512,7 @@ function build(t: Tokens, w: OrdersView, nope: () => Res): Res {
   }
   const i = eligible[0];
   const ruin = w.plots[i].state === "ruined";
-  const cost = ruin ? Math.round(BUILDINGS[kind].cost * BUILDING_REBUILD) : BUILDINGS[kind].cost;
+  const cost = Math.round(priceOf(w.nation, kind) * (ruin ? BUILDING_REBUILD : 1));
   if (cost > w.gold) return fail(`Not enough gold: ${cost - w.gold} short`);
   return ok(input({ kind: "build", plot: i, building: kind }, `${ruin ? "Rebuild the " : ""}${BUILDINGS[kind].name} on ${plotSay(i)}: ${cost} gold`, cost));
 }
