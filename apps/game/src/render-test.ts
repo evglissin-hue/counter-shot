@@ -410,6 +410,8 @@ function tallFrame(): Pick<FrameData, "giants" | "giantCount"> {
       g.set([x + c * px + s * pz, y + py, z - s * px + c * pz, 0, Math.sin(yaw / 2), 0, Math.cos(yaw / 2)], o + 8 + b * 7);
       g[o + 8 + GIANT_PARTS.length * 7 + b] = crack * ((b * 7) % 5) * 0.25;
     });
+    // (A stone at the first one's feet.)
+    if (!i) g.set([x + 2, y + 0.4, z + 2.4, 1], o + 8 + GIANT_PARTS.length * 8);
   }
   return { giants: g, giantCount: 2 };
 }

@@ -1298,7 +1298,7 @@ export class Giant {
   }
 
   /** Is he in the middle of something with a boulder that he must stand still for? */
-  private get engaged(): boolean {
+  get engaged(): boolean {
     return this.hands.some((h) => h.at === Busy.Stoop || h.at === Busy.Heave || h.at === Busy.Wind || h.at === Busy.Follow);
   }
 
@@ -1313,18 +1313,6 @@ export class Giant {
   }
   get ready(): boolean {
     return this.loaded && this.mode === GiantMode.Up && !this.walking;
-  }
-
-  /** Is he bending for one, heaving it up, or throwing it? (Then he is not to be asked for anything else.) */
-  get throwing(): boolean {
-    const i = this.throws, at = i < 0 ? Busy.Free : this.hands[i].at;
-    return at === Busy.Stoop || at === Busy.Heave || at === Busy.Wind || at === Busy.Follow;
-  }
-
-  /** The boulder on his shoulder falls where he stands. */
-  drop() {
-    const i = this.throws;
-    if (i >= 0 && this.hands[i].at === Busy.Hold) this.letGo(i);
   }
 
   /** Where he is going, all of it. */

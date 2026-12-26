@@ -4,10 +4,11 @@
 
 import * as THREE from "three/webgpu";
 import { attribute, float, vertexColor } from "three/tsl";
-import { GIANT_PARTS, Limb } from "@keepfall/content";
+import { GIANT_PARTS, GIANT_THROW, Limb } from "@keepfall/content";
 import { GIANT_STRIDE, GiantMode } from "@keepfall/sim";
 import { MOST_GIANTS } from "../timeline";
 import { applyCloudShadow } from "./clouds";
+import { boulderGeometry, rockMaterial } from "./engineModel";
 import { clothGeometry, EYES, eyeGeometry, giantGeometry, giantMaterial } from "./giantModel";
 import { markInstances, sharedCapacity } from "./instancing";
 import { TEAM_RGB } from "./teams";
@@ -61,6 +62,8 @@ export class GiantModels {
   private sash: Piece;
   private apron: Piece;
   private eyes: Piece;
+  /** What he throws, while he has it. */
+  private stone: Piece;
   private shown = 0;
   /** Everything as last set, for whoever asks where a part of one is. */
   private rows: Float32Array = new Float32Array(0);
@@ -74,11 +77,12 @@ export class GiantModels {
     this.apron = new Piece("apron", clothGeometry("apron"), cloth, MOST_GIANTS, false);
     this.eyes = new Piece("eyes", eyeGeometry(), eye, MOST_GIANTS * 2, false);
     this.eyes.mesh.castShadow = false;
+    this.stone = new Piece("stone", boulderGeometry(GIANT_THROW.radius, 1), rockMaterial(noise), MOST_GIANTS, false);
     for (const p of this.all()) this.root.add(p.mesh);
   }
 
   private all(): Piece[] {
-    return [...this.parts, this.sash, this.apron, this.eyes];
+    return [...this.parts, this.sash, this.apron, this.eyes, this.stone];
   }
 
   /** As the page's clock has them (GIANT_STRIDE each). */
@@ -97,6 +101,8 @@ export class GiantModels {
         else if (b === Limb.Pelvis) this.apron.put(_m, 0, TEAM_RGB[team], alive ? 1 : 0.6);
         else if (b === Limb.Head && alive) this.look(_m, id, time);
       }
+      const at = o + 8 + PARTS * 8;
+      if (rows[at + 3]) this.stone.put(_m.compose(_p.set(rows[at], rows[at + 1], rows[at + 2]), _q.identity(), _s));
     }
     for (const p of this.all()) p.flush();
   }
@@ -124,7 +130,7 @@ export class GiantModels {
       p.mesh.geometry.dispose();
       p.mesh.dispose();
     }
-    for (const m of [this.parts[0], this.sash, this.eyes]) (m.mesh.material as THREE.Material).dispose();
+    for (const m of [this.parts[0], this.sash, this.eyes, this.stone]) (m.mesh.material as THREE.Material).dispose();
   }
 }
 

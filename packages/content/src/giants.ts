@@ -332,8 +332,8 @@ export const GIANT_RIDE = {
   turn: 3.2,
   /** How steeply a boulder goes up (rad): as he throws it, always. */
   loft: 0.66,
-  /** He turns when his captain looks this far past his nose (rad). */
-  nudge: 0.12,
+  /** He turns when his captain looks this far past his nose (rad); a little less than that he throws to the side. */
+  nudge: 0.4,
   /** Ticks he stands with a stone in his hand, waiting to be told where, before he walks on. */
   stands: 5 * 60,
 } as const;
