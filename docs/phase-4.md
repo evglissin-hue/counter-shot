@@ -41,11 +41,14 @@ Its seals (first, second, and the time for the third): magazine 6 and 3 shells, 
 
 ### The page (`apps/game/src/march/`)
 
-- `front.ts`: the pages (title, road, brief, end, skirmish, pause). `field.ts`: all the page shows at the guns. `voice.ts` and `beats.ts`: what the sergeant says, and when; `reword()` turns the match's old notes into his words or drops them. `hints.ts`: one key at a time, gone once used. `charge.ts`: the mortar's charge as an arc round the sight. `progress.ts` and `today.ts`: what is kept in the browser. `march.css`: paper, ink and one red. The faces are IM Fell English and Barlow Semi Condensed, served from the build (no outside font host).
+- `front.ts`: the pages (title, road, brief, end, skirmish, pause). `field.ts`: all the page shows at the guns. `voice.ts` and `beats.ts`: what the sergeant says, and when; `reword()` turns the match's old notes into his words or drops them. `hints.ts`: one key at a time, gone once used. `charge.ts`: the mortar's charge as an arc round the sight. `progress.ts` and `today.ts`: what is kept in the browser. `march.css` (the field, the table, the slips) and `pages.css` (the pages): paper, ink and one red. The faces are IM Fell English and Barlow Semi Condensed, served from the build (no outside font host).
 - F is the volley in one press: a mark where your last shot fell and every gun that bears on it. T still only marks.
 - The sergeant spends the gold (version 34; "Three words for the gold" below). Bought by hand (a switch in the settings), the build menu is a page of the ledger by your purse, with the battle in view. It lists only what can be had: one row for the next empty place on the wall, one for the second mortar, upgrades once there is a foundry.
 - The war table is the overview drawn as a hand coloured map; orders, roads and repairs lie on it, and the household is a muster roll at its side.
-- The three seals lie under the order while you fight: wax while it is still yours to keep, a dotted ring for one still to be done, faint once lost.
+- The three seals lie under the order while you fight: wax while it is still yours to keep, a ring for one still to be done, struck once lost. On the pages each has what it is for pressed into it (`art.ts`).
+- A page is set in one unit (a nine hundredth of the screen's height), so it is whole on any screen without scrolling. It has one red block, the way on; a title page has its contents under that.
+- Each siege has an engraving of its own (`vignettes.ts`, cut by `engrave.ts`), on its order and on the map of its road (`roadMap.ts`). All of it is bare print until the castle is taken; then the colourist has been there. The map is a leaf turned over the picture.
+- At the guns everything is chalk of one weight and three sizes of type, with a line under whatever fills (a gun loading, the gold, a count), and what has not changed for six seconds goes quiet.
 - The title turns slow plates of two AI castles at war.
 - A replay of a siege is shown in its own light and colours, with its order and seals at the top.
 - The mouse is the gun's while you are at it. A menu, a page or the war table frees it, and the gun has it back when they close, without a click. Esc pauses a battle against the game in one press. Where a browser will not give the page a mouse at all, the hint names the keys.
@@ -70,7 +73,7 @@ The complaint was too much at once, so what may be on the screen is rationed, an
 - (How the world itself is drawn has changed since: see "The painted world" below.)
 - `moods.ts`: eight lights as data (sun, sky, fog, stone, leaf, cloth, lamps, snow, rain). A skirmish is fought in one of them or as the day turns.
 - `weather.ts`: snow that lies on what faces up, wet stone, firelight, and smoke that takes the light of the hour. `fall.ts`: rain and snow. `dressing.ts`, `pennants.ts`, `braziers.ts`: castles somebody lives in.
-- `ink.ts`: the engraver, a post pass. It costs one branch while it is off.
+- `ink.ts`: the engraver, a post pass. It costs one branch while it is off. Near things are cut with a broad burin and far ones with a fine one; no shade is so heavy that no paper shows, what is darker is crossed. Where a page has its words, and along the edges of the sheet, the lines run out into bare paper (`margin`). Taking the field, colour runs over the print from where you pressed, and the print goes under behind it; a castle you have taken keeps some of its colour on the last page.
 - `teams.ts`: a lord's cloth and stone colour his castle, his men and his flags.
 
 ## The painted world (version 32)
@@ -122,12 +125,12 @@ The owner's word (December 24): "continue with the further game development". Th
 **How it is kept simple.**
 
 - A siege of burning gives you the round already loaded: there is one gun, and one thing to do with it. The key for the other round (R) is hinted at only if you have put it back to cold iron.
-- What a round is shows as a flame on the gun's badge, and nothing else is added to the picture. On a phone a tap on the gun you are at changes it.
+- What a round is shows as a flame at the gun's shoulder, and nothing else is added to the picture. On a phone a tap on the gun you are at changes it.
 - A count (timbers, men) is a bar under the order that also shows, paler, what is alight now and will count by itself: so you see when to stop shooting and watch.
 - The sergeant points at what is left to burn when the count stands still.
 - Fire is in every other battle too (a shell may set a roof alight; a Knight throws fire at yours), but nothing is said about it until something of yours burns.
 - The Open Meadow gives you one gun, a mortar, and it is loaded with smoke: nothing in that siege is won by hitting anybody. A company walks up the road every 24 s and the only question is whether their three swivels can see it.
-- Smoke is in every other battle too, from every gun and burst. A crew of ours that cannot see for it has a puff across its badge, and the sergeant says once what that means.
+- Smoke is in every other battle too, from every gun and burst. A crew of ours that cannot see for it has a puff across it, and the sergeant says once what that means.
 
 **How it looks** (`apps/game/src/render/fire.ts`, `fireLogic.ts`): each burning timber has flames along it by its size and how hard it burns, leaning with the wind; sparks and smoke by the heat of the whole fire, not by the piece; the big fires light the walls round them. Timber blackens from the first minute, glows in its cracks and stays black where it was saved. All of it from the simulation's own state, so a replay burns the same way.
 

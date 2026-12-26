@@ -1,0 +1,386 @@
+/* The pages in front of the battle (front.ts): a printed book. Black ink, one red, and nobody's colour until his castle
+   is taken. Behind them lies the live valley cut in copper, which leaves its paper bare where the words are (ink.ts).
+   Everything is set in one unit, --u (march.css), a nine hundredth of the screen's height, so a page is whole on any
+   screen. */
+.front { position: absolute; inset: 0; z-index: 40; color: var(--press); font: max(15.5px, calc(20 * var(--u)))/1.42 var(--fell); -webkit-font-smoothing: antialiased; }
+#app { background: var(--grain, none), var(--paper); }
+body.unlit #scene, body.turning #scene { opacity: 0; }
+#scene { transition: opacity 1.1s ease; }
+
+.front h1, .front h2, .front h3, .front p, .front dl, .front dd, .front ul, .front ol { margin: 0; padding: 0; font-weight: 400; }
+.front ul, .front ol { list-style: none; }
+.front button { font: inherit; color: inherit; background: none; border: 0; border-radius: 0; padding: 0; text-align: left; cursor: pointer; }
+.front button:hover { background: none; }
+.front button:focus-visible { outline: 2px solid var(--wax); outline-offset: 5px; border-radius: 2px; }
+.front button[aria-pressed="true"] { background: none; color: inherit; box-shadow: none; }
+.front button[disabled] { cursor: default; }
+.art { display: inline-block; vertical-align: middle; }
+
+/* The sheet the words are on: the same paper as the plate's, and no edge to be seen where one ends and the other begins.
+   (The room where friends meet is such a sheet too, though it is an older part of the game that writes it.) */
+#menu.overlay { background: none; padding: 0; }
+.fp-sheet, #menu .card.glass {
+  position: absolute; left: 0; top: 0; bottom: 0; width: min(calc(var(--pad-l) + 520 * var(--u) + 130px), 68vw); max-height: none; box-shadow: none; box-sizing: border-box;
+  padding: calc(44 * var(--u) + var(--safe-t)) 130px calc(38 * var(--u) + var(--safe-b)) var(--pad-l);
+  overflow-y: auto; scrollbar-width: none; display: flex; flex-direction: column; justify-content: safe center;
+  background: var(--grain, none), linear-gradient(90deg, rgba(243, 234, 212, 0.97) 0%, rgba(243, 234, 212, 0.94) 60%, rgba(243, 234, 212, 0.55) 84%, rgba(243, 234, 212, 0) 100%);
+  -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 120px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 120px), transparent);
+}
+.fp-sheet::-webkit-scrollbar { display: none; }
+.fp-sheet > * { flex: none; }
+
+/* A leaf is turned: the words come up out of the paper one after another, wet, and dry. */
+.fp-sheet > * { animation: dry 0.55s ease-out backwards; animation-delay: calc(var(--n, 0) * 0.045s); }
+.fp-sheet > :nth-child(2) { --n: 1; }
+.fp-sheet > :nth-child(3) { --n: 2; }
+.fp-sheet > :nth-child(4) { --n: 3; }
+.fp-sheet > :nth-child(5) { --n: 4; }
+.fp-sheet > :nth-child(6) { --n: 5; }
+.fp-sheet > :nth-child(n + 7) { --n: 6; }
+.front.still .fp-sheet > * { animation: none; }
+@keyframes dry { from { opacity: 0; filter: blur(2.5px); transform: translateY(calc(5 * var(--u))); } 45% { opacity: 1; } }
+/* The paint comes in where you pressed, and the words are under it. */
+.front.soaked, .front.turned, .front.under { pointer-events: none; }
+.front.soaked *, .front.turned *, .front.under * { animation: none !important; }
+.front.soaked { animation: soak 0.5s ease-in both; }
+@keyframes soak { to { opacity: 0; filter: blur(3px); } }
+/* The map is a leaf of its own, hinged at the left of the screen: turned over the picture, and back. */
+.front.turned { z-index: 41; }
+.front.under { z-index: 39; }
+.front.under .fp-map::after { display: none; }
+.front.turned .fp-map { animation: turn 0.42s cubic-bezier(0.5, 0, 0.8, 0.6) reverse both !important; }
+.front.turned .fp-map::after { animation: turn-shade 0.42s ease-in reverse both; }
+@keyframes turn { from { transform: perspective(2200px) rotateY(-90deg); } to { transform: perspective(2200px) rotateY(0deg); } }
+@keyframes turn-shade { from { opacity: 1; } to { opacity: 0; } }
+
+/* A printer's rule: a thick line and a thin one. */
+.fp-sub, .fp-orders, .fp-tally { border-top: 2.5px solid var(--press); box-shadow: inset 0 2px 0 rgba(243, 234, 212, 0.9), inset 0 3px 0 var(--ink-1); }
+
+/* ---- the title --------------------------------------------------------------------- */
+.fp-mark { font: 400 calc(142 * var(--u))/0.8 var(--display); letter-spacing: -0.012em; margin-left: -0.035em !important; white-space: nowrap; }
+/* The last letter has not held. */
+.fp-mark i { display: inline-block; font-style: normal; transform-origin: 88% 86%; transform: rotate(13deg) translate(0.035em, 0.015em); }
+.fp-mark.falls i { animation: topple 0.95s 1.1s both; }
+@keyframes topple {
+  0% { transform: none; animation-timing-function: cubic-bezier(0.6, 0, 0.9, 0.5); }
+  14% { transform: rotate(2.5deg); animation-timing-function: cubic-bezier(0.5, 0, 1, 0.6); }
+  26% { transform: rotate(1.6deg); animation-timing-function: cubic-bezier(0.7, 0, 1, 0.7); }
+  58% { transform: rotate(16deg) translate(0.035em, 0.02em); animation-timing-function: ease-out; }
+  74% { transform: rotate(11deg) translate(0.035em, 0.012em); animation-timing-function: ease-in; }
+  100% { transform: rotate(13deg) translate(0.035em, 0.015em); }
+}
+.fp-sub { font-style: italic; font-size: max(16px, calc(21.5 * var(--u))); line-height: 1.25; color: var(--press-dim); margin-top: calc(30 * var(--u)) !important; padding-top: calc(13 * var(--u)) !important; }
+.fp-nav { display: grid; gap: calc(11 * var(--u)); margin-top: calc(46 * var(--u)); }
+/* One thing to press, and under it the rest of the book's contents. */
+.front .fp-nav button:first-child { display: grid; gap: calc(9 * var(--u)); justify-items: start; margin-bottom: calc(26 * var(--u)); }
+.front .fp-nav button { display: flex; align-items: baseline; gap: calc(10 * var(--u)); }
+.front .fp-nav button + button::after { content: ""; order: 1; flex: 1; border-bottom: 1.6px dotted var(--ink-1); transform: translateY(-0.22em); opacity: 0.75; }
+.fp-nav b { font: 400 max(20px, calc(28 * var(--u)))/1.1 var(--display); }
+.fp-nav span { order: 2; font-size: max(15px, calc(18 * var(--u))); line-height: 1.2; font-style: italic; color: var(--press-dim); }
+.fp-nav button + button b, .fp-list button { background: linear-gradient(var(--wax), var(--wax)) 0 98% / 0 2px no-repeat; transition: background-size 0.25s ease; }
+.fp-nav button + button:hover b, .fp-nav button + button:focus-visible b, .fp-list button:hover, .fp-list button:focus-visible { background-size: 100% 2px; }
+.front .fp-nav button:focus-visible, .front .fp-list button:focus-visible { outline: none; }
+.fp-foot { margin-top: calc(40 * var(--u)) !important; display: flex; flex-wrap: wrap; gap: 6px calc(24 * var(--u)); font-size: max(15px, calc(17 * var(--u))); color: var(--press-dim); }
+.front .fp-foot button:hover, .front .quiet:hover { color: var(--wax); }
+
+/* The one red block of a page: the way on. Printed, not a button: ink with a white line in it, and flecks where it did not take. */
+.front .big {
+  display: inline-block; font: 400 max(21px, calc(29 * var(--u)))/1 var(--display); color: #f7eed8; white-space: nowrap; padding: calc(15 * var(--u)) calc(30 * var(--u)) calc(18 * var(--u));
+  background: var(--fleck, none), var(--wax); box-shadow: var(--block); border-radius: 1.5px;
+  transition: background-color 0.18s ease, opacity 0.3s, transform 0.08s ease;
+}
+.front .big:hover, .front button:hover > .big, .front button:focus-visible > .big { background-color: #b8303a; }
+.front .big:active, .front button:active > .big { background-color: #8a1922; transform: translateY(1px); }
+.front .big:focus-visible, .front button:focus-visible > .big { outline: 1.5px solid var(--wax); outline-offset: 3px; border-radius: 1.5px; }
+.front .big[disabled] { opacity: 0.4; }
+.front .quiet { font-size: max(16.5px, calc(20 * var(--u))); font-style: italic; color: var(--press-dim); white-space: nowrap; }
+.fp-go { display: flex; align-items: center; gap: calc(12 * var(--u)) calc(30 * var(--u)); margin-top: calc(27 * var(--u)) !important; flex-wrap: wrap; }
+
+/* ---- the engravings (vignettes.ts, roadMap.ts) ------------------------------------- */
+.vig { display: block; width: 100%; height: auto; overflow: visible; color: var(--press); }
+.vig path, .map-road path { fill: none; stroke: none; }
+.vig .a, .map-road .a { stroke: currentColor; stroke-width: 0.5; stroke-linecap: round; }
+.vig .b, .map-road .b { stroke: currentColor; stroke-width: 0.8; stroke-linecap: round; stroke-linejoin: round; }
+.vig .c { stroke: currentColor; stroke-width: 1.15; stroke-linecap: round; stroke-linejoin: round; }
+.vig .k { fill: currentColor; }
+.vig .p, .map-road .p { fill: #f2e9d2; }
+.vig .f { fill: var(--cloth); }
+/* The colourist's washes: none until the castle is taken. */
+.vig .w { opacity: 0; transition: opacity 0.3s ease; }
+.won .vig .w { opacity: 0.42; }
+.vig .w.sky { fill: var(--air); }
+.vig .w.stone { fill: #c98a58; }
+.vig .w.land, .map-road .w.land { fill: #8b9a45; }
+.vig .w.water { fill: #568fa8; }
+.vig .w.roof { fill: #a5602a; }
+.vig .w.fire { fill: #ee8a26; }
+.vig .w.snow { fill: #dbe5ee; }
+.won .vig .w.sky { opacity: 0.36; }
+.won .vig .w.fire { opacity: 0.85; }
+.map-road .w.land { opacity: 0.2; stroke: #6f7d32; stroke-width: 2.5; stroke-opacity: 0.55; }
+
+/* While the walls are still going up there is no plate to show: a first drawing of it stands in its place. */
+.fp-proof { position: absolute; left: 71.5%; top: 47%; width: min(44vw, 118vh, 700px); transform: translate(-50%, -50%); opacity: 0; transition: opacity 0.9s ease; pointer-events: none; --cloth: var(--wax); }
+body.unlit .fp-proof { opacity: 0.8; }
+.fp-proof .vig path { vector-effect: non-scaling-stroke; }
+.fp-proof .vig .a { stroke-width: 0.9; }
+.fp-proof .vig .b { stroke-width: 1.3; }
+.fp-proof .vig .c { stroke-width: 2.1; }
+
+/* ---- a siege's order, and its end ------------------------------------------------------ */
+.fp-head { display: flex; align-items: flex-end; justify-content: space-between; gap: calc(18 * var(--u)); }
+.fp-num { font: 400 calc(104 * var(--u))/0.74 var(--display); color: var(--wax); display: flex; align-items: flex-end; gap: 0.2em; white-space: nowrap; }
+.fp-date { font-size: max(27px, calc(42 * var(--u))); line-height: 1; align-items: center; }
+/* The lord's arms, coloured in by hand on the printed page. */
+.fp-num .arms { height: calc(64 * var(--u)); width: auto; mix-blend-mode: multiply; transform: rotate(-2.5deg); }
+.fp-brief .fp-head { margin-bottom: calc(12 * var(--u)); }
+.fp-brief .fp-head .vig { width: calc(206 * var(--u)); flex: none; margin: calc(-6 * var(--u)) calc(-8 * var(--u)) calc(-14 * var(--u)) 0; }
+.fp-sheet h2, .fp-card h2 { font: 400 calc(60 * var(--u))/0.98 var(--display); letter-spacing: -0.008em; text-wrap: balance; }
+.fp-lord { font-style: italic; color: var(--press-dim); font-size: max(16px, calc(20 * var(--u))); line-height: 1.25; }
+.fp-brief .fp-lord { margin-top: calc(6 * var(--u)) !important; }
+.fp-story { margin-top: calc(18 * var(--u)) !important; font-size: max(16px, calc(21.5 * var(--u))); max-width: 31em; text-wrap: pretty; }
+.fp-orders { display: grid; grid-template-columns: max-content 1fr; gap: calc(3 * var(--u)) calc(16 * var(--u)); margin-top: calc(22 * var(--u)) !important; padding: calc(15 * var(--u)) 0 0 !important; align-items: baseline; }
+.fp-orders dt { font-style: italic; color: var(--press-dim); font-size: max(15px, calc(17 * var(--u))); }
+.fp-orders dd { font-size: max(16px, calc(20 * var(--u))); line-height: 1.22; }
+.fp-orders dd.order { font-size: max(19px, calc(27 * var(--u))); line-height: 1.12; }
+/* The three honours: wax where one is earned, a ring where it would go. */
+.fp-seals { display: grid; grid-template-columns: repeat(3, 1fr); gap: calc(14 * var(--u)); margin-top: calc(22 * var(--u)) !important; }
+.fp-seals li { display: grid; justify-items: start; align-content: start; gap: calc(6 * var(--u)); font-size: max(14.5px, calc(16.5 * var(--u))); line-height: 1.16; color: var(--press-dim); text-wrap: balance; }
+.fp-seals li.got { color: var(--press); }
+.fp-seals .seal { width: calc(52 * var(--u)); height: calc(52 * var(--u)); overflow: visible; margin-left: calc(-3 * var(--u)); }
+
+/* How it ended: one word as large as the page will take, the seals, and three figures. */
+.fp-end .fp-head { justify-content: flex-start; align-items: center; gap: calc(16 * var(--u)); }
+.fp-end .fp-num { font-size: calc(46 * var(--u)); line-height: 0.9; align-items: center; gap: 0.34em; }
+.fp-end .fp-num .arms { height: calc(44 * var(--u)); }
+.fp-end .fp-lord { font-size: max(17px, calc(24 * var(--u))); }
+.fp-end h2 { font-size: calc(136 * var(--u)); line-height: 0.82; margin: calc(20 * var(--u)) 0 0 -0.03em; white-space: nowrap; }
+.fp-end h2.mid { font-size: calc(108 * var(--u)); }
+.fp-end h2.long { font-size: calc(62 * var(--u)); line-height: 0.94; }
+.fp-end .is-won h2 { color: var(--wax); }
+.fp-end .fp-story { margin-top: calc(20 * var(--u)) !important; }
+.fp-end .fp-seals .seal { width: calc(74 * var(--u)); height: calc(74 * var(--u)); margin-left: calc(-4 * var(--u)); }
+.fp-seals.stamped li.not { opacity: 0.6; }
+.fp-seals.stamped li.got .art { animation: stamp 0.42s cubic-bezier(0.2, 1.5, 0.4, 1) both; animation-delay: calc(0.5s + var(--k) * 0.34s); }
+.front.back .fp-seals.stamped li.got .art { animation: none; }
+.fp-seals li.fresh span::after { content: "new"; font: 400 max(14px, calc(15 * var(--u)))/1 var(--display); color: var(--wax); margin-left: 0.5em; }
+@keyframes stamp { from { opacity: 0; transform: scale(2.1) rotate(-20deg); } }
+.fp-tally { display: flex; gap: 0; margin-top: calc(22 * var(--u)) !important; padding-top: calc(15 * var(--u)) !important; }
+.fp-tally span { display: grid; gap: calc(3 * var(--u)); align-content: start; padding-right: calc(22 * var(--u)); }
+.fp-tally span + span { padding-left: calc(22 * var(--u)); border-left: 1px solid var(--ink-2); }
+.fp-tally b { font: 400 max(25px, calc(42 * var(--u)))/0.9 var(--fell); }
+.fp-tally i { font-size: max(14.5px, calc(16.5 * var(--u))); line-height: 1.15; color: var(--press-dim); }
+/* Small print: what came off them, and what this battle put in the book of feats. */
+.fp-note { margin-top: calc(10 * var(--u)) !important; font-size: max(14.5px, calc(16.5 * var(--u))); line-height: 1.3; font-style: italic; color: var(--press-dim); max-width: 32em; text-wrap: pretty; }
+.fp-tally + .fp-note { margin-top: calc(16 * var(--u)) !important; }
+.fp-note b { font: 400 1.1em/1.1 var(--display); font-style: normal; color: var(--press); white-space: nowrap; }
+.front .fp-note button { font-style: italic; text-decoration: underline; text-decoration-color: var(--ink-2); text-underline-offset: 3px; }
+.front .fp-note button:hover { color: var(--wax); }
+.fp-tip { font-style: italic; margin-top: calc(15 * var(--u)) !important; max-width: 30em; }
+/* Today's siege: the line to send, and the week behind you. */
+.fp-share { display: flex; align-items: baseline; gap: 18px; margin-top: calc(14 * var(--u)) !important; font-size: max(15px, calc(18 * var(--u))); line-height: 1.3; }
+.fp-share span { user-select: text; -webkit-user-select: text; }
+.front .fp-share button { color: var(--wax); font: 400 max(19px, calc(22 * var(--u)))/1.1 var(--display); border-bottom: 2px solid var(--wax); }
+.fp-week { display: flex; margin-top: calc(24 * var(--u)) !important; }
+.fp-week li { display: grid; justify-items: center; gap: 1px; width: calc(48 * var(--u)); min-width: 36px; padding: 2px 0 3px; border-left: 1px solid var(--ink-2); }
+.fp-week li:last-child { border-right: 1px solid var(--ink-2); }
+.fp-week b { font: 400 max(18px, calc(23 * var(--u)))/1.05 var(--display); }
+.fp-week span { font: italic 400 14px/1 var(--fell); color: var(--press-dim); }
+.fp-week .none b { color: rgba(28, 22, 16, 0.4); }
+.fp-week .today b, .fp-week .today span { color: var(--wax); }
+.fp-end .fp-foot { margin-top: calc(22 * var(--u)) !important; }
+
+/* ---- a duel, a skirmish ------------------------------------------------------------- */
+.fp-sheet h3 { font: italic 400 max(15.5px, calc(18 * var(--u)))/1.2 var(--fell); margin: calc(26 * var(--u)) 0 calc(6 * var(--u)) !important; color: var(--press-dim); }
+.fp-pick { display: flex; flex-wrap: wrap; gap: calc(5 * var(--u)) calc(26 * var(--u)); }
+.front .fp-pick button { font: 400 max(21px, calc(27 * var(--u)))/1.15 var(--display); padding: 0 0 2px; border-bottom: 2px solid transparent; color: var(--press-dim); display: grid; align-content: start; }
+.front .fp-pick button:hover { color: var(--press); }
+.front .fp-pick button[aria-pressed="true"] { color: var(--wax); border-color: var(--wax); }
+.fp-pick small { font: italic 400 max(14px, calc(15 * var(--u)))/1.1 var(--fell); }
+.front .fp-pick.lights button { font-size: max(17px, calc(21 * var(--u))); }
+.fp-blurb { margin-top: calc(9 * var(--u)) !important; font-style: italic; color: var(--press-dim); min-height: 2.84em; max-width: 29em; }
+
+/* ---- the road: a map, with its castles standing along it --------------------------------- */
+.fp-map { position: absolute; inset: 0; box-sizing: border-box; background: var(--grain, none), radial-gradient(120% 100% at 50% 40%, rgba(245, 237, 217, 0.975), rgba(236, 224, 196, 0.99)); display: flex; flex-direction: column; padding: calc(42 * var(--u) + var(--safe-t)) calc(clamp(26px, 4.2vw, 70px) + var(--safe-r)) calc(30 * var(--u) + var(--safe-b)) calc(clamp(26px, 4.2vw, 70px) + var(--safe-l)); transform-origin: 0 50%; animation: turn 0.55s cubic-bezier(0.25, 0.1, 0.25, 1) backwards; }
+.fp-map::after { content: ""; position: absolute; z-index: 2; inset: 0; background: linear-gradient(90deg, rgba(28, 22, 16, 0.1), rgba(28, 22, 16, 0.5)); pointer-events: none; opacity: 0; animation: turn-shade 0.55s ease-out backwards; }
+@keyframes rise { from { opacity: 0; } }
+/* The neat line round the sheet. */
+.fp-map::before { content: ""; position: absolute; inset: calc(12px + var(--safe-t)) calc(12px + var(--safe-r)) calc(12px + var(--safe-b)) calc(12px + var(--safe-l)); border: 2.5px solid var(--press); box-shadow: inset 0 0 0 3px #f2e8d0, inset 0 0 0 4px var(--ink-1); opacity: 0.8; pointer-events: none; }
+.fp-map header { position: relative; display: flex; align-items: baseline; gap: 8px calc(30 * var(--u)); flex-wrap: wrap; }
+.fp-map h2 { font: 400 calc(70 * var(--u))/0.95 var(--display); }
+.fp-map header p { flex: 1 1 260px; max-width: 19em; font-style: italic; color: var(--press-dim); font-size: max(16px, calc(20 * var(--u))); line-height: 1.25; text-wrap: balance; }
+/* The roads, as the tabs of an atlas. */
+.fp-sheets { flex: none; display: flex; gap: 6px calc(24 * var(--u)); margin-left: auto; align-self: center; }
+.front .fp-sheets button { font: 400 max(17px, calc(22 * var(--u)))/1 var(--display); color: var(--press-dim); padding: 6px 2px; border-bottom: 2px solid transparent; }
+.front .fp-sheets button[aria-pressed="true"] { color: var(--press); border-color: var(--wax); }
+.front .fp-sheets button:hover { color: var(--wax); }
+.map-sheet { position: relative; flex: 1; min-height: 0; margin: calc(6 * var(--u)) 0; }
+.map-road svg { display: block; width: 100%; height: 100%; }
+.map-road { --edge: 16px; position: absolute; left: calc(var(--edge) + var(--safe-l)); top: calc(var(--edge) + var(--safe-t)); width: calc(100% - 2 * var(--edge) - var(--safe-l) - var(--safe-r)); height: calc(100% - 2 * var(--edge) - var(--safe-t) - var(--safe-b)); color: var(--press); }
+.map-road .country { opacity: 0.5; }
+.map-road .river { opacity: 0.75; }
+.map-road .bank { stroke: currentColor; stroke-width: 15; }
+.map-road .bed { stroke: #f2e9d2; stroke-width: 13; }
+.map-road .shoal { stroke: currentColor; stroke-width: 7.5; opacity: 0.4; }
+.map-road .deep { stroke: #f2e9d2; stroke-width: 6.6; }
+.map-road .wash { stroke: #568fa8; stroke-width: 13; opacity: 0.4; }
+.map-road .dry { stroke-dasharray: 9 7; }
+.map-road .way { stroke: currentColor; stroke-width: 6.6; stroke-dasharray: 5 5; opacity: 0.75; }
+.map-road .way-in { stroke: #f2e9d2; stroke-width: 4.4; }
+.map-road .trod { stroke-dasharray: none; stroke-width: 7.4; opacity: 1; }
+.map-road .bridge path:first-child { fill: #f2e9d2; }
+.map-road .bridge path:last-child { stroke: currentColor; stroke-width: 1.1; }
+.front .castle { --w: clamp(88px, 11.4vw, 232px); position: absolute; width: calc(var(--w) * 1.16); transform: translate(-50%, calc(var(--w) * -0.61)); display: flex; flex-direction: column; align-items: center; text-align: center; }
+.front .castle.over { flex-direction: column-reverse; transform: translate(-50%, calc(var(--w) * 0.122 - 100%)); }
+.front .castle:focus-visible { outline: none; }
+.stop-art { position: relative; width: var(--w); transition: transform 0.2s ease; }
+.castle:not([disabled]):hover .stop-art { transform: translateY(-3px); }
+.stop-name { font: 400 max(15px, calc(21.5 * var(--u)))/1.05 var(--display); white-space: nowrap; text-decoration: underline 0 transparent; text-underline-offset: 5px; }
+.stop-name i { font-style: normal; color: var(--wax); }
+.castle:not([disabled]):hover .stop-name, .castle:focus-visible .stop-name { text-decoration: underline 2px var(--wax); }
+.stop-seals { display: flex; gap: calc(4 * var(--u)); min-height: calc(26 * var(--u)); padding: calc(5 * var(--u)) 0; }
+.stop-seals .seal { width: calc(25 * var(--u)); height: calc(25 * var(--u)); }
+/* One that is still ahead is printed pale (and not let through: the road goes behind it like any other). */
+.castle.shut .vig { color: #9c9584; }
+.castle.shut .vig .f { opacity: 0.45; }
+.castle.shut .stop-name { opacity: 0.6; }
+/* We are camped before the next one. */
+.castle.here .stop-name { color: var(--wax); }
+.stop-art .camp { position: absolute; left: -15%; bottom: 5%; width: 33%; height: auto; }
+/* A castle taken since you last looked at the map: the colourist gets to it now. */
+.castle.fresh .w { animation: tint 1.4s 0.5s ease-out both; }
+@keyframes tint { from { opacity: 0; } }
+.fp-map footer { position: relative; display: flex; justify-content: space-between; align-items: baseline; gap: 6px 26px; flex-wrap: wrap; }
+.fp-ahead { display: flex; align-items: baseline; gap: 6px 18px; flex-wrap: wrap; font-style: italic; color: var(--press-dim); font-size: max(16px, calc(18 * var(--u))); }
+
+/* ---- the pause: a slip of paper --------------------------------------------------------- */
+.fp-pause { display: grid; place-items: center; background: rgba(28, 22, 14, 0.42); }
+.fp-card { width: min(430px, calc(100vw - 40px)); box-sizing: border-box; max-height: calc(100dvh - 40px); overflow-y: auto; padding: calc(32 * var(--u)) 42px calc(36 * var(--u)); background: var(--grain, none), var(--paper); box-shadow: var(--slip), 0 26px 60px rgba(0, 0, 0, 0.45); animation: rise 0.18s ease backwards; }
+.fp-card h2 { font-size: max(34px, calc(50 * var(--u))); }
+.fp-card .fp-lord { margin-top: calc(6 * var(--u)) !important; }
+.fp-card .fp-story { margin-top: calc(6 * var(--u)) !important; }
+.fp-list { display: grid; gap: calc(12 * var(--u)); margin-top: calc(24 * var(--u)); justify-items: start; }
+.front .fp-list button { font: 400 max(20px, calc(26 * var(--u)))/1.1 var(--display); padding-bottom: 3px; }
+.front .fp-list button:first-child { color: var(--wax); }
+
+/* ---- a phone on its side ------------------------------------------------------------------ */
+@media (max-height: 520px) {
+  .front { line-height: 1.32; }
+  .fp-sheet, #menu .card.glass { width: min(calc(var(--pad-l) + 400px + 90px), 66vw); padding-right: 90px; padding-top: calc(12px + var(--safe-t)); padding-bottom: calc(10px + var(--safe-b)); }
+  .fp-title .fp-sheet { width: min(calc(var(--pad-l) + 420px + 90px), 70vw); }
+  .fp-sub { margin-top: 15px !important; padding-top: 8px !important; }
+  .fp-nav { margin-top: 15px; gap: 5px; }
+  .front .fp-nav button:first-child { display: flex; align-items: center; gap: 16px; margin-bottom: 7px; }
+  .fp-foot { margin-top: 12px !important; }
+  /* (An order shows its three honours without a scroll: the plate says the rest.) */
+  .fp-brief .fp-head { margin-bottom: 6px; }
+  .fp-brief .fp-head .vig, .fp-brief .fp-lord, .fp-week { display: none; }
+  .fp-num { font-size: 40px; }
+  .fp-date { font-size: 24px; }
+  .fp-num .arms { height: 34px; }
+  .fp-sheet h2 { font-size: 34px; }
+  .fp-story { margin-top: 8px !important; }
+  .fp-orders { margin-top: 10px !important; padding-top: 9px !important; }
+  .fp-seals { margin-top: 10px !important; gap: 10px; }
+  .fp-seals .seal { width: 30px; height: 30px; }
+  .fp-seals li { grid-template-columns: 30px 1fr; align-items: center; gap: 7px; font-size: 14px; line-height: 1.12; }
+  .fp-end .fp-num { font-size: 26px; }
+  .fp-end .fp-num .arms { height: 27px; }
+  .fp-end h2, .fp-end h2.mid { font-size: 62px; margin-top: 6px; }
+  .fp-end h2.long { font-size: 38px; }
+  .fp-end .fp-story { margin-top: 7px !important; }
+  .fp-end .fp-seals .seal { width: 34px; height: 34px; }
+  .fp-end .fp-seals li { grid-template-columns: 34px 1fr; }
+  .fp-tally { margin-top: 8px !important; padding-top: 7px !important; }
+  .fp-end .fp-foot { margin-top: 8px !important; }
+  /* (What is said is worth more here than the small print.) */
+  .fp-note:has(~ .fp-tip), .fp-note:has(~ .fp-share) { display: none; }
+  .fp-sheet h3 { margin: 8px 0 2px !important; }
+  .fp-blurb { margin-top: 4px !important; min-height: 0; }
+  .fp-map h2 { font-size: 36px; }
+  .fp-map { padding-top: calc(20px + var(--safe-t)); padding-bottom: calc(19px + var(--safe-b)); }
+  .fp-map::before { inset: calc(7px + var(--safe-t)) calc(7px + var(--safe-r)) calc(7px + var(--safe-b)) calc(7px + var(--safe-l)); border-width: 2px; }
+  .map-road { --edge: 11px; }
+  .stop-seals { min-height: 0; padding: 2px 0; }
+  .fp-card { padding: 18px 28px 20px; width: min(520px, calc(100vw - 40px)); }
+  .fp-list { grid-template-columns: auto auto; justify-content: start; gap: 9px 40px; margin-top: 14px; }
+}
+
+/* ---- a phone held upright: the plate above, the words below it --------------------------- */
+@media (max-width: 640px) and (min-height: 521px) {
+  .fp-sheet, #menu .card.glass {
+    width: 100%; top: auto; max-height: 100%; justify-content: flex-start; padding: calc(74 * var(--u)) calc(24px + var(--safe-r)) calc(20px + var(--safe-b)) var(--pad-l);
+    background: var(--grain, none), linear-gradient(0deg, rgba(243, 234, 212, 0.985) 0%, rgba(243, 234, 212, 0.97) 78%, rgba(243, 234, 212, 0.6) 91%, rgba(243, 234, 212, 0) 100%);
+    -webkit-mask-image: linear-gradient(0deg, #000 calc(100% - 60px), transparent); mask-image: linear-gradient(0deg, #000 calc(100% - 60px), transparent);
+  }
+  .fp-proof { left: 50%; top: 17%; width: 60vw; }
+  .fp-mark { font-size: 23.2vw; }
+  .fp-sub { font-size: min(18px, 4.3vw); margin-top: calc(20 * var(--u)) !important; }
+  .fp-nav { margin-top: calc(22 * var(--u)); gap: calc(9 * var(--u)); }
+  .front .fp-nav button:first-child { justify-items: stretch; margin-bottom: calc(14 * var(--u)); }
+  .fp-nav button:first-child b, .fp-nav button:first-child span { text-align: center; }
+  .front .fp-nav button { gap: 7px; min-height: 28px; }
+  .fp-nav b { font-size: 22px; }
+  .fp-nav .big { padding: 14px 20px 17px; }
+  .fp-nav span { font-size: min(15.5px, 3.95vw); }
+  .fp-foot { margin-top: calc(20 * var(--u)) !important; justify-content: space-between; gap: 6px 14px; font-size: min(15.5px, 4vw); }
+  .fp-num { font-size: calc(76 * var(--u)); }
+  .fp-num .arms { height: calc(52 * var(--u)); }
+  .fp-date { font-size: calc(36 * var(--u)); }
+  .fp-brief .fp-head .vig { width: calc(146 * var(--u)); }
+  .fp-sheet h2 { font-size: min(calc(44 * var(--u)), 11.2vw); }
+  .fp-story { font-size: calc(18.5 * var(--u)); margin-top: calc(12 * var(--u)) !important; line-height: 1.36; }
+  .fp-orders { margin-top: calc(15 * var(--u)) !important; padding-top: calc(12 * var(--u)) !important; }
+  .fp-orders { column-gap: 12px; }
+  .fp-orders dd.order { font-size: calc(20.5 * var(--u)); }
+  .fp-seals { margin-top: calc(16 * var(--u)) !important; gap: 10px; }
+  .fp-seals .seal { width: calc(44 * var(--u)); height: calc(44 * var(--u)); }
+  .fp-end .fp-num { font-size: calc(36 * var(--u)); }
+  .fp-end .fp-num .arms { height: calc(36 * var(--u)); }
+  .fp-end .fp-lord { font-size: calc(20 * var(--u)); }
+  .fp-end h2, .fp-end h2.mid { font-size: min(calc(104 * var(--u)), 18.7vw); margin-top: calc(14 * var(--u)); }
+  .fp-end h2.long { font-size: 10.1vw; }
+  .fp-end .fp-story { margin-top: calc(12 * var(--u)) !important; }
+  .fp-end .fp-seals .seal { width: calc(60 * var(--u)); height: calc(60 * var(--u)); }
+  .fp-tally { margin-top: calc(16 * var(--u)) !important; padding-top: calc(12 * var(--u)) !important; }
+  .fp-tally b { font-size: calc(34 * var(--u)); }
+  .fp-tally span { padding-right: 14px; }
+  .fp-tally span + span { padding-left: 14px; }
+  .fp-go { margin-top: calc(18 * var(--u)) !important; gap: 12px 16px; }
+  .front .fp-go .big { padding: 14px 20px 17px; }
+  .front .quiet { font-size: 17px; }
+  .fp-end .fp-foot { margin-top: calc(10 * var(--u)) !important; }
+  .fp-week { margin-top: calc(14 * var(--u)) !important; }
+  .fp-week li { flex: 1; min-width: 0; }
+  /* The road is a strip up the side of the sheet, as in a rider's book of roads: castle after castle down the page. */
+  .fp-map { overflow-y: auto; display: block; padding: calc(22px + var(--safe-t)) calc(20px + var(--safe-r)) calc(18px + var(--safe-b)) calc(16px + var(--safe-l)); }
+  .fp-map::before { display: none; }
+  .fp-map h2 { font-size: calc(48 * var(--u)); }
+  .fp-map header p { font-size: calc(17 * var(--u)); flex-basis: 100%; max-width: none; }
+  .fp-sheets { width: 100%; margin-left: 0; gap: 6px 0; justify-content: space-between; }
+  .front .fp-sheets button { font-size: clamp(16px, 4.9vw, 21px); }
+  .map-sheet { display: grid; margin: calc(8 * var(--u)) 0 calc(4 * var(--u)); }
+  .map-road { display: none; }
+  .front .castle, .front .castle.over { --w: calc(98 * var(--u)); position: relative; left: auto !important; top: auto !important; transform: none; width: 100%; display: grid; grid-template-columns: var(--w) minmax(0, 1fr); grid-template-areas: "art name" "art seals"; column-gap: 16px; align-items: center; justify-items: start; text-align: left; padding: calc(3 * var(--u)) 0; }
+  .front .castle::before { content: ""; position: absolute; left: calc(var(--w) / 2 - 2.5px); top: calc(50% + var(--w) * 0.27); width: 3px; height: calc(100% - var(--w) * 0.5); border: solid var(--press); border-width: 0 1.2px; }
+  .front .castle:last-child::before { display: none; }
+  .stop-art { grid-area: art; }
+  .stop-name { grid-area: name; font-size: calc(22 * var(--u)); align-self: center; grid-row: 1 / -1; }
+  .castle.won .stop-name, .castle.here .stop-name { grid-row: auto; align-self: end; }
+  .stop-seals { grid-area: seals; min-height: 0; padding: 3px 0 0; align-self: start; }
+  .stop-seals:empty { display: none; }
+  .stop-art .camp { left: -6%; }
+}
+
+/* On a phone the way on is always in reach: it keeps to the bottom of a page longer than the screen. */
+@media (max-height: 520px), (max-width: 640px) {
+  .fp-go { position: sticky; bottom: calc(-1 * (10px + var(--safe-b))); z-index: 1; padding: 8px 0 calc(10px + var(--safe-b)) 1px !important; background: var(--grain, none), linear-gradient(0deg, #f3ead4 78%, rgba(243, 234, 212, 0)); }
+}
+@media (max-height: 520px) {
+  .fp-go { margin-top: 4px !important; flex-wrap: nowrap; width: max-content; padding-right: 24px !important; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .front, .front *, .front *::before, .front *::after, .field, .field *, .field *::before, .field *::after { animation: none !important; transition: none !important; }
+  .fp-map::after { display: none; }
+}

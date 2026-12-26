@@ -261,6 +261,8 @@ export class GameRenderer implements GameRendererApi {
   /** A plate (0) or a map to read (1: the war table). */
   private mapNow = 0;
   private mapTo = 0;
+  /** Paper left bare for the page's words (ink.ts). */
+  private margin: [number, number] = [0, 0];
   private readonly bufSize = new THREE.Vector2();
   private ray = new THREE.Raycaster();
   private ndc = new THREE.Vector2();
@@ -736,9 +738,10 @@ export class GameRenderer implements GameRendererApi {
 
   /**
    * The engraver: turn the picture towards a plate (1) or back to the painting (0) over some seconds (0: at once), with
-   * so much of its colour washed over the paper, the paint flooding in from (or draining to) a point on the screen.
+   * so much of its colour washed over the paper, the paint flooding in from (or draining to) a point on the screen, and
+   * paper left bare for the page's words.
    */
-  setInk(amount: number, seconds = 0, opts: { wash?: number; rule?: number; map?: number; from?: [number, number] } = {}): void {
+  setInk(amount: number, seconds = 0, opts: { wash?: number; rule?: number; map?: number; from?: [number, number]; margin?: [number, number] } = {}): void {
     this.inkTo = Math.max(0, Math.min(1, amount));
     if (opts.wash !== undefined) this.washTo = opts.wash;
     if (opts.rule !== undefined) this.ruleTo = opts.rule;
@@ -747,6 +750,7 @@ export class GameRenderer implements GameRendererApi {
     if (this.inkNow < 0.02) this.mapNow = this.mapTo;
     if (this.mapTo > 0) this.post?.ink.chart.fill();
     if (opts.from) this.post?.ink.u.from.value.set(opts.from[0], opts.from[1]);
+    if (opts.margin) this.margin = opts.margin;
     if (seconds <= 0) {
       this.inkNow = this.inkTo;
       this.washNow = this.washTo;
@@ -761,8 +765,8 @@ export class GameRenderer implements GameRendererApi {
   }
 
   /** How the picture is drawn, or is turning to be drawn: what setInk was last told, so it can be put back. */
-  get inkSet(): { amount: number; wash: number; rule: number; map: number } {
-    return { amount: this.inkTo, wash: this.washTo, rule: this.ruleTo, map: this.mapTo };
+  get inkSet(): { amount: number; wash: number; rule: number; map: number; margin: [number, number] } {
+    return { amount: this.inkTo, wash: this.washTo, rule: this.ruleTo, map: this.mapTo, margin: this.margin };
   }
 
   setCovered(top: number, bottom: number): void {
@@ -798,6 +802,7 @@ export class GameRenderer implements GameRendererApi {
     const ink = this.post?.ink;
     if (ink) {
       ink.u.amount.value = this.inkNow;
+      ink.u.margin.value.set(this.margin[0], this.margin[1]);
       ink.u.wash.value = this.washNow;
       ink.u.rule.value = this.ruleNow;
       ink.chart.u.on.value = this.mapNow;
