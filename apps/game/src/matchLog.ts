@@ -25,6 +25,8 @@ export interface ReplaySetup {
   difficulty?: Difficulty;
   /** The siege it was (its id), for its name and its colours: its rules are in opts. */
   siege?: string;
+  /** Phase 5: it was a gunners' duel. */
+  duel?: boolean;
   /** The team the saver played. */
   team: 0 | 1;
   rulesVersion: number;
@@ -174,7 +176,7 @@ export function readLog(text: string, now: Versions = currentVersions()): ReadRe
 /** A line for the menu: what was played and how long it ran. */
 export function describeLog(log: ReplayFile): string {
   const s = log.setup;
-  const label = s.mode === "siege" ? marchSiege(s.siege ?? "")?.name ?? "A siege" : s.mode === "versus" ? `Versus AI${s.difficulty ? `: ${AI_LEVELS[s.difficulty].name}` : ""}` : s.mode === "guided" ? "Guided match" : "Online match";
+  const label = s.duel ? (s.mode === "online" ? "A duel with a friend" : `A duel${s.difficulty ? `: ${AI_LEVELS[s.difficulty].name}` : ""}`) : s.mode === "siege" ? marchSiege(s.siege ?? "")?.name ?? "A siege" : s.mode === "versus" ? `Versus AI${s.difficulty ? `: ${AI_LEVELS[s.difficulty].name}` : ""}` : s.mode === "guided" ? "Guided match" : "Online match";
   const secs = Math.round(log.final.tick / 60);
   return `${label}, ${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, "0")}`;
 }

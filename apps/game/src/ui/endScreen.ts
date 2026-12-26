@@ -64,6 +64,8 @@ export interface AdviceInput {
   /** Enemy guns you knocked out, and yours they knocked out (null when unknown). */
   gunsSilenced: number | null;
   gunsLost: number | null;
+  /** Phase 5: a gunners' duel: there are only the guns to speak of. */
+  duel?: boolean;
 }
 
 /** A win this fast says the level is too easy. */
@@ -75,6 +77,11 @@ const NEXT: Record<Level, string> = { squire: "the Knight", knight: "the Warlord
 
 /** One line of advice: the first rule that fits, from what the numbers support. */
 export function adviceFor(a: AdviceInput): string {
+  if (a.duel && a.outcome === "lost") {
+    if (a.reason === "time") return "At the bell the floors count first. One great stone on a roof is worth ten shots at a wall.";
+    if (a.gunsLost !== null && a.gunsSilenced !== null && a.gunsLost >= a.gunsSilenced + 2) return `They put your guns out ${a.gunsLost} times, and you theirs ${a.gunsSilenced}. An engine on its side throws nothing for half a minute.`;
+    return "Nothing is mended in a duel. A gun whose tower is down is out for good, and that goes for theirs.";
+  }
   if (a.outcome === "lost") {
     if (a.wavesTheirs >= a.wavesMine + 3 && a.wavesTheirs >= a.wavesMine * 2) return `They sent ${a.wavesTheirs} waves to your ${a.wavesMine}. ${a.purse ? "Put the gold into men first." : "A second barracks doubles yours."}`;
     if (!a.purse && a.goldLeft >= UNSPENT_GOLD) return `You ended with ${a.goldLeft} gold unspent. Spend it in the build menu (B) while the walls stand.`;

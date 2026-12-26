@@ -6,7 +6,14 @@ Paste the block below into a new Claude Code session on evglissin-hue/counter-sh
 
 You are continuing work on Keepfall (working title), a physics-heavy 3D castle duel for the browser (laptops only), made for Evgeny (the owner) and Kat. Read this whole brief before acting; the newest part is first.
 
-## Newest first: engines that throw (December 26)
+## Newest first: the gunners' duel (December 26)
+- 5.6 of `docs/phase-5.md`, built on `claude/keepfall-duel` on top of the engines and shipped as game version 37. What was built, what is left out and what was measured: the Status at the end of that file. Rules 23 (one small thing in every match: a man of the household walled off from his post climbs over the rubble after 25 s without getting nearer, where he used to walk against it for good; no pinned hash moved), match rules 17; NET_VERSION 16, because the lobby now says which kind of match a room is for.
+- **To see it:** the title's third line, or `#duel` in the address (`#duel=...` takes no level: it is the last one played).
+- **Where it is:** `packages/content/src/duel.ts`, `packages/rules/src/duel.ts`, `MatchOptions.gold`, `Gunner.busy` in `packages/ai`; on the page `duel` in `main.ts` (a flag beside the mode, "versus" or "online", not a mode of its own: everything that works for those works for it), `front.ts` (`skirmish(..., duel)`), `online.ts`, `march/rack.ts`, `BEATS.duel`, `Records.duels`.
+- Tools: `tools/march-check.mjs only=duel`; `tools/online-check.mjs` has two pages fight one, a great stone each. AI against AI: `packages/ai/scripts/duels.ts` (`pair=knight:squire seeds=1-4 log=1`).
+- Next: 5.2, the pay road and the hill.
+
+## Before that: engines that throw (December 26)
 - 5.1 of `docs/phase-5.md`, built on `claude/keepfall-engines` from `main` at version 35 and shipped as game version 36 on the owner's standing word (below). What was built and what differs from the spec: the Status at the end of that file. Rules 22, match rules 17, NET_VERSION 15; every pinned hash taken again but the lab's (35a7603f / 054e5eb0), which holds.
 - **To see it:** `#siege=patience` (the trebuchet), `#siege=bucket` (two catapults), `#siege=stones` (an enemy who throws, and stones that are counted), the range (keys 5 and 6). On the page: the road, its third sheet "The lean year"; somebody who has not walked the first two may ride ahead all the same.
 - **Where it is:** `packages/content/src/engines.ts` (every number, and `THROWS`, the table of what each weight and winding throws, measured on the machines: make it again with `throwOnce` when a machine's number changes, a test holds the two together) and `lean.ts`; `packages/sim/src/engines.ts` (the machines: small Rapier worlds of their own that exist only while one throws), `HEAVY` in `castleSim.ts` (what two tonnes do to masonry); `packages/ai/src/engineer.ts`; on the page `render/engines.ts`, `render/engineModel.ts`, `engineSeat.ts`, `ui/swingDial.ts`, the stand-up reach line in `render/mortarAim.ts`.

@@ -26,6 +26,8 @@ export interface MatchSetup {
   delay?: number;
   /** A siege of the march: its id. */
   siege?: string;
+  /** Phase 5: the gunners' duel (rules duelOptions) in place of the full match, against the AI or a friend. */
+  duel?: boolean;
 }
 
 export type ToWorker =

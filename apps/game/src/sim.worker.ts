@@ -8,7 +8,7 @@
 import { boxSize, buildLayout, CASTLE_SHAPE, Earn, UNMANNED, GAME_LAYOUT, KEEP_STOREYS, MID_Z, MIX_NAMES, PLOTS, RANGE_EMPLACEMENTS, RANGE_GUNS, REGISTER, ROUTE_NAMES, shotCost, UPGRADE_KINDS, WEAPON_KINDS, type CastleLayout, type Emplacement } from "@keepfall/content";
 import { marchSiege } from "@keepfall/content";
 import { AiPlayer } from "@keepfall/ai";
-import { GUIDED_OPTIONS, Match, Register, siegeOptions, Team, teamOf, TUTOR_TEAM, type MatchInput, type MatchOptions, type RegisterHost } from "@keepfall/rules";
+import { duelOptions, GUIDED_OPTIONS, Match, Register, siegeOptions, Team, teamOf, TUTOR_TEAM, type MatchInput, type MatchOptions, type RegisterHost } from "@keepfall/rules";
 import { CREW_STRIDE, RULES_VERSION, SandboxSim, type HouseholdRoster, type Rapier } from "@keepfall/sim";
 import { BUTTRESS_FACES, ORGAN_KINDS, StationKind, STRUCTURE } from "@keepfall/content";
 import { Lockstep, netHash } from "./lockstep";
@@ -166,10 +166,11 @@ function build(mode: Mode, seed: number, minions: number, setup: MatchSetup = {}
     ai2 = new AiPlayer(match, Team.Player, "knight", seed + 1);
   } else if (mode === "versus" || mode === "online") {
     // Someone commands the enemy castle now (the AI, or a friend): no fixed build order, no routes in turn.
-    opts = { seed, plan: false, rotate: false };
+    // (Phase 5: or the gunners' duel: the guns, five minutes and nothing else.)
+    opts = setup.duel ? duelOptions(seed) : { seed, plan: false, rotate: false };
     match = new Match(R, layout, opts);
     sim = match.world;
-    if (mode === "versus") ai = new AiPlayer(match, Team.Enemy, setup.difficulty ?? "knight", seed);
+    if (mode === "versus") ai = new AiPlayer(match, Team.Enemy, setup.difficulty ?? "knight", seed, setup.duel ? { plan: [] } : undefined);
     else {
       me = setup.team === 0 ? Team.Enemy : Team.Player;
       net = new Lockstep(match, me, me === Team.Player ? Team.Enemy : Team.Player, setup.delay ?? 8);
@@ -192,6 +193,7 @@ function build(mode: Mode, seed: number, minions: number, setup: MatchSetup = {}
     match.onInput = (tick, team, input) => log.record(tick, team, input);
     logSetup = makeSetup(mode as LoggedMode, opts, me as 0 | 1, NET_VERSION, layout, mode === "versus" ? (setup.difficulty ?? "knight") : undefined);
     if (mode === "siege") logSetup.siege = setup.siege;
+    if (setup.duel) logSetup.duel = true;
   }
   navSent = -1;
   bridgesSent = -1;
@@ -675,7 +677,7 @@ async function handle(msg: ToWorker) {
       case "takeover":
         // The friend has gone: the AI takes their castle from here, and the match goes on alone.
         if (match && net) {
-          ai = new AiPlayer(match, net.them, msg.difficulty, matchSeed);
+          ai = new AiPlayer(match, net.them, msg.difficulty, matchSeed, logSetup?.duel ? { plan: [] } : undefined);
           net = null;
         }
         break;

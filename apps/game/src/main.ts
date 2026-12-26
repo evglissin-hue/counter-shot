@@ -12,6 +12,7 @@ import {
   CASTLE_SHAPE,
   DIFFICULTIES,
   DIST,
+  DUEL,
   ENGINE_SLOT,
   type Difficulty,
   BUILDING_KINDS,
@@ -146,9 +147,10 @@ import { brightnessToSlider, loadPicture, pictureFor, savePicture, sliderToBrigh
 import { Intro, introLines } from "./ui/intro";
 import { WorldLabels } from "./ui/worldLabels";
 import { EYE_KEY, fallShake, holdsClass, landing as fallLanding, structureWords } from "./eye";
+import { numberOf, placeOf } from "./march/rack";
 import "./march/march.css";
 import { dailyDay, dailyId, dailySiege, dayNumber, EVERY_SIEGE, honourHeld, marchSiege, ROADS, SIEGES, type MarchSiege, type SiegeShows } from "@keepfall/content";
-import { siegeOptions } from "@keepfall/rules";
+import { duelOptions, siegeOptions } from "@keepfall/rules";
 import { Field, type GunToken } from "./march/field";
 import { Front, type FrontAct, type TodayPage } from "./march/front";
 import { bestLine, dateWords, dayLine, loadDays, recordDay, saveDays, shareLine, week } from "./march/today";
@@ -330,7 +332,7 @@ byHandBox.addEventListener("change", () => {
 const purseOn = (): boolean => (mode === "versus" || mode === "siege" || mode === "online") && !byHandBox.checked && showsNow().build;
 estate.mayOpen = () => !purseOn();
 /** Does our castle send companies here (some sieges have none)? */
-const sendsMen = (): boolean => !siege || siege.rules.barracks[ME];
+const sendsMen = (): boolean => !duel && (!siege || siege.rules.barracks[ME]);
 const purseInputs = (list: MatchInput[]) => {
   for (const i of list) send({ t: "input", input: i });
 };
@@ -465,7 +467,7 @@ const playing = () => isMatch() && mode !== "watch";
 /** A gun slot's match id, and its reload in ticks. */
 const gid = (i: number) => EMP[i]?.id ?? i;
 const rl = (i: number) => reload[gid(i)] ?? 0;
-const hashMode: Mode | null = location.hash.includes("siege=") ? "siege" : location.hash.includes("guided") ? "guided" : location.hash.includes("versus") ? "versus" : location.hash.includes("practice") || FIXED ? "practice" : null;
+const hashMode: Mode | null = location.hash.includes("siege=") ? "siege" : location.hash.includes("guided") ? "guided" : location.hash.includes("versus") || location.hash.includes("duel") ? "versus" : location.hash.includes("practice") || FIXED ? "practice" : null;
 // #versus=squire (or knight, warlord) picks the difficulty too.
 for (const d of ["squire", "knight", "warlord"] as const) if (location.hash.includes(`versus=${d}`)) difficulty = d;
 /** The match as the worker last reported it (Versus AI only). */
@@ -549,6 +551,8 @@ let reload: number[] = ASHWRIGHT_SLOTS.map(() => 0);
 /** After M5: every emplacement's gun as the worker last reported it: [state (0 up), ticks left] each (protocol's frame `out`). */
 let gunOut: Int16Array = new Int16Array(0);
 /** Is a slot's gun knocked out now? */
+/** Which of your places hold a gun (for the numbers they answer to: march/rack.ts). */
+const armedNow = (): boolean[] => EMP.map((e) => !e.empty);
 const isOut = (i: number) => (gunOut[gid(i) * 2] ?? 0) > 0 && !EMP[i]?.empty;
 let wind = { x: 0, z: 0 };
 let ready = false;
@@ -2909,9 +2913,10 @@ function masonryAtStart() {
   renderer.setGalleries(begun.galleries);
 }
 /** Start (or restart) a mode: the worker builds a fresh world for it. Online, `net` says which castle is yours and the host's seed. */
-function startMode(m: Mode, net?: OnlineStart, replay?: ReplayFile, siegeId?: string) {
+function startMode(m: Mode, net?: OnlineStart, replay?: ReplayFile, siegeId?: string, asDuel = false) {
   const first = mode === null;
   siege = m === "siege" ? marchSiege(siegeId ?? siege?.id ?? SIEGES[0].id) : null;
+  duel = m === "watch" ? replay?.setup.duel === true : m === "online" ? net?.duel === true : m === "versus" && asDuel;
   unlit(true);
   if (mode === "online" && m !== "online") void online.leave();
   endFlow = null;
@@ -2932,7 +2937,7 @@ function startMode(m: Mode, net?: OnlineStart, replay?: ReplayFile, siegeId?: st
   document.body.classList.remove("title-screen");
   document.body.classList.toggle("watching", m === "watch");
   $("end").hidden = true;
-  $("mode-name").textContent = m === "versus" ? `Versus AI: ${AI_LEVELS[difficulty].name}` : m === "guided" ? "Guided match" : m === "online" ? `Against ${friendName}` : m === "watch" && replay ? `Replay: ${describeLog(replay)}` : "Practice range";
+  $("mode-name").textContent = m === "versus" ? `${duel ? "A duel" : "Versus AI"}: ${AI_LEVELS[difficulty].name}` : m === "guided" ? "Guided match" : m === "online" ? `Against ${friendName}` : m === "watch" && replay ? `Replay: ${describeLog(replay)}` : "Practice range";
   $("keep-theirs-name").textContent = m === "online" ? "Their keep" : "Enemy keep";
   const match = m === "versus" || m === "online" || m === "guided" || m === "watch" || m === "siege";
   $("matchbar").hidden = !match;
@@ -2971,8 +2976,8 @@ function startMode(m: Mode, net?: OnlineStart, replay?: ReplayFile, siegeId?: st
   view = m === "watch" ? "overview" : "sight";
   ready = false;
   if (rendererReady) $("loading").hidden = false;
-  const setup: MatchSetup = m === "siege" && siege ? { siege: siege.id } : m === "versus" ? { difficulty } : m === "online" && net ? { team: net.team, delay: net.delay } : {};
-  const seed = m === "online" && net ? net.seed : m === "watch" && replay ? replay.setup.opts.seed : m === "siege" && siege ? dailyDay(siege.id) ?? SEED + siege.n * 10 + ((march[siege.id]?.tries ?? 0) % 5) : m === "show" ? SEED + 100 + (shows++ % 9) : SEED;
+  const setup: MatchSetup = m === "siege" && siege ? { siege: siege.id } : m === "versus" ? { difficulty, ...(duel ? { duel } : {}) } : m === "online" && net ? { team: net.team, delay: net.delay, ...(duel ? { duel } : {}) } : {};
+  const seed = m === "online" && net ? net.seed : m === "watch" && replay ? replay.setup.opts.seed : m === "siege" && siege ? dailyDay(siege.id) ?? SEED + siege.n * 10 + ((march[siege.id]?.tries ?? 0) % 5) : m === "show" ? SEED + 100 + (shows++ % 9) : duel && !FIXED ? SEED + 1000 + Math.floor(Math.random() * 9000) : SEED;
   knockSeed = seed;
   knockShots.fill(0);
   knocks.fill(null);
@@ -2984,7 +2989,7 @@ function startMode(m: Mode, net?: OnlineStart, replay?: ReplayFile, siegeId?: st
     send({ t: "reset", gen, mode: m, seed, minions: MINIONS, setup, replay });
   }
   // M3: a match starts with its emplacements as built (empty slots empty); your guns are your castle's eight.
-  const built = siege ? siegeOptions(siege.rules, seed, layout) : m === "watch" && replay ? replay.setup.opts : null;
+  const built = siege ? siegeOptions(siege.rules, seed, layout) : m === "watch" && replay ? replay.setup.opts : duel ? duelOptions(seed) : null;
   // (The range is as it is. A match says which of its places are empty as soon as it runs.)
   (m === "practice" ? RANGE_EMPLACEMENTS : MATCH_EMPLACEMENTS).forEach((e, i) => Object.assign(ALL_EMP[i], e, { upgrade: undefined, empty: m === "practice" ? e.empty : undefined }, built?.emplacements?.[i] ?? {}));
   begun = { ruin: built?.ruin ?? [], galleries: built?.galleries ?? [false, false] };
@@ -2995,7 +3000,7 @@ function startMode(m: Mode, net?: OnlineStart, replay?: ReplayFile, siegeId?: st
   smokes.reset();
   bloods.reset();
   sallies.reset();
-  purse.reset(!siege || siege.rules.barracks[ME] ? "men" : "guns");
+  purse.reset(!duel && (!siege || siege.rules.barracks[ME]) ? "men" : "guns");
   purseTick = -1;
   EMP = match ? ALL_EMP.slice(BASE, BASE + SLOTS) : ALL_EMP.slice(0, RANGE_GUNS);
   if (siege) current = siege.ride;
@@ -3221,6 +3226,7 @@ const online = new Online(
     panel: $("online"),
     status: $("online-status"),
     list: $("online-list"),
+    duelBtn: $<HTMLButtonElement>("online-duel"),
     hostBtn: $<HTMLButtonElement>("online-host"),
     wait: $("online-wait"),
     code: $("online-code"),
@@ -3617,6 +3623,9 @@ function onMatch(info: MatchInfo) {
     clearTimeout(endTimer);
     if (r.reason === "keep" || r.reason === "storm") sound.matchEnd(r.winner === ME);
     // Against the AI a blow's last moment is shown before the end screen (S4); a surrender, the clock or a draw has no blow to show.
+    // The bell of a duel: three strokes.
+    if (duel && r.reason === "time") for (let k = 0; k < 3; k++) sound.bell(147, 0.55, k * 1.3);
+    if (duel && r.winner !== -1 && r.reason !== "surrender") voice.say(r.winner === ME ? (r.reason === "time" ? "That is the bell, and ours is still the better castle." : "Down it comes! That is the match, captain.") : r.reason === "time" ? "The bell. Theirs by a nose." : "That was our banner, captain. Well. It was old.", { prio: 3, tone: r.winner === ME ? "good" : "bad", key: "won", ms: 5200 });
     if (r.winner === ME && siege) voice.say(siege.rules.goal.kind === "hold" ? "That is the bell. They are going home." : r.reason === "storm" ? "The yard is ours!" : r.reason === "keep" ? "Down it comes!" : "That is that. Well shot, captain.", { prio: 3, tone: "good", key: "won", ms: 5200 });
     if ((mode === "versus" || mode === "guided" || mode === "siege") && r.winner !== -1 && (r.reason === "keep" || r.reason === "storm")) {
       endFlow = { tick: r.tick, at: clock(), clip: null };
@@ -3627,6 +3636,12 @@ function onMatch(info: MatchInfo) {
 
 /** Notes, the log and sounds for what changed since the last report. */
 function momentsOf(prev: MatchInfo, info: MatchInfo) {
+  // A duel's clock: a stroke of the bell with a minute to go, and the last ten seconds counted.
+  if (duel && !info.result) {
+    const was = bellIn(prev.tick), now = bellIn(info.tick);
+    if (was > 60 && now <= 60) sound.bell(196, 0.4);
+    else if (now <= 10 && Math.ceil(now) < Math.ceil(was)) sound.bell(523, 0.1);
+  }
   // Ladders up against a wall.
   if (info.ladders[ME] > prev.ladders[ME]) {
     showNote("Enemy ladder on your wall", 4500, "bad");
@@ -3886,6 +3901,11 @@ function endLine(r: NonNullable<MatchInfo["result"]>): { short: string; long: st
     return { short: "A draw", long: why };
   }
   const won = r.winner === ME;
+  if (r.reason === "time" && duel) {
+    const [a, b] = [keepsShown[ME], keepsShown[FOE]], floors = (n: number) => `${inWords(n)} ${n === 1 ? "floor" : "floors"}`;
+    const how = a !== b ? `your banner had ${floors(a)} under it, theirs ${inWords(b)}` : won ? "floor for floor, and theirs had lost more of its stone" : "floor for floor, and yours had lost more of its stone";
+    return { short: won ? "The bell: your castle is the better one" : "The bell: theirs is the better castle", long: `The bell went at ${clockText(DUEL.seconds * 60)}: ${how}.` };
+  }
   if (r.reason === "time") return won ? { short: "Time: you held out better", long: "Time was called at 25:00: your keep stood taller (or less battered) than theirs." } : { short: "Time: they held out better", long: "Time was called at 25:00: their keep stood taller (or less battered) than yours." };
   if (r.reason === "goal") return { short: "The order is carried out", long: siege?.won ?? "The order is carried out." };
   if (r.reason === "surrender") return won ? { short: "The enemy surrendered", long: mode === "online" ? `${friendName} surrendered.` : "The enemy surrendered." } : { short: "You surrendered", long: "You gave up the match." };
@@ -3930,7 +3950,7 @@ function showEnd() {
   endEl.classList.remove("won", "lost", "draw");
   endEl.classList.add(outcome);
   if (endOnce.take(`${gen}:${r.tick}`)) {
-    const out = recordResult(loadRecords(), { mode: mode ?? "", level: matchLevel, outcome, ticks: r.tick });
+    const out = recordResult(loadRecords(), { mode: mode ?? "", level: matchLevel, duel, outcome, ticks: r.tick });
     saveRecords(out.records);
     endNews = out.news;
     for (const d of ["end-details", "end-log-box"]) $<HTMLDetailsElement>(d).open = false;
@@ -3938,7 +3958,7 @@ function showEnd() {
   renderNews($("end-news"), endNews);
   const themName = mode === "online" ? friendName : "Enemy";
   renderTiles($("end-tiles"), tiles({ masonry: mas, fallen: info.fallen, shots: info.shots, stats: st }, ME, FOE), themName);
-  $("end-tip").textContent = adviceFor({ outcome, reason: r.reason, mode: mode ?? "", level: matchLevel, ticks: r.tick, wavesMine: info.waves[ME], wavesTheirs: info.waves[FOE], goldLeft: info.gold[ME], purse: purseOn(), gunsSilenced: st ? st[ME].gunsSilenced : null, gunsLost: st ? st[ME].gunsLost : null });
+  $("end-tip").textContent = adviceFor({ outcome, reason: r.reason, mode: mode ?? "", level: matchLevel, ticks: r.tick, wavesMine: info.waves[ME], wavesTheirs: info.waves[FOE], goldLeft: info.gold[ME], purse: purseOn(), duel, gunsSilenced: st ? st[ME].gunsSilenced : null, gunsLost: st ? st[ME].gunsLost : null });
   const trickCount = (t: number[]) => t.reduce((s, n) => s + (n ?? 0), 0);
   const rows: TableRow[] = [
     ["Masonry lost", mas ? mas[a] : "", mas ? mas[b] : ""],
@@ -4676,7 +4696,7 @@ function startFilm(saving: boolean, scale = 1): boolean {
   const r = matchInfo?.result ?? null;
   const hex = (c: number) => `#${c.toString(16).padStart(6, "0")}`;
   const card = titleCard({
-    place: siege ? siege.name : mode === "online" ? "Against a friend" : mode === "versus" ? "A skirmish" : "The range",
+    place: siege ? siege.name : duel ? "A duel" : mode === "online" ? "Against a friend" : mode === "versus" ? "A skirmish" : "The range",
     siege: !!siege,
     me: { name: siege ? "Our guns" : "You", team: ME, cloth: hex(CLOTH[ME]) },
     foe: { name: foeName(), team: FOE, cloth: hex(CLOTH[FOE]) },
@@ -4843,7 +4863,7 @@ function showPhotoLook(look: PhotoLook) {
 function plateWords(): { name: string; line: string } {
   const s = siege ?? dressed, day = dayText(new Date());
   const foe = s ? (dailyDay(s.id) === null ? s.lord.name.replace(/^The /, "the ") : "") : mode === "versus" ? `the ${AI_LEVELS[matchLevel].name}` : "";
-  const name = s ? s.name : mode === "practice" ? "The range" : mode === "online" ? "Against a friend" : "A skirmish";
+  const name = s ? s.name : mode === "practice" ? "The range" : duel ? "A duel" : mode === "online" ? "Against a friend" : "A skirmish";
   return { name, line: foe ? `Against ${foe}, ${day}` : day };
 }
 
@@ -5134,7 +5154,10 @@ function frame(wall: number) {
   }
   const wheelKeys = estate.keys(p, isMatch());
   steward.tick(now);
-  if (!wheelKeys && p.weapon >= 0) select(p.weapon);
+  if (!wheelKeys && p.weapon >= 0) {
+    const at = placeOf(p.weapon + 1, armedNow(), showsNow().build);
+    if (at >= 0) select(at);
+  }
   if (p.next) step(1);
   if (p.prev) step(-1);
   if (p.overview) toggleOverview();
@@ -5323,13 +5346,19 @@ const marchStore = browserStore();
 let march = loadMarch(marchStore);
 /** The siege being fought (or looked at before it), null in any other match. */
 let siege: MarchSiege | null = null;
+/** Phase 5: this match is a gunners' duel (rules duelOptions), against the AI, a friend, or in a replay. */
+let duel = false;
 /** Worlds shown behind the title so far (each has its own seed). */
 let shows = 0;
 /** The light a skirmish is fought in: a mood, or "day" (it turns as the match runs). */
 let light = "day";
 const ALL_SHOWS: SiegeShows = { rack: true, army: true, build: true, powder: true, volley: true, eye: true, works: true, rounds: true };
 const RANGE_SHOWS: SiegeShows = { rack: true, army: false, build: false, powder: false, volley: true, eye: true, works: false, rounds: true };
-const showsNow = (): SiegeShows => (siege ? siege.shows : mode === "practice" ? RANGE_SHOWS : ALL_SHOWS);
+/** (No mason's eye: a duel is judged by eye.) */
+const DUEL_SHOWS: SiegeShows = { rack: true, army: false, build: false, powder: false, volley: false, eye: false, works: false, rounds: false };
+const showsNow = (): SiegeShows => (siege ? siege.shows : duel ? DUEL_SHOWS : mode === "practice" ? RANGE_SHOWS : ALL_SHOWS);
+/** A duel's bell: seconds until it goes. */
+const bellIn = (tick: number): number => Math.max(0, DUEL.seconds - tick / 60);
 /** A phone or a tablet: aim by dragging, fire with the button. */
 const touch = location.hash.includes("touch") || (matchMedia("(pointer: coarse)").matches && !matchMedia("(any-pointer: fine)").matches);
 document.body.classList.toggle("touch", touch);
@@ -5351,7 +5380,7 @@ const sallies = new SallyWatch();
 const hints = new Hints(marchStore);
 hints.on = keyHintsBox.checked;
 const front = new Front($("app"), (a) => {
-  if (a.do !== "field" && a.do !== "fight" && a.do !== "practice") sound.ui(["title", "road", "siege", "next", "skirmish", "today"].includes(a.do) ? "page" : "click");
+  if (a.do !== "field" && a.do !== "fight" && a.do !== "practice") sound.ui(["title", "road", "siege", "next", "skirmish", "duel", "today"].includes(a.do) ? "page" : "click");
   onFront(a);
 });
 $("charge").remove();
@@ -5535,7 +5564,7 @@ function takeField(at = false) {
   view = mode === "watch" ? "overview" : "sight";
   tookAt = actedAt = clock();
   voice.clear();
-  beats.start(siege?.id ?? (mode === "versus" ? difficulty : mode === "online" ? "friend" : null));
+  beats.start(siege?.id ?? (duel && mode !== "watch" ? "duel" : mode === "versus" ? difficulty : mode === "online" ? "friend" : null));
   if (mode === "practice") voice.say("Every gun we own, and nobody shooting back. Take your time.", { prio: 1 });
   sound.ui("field");
   renderer.setInk(0, at ? 0 : 1.6, { wash: 0, from: [0.62, 0.42] });
@@ -5552,7 +5581,7 @@ function again() {
     lobby();
     return;
   }
-  startMode(mode, undefined, undefined, siege?.id);
+  startMode(mode, undefined, undefined, siege?.id, duel);
   takeField(true);
 }
 
@@ -5603,11 +5632,12 @@ function onFront(a: FrontAct) {
       return leaveField();
     case "resume":
       return $("menu-back").click();
-    case "skirmish": {
-      const rec = loadRecords();
+    case "skirmish":
+    case "duel": {
+      const asDuel = a.do === "duel", rec = loadRecords()[asDuel ? "duels" : "levels"];
       const lines: Record<string, string> = {};
-      for (const d of DIFFICULTIES) lines[d] = recordLine(rec.levels[d]);
-      return front.skirmish(rec.levels.squire.wins > 0 ? difficulty : "squire", lines);
+      for (const d of DIFFICULTIES) lines[d] = recordLine(rec[d]);
+      return front.skirmish(rec.squire.wins > 0 ? difficulty : "squire", lines, asDuel);
     }
     case "fight":
       difficulty = a.level;
@@ -5615,7 +5645,7 @@ function onFront(a: FrontAct) {
       try {
         localStorage.setItem("keepfall.difficulty", difficulty);
       } catch {}
-      startMode("versus");
+      startMode("versus", undefined, undefined, undefined, a.duel);
       return takeField(true);
     case "practice":
       startMode("practice");
@@ -6067,7 +6097,7 @@ function stageFrame(now: number, _dt: number, blocked: boolean) {
     }
     const t = (clock() - tookAt) / 1000;
     if (info && !info.result) {
-      const due = beats.due({ t, idle: (clock() - actedAt) / 1000, shots: info.shots[ME], info, me: ME, foe: FOE, gun: e && !e.empty ? e.weapon : null, view, fall, keepHolds: info.structures?.[FOE * 5]?.holds ?? 1, skipped: skips, hand: !purseOn(), heap: siege?.rules.stones ? { mine: stonesLeft(ENGINE_SLOT), gave: heap.gave, just: heap.just } : undefined });
+      const due = beats.due({ t, idle: (clock() - actedAt) / 1000, shots: info.shots[ME], info, me: ME, foe: FOE, gun: e && !e.empty ? e.weapon : null, view, fall, keepHolds: info.structures?.[FOE * 5]?.holds ?? 1, skipped: skips, hand: !purseOn(), heap: siege?.rules.stones ? { mine: stonesLeft(ENGINE_SLOT), gave: heap.gave, just: heap.just } : undefined, bell: duel ? { left: bellIn(info.tick), mine: keepsShown[ME], theirs: keepsShown[FOE] } : undefined });
       for (const b of due) voice.say(pressWords(b.text, touch), b.o);
     }
     fall = null;
@@ -6092,17 +6122,19 @@ function stageFrame(now: number, _dt: number, blocked: boolean) {
     const s = tabState({ empty: !!g.empty, out, reloadLeft: left, reloadTotal: w ? Math.max(w.reload, left > w.reload ? w.reload + (ROUNDS[g.weapon]?.[0].reload ?? 0) : 0) : 0, dry: !g.empty && !out && left === 0 && !!dryState(box), crew });
     const p = boxPips(box);
     const other = hasRound(i) ? roundNow(i) : null;
-    return { weapon: g.empty ? null : g.weapon, name: roundDef(g.weapon, g.empty ? 0 : other ?? 0)?.name ?? (w ? w.name : ""), load: g.empty ? 0 : s.fill, state: TOKEN_STATE[s.cls], pips: sh.powder && p.total > 0 ? [p.lit, p.total] : null, round: other, blind: isMatch() && i !== current && !!((info?.blind ?? 0) & (1 << gid(i))) };
+    return { n: numberOf(i, armedNow(), sh.build), weapon: g.empty ? null : g.weapon, name: roundDef(g.weapon, g.empty ? 0 : other ?? 0)?.name ?? (w ? w.name : ""), load: g.empty ? 0 : s.fill, state: TOKEN_STATE[s.cls], pips: sh.powder && p.total > 0 ? [p.lit, p.total] : null, round: other, blind: isMatch() && i !== current && !!((info?.blind ?? 0) & (1 << gid(i))) };
   });
   const canVolley = !!r && r.salvoReady === 0 && r.canMark.length > 0;
   const t = (clock() - tookAt) / 1000;
   field.update({
     on: on || (looking && !front.page && !blocked) || (mode !== null && mode !== "show" && mode !== "watch" && !front.page && (estate.wheelOpen || endFlow !== null || !!info?.result) && !!$("end").hidden && !!$("menu").hidden),
     view: looking ? "sight" : view,
-    order: dressed ? dressed.order : mode === "practice" ? "The range" : "",
+    order: dressed ? dressed.order : duel ? "The first banner down has lost" : mode === "practice" ? "The range" : "",
     goal: !st || !goal ? null : goal.kind === "towers" || goal.kind === "guns" ? { kind: "pips", done: st.done, need: st.need } : goal.kind === "hold" ? { kind: "clock", left: Math.max(0, st.need - tick / 60), share: Math.min(1, tick / 60 / st.need) } : goal.kind === "burn" || goal.kind === "kills" ? { kind: "share", done: Math.min(st.done, st.need), need: st.need, of: goal.kind === "burn" ? "fire" : "men", going: goal.kind === "burn" ? fires.burning[FOE] : 0 } : null,
     keeps: keepsOn ? [{ floors: keepsShown[ME], sound: floorShown[ME], name: "Ours" }, { floors: keepsShown[FOE], sound: floorShown[FOE], name: "Theirs" }] : null,
-    clock: clockText(info?.result ? info.result.tick : tick),
+    // (A duel's runs down to the bell.)
+    clock: duel ? clockText(Math.ceil(bellIn(info?.result ? info.result.tick : tick)) * 60) : clockText(info?.result ? info.result.tick : tick),
+    late: duel && bellIn(tick) <= DUEL.last && !info?.result,
     guns: looking ? [] : tokens,
     current,
     rack: sh.rack,
@@ -6172,7 +6204,7 @@ async function start() {
 }
 void start();
 if (hashMode) {
-  startMode(hashMode, undefined, undefined, /siege=(\w+)/.exec(location.hash)?.[1]);
+  startMode(hashMode, undefined, undefined, /siege=(\w+)/.exec(location.hash)?.[1], location.hash.includes("duel"));
   takeField(true);
 } else {
   view = "overview";

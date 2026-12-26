@@ -170,6 +170,8 @@ export interface MatchOptions {
   routes?: [RouteName, RouteName];
   /** 3.3: shots burn powder and powder boys carry it (default); the keep match is about the keep alone and turns it off (every gun fires at its full rate). */
   powder?: boolean;
+  /** Phase 5: gold is earned and spent (default). Without it nobody has any and nothing pays: the gunners' duel. What costs nothing (a gun put back on its mount) goes on. */
+  gold?: boolean;
   /** The march: masonry already down when the match begins (ids, from ruinPieces). */
   ruin?: number[];
   /** 3.7: which castles have the timber gallery along their front wall, and a steady wind (m/s) in place of one that turns (SiegeRules). */
@@ -379,7 +381,8 @@ export class Match {
     this.world = new SandboxSim(R, layout, { seed: opts.seed, minions: 0, emplacements: this.emplacements, army: true, buildings, powder: opts.powder, ruin: opts.ruin, galleries: opts.galleries, breeze: opts.breeze, rain: opts.rain, sound: opts.sound, stones: opts.stones });
     this.galleries = opts.galleries ?? [false, false];
     this.owner = this.emplacements.map(teamOf);
-    this.economy = new Economy(this.world, this.gold, (emp) => this.owner[emp] ?? -1);
+    this.economy = new Economy(this.world, this.gold, (emp) => this.owner[emp] ?? -1, opts.gold === false);
+    if (opts.gold === false) this.gold[0] = this.gold[1] = 0;
     this.estate = new Estate(this.world, this.economy, this.emplacements, (emp) => this.owner[emp] ?? -1);
     this.plan = opts.plan !== false;
     this.rotate = opts.rotate !== false;

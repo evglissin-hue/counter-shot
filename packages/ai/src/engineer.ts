@@ -31,6 +31,8 @@ const AIM_EVERY = 8;
 /** Ticks from its lay to the first stone in the box, and seconds to fill it to the brim. */
 const BEFORE = 20;
 const FILL: Record<EngineKind, number> = { trebuchet: TREBUCHET.fill, catapult: CATAPULT.fill };
+/** Ticks from pulling the pin until the stone has gone (about). */
+const OVER = 150;
 /** It is on its lay within this (rad). */
 const ON_MARK = 0.002;
 /** A knot of so many men within `spread` m is worth a bucket. */
@@ -73,6 +75,11 @@ export class Engineer {
   private readonly stations: Station[] = [];
   /** Stones thrown (for tools). */
   thrown = 0;
+  /** Its hands are at a machine: from the first shove of a lever until the stone has gone. */
+  get at(): boolean {
+    return this.m.tick < this.until || this.stations.some((s) => s.t !== null);
+  }
+  private until = 0;
 
   constructor(
     private m: Match,
@@ -141,6 +148,7 @@ export class Engineer {
       this.send(tick + 1, { kind: "loose", emplacement: e.id, at: TREBUCHET.best + slip });
     }
     this.thrown++;
+    if (e.weapon === "trebuchet") this.until = tick + OVER;
     s.flying = { x: s.t.x, z: s.t.z, tick };
     s.t = null;
   }

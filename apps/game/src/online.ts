@@ -1,7 +1,8 @@
 // Play a friend (M5): the lobby on the start menu, hosting and joining a
 // match, and, during it, the link between this page's worker and the
 // friend's page. The host plays the oxblood castle (team 1), the guest the
-// other (team 0); the host picks the match's seed. Each page's presence in
+// other (team 0); the host picks the match's seed, and whether it is a duel or
+// the full match. Each page's presence in
 // the match room carries its lockstep state with a ping, and the friend's
 // echo of it gives the round trip, from which the input delay is set.
 
@@ -14,6 +15,8 @@ export interface OnlineStart {
   seed: number;
   delay: number;
   friend: string;
+  /** Phase 5: the gunners' duel, not the full match. */
+  duel: boolean;
 }
 
 /** Where the lobby draws itself. */
@@ -21,6 +24,8 @@ export interface OnlineUi {
   panel: HTMLElement;
   status: HTMLElement;
   list: HTMLElement;
+  /** Host a duel; host the full match. */
+  duelBtn: HTMLButtonElement;
   hostBtn: HTMLButtonElement;
   wait: HTMLElement;
   code: HTMLElement;
@@ -33,6 +38,7 @@ interface KfPresence {
   v?: number;
   role?: "host" | "guest";
   seed?: number;
+  duel?: boolean;
   go?: boolean;
   open?: string | null;
   paused?: boolean;
@@ -50,6 +56,7 @@ export class Online {
   private role: "host" | "guest" | null = null;
   private code = "";
   private seed = 0;
+  private duel = false;
   /** The friend in the match room (their peer label), their name, and the last lockstep state of theirs passed on. */
   private friendPeer: string | null = null;
   private friendName = "";
@@ -78,10 +85,11 @@ export class Online {
     private start: (s: OnlineStart) => void,
     private note: (text: string, ms: number) => void,
   ) {
-    ui.hostBtn.addEventListener("click", () => {
-      ui.hostBtn.blur();
-      void this.host();
-    });
+    for (const [b, duel] of [[ui.duelBtn, true], [ui.hostBtn, false]] as const)
+      b.addEventListener("click", () => {
+        b.blur();
+        void this.host(duel);
+      });
     ui.cancel.addEventListener("click", () => {
       ui.cancel.blur();
       void this.leave();
@@ -107,7 +115,7 @@ export class Online {
       this.lobby = await this.opening;
       if (!this.lobby) {
         this.ui.status.textContent = "Playing a friend needs this game opened from its claude.ai link while signed in (both of you). Share the link with your friend from the artifact's Share menu.";
-        this.ui.hostBtn.disabled = true;
+        this.ui.duelBtn.disabled = this.ui.hostBtn.disabled = true;
         return;
       }
       this.lobby.lobby.presence({ kf: { v: NET_VERSION, open: null } });
@@ -122,7 +130,7 @@ export class Online {
     if (!this.lobby) return;
     ui.wait.hidden = !(this.role === "host" && !this.playing);
     ui.code.textContent = this.code;
-    ui.hostBtn.hidden = this.role !== null;
+    ui.duelBtn.hidden = ui.hostBtn.hidden = this.role !== null;
     const open = this.lobby.lobby
       .others()
       .map((f) => ({ f, kf: (f.presence.kf ?? {}) as KfPresence }))
@@ -132,7 +140,7 @@ export class Online {
       const li = document.createElement("li");
       const label = document.createElement("span");
       const who = (f.by && this.names[f.by]) || "Someone";
-      label.textContent = kf.v === NET_VERSION ? `${who} is waiting for a match (${kf.open})` : `${who} is on another version of the game: reload both pages`;
+      label.textContent = kf.v === NET_VERSION ? `${who} is waiting for a ${kf.duel === true ? "duel" : "full match"} (${kf.open})` : `${who} is on another version of the game: reload both pages`;
       const b = document.createElement("button");
       b.textContent = "Join";
       b.className = "primary";
@@ -166,9 +174,10 @@ export class Online {
   }
 
   /** Host a match: a room with a code, shown in the lobby until a friend joins. */
-  private async host() {
+  private async host(duel: boolean) {
     if (!this.lobby || this.role) return;
     this.role = "host";
+    this.duel = duel;
     this.code = matchCode();
     this.seed = Math.floor(Math.random() * 1e9);
     this.render();
@@ -180,8 +189,8 @@ export class Online {
       return;
     }
     this.room = room;
-    room.presence({ kf: { v: NET_VERSION, role: "host", seed: this.seed } });
-    this.lobby.lobby.presence({ kf: { v: NET_VERSION, open: this.code } });
+    room.presence({ kf: { v: NET_VERSION, role: "host", seed: this.seed, duel } });
+    this.lobby.lobby.presence({ kf: { v: NET_VERSION, open: this.code, duel } });
     room.onChange(() => this.onRoom());
   }
 
@@ -220,12 +229,13 @@ export class Online {
       if (this.starting || !f || kf.v !== NET_VERSION) return;
       if (this.role === "host" && kf.role === "guest") {
         this.friendPeer = f.peer;
-        room.presence({ kf: { v: NET_VERSION, role: "host", seed: this.seed, go: true } });
+        room.presence({ kf: { v: NET_VERSION, role: "host", seed: this.seed, duel: this.duel, go: true } });
         this.lobby?.lobby.presence({ kf: { v: NET_VERSION, open: null } });
         void this.begin(1, f);
       } else if (this.role === "guest" && kf.role === "host" && kf.go && typeof kf.seed === "number") {
         this.friendPeer = f.peer;
         this.seed = kf.seed;
+        this.duel = kf.duel === true;
         void this.begin(0, f);
       }
       return;
@@ -268,7 +278,7 @@ export class Online {
     this.starting = false;
     this.playing = true;
     this.goneSaid = false;
-    this.start({ team, seed: this.seed, delay: this.delay, friend: this.friend });
+    this.start({ team, seed: this.seed, delay: this.delay, friend: this.friend, duel: this.duel });
     // Whatever the friend's page has said so far is for this match: take it now.
     this.lastLs = null;
     this.onRoom();
@@ -302,7 +312,7 @@ export class Online {
 
   /** Pausing here stops the match for both (the friend's page waits): say so in presence. */
   setPaused(on: boolean) {
-    this.room?.presence({ kf: { v: NET_VERSION, role: this.role ?? undefined, seed: this.seed, go: this.role === "host" ? true : undefined, paused: on } });
+    this.room?.presence({ kf: { v: NET_VERSION, role: this.role ?? undefined, seed: this.seed, duel: this.duel, go: this.role === "host" ? true : undefined, paused: on } });
   }
 
   /** Is the friend's page paused? */
