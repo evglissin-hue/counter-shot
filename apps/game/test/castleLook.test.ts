@@ -23,9 +23,10 @@ test("the stone sheet joins itself on every side and is neither lighter nor dark
     assert.ok(Math.abs(sum / n / n - 127.5) < 9, `channel ${c} is ${sum / n / n} on the whole`);
     for (let i = 0; i < n; i++) {
       across += step(i * n, i * n + n - 1) + step(i, (n - 1) * n + i);
-      inside += step(i * n + 200, i * n + 201) + step(200 * n + i, 201 * n + i);
+      // (Two steps side by side: the crumbling is drawn in blocks of two.)
+      for (const at of [200, 201]) inside += (step(i * n + at, i * n + at + 1) + step(at * n + i, (at + 1) * n + i)) / 2;
     }
-    assert.ok(across < inside * 2 + n * 2, `channel ${c}: a step of ${across / n} at the seam, ${inside / n} inside`);
+    assert.ok(across < inside * 1.5 + n, `channel ${c}: a step of ${across / n} at the seam, ${inside / n} inside`);
   }
 });
 
