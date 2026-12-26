@@ -2,7 +2,7 @@
 // Node can test it: a cube cut by crooked planes into a handful of lumps that
 // still fit together, and the splinters that lie about where it fell.
 
-export interface RubbleShape {
+interface RubbleShape {
   /** In the block's own box, -1 to 1 each way. */
   pos: number[];
   /** Which way the face looked before it broke. */
@@ -47,7 +47,7 @@ function cube(): Face[] {
 }
 
 /** What of a lump lies on the near side of a plane (n . p <= d), closed again where it was cut. */
-export function cutLump(faces: readonly Face[], normal: V3, d: number): Face[] {
+function cutLump(faces: readonly Face[], normal: V3, d: number): Face[] {
   const n = unit(normal), out: Face[] = [], rim: V3[] = [];
   for (const f of faces) {
     const at: V3[] = [];

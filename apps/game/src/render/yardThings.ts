@@ -6,7 +6,7 @@
 
 import { DIST } from "@keepfall/content";
 
-export type ThingKind = "hay" | "timber" | "barrels" | "trough" | "cart" | "firewood" | "sacks" | "ladder" | "washing" | "crates" | "pikes" | "shot" | "bench";
+type ThingKind = "hay" | "timber" | "barrels" | "trough" | "cart" | "firewood" | "sacks" | "ladder" | "washing" | "crates" | "pikes" | "shot" | "bench";
 
 export interface Thing {
   kind: ThingKind;

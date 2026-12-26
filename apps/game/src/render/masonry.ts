@@ -94,7 +94,7 @@ const SKIN = 0.3;
 const BRICK_HIGH = 0.125, BRICK_LONG = 0.26;
 
 /** What is drawn: blocks where they were laid, the wedges of a round tower, or either of them broken up (rubble.ts). */
-export type MasonryKind = "stone" | "wedge" | "rubble";
+type MasonryKind = "stone" | "wedge" | "rubble";
 
 const yes = (b: N): N => select(b, float(1), float(0));
 
@@ -211,9 +211,10 @@ export function masonry(style: StylePreset, wedge: WedgeSpec, noise: THREE.Textu
   const r = (k: number, more: N = float(0)): N => fract(shade.mul(k).add(more));
   const high: N = hv.mul(2), wide: N = hu.mul(2);
   const y: N = fv.add(hv).div(high);
-  // (What men walk on is paved with slabs, on the dressed courses too.)
-  const laid: N = max(rough, yes(onY).mul(step(1.5, max(high, wide))));
-  const two: N = step(0.36, r(17.31)).mul(step(0.34, high)).mul(laid);
+  // (What men walk on is paved with slabs, on the dressed courses too; and a merlon is two courses of dressed stones.)
+  const tall: N = step(0.7, high).mul(upright);
+  const laid: N = max(rough, max(yes(onY).mul(step(1.5, max(high, wide))), tall));
+  const two: N = max(step(0.36, r(17.31)), tall).mul(step(0.34, high)).mul(laid);
   const split: N = mix(float(0.36), float(0.64), r(43.7));
   const row: N = two.mul(step(split, y));
   const y0: N = row.mul(split), y1: N = mix(float(1), split, two.mul(row.oneMinus()));
@@ -314,7 +315,7 @@ export function masonry(style: StylePreset, wedge: WedgeSpec, noise: THREE.Textu
     const c: N = vec3(base.rgb).toVar();
     // Every stone from its own bed: greyer or more golden, lighter or darker, now and then an iron-brown one.
     const bed: N = mix(vec3(0.92, 0.97, 1.05), vec3(1.08, 1.0, 0.87), r2).mul(mix(float(0.8), float(1.14), r1));
-    c.mulAssign(mix(vec3(1, 1, 1), bed, rough.mul(brick.oneMinus())));
+    c.mulAssign(mix(vec3(1, 1, 1), bed, mix(float(0.45), float(1), rough).mul(brick.oneMinus())));
     c.assign(mix(c, c.mul(vec3(0.78, 0.68, 0.6)), step(0.95, r3).mul(rough)));
     const dab: N = dabs.r.sub(0.5);
     c.mulAssign(dab.mul(mix(float(0.26), float(0.62), rough)).add(1));
@@ -349,6 +350,10 @@ export function masonry(style: StylePreset, wedge: WedgeSpec, noise: THREE.Textu
     const brow: N = until(0.35, 2.3, below.add(n2.mul(3.0)));
     const grey: N = clamp(max(run, brow.mul(0.8)).add(drip.mul(0.62)), 0, 1).mul(step(0.0, below)).mul(topped).mul(aged).mul(room.oneMinus());
     c.assign(mix(c, c.mul(mix(vec3(0.42, 0.42, 0.41), vec3(0.42, 0.4, 0.42), brick)), grey));
+    // The battlements stand out in the weather: streaked grey under their caps, with lichen in pale rounds.
+    const crown: N = step(below, -0.02).mul(step(0.5, home.w)).mul(aged);
+    c.assign(mix(c, c.mul(vec3(0.58, 0.59, 0.58)), crown.mul(outside).mul(smoothstep(-0.04, 0.16, thread.add(n1.mul(0.5)))).mul(0.75)));
+    c.assign(mix(c, mix(vec3(0.44, 0.43, 0.3), vec3(0.5, 0.36, 0.13), step(0.62, lump.g)).mul(dab.mul(0.9).add(1)), crown.mul(smoothstep(0.1, 0.15, lump.b.sub(0.5).add(crumble.mul(0.2)))).mul(0.6)));
     // Damp and green at the foot.
     const foot: N = until(0.1, 2.1, V.add(n1.mul(3.4)).add(thread.mul(1.2))).mul(aged);
     c.assign(mix(c, c.mul(vec3(0.6, 0.62, 0.47)), foot.mul(0.85)));
