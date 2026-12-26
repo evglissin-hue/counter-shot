@@ -129,7 +129,7 @@ export class GroundMarksData {
     if (h > SCORCH_REACH) return 0;
     const lift = 1 - (0.5 * Math.max(0, h)) / SCORCH_REACH, r = Math.max(0.5, radius) * SCORCH_RADIUS_SHARE;
     // Earth is thrown out past the burnt ground, farthest along a handful of streaks.
-    this.splat(TRODDEN, x, z, r * 1.4, 0.95 * lift, 0.2, 0.45);
+    this.splat(TRODDEN, x, z, r * 1.4, 1.5 * lift, 0.2, 0.45);
     const n = 7 + Math.floor(cellHash(Math.round(x * 3), Math.round(z * 3), 5) * 4), turn = cellHash(Math.round(x * 5), Math.round(z * 5), 6) * 6.283;
     for (let k = 0; k < n; k++) {
       const a = turn + ((k + (cellHash(k, n, 7) - 0.5) * 0.8) / n) * 6.283, far = r * (1.6 + 1.1 * cellHash(k, n, 8));

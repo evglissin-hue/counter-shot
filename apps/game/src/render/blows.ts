@@ -149,7 +149,7 @@ export class Blows {
     const T = this.t, B = T.bursts, dice = new Dice(chance), v = VOICES[of], k = r / 4.6, g = ground ?? T.ground(x, z);
     T.blink.spawn(now, x, y + 0.4, z, 0.9 + 0.75 * k, _c.setRGB(1, 0.8, 0.5), 3.4, dice.next(), 0.12);
     B.flash.spawn(now, x, y + 0.5, z, r * 0.62, 0, 0.4, 0);
-    B.fireball.spawn(now, x, y + 0.5, z, r * 0.3, 0, 0.75, 0);
+    B.fireball.spawn(now, x, y + 0.9, z, r * 0.33, 0, 1, 0);
     B.fire.spawn(now, x, y + 0.3, z, r * 0.36, 0, 0.55, 0);
     B.smoke.spawn(now, x, y + 0.6, z, r * 0.36, 0, 0.7, 0);
     B.column.spawn(now, x, y + 0.8, z, r * 0.31, 0, 1, 0);
@@ -162,7 +162,7 @@ export class Blows {
     _t.setHex(v.stroke).multiplyScalar(of === "earth" ? 1 : 0.6);
     if (tint) _t.multiply(tint);
     const stroke = { kind: v.as, drag: 6.5, fall: v.fall * 0.8, foot: 0.22, colour: _t, wind: 0.25, floor: g - 0.05 };
-    this.fan(now, dice, x, y + 0.2, z, axis, 15, 0.05, 0.8, stroke, r * 2.05, r * 0.55, 1.35);
+    this.fan(now + 0.025, dice, x, y + 0.2, z, axis, 13, 0.08, 0.86, stroke, r * 1.8, r * 0.46, 1.25);
     // A few heavy lumps go up on their own and come down in an arc, shedding earth behind them.
     for (let i = 0; i < 8; i++) {
       const w = this.about(axis, 0.2 + dice.next() * 0.5, ((i + dice.next() * 0.7) / 8) * 6.283), go = (9 + dice.next() * 7) * (0.7 + 0.3 * k);

@@ -101,6 +101,8 @@ export interface BurstConfig {
   pours?: number;
   /** Fire: the share of its life after which the last of it is smoke. */
   burns?: number;
+  /** Dark smoke. Before a bright sky what is half there is hardly there, so it keeps its body and goes by being torn. */
+  dark?: boolean;
   /** Thrown out in a ring round the direction it is given, so many times as fast outwards as onwards (a gun's smoke ring). */
   ring?: number;
 }
@@ -243,7 +245,8 @@ export class Burst {
     const vAge: N = varying(age, `v${cfg.name}Age`);
     // A billow goes by being eaten away as much as by fading; drops and flashes only fade.
     const fades = cfg.additive || cfg.drops ? smoothstep(0.35, 1.0, age) : smoothstep(0.45, 1.0, age);
-    const vAlpha: N = varying(smoothstep(0.0, cfg.fire ? 0.01 : 0.04, age).mul(float(1).sub(fades)).mul(mix(0.72, 1.0, r2)).mul(cfg.opacity).mul(clearFade), `v${cfg.name}A`);
+    const there: N = smoothstep(0.0, cfg.fire ? 0.01 : 0.04, age).mul(float(1).sub(fades)).mul(mix(0.72, 1.0, r2)).mul(cfg.opacity), gone: N = float(1).sub(there);
+    const vAlpha: N = varying((cfg.dark ? float(1).sub(gone.mul(gone)) : there).mul(clearFade), `v${cfg.name}A`);
     const vSeed: N = varying(r1, `v${cfg.name}Seed`);
     const vTurn: N = varying(vec2(cos(ang), sin(ang)), `v${cfg.name}Turn`);
     // Lit from inside by a burst's flash: warm, falling off over about 12 m.

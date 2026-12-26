@@ -91,7 +91,7 @@ export function billowLight(b: Billow, sun: N): N {
 
 /** Fire by its heat (0..1): white hot, yellow, orange, a dull red, and below that nothing that burns. */
 export function fireColour(heat: N): N {
-  const red: N = vec3(0.42, 0.035, 0.006), orange: N = vec3(1.0, 0.2, 0.015), yellow: N = vec3(1.0, 0.56, 0.12), white: N = vec3(1.0, 0.9, 0.62);
+  const red: N = vec3(0.42, 0.035, 0.006), orange: N = vec3(1.0, 0.2, 0.015), yellow: N = vec3(1.0, 0.43, 0.045), white: N = vec3(1.0, 0.84, 0.46);
   const a: N = mix(red, orange, smoothstep(0.18, 0.42, heat));
   const b: N = mix(a, yellow, smoothstep(0.4, 0.66, heat));
   return mix(b, white, smoothstep(0.66, 0.95, heat));
