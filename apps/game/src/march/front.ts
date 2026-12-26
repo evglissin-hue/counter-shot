@@ -9,7 +9,7 @@ import { MOOD_IDS, MOODS } from "../render/moods";
 import { armsHtml } from "./arms";
 import { CAMP, sealArt } from "./art";
 import { capital, inWords, numeral, nextSiege, roadOf, roadOpen, sealsWon, unlocked, walked, type March, type News } from "./progress";
-import { over, roadMap, SHEETS } from "./roadMap";
+import { lay, over, roadMap, SHEETS } from "./roadMap";
 import { vignette } from "./vignettes";
 
 export type Page = "title" | "road" | "brief" | "end" | "skirmish" | "pause" | "gone";
@@ -203,12 +203,12 @@ export class Front {
     this.known = m;
     const next = nextSiege(m);
     const k = sheet !== undefined && ROADS[sheet] ? sheet : roadOf(next);
-    const S = SHEETS[k], road = ROADS[k];
+    const S = SHEETS[k], road = ROADS[k], places = lay(S, road.length).stops;
     const all = walked(m, k), won = road.map((s) => !!m[s.id]?.won);
     const stops = road.map((s, i) => {
       const r = m[s.id], open = unlocked(m, s.id), here = s.id === next && !all;
-      const [x, y] = S.stops[i];
-      const cls = `stop castle${open ? "" : " shut"}${here ? " here" : ""}${won[i] ? " won" : ""}${over(S.stops[i]) ? " over" : ""}${won[i] && seen && !was[s.id]?.won ? " fresh" : ""}`;
+      const [x, y] = places[i];
+      const cls = `stop castle${open ? "" : " shut"}${here ? " here" : ""}${won[i] ? " won" : ""}${over(places[i]) ? " over" : ""}${won[i] && seen && !was[s.id]?.won ? " fresh" : ""}`;
       return `<button class="${cls}" style="left:${x}%;top:${y}%;--cloth:${hex(s.lord.cloth)}" data-do="siege" data-v="${s.id}" title="${s.lord.name}" ${open ? "" : "disabled"} ${here || (all && i === road.length - 1) ? "data-first" : ""}>
         <span class="stop-art">${vignette(s)}${here ? CAMP : ""}</span>
         <span class="stop-name"><i>${numeral(s.n)}</i> ${s.name}</span>

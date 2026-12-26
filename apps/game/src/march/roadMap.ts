@@ -6,20 +6,26 @@
 
 import { Burin, type Pt } from "./engrave";
 
-/** A sheet of the map for each road: what it is called, what is said of it, and where each castle stands along it (percent of the map's width and height). */
+/** A sheet of the map for each road: what it is called, what is said of it, and what country it goes through. Where its castles stand follows from how many there are (lay). */
 interface Sheet {
   name: string;
   /** Before a seal is earned, and once every castle on it is down. */
   begin: string;
   over: string;
-  stops: readonly Pt[];
+  /** Which country it is: another number, other hills. */
   seed: number;
-  /** The river across it from top to bottom (percent), and how many castles stand on the near side of it. */
-  river: readonly Pt[];
-  near: number;
   /** Woods among the hills (0 to 1), and a river with no water in it. */
   woods: number;
   dry: boolean;
+  /** The first castle stands in the upper row. */
+  high: boolean;
+}
+
+/** Where everything lies on a sheet (percent of its width and height): its castles, the river from top to bottom, and how many castles stand on the near side of it. */
+interface Lie {
+  stops: readonly Pt[];
+  river: readonly Pt[];
+  near: number;
 }
 
 export const SHEETS: readonly Sheet[] = [
@@ -27,39 +33,45 @@ export const SHEETS: readonly Sheet[] = [
     name: "The march",
     begin: "Eight lords hold the valley road. We are going to the end of it.",
     over: "Every castle on the road is down. Fight any of them again for the seals you missed.",
-    stops: [[7.5, 77], [19.6, 38], [32, 77], [44, 38], [57, 77], [69, 38], [81, 77], [93, 38]],
     seed: 41,
-    river: [[57, -24], [53, -4], [54.6, 20], [52, 42], [47.4, 60], [45.6, 82], [48, 118]],
-    near: 4,
     woods: 0.55,
     dry: false,
+    high: false,
   },
   {
     name: "The dry year",
     begin: "It has not rained since the Baron fell. Five castles, most of them kindling, and the ground like a skittle alley.",
     over: "Every castle on this road is ash, or damp. Fight any of them again for the seals you missed.",
-    stops: [[10, 45], [29.5, 76], [49, 40], [69, 74], [89, 42]],
     seed: 977,
-    river: [[60, -24], [57.5, -2], [60.5, 28], [57, 56], [60, 82], [56, 118]],
-    near: 3,
     woods: 0.2,
     dry: true,
+    high: true,
   },
   {
     name: "The lean year",
     begin: "There is not a thimble of powder left in the valley, so everybody has gone to look in the barn.",
     over: "Every castle on this road has been knocked down by its own grandmother's engine, or ours. Fight any of them again for the seals you missed.",
-    stops: [[19, 70], [50, 44], [81, 72]],
     seed: 311,
-    river: [[61, -24], [59.5, -2], [66, 30], [63.5, 58], [66.5, 82], [62, 118]],
-    near: 2,
     woods: 0.45,
     dry: false,
+    high: false,
   },
 ];
 
 const r = (v: number) => Math.round(v * 10) / 10;
 const path = (p: readonly Pt[]) => `M${p.map(([x, y]) => `${r(x)} ${r(y)}`).join("L")}`;
+
+/**
+ * A sheet for so many castles (two to nine of them): they stand in two rows, now low, now high, so that no name meets the
+ * next, and the river comes down between the middle two, past the side of each that has no name on it.
+ */
+export function lay(S: Sheet, count: number): Lie {
+  const b = new Burin(S.seed + 2), side = Math.max(7.5, 50 / count + 1), near = Math.ceil(count / 2);
+  const stops = Array.from({ length: count }, (_, k): Pt => [side + ((100 - 2 * side) * k) / (count - 1), (k % 2 === 0) === S.high ? b.r(37.5, 41) : b.r(74.5, 77)]);
+  const [a, c] = [stops[near - 1], stops[near]], x = (u: number) => a[0] + (c[0] - a[0]) * u, down = a[1] < c[1];
+  // (At the top it keeps clear of what is written there, to the left of it and to the right.)
+  return { stops, near, river: [[59, -24], [57, -3], [x(down ? 0.8 : 0.24), 20], [x(down ? 0.66 : 0.12), 41], [x(0.42), 59], [x(down ? 0.12 : 0.7), 80], [x(down ? 0.34 : 0.5), 118]] };
+}
 
 /** A castle in the upper half of the sheet has its name over it, where the road does not go. */
 export const over = (stop: Pt): boolean => stop[1] < 56;
@@ -106,8 +118,8 @@ function hamlet(b: Burin, x: number, y: number, s: number) {
  * `won` and `open`: which of them are taken, and how far the road may be walked.
  */
 export function roadMap(S: Sheet, W: number, H: number, size: number, won: readonly boolean[], open: number): string {
-  const b = new Burin(S.seed), at = ([x, y]: Pt): Pt => [(x / 100) * W, (y / 100) * H];
-  const stops = S.stops.map(at), river = through(S.river.map(at)), way = wayTo(stops, stops.length);
+  const b = new Burin(S.seed), L = lay(S, won.length), at = ([x, y]: Pt): Pt => [(x / 100) * W, (y / 100) * H];
+  const stops = L.stops.map(at), river = through(L.river.map(at)), way = wayTo(stops, stops.length);
   // First the colour: a pool of it about each castle that is ours. (By a hand of its own: the country is the same with it and without.)
   const wash = new Burin(S.seed + 5);
   stops.forEach(([x, y], k) => {
@@ -115,7 +127,7 @@ export function roadMap(S: Sheet, W: number, H: number, size: number, won: reado
   });
 
   // The country keeps clear of the castles and their names, of the river and of the road.
-  const put: Array<[number, number, number, number]> = stops.flatMap(([x, y], k): Array<[number, number, number, number]> => [[x, y - size * 0.28, size * 0.56, size * 0.42], [x, y + size * (over(S.stops[k]) ? -0.86 : 0.27), size * 0.68, size * 0.24]]);
+  const put: Array<[number, number, number, number]> = stops.flatMap(([x, y], k): Array<[number, number, number, number]> => [[x, y - size * 0.28, size * 0.56, size * 0.42], [x, y + size * (over(L.stops[k]) ? -0.86 : 0.27), size * 0.68, size * 0.24]]);
   const near = (line: Pt[], x: number, y: number, rx: number, ry: number) => line.some(([a, c]) => Math.abs(x - a) < rx + 9 && Math.abs(y - ry * 0.4 - c) < ry + 5);
   const want = Math.round((W * H) / 27000);
   for (let k = 0, tries = 0; k < want && tries < 900; tries++) {
@@ -137,7 +149,7 @@ export function roadMap(S: Sheet, W: number, H: number, size: number, won: reado
   const land = b.done();
 
   // The river, and the bridge where the road comes nearest to it.
-  const w = path(river), wet = !S.dry && won.slice(0, S.near).every(Boolean);
+  const w = path(river), wet = !S.dry && won.slice(0, L.near).every(Boolean);
   let bridge = way[0], turn = 0, best = Infinity;
   way.forEach((p, k) => {
     for (const q of river) {

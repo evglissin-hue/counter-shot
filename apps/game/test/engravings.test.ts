@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { dailySiege, EVERY_SIEGE, ROADS } from "@keepfall/content";
 import { Burin } from "../src/march/engrave";
 import { PLATE_H, PLATE_W, vignette } from "../src/march/vignettes";
-import { roadMap, SHEETS, wayTo } from "../src/march/roadMap";
+import { lay, roadMap, SHEETS, wayTo } from "../src/march/roadMap";
 import { sealArt } from "../src/march/art";
 
 /** Where the marks of a drawing begin (the absolute moves in its paths). */
@@ -41,29 +41,35 @@ test("shade is ruled inside the shape it is on", () => {
   }
 });
 
-test("each road has its sheet, with a place for every castle, and the road goes to all of them", () => {
-  assert.equal(SHEETS.length, ROADS.length);
-  SHEETS.forEach((s, k) => {
-    assert.equal(s.stops.length, ROADS[k].length, s.name);
-    const way = wayTo(s.stops, s.stops.length);
-    for (const [x, y] of s.stops) assert.ok(way.some(([a, b]) => Math.abs(a - x) < 1e-6 && Math.abs(b - y) < 1e-6));
-    for (let i = 1; i < way.length; i++) assert.ok(way[i][0] > way[i - 1][0], "it never turns back");
-    assert.ok(s.near > 0 && s.near < s.stops.length);
-  });
+test("each road has its sheet", () => assert.equal(SHEETS.length, ROADS.length));
+
+test("a road has a place for every castle, however many it has, and goes to all of them", () => {
+  for (const S of SHEETS)
+    for (let count = 2; count <= 9; count++) {
+      const { stops, river, near } = lay(S, count), way = wayTo(stops, count);
+      assert.equal(stops.length, count);
+      for (const [x, y] of stops) assert.ok(x > 5 && x < 95 && way.some(([a, b]) => Math.abs(a - x) < 1e-6 && Math.abs(b - y) < 1e-6));
+      for (let i = 1; i < way.length; i++) assert.ok(way[i][0] > way[i - 1][0], "it never turns back");
+      assert.ok(near > 0 && near < count);
+      // Down the middle: past the castles on this side of it, and before those on the other.
+      const across = (y: number) => river.reduce((p, q) => (Math.abs(q[1] - y) < Math.abs(p[1] - y) ? q : p))[0];
+      stops.forEach(([x, y], k) => assert.ok(k < near ? across(y) > x : across(y) < x, `${S.name}, ${count} castles: the river at ${k}`));
+    }
 });
 
 test("the country beside a road is the same whoever holds it, and keeps clear of the castles", () => {
   const country = (m: string) => /<g class="country">(.*?)<\/g>/.exec(m)![1];
-  for (const S of SHEETS)
-    for (const [w, h, size] of [[1300, 640, 164], [776, 262, 92]]) {
-      const none = S.stops.map(() => false), all = S.stops.map(() => true);
-      const bare = roadMap(S, w, h, size, none, 1), ours = roadMap(S, w, h, size, all, S.stops.length);
-      assert.equal(country(bare), country(ours));
-      assert.ok(!bare.includes("w land\" d=\"M") || country(bare).includes("w land"), "no colour before a castle is taken");
-      assert.equal((ours.match(/<g class="washes">(.*?)<\/g>/)![1].match(/z/g) ?? []).length, S.stops.length);
-      for (const [x, y] of starts(country(bare)))
-        for (const [a, b] of S.stops) assert.ok(Math.abs(x - (a / 100) * w) > size * 0.3 || Math.abs(y - (b / 100) * h) > size * 0.2, `${S.name}: ${x} ${y}`);
-    }
+  SHEETS.forEach((S, road) => {
+    for (const count of [ROADS[road].length, 4, 7])
+      for (const [w, h, size] of [[1300, 640, 164], [776, 262, 92]]) {
+        const { stops } = lay(S, count), bare = roadMap(S, w, h, size, stops.map(() => false), 1), ours = roadMap(S, w, h, size, stops.map(() => true), count);
+        assert.equal(country(bare), country(ours));
+        assert.equal(/<g class="washes">(.*?)<\/g>/.exec(bare)![1], "", "no colour before a castle is taken");
+        assert.equal((/<g class="washes">(.*?)<\/g>/.exec(ours)![1].match(/z/g) ?? []).length, count);
+        for (const [x, y] of starts(country(bare)))
+          for (const [a, b] of stops) assert.ok(Math.abs(x - (a / 100) * w) > size * 0.3 || Math.abs(y - (b / 100) * h) > size * 0.2, `${S.name}: ${x} ${y}`);
+      }
+  });
 });
 
 test("a seal says what it is for, earned or not", () => {
