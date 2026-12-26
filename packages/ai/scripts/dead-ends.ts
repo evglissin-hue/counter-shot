@@ -46,8 +46,8 @@
 // Prints one line per flag and a summary; exits 1 if anything was flagged.
 // npx rolldown packages/ai/scripts/dead-ends.ts --format esm --platform node -o node_modules/.scratch/dead-ends.mjs && node node_modules/.scratch/dead-ends.mjs [enemy=knight|idle] [player=knight|idle] [secs=720] [seed=21] [plots=full]
 import RD from "@dimforge/rapier3d-deterministic-compat";
-import { allowedOn, BUILDING_KINDS, keepDoor, postFoot, StationKind, BUILDING_REBUILD, BUILDINGS, buildLayout, CRANE, GAME_LAYOUT, holdMarker, inCourtyard, KEEP_STOREYS, masonYard, MUSTER, ORGAN_KINDS, ORGANS, PLOTS, powderFoot, REPAIR, repairSections, ROUTE_NAMES, sectionOf, stoneBounds, Unit, WEAPON_COST, workSpot, type BuildingKind, type Difficulty, type Stone, tinder } from "@keepfall/content";
-import { Action, breachField, EVENT_STRIDE, EventKind, FLOW_INF, LadderState, LOCAL_INF, MasonTask, MinionState, Order, OrganWait, PlotState, Role, routeField, SeatState, StaticState, type Minion, type Rapier } from "@keepfall/sim";
+import { allowedOn, BUILDING_KINDS, keepDoor, postFoot, StationKind, BUILDING_REBUILD, BUILDINGS, buildLayout, CRANE, ENGINE_SLOT, GAME_LAYOUT, holdMarker, inCourtyard, KEEP_STOREYS, masonYard, MEADOW, MUSTER, ORGAN_KINDS, ORGANS, PLOTS, powderFoot, REPAIR, repairSections, ROUTE_NAMES, sectionOf, SLOTS_PER_CASTLE, stoneBounds, Unit, WEAPON_COST, workSpot, type BuildingKind, type Difficulty, type Stone, tinder } from "@keepfall/content";
+import { Action, breachField, EVENT_STRIDE, EventKind, FLOW_INF, LadderState, LOCAL_INF, LocalFields, MasonTask, MinionState, Order, OrganWait, PlotState, Role, routeField, SeatState, StaticState, type Minion, type Rapier } from "@keepfall/sim";
 import { Match } from "@keepfall/rules";
 import { AiPlayer } from "@keepfall/ai";
 
@@ -203,7 +203,8 @@ function reach(label: string) {
   }
   for (let i = 0; i < m.emplacements.length; i++) {
     const e = m.emplacements[i];
-    if (e.empty && !e.allowed) continue;
+    // (An engine burns no powder: nobody carries any to it.)
+    if ((e.empty && !e.allowed) || i % SLOTS_PER_CASTLE === ENGINE_SLOT) continue;
     const f = powderFoot(e);
     check(castleOf(i), `powder foot of slot ${i} (${e.place ?? e.weapon})`, f.x, f.z);
   }
@@ -212,16 +213,18 @@ function reach(label: string) {
 // 3.6 static: the foot of every post (a gun's powder foot, the bell tower's, the keep's door for the mast, the spotter's tower's
 // courtyard side on each plot that may take one) can be reached on foot from the keep's door, where a replacement walks out.
 function reachDoor(label: string) {
-  const A0 = m.army;
+  const yard = m.army.local;
+  // Phase 5: the engine's post is out on the meadow, and is walked to from where companies form up.
+  const meadow = new LocalFields(m.world.nav, L.castleZ.map((z, c) => z + MUSTER[c].dir * MEADOW.out), MEADOW.halfX, MEADOW.halfZ);
   let looked = 0, bad = 0;
-  const check = (c: number, what: string, x: number, z: number) => {
+  const check = (c: number, what: string, x: number, z: number, afield = false) => {
     looked++;
-    const d = keepDoor(c);
-    const covered = A0.local.covers(c, x, z) && A0.local.covers(c, d.x, d.z);
-    const cost = covered ? A0.local.cost(c, x, z, d.x, d.z) : LOCAL_INF;
+    const d = afield ? MUSTER[c] : keepDoor(c), ways = afield ? meadow : yard;
+    const covered = ways.covers(c, x, z) && ways.covers(c, d.x, d.z);
+    const cost = covered ? ways.cost(c, x, z, d.x, d.z) : LOCAL_INF;
     if (cost >= LOCAL_INF) {
       bad++;
-      flag(0, `${label}: castle ${c}'s ${what} at (${x.toFixed(1)}, ${z.toFixed(1)}) cannot be reached on foot from the keep's door (${covered ? "no way in the local field" : "outside the castle's box"})`);
+      flag(0, `${label}: castle ${c}'s ${what} at (${x.toFixed(1)}, ${z.toFixed(1)}) cannot be reached on foot from ${afield ? "where companies form up" : "the keep's door"} (${covered ? "no way in the local field" : "outside its box"})`);
     }
   };
   for (const c of [0, 1]) {
@@ -229,7 +232,7 @@ function reachDoor(label: string) {
       const e = m.emplacements[i];
       if (castleOf(i) !== c || (e.empty && !e.allowed)) continue;
       const f = postFoot(c, StationKind.Gun, e);
-      check(c, `post of slot ${i} (${e.place ?? e.weapon})`, f.x, f.z);
+      check(c, `post of slot ${i} (${e.place ?? e.weapon})`, f.x, f.z, i % SLOTS_PER_CASTLE === ENGINE_SLOT);
     }
     for (const [kind, name] of [[StationKind.Bell, "bell"], [StationKind.Mast, "mast"]] as const) {
       const f = postFoot(c, kind, null);

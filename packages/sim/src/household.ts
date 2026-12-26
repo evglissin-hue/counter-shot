@@ -80,6 +80,7 @@ import {
   crewPostXZ,
   crewReload,
   crewScatter,
+  ENGINE_SLOT,
   FIRST_KINDS,
   FIRST_ORDER,
   GUN_HITS,
@@ -88,12 +89,14 @@ import {
   isEngine,
   keepDoor,
   keeperPost,
+  MEADOW,
   MUSTER,
   personName,
   PLOTS,
   POWDER,
   postFoot,
   skillLevel,
+  SLOTS_PER_CASTLE,
   StationKind,
   Unit,
   UNIT_DEFS,
@@ -106,7 +109,8 @@ import type { Carriers } from "./carriers";
 import type { CastleSim } from "./castleSim";
 import type { Fire } from "./fire";
 import { EventKind } from "./frame";
-import { LOCAL_INF } from "./local";
+import { LOCAL_INF, LocalFields } from "./local";
+import type { NavGrid } from "./nav";
 import { Cause, MinionState, Role, type Minion, type Minions } from "./minions";
 import { mountFloor, supportOf, type Mounts } from "./mounts";
 import type { Organs } from "./organs";
@@ -213,6 +217,7 @@ export const CREW_STRIDE = 3;
 export interface HouseholdDeps {
   minions: Minions;
   army: Army;
+  nav: NavGrid;
   castle: CastleSim;
   terrain: Terrain;
   mounts: Mounts;
@@ -739,8 +744,8 @@ export class Household {
       this.emit(EventKind.HouseholdUp, team, si, k, person);
       return true;
     }
-    // (Phase 5: an engine's come out by the gate, as the companies do.)
-    const door = st.kind === StationKind.Gun && isEngine(this.emplacements[st.index].weapon) ? MUSTER[team] : keepDoor(team);
+    // (Phase 5: those of an engine on the meadow come up the road to the gate, as the companies do.)
+    const door = this.afield(st) ? MUSTER[team] : keepDoor(team);
     const m = this.spawn(team, door.x, d.terrain.heightAt(door.x, door.z), door.z, team === 0 ? 3.141592653589793 : 0, Action.Walk, si, k);
     seat.minion = m.id;
     seat.state = SeatState.Walking;
@@ -757,14 +762,13 @@ export class Household {
    * Where a walker makes for to reach his post's foot: the foot itself while he can get to it; when the way is cut off
    * (rubble, a ruin, a crater), the nearest point within POWDER.reach of it he can get to, looked at again every SEEK ticks.
    */
-  private retarget(seat: SeatRun, m: Minion, gx: number, gz: number, tick: number) {
+  private retarget(seat: SeatRun, m: Minion, gx: number, gz: number, tick: number, local: LocalFields) {
     if (seat.gx === gx && seat.gz === gz && tick < seat.seek) return;
     seat.gx = gx;
     seat.gz = gz;
     seat.seek = tick + SEEK;
     seat.tx = gx;
     seat.tz = gz;
-    const local = this.deps!.army.local;
     if (local.cost(m.home, gx, gz, m.x, m.z) < LOCAL_INF) return;
     for (let r = 1; r <= POWDER.reach; r++) {
       for (const [ux, uz] of RING) {
@@ -778,9 +782,22 @@ export class Household {
     }
   }
 
-  /** A replacement walks the courtyard to the foot of his post. */
-  private walk(st: StationRun, k: number, tick: number) {
+  /** Phase 5: a post outside the walls: the crew of the engine on the meadow. */
+  private afield(st: StationRun): boolean {
+    return st.kind === StationKind.Gun && st.index % SLOTS_PER_CASTLE === ENGINE_SLOT && isEngine(this.emplacements[st.index].weapon);
+  }
+
+  /** The fields a man walks by to his post: the courtyard's, or the meadow's before the gate (made when it is first wanted). */
+  private ways(st: StationRun): LocalFields {
     const d = this.deps!;
+    if (!this.afield(st)) return d.army.local;
+    return (this.meadow ??= new LocalFields(d.nav, d.castle.layout.castleZ.map((z, c) => z + MUSTER[c].dir * MEADOW.out), MEADOW.halfX, MEADOW.halfZ));
+  }
+  private meadow: LocalFields | null = null;
+
+  /** A replacement walks the courtyard to the foot of his post (or the meadow, to an engine). */
+  private walk(st: StationRun, k: number, tick: number) {
+    const d = this.deps!, local = this.ways(st);
     const seat = st.seats[k];
     const m = d.minions.list[seat.minion];
     if (m.state !== MinionState.Upright) return;
@@ -789,7 +806,7 @@ export class Household {
     const dist = dsqrt(dx * dx + dz * dz);
     let arrived = dist <= ARRIVED;
     if (!arrived) {
-      this.retarget(seat, m, foot.x, foot.z, tick);
+      this.retarget(seat, m, foot.x, foot.z, tick, local);
       const tx = seat.tx - m.x, tz = seat.tz - m.z;
       if (tx * tx + tz * tz <= ARRIVED * ARRIVED) arrived = true;
       else {
@@ -798,7 +815,7 @@ export class Household {
           seat.stuck = 0;
         } else seat.stuck++;
         if (seat.stuck >= POWDER.stuck && dist <= POWDER.reach) arrived = true;
-        else if (d.army.local.steer(m.home, seat.tx, seat.tz, m.x, m.z, this.dir)) d.army.move(m, this.dir[0], this.dir[1], m.speed, NaN, Action.Walk);
+        else if (local.steer(m.home, seat.tx, seat.tz, m.x, m.z, this.dir)) d.army.move(m, this.dir[0], this.dir[1], m.speed, NaN, Action.Walk);
         else {
           // No way from here: look round the goal again soon.
           d.army.move(m, 0, 0, 0, NaN, Action.Stand);

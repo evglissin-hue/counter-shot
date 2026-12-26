@@ -99,6 +99,13 @@ export const HEAP = {
 /** What soft ground takes from an engine's stone that rolls on it, every second (m/s): the great ones sink in. (Without it, one rolled about the meadow for a minute.) */
 export const TURF = 3;
 
+/**
+ * The meadow before a castle's gate, where its trebuchet stands: a man on his way to take a place at the machine comes up the
+ * road to where companies form up and walks from there. Its middle is this far out from the castle's own, and it reaches so
+ * far either way (m).
+ */
+export const MEADOW = { out: 44, halfX: 24, halfZ: 26 } as const;
+
 /** The mass in a trebuchet's box for a charge of 0 to 1. */
 export function boxOf(charge: number): number {
   const [lo, hi] = TREBUCHET.box, c = charge < 0 ? 0 : charge > 1 ? 1 : charge;
