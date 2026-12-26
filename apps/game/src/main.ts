@@ -5552,7 +5552,7 @@ function engrave(seconds: number, amount = 1, from?: [number, number]) {
 }
 /** The words have been set again: the screen was turned, or their type has come. */
 const refit = () => {
-  if (front.page && front.page !== "pause") engrave(0, renderer.inkSet.amount);
+  if (front.page ? front.page !== "pause" : mode === "show" && !$("menu").hidden) engrave(0, renderer.inkSet.amount);
 };
 window.addEventListener("resize", refit);
 void document.fonts?.ready.then(refit);
