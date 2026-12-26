@@ -2,8 +2,9 @@
 // becomes of them. Each is a Giant (giant.ts): fifteen bodies in the match's
 // own world, with nothing behind them but his orders. He comes round his own
 // castle, joins the road, wades the stream beside the bridge, takes the
-// enemy's wall apart and goes through, and then he starts on the keep. What
-// stops him is what is done to his bodies: there is no health to take away.
+// enemy's wall apart and goes through, and from the yard he throws stones at
+// the keep until it comes down. What stops him is what is done to his bodies:
+// there is no health to take away.
 //
 // Deterministic: giants think in the order they came; + - * / and what the
 // engine says, in the engine's own order.
@@ -29,7 +30,7 @@ export const enum GiantNews {
   Up = 4,
   Falls = 5,
   Lies = 6,
-  /** He sets to work on a wall, or on the keep. He is through the wall. */
+  /** He sets to work on a wall. He is through it. He stands before the keep, and starts to throw stones at it. */
   Wall = 7,
   Through = 8,
   Keep = 9,
@@ -63,6 +64,8 @@ export interface Tall {
   /** When he came, and when he fell (-1). */
   came: number;
   fell: number;
+  /** Stones he has thrown at the keep. */
+  pelted: number;
 }
 
 /** Whoever sits on a giant's shoulder (one to a side): which giant that is, or would be; is he up there; where he looks; the throw he has asked for; and for how many ticks yet the giant stands for him. */
@@ -143,7 +146,7 @@ export class Giants {
     const at = on > 0 ? road.way[on - 1] : road.from;
     const g = new Giant(this.R, this.castle.world, this.ground, at.x, at.z, road.from.yaw, this.castle, bit);
     g.walk(road.way.slice(on));
-    const t: Tall = { id: this.next++, team, g, road, phase: GiantPhase.Way, bit, steps: 0, mode: GiantMode.Up, halted: null, came: tick, fell: -1 };
+    const t: Tall = { id: this.next++, team, g, road, phase: GiantPhase.Way, bit, steps: 0, mode: GiantMode.Up, halted: null, came: tick, fell: -1, pelted: 0 };
     this.list.push(t);
     this.sent[team]++;
     this.emit(EventKind.Giant, t.id, GiantNews.Comes, at.x, at.z);
@@ -271,10 +274,22 @@ export class Giants {
     } else if (t.phase === GiantPhase.Yard) {
       const e = R.yard[R.yard.length - 1], dx = e.x - g.middle.x, dz = e.z - g.middle.z;
       if (g.route.length || dx * dx + dz * dz > 4) return;
-      g.breach(R.keep.x, R.keep.z, R.keep.yaw);
       t.phase = GiantPhase.Keep;
       this.emit(EventKind.Giant, t.id, GiantNews.Keep, R.keep.x, R.keep.z);
-    } else if (t.phase === GiantPhase.Keep && !g.job) t.phase = GiantPhase.Done;
+    } else if (t.phase === GiantPhase.Keep) this.pelt(t);
+  }
+
+  /** In the yard: he breaks a stone out of the ground and throws it at the keep's foot, and the next one a little further along, and so on. */
+  private pelt(t: Tall) {
+    const g = t.g, K = t.road.keep, D = GIANT_DUTY;
+    if (g.engaged) return;
+    if (!g.loaded) {
+      if (!g.load()) g.face(K.yaw);
+      return;
+    }
+    const [a, up] = D.marks[t.pelted % D.marks.length], y = this.ground.heightAt(K.x, K.z) + up, x = K.x + a, from = g.leaves(), dx = x - from.x, dz = K.z - from.z, d = dsqrt(dx * dx + dz * dz), T = d / D.pelts;
+    if (g.hurl((dx / d) * D.pelts, (y - from.y) / T + 4.905 * T, (dz / d) * D.pelts)) t.pelted++;
+    else g.face(K.yaw);
   }
 
   /** A ball has met this collider in the step: true if it was a giant's (the ball goes on as he lets it). */
@@ -353,7 +368,7 @@ export class Giants {
     out.push(this.next, this.sent[0], this.sent[1], this.fallen[0], this.fallen[1], this.list.length);
     for (const s of this.seats) out.push(s.t ? s.t.id : -1, s.on ? 1 : 0, s.asked ? 1 : 0, s.asked?.yaw ?? 0, s.asked?.charge ?? 0, s.stands);
     for (const t of this.list) {
-      out.push(t.id, t.team, t.phase, t.bit, t.came, t.fell, t.halted ? t.halted.length : -1);
+      out.push(t.id, t.team, t.phase, t.bit, t.came, t.fell, t.halted ? t.halted.length : -1, t.pelted);
       t.g.hashInto(out);
     }
   }

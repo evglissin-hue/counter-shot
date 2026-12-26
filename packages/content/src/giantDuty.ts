@@ -21,8 +21,12 @@ export const GIANT_DUTY = {
   inside: 12.5,
   /** Men of the other side this near him take to their heels or turn on him (m). */
   near: 9,
-  /** Where before the enemy's keep he sets to work on that: this far from the middle of its front. */
+  /** Where in the enemy's yard he stands to throw stones at the keep: this far aside of its middle, and so far from the castle's. */
   keepAt: 2.6,
+  yard: 8.8,
+  /** What he throws at there, one after the other and round again: how far aside of the middle of the keep's front, and how high (m); and how fast a stone goes on (m/s). */
+  marks: [[-2.4, 5.2], [2.4, 5.2], [0, 4.6], [-3.8, 5.6], [3.8, 5.6], [0, 6]],
+  pelts: 21,
 } as const;
 
 export interface GiantWay {
@@ -32,7 +36,7 @@ export interface GiantWay {
   way: Array<{ x: number; z: number }>;
   /** The spot on the wall's face he takes apart, and the way through it. */
   wall: { x: number; z: number; yaw: number };
-  /** Where he goes when he is through, up the middle of the yard, and the spot on the keep's face he takes apart then. */
+  /** Where he goes when he is through, and the middle of the keep's front, which he throws stones at from there. */
   yard: Array<{ x: number; z: number }>;
   keep: { x: number; z: number; yaw: number };
 }
@@ -71,7 +75,7 @@ export function giantWay(castle: 0 | 1, route: RouteName): GiantWay {
     from: { ...put(-27, -100), yaw },
     way,
     wall: { x: wx, z: wz, yaw },
-    yard: [{ x: wx, z: inz }, { x: kx, z: inz + s * 1.2 }],
-    keep: { x: kx, z: goal + s * (CASTLE_SHAPE.keepZ - CASTLE_SHAPE.keepHalf), yaw },
+    yard: [{ x: wx, z: inz }, { x: kx, z: goal - s * GIANT_DUTY.yard }],
+    keep: { x: 0, z: goal + s * (CASTLE_SHAPE.keepZ - CASTLE_SHAPE.keepHalf), yaw },
   };
 }
