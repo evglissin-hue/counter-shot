@@ -10,6 +10,7 @@
 import * as THREE from "three/webgpu";
 import type { CastleLayout, Stone } from "@keepfall/content";
 import { boxStoneGeometry, wedgeStoneGeometry } from "./geometry";
+import { GreatRiders } from "./greatRiders";
 import { boulderGeometry, boulderPaint, boulderProxy, boulderSize, isLog, logGeometry, logPaint } from "./greatStones";
 import { GroupKind, makeGroupMaterial, makeProxyMaterial } from "./stoneMaterials";
 import { drawnByOrgans } from "./organsLogic";
@@ -26,6 +27,8 @@ import { FACE_LOOSE } from "./wearLogic";
 
 /** Added to a stone's faces where the walls are drawn: the rubble has it, so the wall leaves it out (masonry.ts). */
 const ELSEWHERE = 256;
+/** In `broken`: it has left its place, but in one piece, and is drawn as it was. */
+const WHOLE = 2;
 
 const KINDS: GroupKind[] = ["stone", "wedge", "rock", "log", "wood", "plaster", "roof", "pole", "iron"];
 
@@ -98,6 +101,8 @@ export class StoneSet {
   private dressing: Dressing;
   /** What stands proud of the walls (trims.ts), each on its stone. */
   readonly trims: TrimMesh[];
+  /** What rides on great stones and on logs, drawn as they are. */
+  private readonly great: GreatRiders[];
   /** Everything that rides on a stone: the trimmings, and what else is fixed to the walls (ride). */
   private riders: Riders[] = [];
   /** Masonry that has left its place is drawn there, broken up, and so is what still stands at the edge of a breach; per stone id, whether it is. */
@@ -251,12 +256,18 @@ export class StoneSet {
       this.root.add(t.mesh, t.proxy);
       this.ride(t.riders);
     }
+    this.great = (["rock", "log"] as const).filter((k) => layout.forts.includes(k === "rock" ? "cairn" : "hold")).map((k) => new GreatRiders(layout, k, this.dressing.home));
+    for (const t of this.great) {
+      this.root.add(t.mesh);
+      this.ride(t.riders);
+    }
   }
 
   /** Whether the trimmings throw shadows of their own, and rubble has all its lumps (not on the lightest setting). */
   fineShadows(on: boolean) {
     for (const t of this.trims) t.proxy.visible = on && t.riders.count > 0;
     this.rubble.setFine(on);
+    for (const t of this.great) t.setFine(on);
     if (on === this.fine) return;
     this.fine = on;
     // (Logs have fewer sides there.)
@@ -273,10 +284,15 @@ export class StoneSet {
     return { size: [a[o], a[o + 1], a[o + 2], 0], color: a.subarray(o + 4, o + 8), home: g.home.array.slice(k, k + 4) as Float32Array, open: g.open.array.slice(k, k + 4) as Float32Array };
   }
 
-  /** Masonry that has broken goes over to the rubble; what the masons put back comes home. Whether it is drawn there. */
+  /** Masonry that has broken goes over to the rubble; what the masons put back comes home. Whether it is drawn there. (A great stone or a log falls as it is.) */
   private breakUp(id: number, g: Group, slot: number, loose: boolean): boolean {
     const keep = this.layout.stones[id].part === "keep" ? 1 : 0;
-    if (!loose || (g.kind !== "stone" && g.kind !== "wedge")) {
+    if (loose && g.kind !== "stone" && g.kind !== "wedge") {
+      if (!this.broken[id]) this.keepsOpen += keep;
+      this.broken[id] = WHOLE;
+      return false;
+    }
+    if (!loose) {
       if (this.broken[id]) {
         this.rubble.release(id);
         this.keepsOpen -= keep;
@@ -309,8 +325,10 @@ export class StoneSet {
     geo.setAttribute("iSize", new THREE.InterleavedBufferAttribute(g.stat, 4, 0));
     geo.setAttribute("iColor", new THREE.InterleavedBufferAttribute(g.stat, 4, 4));
     geo.setAttribute("iWear", g.wear);
-    if (g.kind === "stone" || g.kind === "wedge" || g.kind === "rock") geo.setAttribute("iOpen", g.open);
-    if (geo.getAttribute("iOpen") || g.kind === "log") geo.setAttribute("iHome", g.home);
+    if (g.kind === "stone" || g.kind === "wedge" || g.kind === "rock" || g.kind === "log") {
+      geo.setAttribute("iOpen", g.open);
+      geo.setAttribute("iHome", g.home);
+    }
     geo.instanceCount = g.count;
     geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0, -75), 400);
     g.geometries.set(style.name, geo);
@@ -399,6 +417,7 @@ export class StoneSet {
       }
       g.mesh.material = mat;
       if (g.kind === "stone") for (const t of this.trims) t.setStyle(style, mat);
+      for (const t of this.great) if (t.kind === g.kind) t.mesh.material = mat;
     }
     this.rubble.setStyle(style, this.layout.wedge, this.noise);
   }
@@ -429,7 +448,8 @@ export class StoneSet {
       if (s < g.dmin) g.dmin = s;
       if (s > g.dmax) g.dmax = s;
       for (const r of this.riders) r.moved(id, data[o + 1], data[o + 2], data[o + 3], data[o + 4], data[o + 5], data[o + 6], data[o + 7]);
-      if (this.broken[id]) this.rubble.take(id, data[o + 1], data[o + 2], data[o + 3], data[o + 4], data[o + 5], data[o + 6], data[o + 7]);
+      if (this.broken[id] === 1) this.rubble.take(id, data[o + 1], data[o + 2], data[o + 3], data[o + 4], data[o + 5], data[o + 6], data[o + 7]);
+      else if (this.broken[id] === WHOLE && g.kind === "rock") this.rubble.litter(id, data[o + 1], data[o + 2], data[o + 3]);
       if (this.onBody) this.onBody(id, data[o + 1], data[o + 2], data[o + 3]);
     }
   }
@@ -504,7 +524,6 @@ export class StoneSet {
     this.updateBodies(moved, moved.length / 8);
     // (By the wear they have: it may have been put back before them, for a keyframe lays its stones twice.)
     for (const g of this.groups) {
-      if (g.kind !== "stone" && g.kind !== "wedge") continue;
       for (let i = 0; i < g.count; i++) {
         const [faces, soot, crack, dust] = g.wearArray.subarray(i * 4, i * 4 + 4);
         if (faces > 0) this.setWear(g.ids[i], faces % ELSEWHERE, soot, crack, dust);
@@ -678,7 +697,7 @@ export class StoneSet {
       g.proxy.geometry.dispose();
       (g.proxy.material as THREE.Material).dispose();
     }
-    for (const t of this.trims) t.dispose();
+    for (const t of [...this.trims, ...this.great]) t.dispose();
     this.rubble.dispose();
   }
 }

@@ -160,6 +160,12 @@ export function alongSign(nx: number, nz: number): number {
   return nx !== 0 ? -Math.sign(nx) : Math.sign(nz);
 }
 
+/** Which way a wedge of any ring looks, level: straight out of its tower. */
+export function outOf(s: Stone): [number, number] {
+  const [x, y, z, w] = s.q;
+  return [2 * (x * z + w * y), 1 - 2 * (x * x + y * y)];
+}
+
 /** Straight out of the tower a stone belongs to. */
 export function away(s: Stone, cz: number): [number, number] {
   const tx = Math.sign(s.x) * CASTLE_SHAPE.half, tz = cz + Math.sign(s.z - cz) * CASTLE_SHAPE.half;

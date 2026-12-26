@@ -83,8 +83,8 @@ export const POINTED = 2, ROPED = 4;
 /** What a great stone's instance says besides: its colour, and castle, stance and faces in one number. */
 export function boulderPaint(s: Stone): [number, number, number, number] {
   // Grey with a warm or a cold cast, now and then one that is nearly brown.
-  const k = (s.shade * 7.31) % 1, light = 0.8 + 0.34 * ((s.shade * 13.7) % 1), brown = (s.shade * 23.9) % 1 > 0.88 ? 0.86 : 1;
-  const c = [0.29 + 0.03 * k, 0.285 + 0.008 * k, 0.272 - 0.03 * k].map((v, i) => v * light * (i === 0 ? 1 : i === 1 ? 0.5 + brown / 2 : brown));
+  const k = (s.shade * 7.31) % 1, light = 0.72 + 0.5 * ((s.shade * 13.7) % 1), brown = (s.shade * 23.9) % 1 > 0.84 ? 1 : 0;
+  const c = [0.315 + 0.045 * k, 0.305 + 0.012 * k - 0.03 * brown, 0.285 - 0.05 * k - 0.07 * brown].map((v) => v * light);
   const stands = s.part === "merlon" || s.hy > 1.2, looks = s.part === "merlon" ? LOOKS.all : s.shape === "wedge" || s.hx > s.hz ? LOOKS.z : LOOKS.x;
   return [c[0], c[1], c[2], (s.castle === 1 ? 1 : 0) + (stands ? STANDING : 0) + looks];
 }
@@ -141,7 +141,7 @@ export function rock(style: StylePreset, noise: THREE.Texture): THREE.MeshStanda
   const free: N = select(looks.lessThan(0.5), side.z, select(looks.lessThan(1.5), side.x, max(side.x, side.z)));
   // The corners of a face lie well in from the edges, each its own way; the face bellies out between them, and some stones stand proud of the wall and some back.
   const gone: N = min(vec3(chance(31.7), chance(57.3), chance(83.1)).mul(0.15).add(0.05), half.mul(0.42)).add(half.mul(vec3(1, 0, 1)).mul(stands).mul(step(0.5, at.y)).mul(0.2));
-  const proud: N = fract(mine.mul(61.7).add(axis.dot(vec3(0.31, 0.57, 0.83)))).sub(0.55).mul(0.17).mul(free);
+  const proud: N = fract(mine.mul(61.7).add(axis.dot(vec3(0.31, 0.57, 0.83)))).sub(0.55).mul(0.23).mul(free);
   const back: N = chance(11.9).mul(0.085).add(0.015).mul(isCorner);
   const wander: N = vec3(chance(23.3), chance(47.9), chance(71.3)).sub(0.5).mul(isCorner.oneMinus()).mul(half).mul(0.9);
   // It is bigger or smaller than its place by a hand, side by side, and lies a little askew: so the joints between stones wander,
@@ -179,11 +179,12 @@ export function rock(style: StylePreset, noise: THREE.Texture): THREE.MeshStanda
   const tilt: N = seed.sub(0.5).mul(0.9), jag: N = texture(noise, vec2(over.mul(0.62).add(seed.mul(5.7)), seed.mul(3.3))).r.sub(0.5).mul(0.75).add(fine.g.sub(0.5).mul(0.13));
   const s1: N = lengthways.sub(over.mul(tilt)).add(jag), px: N = max(fwidth(s1), 1e-4);
   const s2: N = over.add(lengthways.mul(0.55)).add(seed.sub(0.5).mul(0.5)).add(texture(noise, vec2(lengthways.mul(0.7).add(seed.mul(9.3)), 0.37)).g.sub(0.5).mul(0.6)), px2: N = max(fwidth(s2), 1e-4);
-  const line = (d: N, w: N, width: number): N => until(max(w.mul(0.55), width * 0.55), max(w.mul(1.25), width), abs(d));
+  // (Never thinner than the eye can follow from the guns.)
+  const line = (d: N, w: N, width: number): N => until(max(w.mul(0.75), width * 0.6), max(w.mul(1.5), width), abs(d));
   // (The second runs off to one side of the first.)
   const off: N = smoothstep(0.0, 0.08, s1.mul(sign(seed.sub(0.5))));
-  const crack: N = max(line(s1, px, 0.05), line(s2, px2, 0.034).mul(off).mul(worse.mul(0.5).add(0.5))).mul(split);
-  const lips: N = max(until(0.05, 0.26, abs(s1).add(dabs.a.sub(0.5).mul(0.24))), until(0.03, 0.16, abs(s2).add(dabs.a.sub(0.5).mul(0.2))).mul(off)).mul(split);
+  const crack: N = max(line(s1, px, 0.065), line(s2, px2, 0.045).mul(off).mul(worse.mul(0.5).add(0.5))).mul(split);
+  const lips: N = max(max(until(0.08, 0.42, abs(s1).add(dabs.a.sub(0.5).mul(0.34))), until(0.05, 0.26, abs(s2).add(dabs.a.sub(0.5).mul(0.26))).mul(off)), 0.3).mul(split);
   // Where it was struck and held: a pale dish.
   const hurt: N = min(wear.z, 0.6).mul(yes(onY).oneMinus());
   const hit: N = face.sub(vec2(fract(seed.mul(17.3)), fract(seed.mul(29.9))).sub(0.5).mul(select(onX, size.zy, size.xy)).mul(0.9));
@@ -193,12 +194,15 @@ export function rock(style: StylePreset, noise: THREE.Texture): THREE.MeshStanda
   const has: N = step(0.01, gap.z).mul(yes(select(gap.w.lessThan(0), onX, onX.not().and(onY.not()))));
   const gu: N = face.x.sub(gap.x).add(dabs.a.sub(0.5).mul(0.05)), gv: N = face.y.sub(gap.y), gh: N = abs(gap.w);
   const far: N = positionWorld.sub(cameraPosition).length(), soft: N = far.mul(0.0009).add(0.008);
-  const hole: N = until(soft.negate(), soft, max(abs(gu).sub(gap.z.add(0.015)), abs(gv).sub(gh))).mul(has);
+  const hole: N = until(soft.negate(), soft, max(abs(gu).sub(gap.z), abs(gv).sub(gh))).mul(has);
+  // (Its side first, and the dark behind.)
+  const see: N = qrot(vec4(q.xyz.negate(), q.w), positionWorld.sub(cameraPosition)), into: N = max(abs(select(onX, see.x, see.z)), 0.02);
+  const dark: N = until(-0.03, 0.03, max(abs(gu.add(select(onX, see.z, see.x).div(into).mul(0.3))).sub(gap.z), abs(gv.add(see.y.div(into).mul(0.3))).sub(gh)));
 
   mat.colorNode = Fn(() => {
     const U: N = select(onX, home.y, home.x).add(face.x), V: N = home.z.add(select(onY, float(0), p.y));
     const field: N = texture(noise, vec2(U, V).mul(0.083)), runs: N = texture(noise, vec2(U.mul(0.57), V.mul(0.043)));
-    const n1: N = field.r.sub(0.5), n2: N = field.g.sub(0.5), dab: N = dabs.r.sub(0.5);
+    const n1: N = field.r.sub(0.5), n2: N = field.g.sub(0.5), thread: N = runs.g.sub(0.5), dab: N = dabs.r.sub(0.5);
     const c: N = vec3(base.rgb).toVar();
     // Big soft patches, and the beds of it, tilted as it happened to be set down.
     c.mulAssign(wide.b.sub(0.5).mul(0.7).add(dab.mul(0.62)).add(1));
@@ -216,18 +220,17 @@ export function rock(style: StylePreset, noise: THREE.Texture): THREE.MeshStanda
     c.assign(mix(c, vec3(0.06, 0.055, 0.045), joint.mul(0.72)));
     // Moss: thick on what faces up, up from the foot, and on the side the sun never sees.
     const north: N = clamp(normalWorld.z.negate().mul(0.35).add(normalWorld.x.mul(0.25)), 0, 1);
-    const damp: N = max(smoothstep(0.42, 0.9, normalWorld.y).mul(0.95), max(until(0.2, 2.6, V.add(n1.mul(3.0))).mul(0.8), north.mul(0.5).add(joint.mul(0.25))));
+    const damp: N = max(smoothstep(0.42, 0.9, normalWorld.y).mul(0.95), max(until(0.0, 4.2, V.add(n1.mul(7.0)).add(thread.mul(3.0))).mul(0.85), north.mul(0.5).add(joint.mul(0.25))));
     const moss: N = smoothstep(0.42, 0.62, damp.mul(0.72).add(fine.r.sub(0.5).mul(0.75)).add(n2.mul(0.5)).add(0.02));
     c.assign(mix(c, mix(vec3(0.075, 0.098, 0.03), vec3(0.2, 0.225, 0.07), dabs.r.mul(0.6).add(fine.g.mul(0.4))), moss.mul(0.9)));
-    // Bared by its neighbour's going: clean stone nobody has seen since it was laid.
     // Struck, and split: raw stone about it, black in it.
     const raw: N = vec3(0.5, 0.475, 0.43).mul(dab.mul(1.1).add(1));
-    c.assign(mix(c, raw, max(scar.mul(0.85), lips.mul(0.8))));
+    c.assign(mix(c, raw, max(scar.mul(0.85), lips.mul(0.85))));
     c.assign(mix(c, vec3(0.012, 0.011, 0.01), crack.mul(0.95)));
     c.assign(sootOver(c, wear.y, fine.g.mul(0.6).add(fine.r.mul(0.4)), dabs.r));
     c.assign(dustOver(c, wear.w, dabs.r));
     c.mulAssign(mix(WEATHER.stone[0], WEATHER.stone[1], bit(floor(base.w.add(0.5)), 1)));
-    c.assign(mix(c, vec3(0.014, 0.013, 0.014), hole.mul(0.97)));
+    c.assign(mix(c, mix(c.mul(0.35), vec3(0.008, 0.008, 0.01), dark), hole));
     return c;
   })();
   mat.roughnessNode = clamp(float(0.93).add(dabs.r.sub(0.5).mul(-0.3)), 0.5, 1.0);
@@ -284,7 +287,10 @@ export function log(style: StylePreset, noise: THREE.Texture): THREE.MeshStandar
     return qrot(iQ, lay(b)).add(iPS.xyz);
   })();
   const n: N = varying(n0, "vLogN"), q: N = varying(iQ, "vLogQ"), run: N = varying(vec4(more.x, b.y, L, R.x.add(R.y).div(2)), "vLogR"), axis: N = varying(lay(vec3(0, 1, 0)), "vLogA");
-  const cut: N = varying(vec4(b.x, b.z, abs(normalGeometry.y), (attribute("iHome", "vec4") as N).z.add(lay(b).y)), "vLogE"), base: N = varying(iCol, "vLogC"), wear: N = varying(iWear, "vLogW");
+  const gap: N = varying(attribute("iOpen", "vec4"), "vLogO"), spot: N = varying(lay(b), "vLogP");
+  // (An end that butts on the next log is in the dark: only one that sticks out, or was torn off, shows its cut.)
+  const shows: N = step(0.001, abs(past)).max(step(127.5, iWear.x)).max(pointed);
+  const cut: N = varying(vec4(b.x, b.z, abs(normalGeometry.y).mul(shows.mul(0.3).add(0.7)), (attribute("iHome", "vec4") as N).z.add(lay(b).y)), "vLogE"), base: N = varying(iCol, "vLogC"), wear: N = varying(iWear, "vLogW");
 
   // --- bark and wood -------------------------------------------------------------------------
   const seed: N = base.y, turn: N = run.x, at: N = run.y, V: N = cut.w, isEnd: N = step(0.5, cut.z), hewn: N = bit(floor(base.w.add(0.5)), POINTED).mul(smoothstep(0.5, 0.56, at.sub(run.z).add(1.02))).mul(isEnd.oneMinus());
@@ -293,6 +299,11 @@ export function log(style: StylePreset, noise: THREE.Texture): THREE.MeshStandar
   const smooth: N = normalize(n), round: N = cross(axis, smooth);
   const lit: N = normalize(smooth.add(round.mul(ridges.g.sub(0.5).mul(mix(float(0.55), float(1.5), barked)))).add(axis.mul(strips.g.sub(0.5).mul(0.35))));
   mat.normalNode = normalize(transformDirection(qrot(q, lit), cameraViewMatrix));
+  // Which way its wall looks: a window is cut in the faces that look out along its own z (or x).
+  const alongZ: N = gap.w.lessThan(0), gu: N = select(alongZ, spot.z, spot.x).sub(gap.x), gv: N = spot.y.sub(gap.y), gh: N = abs(gap.w), facing: N = step(0.02, gap.z).mul(step(0.3, abs(select(alongZ, n.x, n.z))));
+  const reach: N = max(abs(gu).sub(gap.z), abs(gv).sub(gh)), hole: N = until(-0.01, 0.01, reach).mul(facing), sill: N = until(0.05, 0.06, reach).mul(facing);
+  const see: N = qrot(vec4(q.xyz.negate(), q.w), positionWorld.sub(cameraPosition)), into: N = max(abs(select(alongZ, see.x, see.z)), 0.02);
+  const dark: N = until(-0.02, 0.02, max(abs(gu.add(select(alongZ, see.z, see.x).div(into).mul(0.25))).sub(gap.z), abs(gv.add(see.y.div(into).mul(0.25))).sub(gh)));
   const onIt: N = vec2(turn.mul(6.2832).mul(run.w), at).add(seed.mul(23));
 
   mat.colorNode = Fn(() => {
@@ -308,7 +319,7 @@ export function log(style: StylePreset, noise: THREE.Texture): THREE.MeshStandar
     const r: N = length(cut.xy), a: N = seed.mul(6.28), check: N = until(0.004, 0.014, abs(cut.x.mul(sin(a)).add(cut.y.mul(cos(a))).add(ridges.r.sub(0.5).mul(0.03)))).mul(until(0.6, 1.0, r.div(run.w)));
     const grain: N = texture(noise, cut.xy.mul(0.9).add(seed.mul(9))).g, rings: N = sin(r.mul(105).add(grain.mul(9))).mul(0.5).add(0.5);
     const end: N = mix(vec3(0.6, 0.45, 0.26), vec3(0.4, 0.27, 0.14), rings.mul(0.55).add(grain.mul(0.3))).mul(check.mul(0.75).oneMinus()).mul(smoothstep(0.8, 1.02, r.div(run.w)).mul(0.5).oneMinus());
-    c.assign(mix(c, end.mul(0.92), isEnd));
+    c.assign(mix(c, mix(vec3(0.03, 0.024, 0.018), end.mul(0.92), step(0.85, cut.z)), isEnd));
     // A stake's head, hewn with an axe: pale flats.
     c.assign(mix(c, vec3(0.42, 0.3, 0.165).mul(dab.mul(1.1).add(1)).mul(fract(floor(turn.mul(8)).mul(0.618)).mul(0.3).add(0.8)), hewn.mul(0.92)));
     // Torn: long pale splinters.
@@ -324,11 +335,14 @@ export function log(style: StylePreset, noise: THREE.Texture): THREE.MeshStandar
     // Rope round it, turn by turn.
     const rope: N = bit(floor(base.w.add(0.5)), ROPED).mul(until(0.13, 0.15, abs(at))), strand: N = sin(at.mul(150).add(turn.mul(6.2832))).mul(0.5).add(0.5);
     c.assign(mix(c, mix(vec3(0.13, 0.09, 0.05), vec3(0.42, 0.32, 0.18), strand), rope.mul(isEnd.oneMinus())));
+    // A window sawn through: its pale edge, its side, and the dark.
+    c.assign(mix(c, vec3(0.42, 0.3, 0.17).mul(dab.mul(0.8).add(1)), sill.mul(isEnd.oneMinus())));
+    c.assign(mix(c, mix(vec3(0.1, 0.07, 0.04), vec3(0.008, 0.007, 0.008), dark), hole.mul(isEnd.oneMinus())));
     return wearFinish(c, wear, noise, onIt);
   })();
   mat.roughness = 0.9;
   applyCloudShadow(mat);
   const m = mat as unknown as { emissiveNode: N };
-  m.emissiveNode = m.emissiveNode.add(vec3((diffuseColor as N).rgb).mul(WEATHER.air).mul(0.085)).add(emberGlow(wear, noise, onIt));
+  m.emissiveNode = m.emissiveNode.add(vec3((diffuseColor as N).rgb).mul(WEATHER.air).mul(0.085)).add(emberGlow(wear, noise, onIt)).add(vec3(1.0, 0.52, 0.2).mul(hole).mul(isEnd.oneMinus()).mul(WEATHER.night).mul(dark.mul(0.75).add(0.25)));
   return mat;
 }
