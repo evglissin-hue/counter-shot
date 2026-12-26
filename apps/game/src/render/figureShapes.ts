@@ -990,14 +990,15 @@ function worn(
   }
   // A plain sword at his left hip.
   if (some) {
-    const hilt: V3 = [0.186 * G, W - 0.03, 0.05], tip: V3 = [0.262 * G, W - 0.62, -0.3], n = pick(3, 4, 6);
+    const hilt: V3 = [0.2 * G, W - 0.03, 0.05], tip: V3 = [0.29 * G, W - 0.61, -0.3], n = pick(3, 4, 6);
     const l = Math.hypot(tip[0] - hilt[0], tip[1] - hilt[1], tip[2] - hilt[2]);
     const along = (s: Shape): Shape => {
       // (Made hanging straight down from the hilt, then slanted back and out.)
       const a = turn(turn(s, "x", Math.asin(clamp(-(tip[2] - hilt[2]) / l))), "z", Math.atan2(tip[0] - hilt[0], hilt[1] - tip[1]));
       return shift(a, hilt[0], hilt[1], hilt[2]);
     };
-    const tie = (): readonly [number, number, number, number] => [BONE.skirt, BONE.thighL, 0.22, J.hipL];
+    // (It hangs against his thigh and goes where that goes.)
+    const tie: Tie = (_x, y) => [BONE.skirt, BONE.thighL, 0.2 + 0.4 * ease((W - 0.05 - y) / 0.2), J.hipL];
     const o = { feature: FEATURE.sword, shine: 0.4 };
     m.add(along(loft([{ y: 0, x: 0.016, z: 0.024, p: DARK_LEATHER }, { y: -l + 0.05, x: 0.011, z: 0.017, p: BRASS }, { y: -l, x: 0.004, z: 0.006, p: BRASS }], n)), tie, o);
     m.add(along(loft([{ y: 0.012, x: 0.011, z: 0.011, p: WALNUT }, { y: 0.1, x: 0.012, z: 0.012, p: BRASS }, { y: 0.105, x: 0.02, z: 0.02, p: BRASS }, { y: 0.135, x: 0.01, z: 0.01, p: BRASS }], n)), tie, { feature: FEATURE.sword, shine: 0.8 });
