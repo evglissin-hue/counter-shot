@@ -21,7 +21,7 @@ import type { N } from "./tslUtils";
 import { WEATHER } from "./weather";
 
 /** The most blocks drawn broken at once, and the most that leave splinters. */
-const BLOCKS = 1100, HEAPS = 2600;
+const BLOCKS = 1100, HEAPS = 1800;
 /** A block this far from its place (m) has begun to come apart, and has come apart altogether. */
 const WHOLE = 0.4, APART = 3.2;
 /** How high splinters are heaped at most (m), and how much each block adds to its square metre. */
@@ -149,7 +149,7 @@ export class Rubble {
       return instanced({ position: [c.pos, 3], normal: [c.pos, 3], aChip: [c.at, 4] }, c.idx, [this.heap]);
     };
     this.shapes = [block(true), block(false)];
-    this.chips = [chip(7), chip(3)];
+    this.chips = [chip(5), chip(3)];
     this.blocks = new THREE.Mesh(this.shapes[0]);
     this.heaps = new THREE.Mesh(this.chips[0]);
     this.blocks.name = "rubble-blocks";
