@@ -81,17 +81,18 @@ function shieldGeometry(): THREE.BufferGeometry {
 export class Hangings {
   readonly root = new THREE.Group();
   readonly riders: Riders<Hanging>[] = [];
-  /** Per banner: how far it has swung down, below 0 about its end at -x, above 0 about the one at +x. */
-  private swung: THREE.InstancedBufferAttribute;
+  /** The banners, and per banner how far it has swung down: below 0 about its end at -x, above 0 about the one at +x. */
+  private readonly banners: Array<{ list: readonly Hanging[]; swung: THREE.InstancedBufferAttribute }> = [];
+  /** Those in the keeps' rooms, drawn only when a keep is open. */
+  private indoors!: THREE.Mesh;
   private readonly place = new Float32Array(7);
 
   constructor(private readonly layout: CastleLayout, wind: WindField, time: N, noise: THREE.Texture) {
     this.root.name = "hangings";
-    const all = placeHangings(layout);
-    this.swung = new THREE.InstancedBufferAttribute(new Float32Array(Math.max(1, all.length)), 1);
-    this.swung.setUsage(THREE.DynamicDrawUsage);
-    for (const shield of [false, true]) {
-      const riders = new Riders(layout, all.filter((h) => h.shield === shield), (h) => h.castle);
+    const all = placeHangings(layout), cloth = this.cloth(wind, time, noise);
+    for (const kind of ["hangings", "shields", "hangings-indoors"] as const) {
+      const shield = kind === "shields", indoors = kind === "hangings-indoors";
+      const riders = new Riders(layout, all.filter((h) => h.shield === shield && h.indoors === indoors), (h) => h.castle);
       const list = riders.list, n = Math.max(1, list.length);
       const base = shield ? shieldGeometry() : clothGeometry();
       const g = new THREE.InstancedBufferGeometry();
@@ -100,31 +101,38 @@ export class Hangings {
       const size = new Float32Array(n * 4);
       list.forEach((h, i) => size.set([h.w, h.h, h.off, i * 1.7], i * 4));
       g.setAttribute("iHang", new THREE.InstancedBufferAttribute(size, 4));
-      if (!shield) g.setAttribute("iSwung", this.swung);
+      if (!shield) {
+        const swung = new THREE.InstancedBufferAttribute(new Float32Array(n), 1);
+        swung.setUsage(THREE.DynamicDrawUsage);
+        g.setAttribute("iSwung", swung);
+        this.banners.push({ list, swung });
+      }
       riders.attach(g);
-      const mesh = new THREE.Mesh(g, shield ? this.carved(noise) : this.cloth(wind, time, noise));
-      mesh.name = shield ? "shields" : "hangings";
+      const mesh = new THREE.Mesh(g, shield ? this.carved(noise) : cloth);
+      mesh.name = kind;
       mesh.frustumCulled = false;
       mesh.castShadow = mesh.receiveShadow = true;
       mesh.visible = list.length > 0;
+      if (indoors) this.indoors = mesh;
       this.root.add(mesh);
       this.riders.push(riders);
     }
   }
 
-  /** Once a frame: whose rod has lost the stone at one end. */
+  /** Once a frame: whose rod has lost the stone at one end, and whether anyone can see into a keep. */
   update(stones: StoneSet, dt: number) {
-    const list = this.riders[0].list, a = this.swung.array as Float32Array, k = 1 - Math.exp(-dt * 5);
+    const k = 1 - Math.exp(-dt * 5);
+    this.indoors.visible = stones.keepsOpen > 0;
     const gone = (id: number): boolean => {
       const s = this.layout.stones[id];
       stones.getTransform(id, this.place);
       return Math.hypot(this.place[0] - s.x, this.place[1] - s.y, this.place[2] - s.z) > 0.25;
     };
-    list.forEach((h, i) => {
-      const [l, r] = h.ends, to = l === r ? 0 : (gone(l) ? 1 : 0) - (gone(r) ? 1 : 0);
+    for (const { list, swung } of this.banners) list.forEach((h, i) => {
+      const a = swung.array, [l, r] = h.ends, to = l === r ? 0 : (gone(l) ? 1 : 0) - (gone(r) ? 1 : 0);
       if (Math.abs(to - a[i]) < 0.002) return;
       a[i] += (to - a[i]) * k;
-      this.swung.needsUpdate = true;
+      swung.needsUpdate = true;
     });
   }
 

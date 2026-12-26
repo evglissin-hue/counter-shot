@@ -122,7 +122,7 @@ const MAKE: Record<Thing["kind"], (m: Maker) => void> = {
   firewood: (m) => {
     for (let r = 0; r < 4; r++) for (let i = 0; i < 9 - (r & 1); i++) {
       const s = 0.115 + ((i * 7 + r * 5) % 4) * 0.012;
-      m.round(s, s, 0.55 + ((i * 3 + r) % 3) * 0.05, -1.05 + i * 0.262 + (r & 1) * 0.13, 0.13 + r * 0.232, 0, (i + r) % 3 ? CUT : BARK, Math.PI / 2, 0, 6);
+      m.round(s, s, 0.55 + ((i * 3 + r) % 3) * 0.05, -1.05 + i * 0.262 + (r & 1) * 0.13, 0.13 + r * 0.232, 0, (i + r) % 3 ? CUT : BARK, Math.PI / 2, 0, 5);
     }
     for (const x of [-1.24, 1.24]) m.box(0.09, 1.15, 0.09, x, 0.55, 0.05, OAK);
   },
