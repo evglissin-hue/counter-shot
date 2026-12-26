@@ -81,6 +81,7 @@ import {
   crewReload,
   crewScatter,
   ENGINE_SLOT,
+  HILL_SLOT,
   FIRST_KINDS,
   FIRST_ORDER,
   GUN_HITS,
@@ -108,6 +109,7 @@ import { Action, type Army, type Emit } from "./army";
 import type { Carriers } from "./carriers";
 import type { CastleSim } from "./castleSim";
 import type { Fire } from "./fire";
+import type { Hills } from "./hills";
 import { EventKind } from "./frame";
 import { LOCAL_INF, LocalFields } from "./local";
 import type { NavGrid } from "./nav";
@@ -278,6 +280,8 @@ const SPOTTER_KIND = BUILDING_KINDS.indexOf("spotter");
 export class Household {
   /** 3.7: what burns (set by the world). */
   fire: Fire | null = null;
+  /** 5.2: the gun hills (the sandbox sets it): the crews of the guns up there are soldiers. */
+  hills: Hills | null = null;
   readonly stations: Station[] = [];
   readonly people: Person[] = [];
   /** Hands in each team's reserve, and the tick it gains the next (-1: full). */
@@ -334,7 +338,8 @@ export class Household {
     for (const c of [0, 1] as const) {
       this.wave[c] = d.army.newWave(c, 1, true);
       for (const e of this.emplacements) {
-        if (castleOfEmp(e) !== c) continue;
+        // (5.2: the gun on the hill is no station of the household's: soldiers serve it.)
+        if (castleOfEmp(e) !== c || e.id % SLOTS_PER_CASTLE === HILL_SLOT) continue;
         const st = this.addStation(c, StationKind.Gun, e.id, HOUSEHOLD.gunCrew);
         st.floor = mountFloor(L, e);
         this.foot(st);
@@ -525,6 +530,7 @@ export class Household {
   crew(emp: number): number {
     const e = this.emplacements[emp];
     if (!e || e.empty) return 0;
+    if (this.hills?.is(emp)) return this.hills.crew(emp);
     if (!this.started) return HOUSEHOLD.gunCrew;
     const si = this.gunSt[emp];
     if (si < 0) return 0;
@@ -535,7 +541,7 @@ export class Household {
 
   /** The skill level of a gun's crew at their posts (0 green to 3 veteran; 0 with none). */
   level(emp: number): number {
-    if (!this.started) return skillLevel(HOUSEHOLD.startShots);
+    if (!this.started || this.hills?.is(emp)) return skillLevel(HOUSEHOLD.startShots);
     const si = this.gunSt[emp];
     if (si < 0) return 0;
     let lv = -1;

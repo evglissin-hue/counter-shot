@@ -6,7 +6,7 @@
 // The enemy's castle is 0 and yours 1, as in Versus AI. It reads the match and
 // spawns the script's companies; it draws no random numbers of its own.
 
-import { BARREL, Earn, MATCH_EMPLACEMENTS, ORGAN_KINDS, ruinPieces, SLOTS_PER_CASTLE, UNIT_NUMBER, ROUTE_NAMES, WEAPON_KINDS, type CastleLayout, type Emplacement, type SiegeRules, type WeaponKind } from "@keepfall/content";
+import { BARREL, Earn, Load, MATCH_EMPLACEMENTS, ORGAN_KINDS, ruinPieces, SLOTS_PER_CASTLE, UNIT_NUMBER, ROUTE_NAMES, WEAPON_KINDS, type CastleLayout, type Emplacement, type SiegeRules, type WeaponKind } from "@keepfall/content";
 import { MinionState, Order, StaticState } from "@keepfall/sim";
 import type { Match, MatchOptions, MatchResult } from "./match";
 
@@ -88,6 +88,9 @@ export class Siege {
   private stump = [false, false, false, false, false];
   /** They have stood in your courtyard. */
   private entered = false;
+  /** 5.2: wagons the script has sent, and has your hill been taken from you? */
+  private rolled = 0;
+  private evicted = false;
   private bellDown = [false, false, false];
   private gateOpen = false;
   private theirGate: number[];
@@ -100,7 +103,7 @@ export class Siege {
     readonly rules: SiegeRules,
   ) {
     const g = rules.goal;
-    this.need = "count" in g ? g.count : g.kind === "hold" ? g.seconds : 1;
+    this.need = "count" in g ? g.count : g.kind === "hold" || g.kind === "hill" ? g.seconds : 1;
     this.gateLeaves = m.world.castle.layout.stones.filter((s) => s.castle === 1 && s.part === "gate").map((s) => s.id);
     this.theirGate = m.world.castle.layout.stones.filter((s) => s.castle === 0 && s.part === "gate").map((s) => s.id);
     this.waves = [...rules.waves].sort((a, b) => a.at - b.at);
@@ -119,6 +122,11 @@ export class Siege {
       this.m.army.spawnMix(w.team, ROUTE_NAMES.indexOf(w.route), w.units.map((u) => UNIT_NUMBER[u]), w.offset ?? 0, undefined, { ladder: w.ladder === true, file: w.file });
       this.m.waves[w.team]++;
     }
+    const W = this.rules.wagons;
+    if (W) while (this.rolled < W.at.length && W.at[this.rolled] * 60 <= tick) {
+      this.rolled++;
+      this.m.world.wagons?.send(W.castle, Load.Gold);
+    }
   }
 
   /** You fired this gun by hand. */
@@ -135,6 +143,7 @@ export class Siege {
     }
     this.gunsLost = m.economy.silenced[0];
     if (m.army.attackers[1] > 0) this.entered = true;
+    if (w.hills && w.hills.status(1).holder === 0) this.evicted = true;
     if (!this.gateOpen) this.gateOpen = this.theirGate.some((id) => w.castle.dynamic[id] === 1);
     if (w.organs) for (let k = 0; k < ORGAN_KINDS.length; k++) if (!w.organs.working(0, k)) this.bellDown[k] = true;
     if (w.statics) {
@@ -152,7 +161,7 @@ export class Siege {
       }
       this.towersDown = n;
     }
-    let won = false;
+    let won = false, spent = false;
     const g = this.rules.goal;
     switch (g.kind) {
       case "towers":
@@ -186,14 +195,30 @@ export class Siege {
         }
         won = this.done >= g.count;
         break;
+      case "wagons": {
+        const n = w.wagons?.count, W = this.rules.wagons;
+        if (!n || !W) break;
+        this.done = Math.min(g.count, n.lost[W.castle] + n.robbed[W.castle]);
+        won = this.done >= g.count;
+        // Too many have come home for what is still to come to be enough.
+        spent = W.at.length - n.home[W.castle] < g.count;
+        break;
+      }
+      case "hill": {
+        const holder = w.hills?.status(1).holder ?? -1;
+        this.done = Math.min(g.seconds, Math.floor(tick / 60));
+        spent = holder === 0;
+        won = tick >= g.seconds * 60 && holder === 1;
+        break;
+      }
       default:
         break;
     }
-    const lost = ends.keep[1] || ends.court[1];
+    const lost = ends.keep[1] || ends.court[1] || spent;
     if (ends.keep[0] || ends.court[0]) won = true;
     if (tick % 30 === 0 || won || lost) this.judge(tick, won);
     if (won && lost) return { winner: -1, reason: ends.keep[0] || ends.keep[1] ? "keep" : "storm", tick };
-    if (lost) return { winner: 0, reason: ends.keep[1] ? "keep" : "storm", tick };
+    if (lost) return { winner: 0, reason: ends.keep[1] ? "keep" : ends.court[1] ? "storm" : "goal", tick };
     if (won) return { winner: 1, reason: ends.keep[0] ? "keep" : ends.court[0] ? "storm" : "goal", tick };
     return null;
   }
@@ -238,6 +263,12 @@ export class Siege {
         case "ball":
           needs = true;
           reached = m.economy.ball[1] >= h.min;
+          break;
+        case "wagons":
+          broken = (m.world.wagons?.count.home[0] ?? 0) > h.max;
+          break;
+        case "hill":
+          broken = this.evicted;
           break;
         case "bucket":
           needs = true;
@@ -292,7 +323,7 @@ export class Siege {
   }
 
   hashInto(out: number[]) {
-    out.push(this.sent, this.done, ...this.honours, ...this.silenced, this.volleys, this.gunsLost, this.towersDown, this.entered ? 1 : 0, this.gateOpen ? 1 : 0);
+    out.push(this.sent, this.done, ...this.honours, ...this.silenced, this.volleys, this.gunsLost, this.towersDown, this.entered ? 1 : 0, this.gateOpen ? 1 : 0, this.rolled, this.evicted ? 1 : 0);
     for (const k of WEAPON_KINDS) out.push(this.fired[k]);
     for (const b of this.bellDown) out.push(b ? 1 : 0);
   }

@@ -12,7 +12,7 @@ import { SandboxSim, Spin, type SandboxInput } from "./sandbox";
 export const SESSION_TICKS = 1100;
 
 /** Pinned: change only on purpose, and bump RULES_VERSION when gameplay changes. */
-export const SESSION_HASH = { state: "eac770f6", world: "73f95445" } as const;
+export const SESSION_HASH = { state: "47e97402", world: "5868eb90" } as const;
 
 export const SESSION_SCRIPT: Array<[number, SandboxInput]> = [
   [5, { kind: "fire", emplacement: 0, yaw: 0, pitch: 0.0822, charge: 1, fuse: 0, spin: Spin.None }],

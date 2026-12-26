@@ -15,6 +15,8 @@ export * from "./smoke";
 export * from "./flow";
 export * from "./army";
 export * from "./local";
+export * from "./hills";
+export * from "./wagons";
 export * from "./ladders";
 export * from "./works";
 export * from "./carriers";

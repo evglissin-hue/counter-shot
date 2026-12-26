@@ -5,9 +5,9 @@
 //   who=knight  the AI's own Knight in your place (the later sieges)
 // npx rolldown packages/ai/scripts/march.ts --format esm --platform node -o node_modules/.scratch/march.mjs && node node_modules/.scratch/march.mjs [siege=toll] [who=hand] [seeds=1-3] [err=0.005] [wait=1.5] [secs=900] [log=1]
 import RD from "@dimforge/rapier3d-deterministic-compat";
-import { buildLayout, dailyId, ENGINE_SLOT, EVERY_SIEGE, isEngine, GAME_LAYOUT, GALLERY, marchSiege, plotCentre, SLOTS_PER_CASTLE, structureList, tinder, type MarchSiege, type Round } from "@keepfall/content";
+import { buildLayout, dailyId, ENGINE_SLOT, EVERY_SIEGE, HILL_SLOT, isEngine, GAME_LAYOUT, GALLERY, Load, marchSiege, plotCentre, SLOTS_PER_CASTLE, structureList, tinder, type MarchSiege, type Round } from "@keepfall/content";
 import { Rng } from "@keepfall/core";
-import { MinionState, Order, solveAim, Spin, throwAt, type Rapier } from "@keepfall/sim";
+import { CartState, MinionState, Order, solveAim, Spin, throwAt, type Rapier } from "@keepfall/sim";
 import { Match, siegeOptions, Team } from "@keepfall/rules";
 import { AiPlayer, crowdNear } from "@keepfall/ai";
 
@@ -163,6 +163,28 @@ function hand(m: Match, s: MarchSiege, rng: Rng, err: number, wait: number) {
           shot = fire(1, p.x, h.b.kind === "spotter" ? 8 : 3.4, p.z, 1);
         }
       }
+    } else if (g.kind === "wagons") {
+      // The nearest wagon still on the road, where it will be when the ball gets there.
+      const W = m.world.wagons!, T = m.world.terrain, at: [number, number] = [0, 0];
+      const c = W.list.find((c) => c.castle === 0 && c.load !== Load.None && c.state <= CartState.Turn && Math.abs(c.x) < 80);
+      const flight = c && solveAim(m.emplacements[0], c.x, T.heightAt(c.x, c.z) + 0.9, c.z)?.time;
+      if (c && flight) {
+        W.ahead(c, flight * 60, at);
+        shot = fire(0, at[0], T.heightAt(at[0], at[1]) + 0.9, at[1]);
+      }
+    } else if (g.kind === "hill") {
+      // From the hill: whoever comes at it in the thickest bunch, led a little.
+      const e = m.emplacements[HILL_SLOT], foe = m.world.minions.list.filter((n) => n.team === 0 && n.state === MinionState.Upright && n.wave >= 0 && n.x < 10);
+      let best: (typeof foe)[number] | null = null, thick = 0;
+      for (const n of foe) {
+        const t = foe.filter((q) => Math.hypot(q.x - n.x, q.z - n.z) < 3.2).length + (60 - Math.hypot(n.x - e.x, n.z - e.z)) / 40;
+        if (t > thick) {
+          thick = t;
+          best = n;
+        }
+      }
+      const lead = best ? Math.hypot(best.x - e.x, best.z - e.z) / 70 : 0;
+      if (best && m.world.hills!.ready(HILL_SLOT)) shot = fire(HILL_SLOT, best.x + best.vx * lead, best.y + 0.5, best.z + best.vz * lead);
     } else if (g.kind === "kills") {
       // Down the road at the head of a column: the ball lands short of it and skips in.
       let best: { x: number; z: number; vx: number; vz: number } | null = null;

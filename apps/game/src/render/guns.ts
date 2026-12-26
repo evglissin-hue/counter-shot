@@ -12,7 +12,7 @@
 
 import * as THREE from "three/webgpu";
 import type { CastleLayout, Emplacement, WeaponKind } from "@keepfall/content";
-import { WEAPONS, isEngine, stoneBounds } from "@keepfall/content";
+import { HILL_SLOT, SLOTS_PER_CASTLE, WEAPONS, isEngine, stoneBounds } from "@keepfall/content";
 import { Breeching, barrelGeos, batteryGeos, carriageGeos, cyl, glowGeometry, glowMaterial, kegGeometry, makeFinely, merge, mortarBedGeos, platformGeos, propsFor, quoinGeo, towerDeck, yokeGeos, type BarrelSpec } from "./gunModel";
 import { GUN_NAMES } from "./castSheet";
 import { fineBarrel, fineCarriage, fineSwivel } from "./gunFine";
@@ -359,6 +359,8 @@ export class Guns {
       return;
     }
     let floor = sup.under;
+    // 5.2: a gun out on open ground (the hill's): the ground is its floor.
+    if (floor <= 0 && em.y > 3 && this.groundAt) floor = this.groundAt(em.x, em.z);
     const rootWood: Geo[] = [];
     const rootIron: Geo[] = [];
     if (sup.ring - sup.under > 1.5) {
@@ -430,7 +432,8 @@ export class Guns {
       yaw.add(g.rope.mesh);
       if (drop > ch + 0.05) {
         // A timber platform makes up the rest of the height to the wall walk, carried on struts where it stands out past the wall.
-        const end = this.wallEnd(g.em), deck = platformGeos(drop - ch, end), front = batteryGeos(drop - ch, end);
+        // (5.2: on a hill the platform lies on the turf, and the baskets stand round it: hillTops.ts.)
+        const hill = g.em.id % SLOTS_PER_CASTLE === HILL_SLOT, end = this.wallEnd(g.em), deck = platformGeos(drop - ch, end), front = hill ? { wood: [], iron: [] } : batteryGeos(drop - ch, end);
         for (const [geos, into] of [[deck.wood, rootWood], [deck.iron, rootIron], [front.wood, rootWood], [front.iron, rootIron]] as const) {
           for (const p of geos) {
             p.rotateY(g.em.baseYaw);

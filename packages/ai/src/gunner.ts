@@ -7,9 +7,9 @@
 // marker). The barrel turns at the gun's own rates, it waits for the reload,
 // and it waits to see where a shot came down before it fires again.
 
-import { BRIDGES, BUILDING_KINDS, crewPostXZ, roundDef, SMOKE, keepStructure, MID_Z, ORGAN_KINDS, MUSTER, PLOTS, REGISTER, SLOTS_PER_CASTLE, shotCost, structureList, tinder, weaponOf, type AiLevel, type Emplacement, type Round, type WeaponDef, type WeaponKind } from "@keepfall/content";
+import { BRIDGES, BUILDING_KINDS, crewPostXZ, Load, roundDef, SMOKE, keepStructure, MID_Z, ORGAN_KINDS, MUSTER, PLOTS, REGISTER, SLOTS_PER_CASTLE, shotCost, structureList, tinder, WAGON, weaponOf, type AiLevel, type Emplacement, type Round, type WeaponDef, type WeaponKind } from "@keepfall/content";
 import { DPI, dcos, dsin, dsqrt, Rng } from "@keepfall/core";
-import { clampAim, clearOfCastle, DEFAULT_SIM, solveAim, Spin, StaticState, stepAim, type AimSolution, type AimState } from "@keepfall/sim";
+import { CartState, clampAim, clearOfCastle, DEFAULT_SIM, solveAim, Spin, StaticState, stepAim, type AimSolution, type AimState } from "@keepfall/sim";
 import { firstSlot, type Match, type MatchInput } from "@keepfall/rules";
 import * as V from "./view";
 
@@ -35,12 +35,14 @@ export const enum Aim {
   Masons = 20,
   /** After M5: an enemy gun, its crew swept off its wall or its pit shelled: + its emplacement. */
   Gun = 30,
+  /** 5.2: a wagon on the enemy's pay road (or one of its own in the enemy's hands). */
+  Wagon = 60,
   /** 3.2: ranging a spot of ground to mark: + the spot's number (see spots()). */
   Range = 100,
 }
 
 /** The kinds of target shots are counted by (for tools): Aim.Raid + plot counts as "raid", Aim.Gun + emplacement as "gun". */
-export const AIM_GROUPS = ["keep", "crowd", "breach", "raid", "masons", "gun", "range", "open", "cut", "bell", "crane", "mast", "veil"] as const;
+export const AIM_GROUPS = ["keep", "crowd", "breach", "raid", "masons", "gun", "range", "open", "cut", "bell", "crane", "mast", "veil", "wagon"] as const;
 
 /** The index in AIM_GROUPS of a target's key. */
 function aimGroup(key: number): number {
@@ -48,6 +50,7 @@ function aimGroup(key: number): number {
   if (key === Aim.Cut) return 8;
   if (key === Aim.Open) return 7;
   if (key >= Aim.Range) return 6;
+  if (key === Aim.Wagon) return 13;
   if (key >= Aim.Gun) return 5;
   if (key >= Aim.Masons) return 4;
   if (key >= Aim.Raid) return 3;
@@ -64,6 +67,8 @@ interface Target {
   z: number;
   vx: number;
   vz: number;
+  /** 5.2: a wagon: x and z are a place on its way, and the shot goes when it will be there as the shot comes down. */
+  cart?: number;
 }
 
 /** How the gun is laid for its next shot, and the still-air aim for the point it wants (to learn from the landing). */
@@ -76,6 +81,8 @@ interface Lay {
   x: number;
   y: number;
   z: number;
+  /** Seconds the shot is on its way. */
+  time: number;
 }
 
 /** A shot of its own in the air, waiting to see where it comes down. */
@@ -157,7 +164,7 @@ export class Gunner {
   busy: (() => boolean) | null = null;
   shotsFired = 0;
   /** Shots fired by what they were laid for, indexed as AIM_GROUPS (for tools; sums to shotsFired). */
-  readonly byAim = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+  readonly byAim = AIM_GROUPS.map(() => 0);
   private aim: AimState = { yaw: 0, pitch: 0 };
   private target: Target | null = null;
   private lay: Lay | null = null;
@@ -208,6 +215,8 @@ export class Gunner {
     private fireRng: Rng = new Rng(0x66697265 + team),
     /** 3.7: and one for choosing to lay smoke. */
     private veilRng: Rng = new Rng(0x7665696c + team),
+    /** 5.2: and one for choosing to go for a wagon. */
+    private cartRng: Rng = new Rng(0x63617274 + team),
   ) {
     // No shot by hand before its warm-up is over (it takes and lays its gun meanwhile).
     this.readyAt = L.warmup;
@@ -237,7 +246,7 @@ export class Gunner {
     if (this.stage && kind === "mortar" && this.stage() < 3) return out;
     for (let i = first; i < first + SLOTS_PER_CASTLE; i++) {
       const e = this.m.emplacements[i];
-      if (e && !e.empty && e.weapon === kind && mounts.up(i) && this.canPay(e)) out.push(e);
+      if (e && !e.empty && e.weapon === kind && mounts.up(i) && this.canPay(e) && this.m.world.hills?.ready(i) !== false) out.push(e);
     }
     return out;
   }
@@ -400,12 +409,24 @@ export class Gunner {
     if (this.flight || tick < this.readyAt || this.m.world.reload[e.id] > 0) return;
     const dy = a.yaw - this.lay.yaw, dp = a.pitch - this.lay.pitch;
     if (dy > ON_MARK || dy < -ON_MARK || dp > ON_MARK || dp < -ON_MARK) return;
+    if (this.target.cart !== undefined) {
+      // 5.2: laid on a place on its way: wait for it, and look again if it has gone by, or gone.
+      const due = this.meets(this.target.cart, this.lay);
+      if (due < 0) {
+        this.target = null;
+        this.lay = null;
+        this.nextThink = tick + 1;
+        return;
+      }
+      if (due === 0) return;
+    }
     const round = this.roundOf(e, this.target);
     this.send(tick, { kind: "fire", emplacement: e.id, yaw: a.yaw, pitch: a.pitch, charge: this.lay.charge, fuse: 0, spin: Spin.None, ...(round ? { round } : {}) });
     this.sentYaw = a.yaw;
     this.sentPitch = a.pitch;
     this.shotsFired++;
     this.byAim[aimGroup(this.target.key)]++;
+    if (this.target.cart !== undefined) this.carts.set(this.target.cart, (this.carts.get(this.target.cart) ?? 1) - 1);
     const L = this.lay;
     this.flight = { emp: e.id, tick, lobbed: w.minSpeed < w.speed, x: L.x, y: L.y, z: L.z, sYaw: L.sYaw, sPitch: L.sPitch, mark: this.markFor(this.target) };
     if (this.target.key === Aim.Keep) this.faceStep++;
@@ -632,6 +653,7 @@ export class Gunner {
         }
       }
     }
+    if (!pick && L.wagons > 0 && this.m.world.wagons) pick = this.wagonPick(tick);
     if (!pick && L.organs && tick >= this.organUntil) pick = this.organPick();
     if (!pick && L.marks >= 1 && this.quiet(tick, crowd !== null)) {
       // 3.2: nothing presses: range a spot of ground it has not marked. Before its gate the mortar (no gun lays flat that
@@ -743,6 +765,62 @@ export class Gunner {
     const e = this.soonest("mortar", x, y, z);
     if (!e || w.reload[e.id] >= 90) return null;
     return { e, t: { key: Aim.Veil, x, y, z, vx: at.vx, vz: at.vz } };
+  }
+
+  // ---- 5.2: wagons ----
+
+  /**
+   * A wagon the other side has, on the open road: the gun that can be on it soonest, laid on the place it will have got to
+   * by the time the gun is round, loaded and its shot has flown there. Never near a bridge, nor on men of its own.
+   */
+  private wagonPick(tick: number): { e: Emplacement; t: Target } | null {
+    const m = this.m, W = m.world.wagons!, at: [number, number] = [0, 0];
+    let best: { e: Emplacement; t: Target } | null = null, soonest = Infinity;
+    for (const c of W.list) {
+      if (c.team === this.team || c.load === Load.None || c.state > CartState.Turn) continue;
+      // Each wagon is judged once, when it is first seen: to be shot at, or left alone. None in the first minute.
+      if (!this.carts.has(c.id)) this.carts.set(c.id, tick >= 60 * 60 && this.cartRng.next() < this.L.wagons ? this.L.wagonShots : 0);
+      if (c.castle === this.team && !this.stolen.has(c.id)) {
+        this.stolen.add(c.id);
+        this.carts.set(c.id, 3);
+      }
+      if (this.carts.get(c.id)! <= 0) continue;
+      for (const kind of ["longGun", "chainShot", "mortar"] as const) {
+        const y = m.world.terrain.heightAt(c.x, c.z) + (kind === "mortar" ? 0.3 : WAGON.floor);
+        const e = this.soonest(kind, c.x, y, c.z);
+        if (!e) continue;
+        const w = weaponOf(e), first = reach(e, c.x, y, c.z);
+        if (!first) continue;
+        const yaw = e.id === this.riding ? this.aim.yaw : m.guns[e.id].yaw, turn = (Math.abs(first.yaw - yaw) / w.yawRate) * 60;
+        const wait = Math.max(turn, m.world.reload[e.id], e.id === this.riding ? this.readyAt - tick : this.L.react + this.L.settle, 0) + first.time * 60 + 40;
+        W.ahead(c, wait, at);
+        const [x, z] = at;
+        if (wait >= soonest || V.nearBridge(x, z, kind === "mortar" ? 9 : 4) || V.ownNear(m, this.team, x, z, 5)) continue;
+        const gy = m.world.terrain.heightAt(x, z) + (kind === "mortar" ? 0.3 : WAGON.floor), s = reach(e, x, gy, z);
+        if (!s || !clearOfCastle(e, s.yaw, s.pitch, s.charge, this.team, x, z)) continue;
+        soonest = wait;
+        best = { e, t: { key: Aim.Wagon, x, y: gy, z, vx: 0, vz: 0, cart: c.id } };
+      }
+    }
+    return best;
+  }
+
+  /** The shots it still means to spend on each wagon it has seen; and those of its own it has seen in the enemy's hands. */
+  private carts = new Map<number, number>();
+  private stolen = new Set<number>();
+
+  /** Will the wagon be where this shot comes down as it comes down? 1: now. 0: not yet. -1: it has gone by, or it is no longer to be had. */
+  private meets(id: number, l: Lay): number {
+    const c = this.m.world.wagons?.list.find((q) => q.id === id);
+    if (!c || c.team === this.team || c.load === Load.None || c.state > CartState.Turn) return -1;
+    const at: [number, number] = [0, 0], on: [number, number] = [0, 0], W = this.m.world.wagons!;
+    W.ahead(c, l.time * 60, at);
+    W.ahead(c, l.time * 60 + 30, on);
+    const dx = l.x - at[0], dz = l.z - at[1];
+    // Standing still, or there within half a length.
+    if (dx * dx + dz * dz < 1.1) return 1;
+    if (c.v < 0.05) return -1;
+    return dx * (on[0] - at[0]) + dz * (on[1] - at[1]) > 0 ? 0 : -1;
   }
 
   /** 3.7: the plot whose house it means to burn down (-1: none yet). */
@@ -1069,13 +1147,13 @@ export class Gunner {
       if (!s) return null;
       const c = clampAim({ yaw: s.yaw, pitch: s.pitch }, e, w);
       if (!clearOfCastle(e, c.yaw, c.pitch, s.charge, this.team, ax, az)) return null;
-      return { yaw: c.yaw, pitch: c.pitch, charge: s.charge, sYaw: s.yaw, sPitch: s.pitch, x, y: t.y, z };
+      return { yaw: c.yaw, pitch: c.pitch, charge: s.charge, sYaw: s.yaw, sPitch: s.pitch, x, y: t.y, z, time: s.time };
     }
     const s = reach(e, x, t.y, z);
     if (!s) return null;
     const c = clampAim({ yaw: s.yaw + o.yaw + rng.range(-1, 1) * L.noise, pitch: s.pitch + o.pitch + rng.range(-1, 1) * L.noise * 0.5 }, e, w);
     if (!clearOfCastle(e, c.yaw, c.pitch, 1, this.team, x, z)) return null;
-    return { yaw: c.yaw, pitch: c.pitch, charge: 1, sYaw: s.yaw, sPitch: s.pitch, x, y: t.y, z };
+    return { yaw: c.yaw, pitch: c.pitch, charge: 1, sYaw: s.yaw, sPitch: s.pitch, x, y: t.y, z, time: s.time };
   }
 }
 

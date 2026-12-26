@@ -37,6 +37,8 @@ import { BOX_STRIDE, type PowderInfo } from "../protocol";
 import { Flags } from "./flags";
 import { Guns, newCrewInfo, type CrewInfo, type GunState } from "./guns";
 import { EngineModels, type EnginesState } from "./engines";
+import { HillTops } from "./hillTops";
+import { WagonModels } from "./wagons";
 import { Crews } from "./crews";
 import { JOLT_END, joltAt, type Jolt } from "./recoilCam";
 import { Inset } from "./inset";
@@ -133,6 +135,8 @@ export class GameRenderer implements GameRendererApi {
   private guns: Guns;
   /** Phase 5: the trebuchets and catapults. */
   private engines: EngineModels;
+  private wagons: WagonModels;
+  private hillTops: HillTops;
   private engineWind = { x: 0, z: 0 };
   private crews: Crews;
   /** 3.6: men at each emplacement's posts (the household's report); null in the Practice range (two at every gun). */
@@ -348,6 +352,9 @@ export class GameRenderer implements GameRendererApi {
     this.scene.add(this.guns.root);
     this.engines = new EngineModels(this.noise, this.guns.mats);
     this.scene.add(this.engines.root);
+    this.wagons = new WagonModels(this.noise, this.time);
+    this.hillTops = new HillTops(this.wagons.material, this.guns.mats.wood, groundAt);
+    this.scene.add(this.wagons.root, this.hillTops.root);
     this.crews = new Crews(this.minions.figures, this.minions.rig);
     this.scene.add(this.crews.root);
     this.decals = new Decals(this.time, this.noise);
@@ -873,6 +880,17 @@ export class GameRenderer implements GameRendererApi {
   setEngines(data: Float32Array, count: number, riding = -1, filling = -1): void {
     this.engines.set(data, count);
     this.engines.load(riding, filling);
+  }
+
+  /** 5.2: the wagons on the pay roads, the pieces of broken ones and oxen on the run, at the page's clock (sim wagons.ts has the strides). */
+  setWagons(wagons: Float32Array, count: number, bits: Float32Array, bitCount: number, oxen: Float32Array, oxCount: number): void {
+    this.wagons.set(wagons, count, bits, bitCount, oxen, oxCount, this.now);
+  }
+
+  /** 5.2: whose men have each castle's gun hill (-1: nobody's), and whether its gun is served; null: they are only hills here. */
+  setHills(holders: readonly [number, number] | null, served: readonly [boolean, boolean] = [false, false]): void {
+    this.hillTops.show(holders !== null);
+    if (holders) this.hillTops.set(holders, served);
   }
 
   /** M3: a world point on screen (CSS pixels from the canvas's top left), or null behind the camera. */
@@ -2099,7 +2117,7 @@ export class GameRenderer implements GameRendererApi {
     this.birds.update(this.now, (x, z, out) => this.windField.sampleAt(x, z, out));
     this.braziers.update(dt, this.now, (x, y, z) => this.bursts.brazier.spawn(this.now, x, y, z, 0.4, 0, 0.6, 0));
     this.fire.update(dt, this.now);
-    setLamps(this.fire.lamps, this.braziers.lamps);
+    setLamps(this.fire.lamps, this.wagons.lamps.length ? [...this.wagons.lamps, ...this.braziers.lamps] : this.braziers.lamps);
     this.smoke.setLamps(this.fire.lamps);
     this.smoke.setSun(this.sky.sunDir.value);
     this.smoke.update(dt, this.now, this.windField.now.value.x, this.windField.now.value.y, this.groundHeight);
@@ -2133,6 +2151,7 @@ export class GameRenderer implements GameRendererApi {
       this.hangings?.update(this.stones, dt);
       this.rooms?.update(this.stones.keepsOpen > 0);
       this.pennants.update(this.stones, this.windField, dt, this.seated ? this.views.camera.position : null);
+      this.hillTops.update(this.stones, this.windField, dt, this.seated ? this.views.camera.position : null);
     }
     this.storm.update(real, this.now);
     this.terrain.flush();
@@ -2329,6 +2348,8 @@ export class GameRenderer implements GameRendererApi {
     this.minions.dispose();
     this.guns.dispose();
     this.engines.dispose();
+    this.wagons.dispose();
+    this.hillTops.dispose();
     this.crews.dispose();
     this.markers.dispose();
     this.chalk.dispose();

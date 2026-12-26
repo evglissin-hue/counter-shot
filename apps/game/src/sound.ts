@@ -875,6 +875,7 @@ export class Sound {
     this.updateBeds();
     this.updateFire(dt);
     this.updateTramp();
+    this.updateWheels(dt);
     this.stormBeat(now);
   }
 
@@ -2120,6 +2121,118 @@ export class Sound {
     t.x = x;
     t.y = y;
     t.z = z;
+  }
+
+  // ---- 5.2: the pay road ----
+
+  private wheels: { gain: GainNode; pan: StereoPannerNode; air: BiquadFilterNode } | null = null;
+  private wheelTarget = { level: 0, x: 0, y: 0, z: 0 };
+  private axleIn = 0;
+
+  /** The nearest wagon on the move, 0 to 1 by its pace (0: none near). */
+  setWheels(level: number, x: number, y: number, z: number) {
+    const t = this.wheelTarget;
+    t.level = Math.max(0, Math.min(1, level));
+    if (level > 0) Object.assign(t, { x, y, z });
+  }
+
+  /** Iron tyres on a stony road, and a dry axle that complains once a turn. */
+  private updateWheels(dt: number) {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    const t = this.wheelTarget;
+    if (!this.wheels) {
+      if (t.level <= 0) return;
+      const src = ctx.createBufferSource();
+      src.buffer = this.brown;
+      src.loop = true;
+      src.playbackRate.value = 1.5;
+      const band = ctx.createBiquadFilter();
+      band.type = "bandpass";
+      band.frequency.value = 260;
+      band.Q.value = 0.7;
+      // The road's stones, never in time with one another.
+      const jolt = ctx.createGain();
+      jolt.gain.value = 0.7;
+      for (const [f, d] of [[7.7, 0.22], [4.3, 0.2]]) {
+        const o = ctx.createOscillator();
+        o.type = "triangle";
+        o.frequency.value = f;
+        const depth = ctx.createGain();
+        depth.gain.value = d;
+        o.connect(depth);
+        depth.connect(jolt.gain);
+        o.start();
+      }
+      const air = ctx.createBiquadFilter();
+      air.type = "lowpass";
+      air.frequency.value = 2000;
+      const gain = ctx.createGain();
+      gain.gain.value = 0;
+      const pan = ctx.createStereoPanner();
+      src.connect(band);
+      band.connect(jolt);
+      jolt.connect(air);
+      air.connect(gain);
+      gain.connect(pan);
+      pan.connect(this.dry);
+      src.start(0, 1.3);
+      this.wheels = { gain, pan, air };
+    }
+    const p = this.place(t.x, t.y, t.z, 16), now = ctx.currentTime;
+    this.wheels.gain.gain.setTargetAtTime(0.5 * t.level * p.gain * p.gain, now, 0.4);
+    this.wheels.pan.pan.setTargetAtTime(p.pan, now, 0.3);
+    this.wheels.air.frequency.setTargetAtTime(Math.min(2600, p.cutoff), now, 0.3);
+    this.axleIn -= dt * t.level;
+    if (t.level > 0.2 && this.axleIn <= 0) {
+      this.axleIn = 1.5 + 0.7 * Math.random();
+      if (p.dist < 70) {
+        const c = this.out(this.place(t.x, t.y, t.z, 14), 0.2, 1), f = 520 + 90 * Math.random();
+        this.tone(c.input, c.t0, f, f * 1.22, 0.24, 0.08, 0.3, 0.035);
+        this.tone(c.input, c.t0 + 0.02, f * 2.01, f * 2.4, 0.22, 0.08, 0.26, 0.018);
+      }
+    }
+  }
+
+  /** An ox that has had enough. */
+  low(x: number, y: number, z: number) {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    const c = this.out(this.place(x, y, z, 34), 0.5, 3), len = 0.9 + 0.5 * Math.random(), f0 = 92 + 24 * Math.random();
+    const osc = ctx.createOscillator();
+    osc.type = "sawtooth";
+    osc.frequency.setValueAtTime(f0 * 0.86, c.t0);
+    osc.frequency.linearRampToValueAtTime(f0 * 1.16, c.t0 + len * 0.45);
+    osc.frequency.linearRampToValueAtTime(f0 * 0.78, c.t0 + len);
+    const g = ctx.createGain();
+    this.envelope(g, c.t0, 0.14, len, 0.2);
+    // A closed mouth that opens.
+    for (const [a, b, q, w] of [[240, 420, 5, 1], [620, 880, 8, 0.4]] as const) {
+      const bp = ctx.createBiquadFilter();
+      bp.type = "bandpass";
+      bp.Q.value = q;
+      bp.frequency.setValueAtTime(a, c.t0);
+      bp.frequency.linearRampToValueAtTime(b, c.t0 + len * 0.5);
+      bp.frequency.linearRampToValueAtTime(a, c.t0 + len);
+      const fg = ctx.createGain();
+      fg.gain.value = w;
+      osc.connect(bp);
+      bp.connect(fg);
+      fg.connect(g);
+    }
+    g.connect(c.input);
+    osc.start(c.t0);
+    osc.stop(c.t0 + len + 0.5);
+  }
+
+  /** A chest burst open on the road. */
+  spill(x: number, y: number, z: number) {
+    if (!this.ctx) return;
+    const c = this.out(this.place(x, y, z, 38), 0.35, 3);
+    for (let i = 0; i < 22; i++) {
+      const u = Math.random();
+      this.clink(c.input, c.t0 + 0.05 + 1.3 * u * u, 0.12 + 0.2 * (1 - u) * Math.random());
+    }
   }
 
   private updateTramp() {

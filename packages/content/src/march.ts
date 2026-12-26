@@ -41,6 +41,10 @@ export type SiegeGoal =
   | { kind: "burn"; count: number }
   /** 3.7: knock down so many of their men. */
   | { kind: "kills"; count: number }
+  /** 5.2: keep so many of the wagons on their pay road from coming home (lost once too many have). */
+  | { kind: "wagons"; count: number }
+  /** 5.2: have your men on your own hill when so many seconds are up (lost if the other side takes it). */
+  | { kind: "hill"; seconds: number }
   /** Keep or courtyard, as in a skirmish. */
   | { kind: "match" };
 
@@ -83,11 +87,14 @@ export type SiegeHonour =
   /** Phase 5: so many of their guns (or engines) knocked out. */
   | { kind: "silenced"; min: number }
   /** Phase 5: so many men with one catapult's bucketful. */
-  | { kind: "bucket"; min: number };
+  | { kind: "bucket"; min: number }
+  /** 5.2: at most so many of their wagons came home; and the hill never taken from your men. */
+  | { kind: "wagons"; max: number }
+  | { kind: "hill" };
 
 /** Yours from the start until you break it (a limit to keep), rather than something still to be done. */
 export const honourHeld = (h: SiegeHonour): boolean =>
-  h.kind === "shots" || h.kind === "time" || h.kind === "losses" || h.kind === "gate" || h.kind === "gunsKept" || h.kind === "without" || h.kind === "keepWhole" || h.kind === "court" || h.kind === "unburnt";
+  h.kind === "shots" || h.kind === "time" || h.kind === "losses" || h.kind === "gate" || h.kind === "gunsKept" || h.kind === "without" || h.kind === "keepWhole" || h.kind === "court" || h.kind === "unburnt" || h.kind === "wagons" || h.kind === "hill";
 
 /** A company the script sends: when (seconds), whose, down which road, who is in it. */
 export interface SiegeWave {
@@ -120,7 +127,7 @@ export type Ruin =
 export interface SiegeRules {
   goal: SiegeGoal;
   honours: [SiegeHonour, SiegeHonour, SiegeHonour];
-  /** The gun in each of a castle's slots (null or left out: empty). The ninth (ENGINE_SLOT) is the ground an engine stands on. */
+  /** The gun in each of a castle's slots (null or left out: empty). The ninth (ENGINE_SLOT) is the ground an engine stands on, the tenth (HILL_SLOT) the top of its gun hill. */
   guns: [(WeaponKind | null)[], (WeaponKind | null)[]];
   buildings: [Array<{ plot: number; kind: BuildingKind }>, Array<{ plot: number; kind: BuildingKind }>];
   gold: [number, number];
@@ -151,6 +158,10 @@ export interface SiegeRules {
   rain?: number;
   /** Phase 5: so many great stones lie beside each castle's trebuchet, and what comes to rest on its own bank is its own (HEAP). Left out: nobody counts them. */
   stones?: [number, number];
+  /** 5.2: wagons on a castle's pay road, each at its time (seconds). Left out: pay does not come by road here. */
+  wagons?: { castle: 0 | 1; at: number[] };
+  /** 5.2: which castles have men on their gun hill, and the gun dug in, when the siege begins. */
+  hills?: [boolean, boolean];
 }
 
 /** What the page shows of the castle's machinery in this siege: nothing appears before the siege that teaches it. */

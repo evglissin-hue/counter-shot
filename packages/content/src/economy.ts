@@ -13,7 +13,7 @@ export function isKeepPiece(s: Stone): boolean {
 export const MATCH = {
   /** Gold each castle starts with. */
   startGold: 150,
-  /** Gold a standing keep earns its castle every `incomeEvery` ticks. */
+  /** Gold a standing keep earns its castle every `incomeEvery` ticks, where none comes by road (5.2: else PAY.keep, and the wagons bring the rest). */
   keepIncome: 5,
   incomeEvery: 60,
   /** Sudden death starts here: income doubles and every gun reloads in `suddenReload` of its time. */
@@ -77,4 +77,7 @@ export const enum Earn {
   KeepHit = 6,
   /** An enemy gun knocked out (after M5). Not a trick shot: the end screen counts guns silenced on their own. */
   Silenced = 7,
+  /** 5.2: a wagon unloaded at your gate (your own, or one of theirs brought home), and one broken on the road while they had it. */
+  Pay = 8,
+  Wagon = 9,
 }

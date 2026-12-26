@@ -22,10 +22,10 @@ import { buildLayout, GAME_LAYOUT } from "@keepfall/content";
 import { Order, Spin, type Rapier } from "@keepfall/sim";
 import { Match, Team, type MatchInput, type MatchOptions, type MatchResult } from "./match";
 
-export const MATCH_TICKS = 4700;
+export const MATCH_TICKS = 6000;
 
 /** Pinned: change only on purpose, and bump RULES_VERSION or MATCH_RULES_VERSION when play changes. */
-export const MATCH_HASH = { state: "1077fbbd", world: "6a326790" } as const;
+export const MATCH_HASH = { state: "4eb39f90", world: "d8a0fed3" } as const;
 
 const fire = (emplacement: number, yaw: number, pitch: number, charge = 1): MatchInput => ({ kind: "fire", emplacement, yaw, pitch, charge, fuse: 0, spin: Spin.None });
 
@@ -56,9 +56,17 @@ export const MATCH_SCRIPT: Array<[number, Team, MatchInput]> = [
   [3630, Team.Player, fire(1, 0, 0.9596)],
   [3645, Team.Player, fire(0, -0.0196, 0.1249)],
   [3885, Team.Player, fire(0, 0, 0.1248)],
+  [4125, Team.Player, fire(0, 0.0196, 0.0837)],
+  [4350, Team.Player, fire(1, 0, 0.9958)],
+  [4365, Team.Player, fire(0, -0.0196, 0.0837)],
+  [4605, Team.Player, fire(0, 0, 0.0837)],
+  [4845, Team.Player, fire(0, 0.0196, 0.0837)],
+  [5070, Team.Player, fire(1, 0, 0.9958)],
+  [5085, Team.Player, fire(0, -0.0196, 0.0837)],
+  [5325, Team.Player, fire(0, 0, 0.0837)],
   // The keep has fallen by now, and both guns are loaded: these are refused.
-  [4400, Team.Player, fire(1, -0.0039, 0.9958)],
-  [4430, Team.Player, fire(0, 0.02, 0.0837)],
+  [5820, Team.Player, fire(1, -0.0039, 0.9958)],
+  [5850, Team.Player, fire(0, 0.02, 0.0837)],
   // Not the enemy's emplacement: refused.
   [100, Team.Enemy, fire(0, 0, 0.0837)],
 ];
@@ -91,7 +99,7 @@ export function runMatchSession(R: Rapier, ticks = MATCH_TICKS, script = MATCH_S
 export const WAVE_MATCH_TICKS = 4800;
 
 /** Pinned: change only on purpose, and bump RULES_VERSION or MATCH_RULES_VERSION when play changes. */
-export const WAVE_MATCH_HASH = { state: "b384283b", world: "c188fbe9" } as const;
+export const WAVE_MATCH_HASH = { state: "9d741f44", world: "191c735d" } as const;
 
 /** The long gun at the foot of the enemy front wall, west of the gate (yaw towards x = -8.5 and -7.5 at the wall). */
 const wall = (yaw: number): MatchInput => ({ kind: "fire", emplacement: 0, yaw, pitch: 0.0252, charge: 1, fuse: 0, spin: Spin.None });
@@ -133,7 +141,7 @@ export const ESTATE_MATCH_TICKS = 6900;
 export const ESTATE_MATCH_EXTRA_GOLD = 250;
 
 /** Pinned: change only on purpose, and bump RULES_VERSION or MATCH_RULES_VERSION when play changes. */
-export const ESTATE_MATCH_HASH = { state: "8362832b", world: "3e7728d3" } as const;
+export const ESTATE_MATCH_HASH = { state: "1eb48e1f", world: "d10c45b8" } as const;
 
 export const ESTATE_MATCH_SCRIPT: Array<[number, Team, MatchInput]> = [
   [0, Team.Player, { kind: "man", emplacement: 0 }],

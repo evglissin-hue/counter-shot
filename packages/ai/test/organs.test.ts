@@ -162,7 +162,7 @@ test("the Squire and the tutor never aim at an organ, though everything is set u
   }
   assert.equal(AI_LEVELS.knight.organs, true);
   assert.equal(AI_LEVELS.warlord.organs, true);
-  assert.equal(AIM_GROUPS.slice(-4).join(), "bell,crane,mast,veil");
+  assert.equal(AIM_GROUPS.slice(BELL, BELL + 4).join(), "bell,crane,mast,veil");
   assert.deepEqual(ORGAN_KINDS, ["bell", "crane", "mast"]);
 });
 

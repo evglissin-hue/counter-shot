@@ -30,6 +30,8 @@ export interface ReplayHost {
   applyFrame(f: FrameData): void;
   setProjectiles(proj: Float32Array, count: number, chains: Float32Array, chainCount: number): void;
   setStones(stones: Float32Array, count: number): void;
+  /** Phase 5: what else moves between two frames: an engine's swing, the wagons on the roads. */
+  setMoving(tl: Timeline): void;
   setCamera(pose: { mode: "free"; snap: boolean } & CamPose): void;
   render(dt: number): void;
   setTimeScale(scale: number): void;
@@ -286,6 +288,7 @@ export class ReplayPlayer {
       tl.interpolate();
       host.setProjectiles(tl.proj, tl.projCount, tl.chains, tl.chainCount);
       if (tl.stoneCount) host.setStones(tl.stones, tl.stoneCount);
+      host.setMoving(tl);
       this.tick = at;
       if (this.phase === "lead") this.phase = "play";
       this.age = Math.max(this.age, BARS_SECONDS);
@@ -340,6 +343,7 @@ export class ReplayPlayer {
     tl.interpolate();
     host.setProjectiles(tl.proj, tl.projCount, tl.chains, tl.chainCount);
     if (tl.stoneCount) host.setStones(tl.stones, tl.stoneCount);
+    host.setMoving(tl);
     this.poseCamera(Math.max(take.start, Math.min(this.tick, take.end)));
     if (this.phase === "play") {
       this.bars = Math.min(1, this.age / BARS_SECONDS);

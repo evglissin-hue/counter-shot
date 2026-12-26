@@ -14,6 +14,7 @@ import {
   DIST,
   DUEL,
   ENGINE_SLOT,
+  HILL_SLOT,
   type Difficulty,
   BUILDING_KINDS,
   buildLayout,
@@ -163,6 +164,7 @@ import { BloodWatch, billText } from "./march/bloodWatch";
 import { FireWatch } from "./march/fireWatch";
 import { SmokeWatch } from "./march/smokeWatch";
 import { SallyWatch } from "./march/sallyWatch";
+import { RoadWatch } from "./march/roadWatch";
 import { Purse, type PurseView } from "./march/purse";
 import { ChargeArc } from "./march/charge";
 import { besideEngine, engineRow, FILL_SECONDS, isEngine, layOf, scaleOf, swingNow } from "./engineSeat";
@@ -552,9 +554,8 @@ let view: "sight" | "overview" = "sight";
 let reload: number[] = ASHWRIGHT_SLOTS.map(() => 0);
 /** After M5: every emplacement's gun as the worker last reported it: [state (0 up), ticks left] each (protocol's frame `out`). */
 let gunOut: Int16Array = new Int16Array(0);
-/** Is a slot's gun knocked out now? */
-/** Which of your places hold a gun (for the numbers they answer to: march/rack.ts). */
-const armedNow = (): boolean[] => EMP.map((e) => !e.empty);
+/** Which of your places hold a gun, or can be given one (for the numbers they answer to: march/rack.ts). */
+const placesNow = (): boolean[] => EMP.map((e) => !e.empty || (showsNow().build && (e.allowed?.length ?? 0) > 0));
 const isOut = (i: number) => (gunOut[gid(i) * 2] ?? 0) > 0 && !EMP[i]?.empty;
 let wind = { x: 0, z: 0 };
 let ready = false;
@@ -766,6 +767,7 @@ function fireNews(f: FrameData) {
   }
   for (const n of bloods.frame(f, ME)) if (isMatch() && goreLevel() === 2) voice.say(n.text, { prio: n.prio, tone: n.tone, key: n.key, again: 1e9 });
   if (isMatch()) for (const n of smokes.frame(f, ME, (e) => (ALL_EMP[e]?.z < MID_Z ? 1 : 0), !!matchInfo?.blind)) voice.say(n.text, { prio: n.prio, tone: n.tone, key: n.key, again: n.again });
+  if (isMatch()) payWatch.frame(f, ME);
 }
 
 /** What the page knows with a frame that the frame does not carry (for the recorder): barrels, guns out, the storm rings, bridges, arms. */
@@ -1631,9 +1633,11 @@ function drawMap() {
   let guns = 0;
   for (let i = 0; i < ALL_EMP.length; i++) {
     const e = ALL_EMP[i];
-    // The Practice range has no empty slots to show; a match shows all sixteen.
-    if (e.empty && !match) continue;
+    // The Practice range has no empty slots to show; a match shows those a gun can be bought for.
+    if (e.empty && (!match || !e.allowed?.length)) continue;
+    // 5.2: the gun on a hill is part of the hill's sign, unless it is the one you ride.
     const slot = i - BASE;
+    if (i % SLOTS === HILL_SLOT && slot !== current) continue;
     const out = (gunOut[e.id * 2] ?? 0) > 0;
     // 3.6: a gun that is up with nobody at it (either castle's: crews are seen) is a hollow ring, apart from a dismounted gun's mark.
     const bare = uncrewed(crewOf(matchInfo?.crews, e.id)?.men ?? null, out, !e.empty);
@@ -1665,6 +1669,8 @@ function drawMap() {
     organs: info?.organs ?? null,
     fires: renderer.fireView.hearts,
     smoke: renderer.smoke.cells,
+    wagons: timeline.wagons,
+    hills: info?.road?.hills ? info.road.hills.map((h, c) => ({ holder: h.holder, served: !ALL_EMP[(c === 1 ? 0 : SLOTS) + HILL_SLOT].empty })) : null,
     ...mapPatch,
   });
 }
@@ -3008,6 +3014,7 @@ function startMode(m: Mode, net?: OnlineStart, replay?: ReplayFile, siegeId?: st
   smokes.reset();
   bloods.reset();
   sallies.reset();
+  payWatch.reset();
   purse.reset(!duel && (!siege || siege.rules.barracks[ME]) ? "men" : "guns");
   purseTick = -1;
   EMP = match ? ALL_EMP.slice(BASE, BASE + SLOTS) : ALL_EMP.slice(0, RANGE_GUNS);
@@ -3109,6 +3116,16 @@ function syncArms(arms: Int8Array) {
     e.barrel = BARREL[kind];
     changed = true;
     const slot = i - BASE;
+    // 5.2: the gun on the hill comes and goes with the men up there: nobody has bought it, or lost it.
+    if (slot === HILL_SLOT) {
+      if (bought) {
+        const wd = weaponOf(e);
+        aims[slot] = restAim(e, wd);
+        wanted[slot] = { ...aims[slot] };
+        fov[slot] = openFov(wd);
+      } else if (empty && current === slot) offHill = true;
+      continue;
+    }
     if (slot >= 0 && slot < SLOTS && bought) {
       const wd = weaponOf(e);
       aims[slot] = restAim(e, wd);
@@ -3126,7 +3143,14 @@ function syncArms(arms: Int8Array) {
   renderer.setArms(ALL_EMP);
   buildTabs();
   updateHud(true);
+  // The hill was taken from under you: back to the wall.
+  if (offHill) {
+    offHill = false;
+    const back = EMP.findIndex((e) => !e.empty);
+    if (back >= 0) select(back);
+  }
 }
+let offHill = false;
 
 /** Forget everything drawn from the old world. */
 function resetLocal() {
@@ -3537,6 +3561,14 @@ function updateRepairs() {
   el.classList.toggle("wait", info.masons[ME].hold === 1 || info.masons[ME].hold === 3);
 }
 
+/** 5.2: whose men have each hill, and is its gun served (its arms say so: syncArms)? */
+function showHills(info: MatchInfo | null) {
+  const h = info?.road?.hills;
+  if (!h) return renderer.setHills(null);
+  const served = (castle: number) => !ALL_EMP[(castle === 1 ? 0 : SLOTS) + HILL_SLOT].empty;
+  renderer.setHills([h[0].holder, h[1].holder], [served(0), served(1)]);
+}
+
 /** The storm meter: whoever is storming a courtyard now, how many against how many, how long they have held it. */
 function updateStorm() {
   const info = matchInfo;
@@ -3619,6 +3651,7 @@ function onMatch(info: MatchInfo) {
   // M3: the rate it comes in, what was earned since, the guns as built and bought.
   $("gold-rate").textContent = `+${info.income[ME].toFixed(1)}/s`;
   syncArms(info.arms);
+  showHills(info);
   powderBar.update(info, ME, (text) => showNote(text, 4500));
   markTabs(tabs, info, gid);
   // After M5: by slot, whether the masonry a gun would stand on is down (none can be bought for it until rebuilt).
@@ -3635,7 +3668,7 @@ function onMatch(info: MatchInfo) {
     // The bell of a duel: three strokes.
     if (duel && r.reason === "time") for (let k = 0; k < 3; k++) sound.bell(147, 0.55, k * 1.3);
     if (duel && r.winner !== -1 && r.reason !== "surrender") voice.say(r.winner === ME ? (r.reason === "time" ? "That is the bell, and ours is still the better castle." : "Down it comes! That is the match, captain.") : r.reason === "time" ? "The bell. Theirs by a nose." : "That was our banner, captain. Well. It was old.", { prio: 3, tone: r.winner === ME ? "good" : "bad", key: "won", ms: 5200 });
-    if (r.winner === ME && siege) voice.say(siege.rules.goal.kind === "hold" ? "That is the bell. They are going home." : r.reason === "storm" ? "The yard is ours!" : r.reason === "keep" ? "Down it comes!" : "That is that. Well shot, captain.", { prio: 3, tone: "good", key: "won", ms: 5200 });
+    if (r.winner === ME && siege) voice.say(siege.rules.goal.kind === "hold" || siege.rules.goal.kind === "hill" ? "That is the bell. They are going home." : r.reason === "storm" ? "The yard is ours!" : r.reason === "keep" ? "Down it comes!" : "That is that. Well shot, captain.", { prio: 3, tone: "good", key: "won", ms: 5200 });
     if ((mode === "versus" || mode === "guided" || mode === "siege") && r.winner !== -1 && (r.reason === "keep" || r.reason === "storm")) {
       endFlow = { tick: r.tick, at: clock(), clip: null };
       showNote("The last blow", 6000);
@@ -3682,6 +3715,12 @@ function momentsOf(prev: MatchInfo, info: MatchInfo) {
   for (const n of sallies.look(info.tick, ME, info.ranks, info.beset)) {
     voice.say(n.text, { prio: n.prio, tone: n.tone, key: n.key, again: n.again });
     if (n.out !== undefined) sound.horn(n.out);
+  }
+  // 5.2: the wagons, and the hills.
+  for (const n of payWatch.look(info.road, ME, info.tick)) {
+    if (n.bell) sound.bell(659, 0.12);
+    voice.say(n.text, { prio: n.prio, tone: n.tone, key: n.key, again: n.again });
+    if (n.prio === 3 || n.key === "road-smashedTheirs" || n.key === "road-robbed") logMoment(n.text, n.tone === "bad", info.tick);
   }
   // The garrisons.
   if (prev.garrison[ME] > 0 && info.garrison[ME] === 0) logMoment("Your garrison fell", true);
@@ -3983,6 +4022,10 @@ function showEnd() {
     // Phase 5: the butcher's bill, where the page shows such things.
     ["Limbs lost", goreLevel() === 2 ? billText(bloods.bill[a]) || "none" : "", goreLevel() === 2 ? billText(bloods.bill[b]) || "none" : "", bloods.limbs(a), bloods.limbs(b)],
     ["Waves sent", info.waves[a], info.waves[b]],
+    // 5.2: a castle's own wagons home, the other's taken, and the other's broken on the road.
+    ["Pay wagons home", st ? st[a].wagonsHome : "", st ? st[b].wagonsHome : ""],
+    ["Pay wagons taken", st ? st[b].wagonsRobbed : "", st ? st[a].wagonsRobbed : ""],
+    ["Pay wagons wrecked", st ? st[b].wagonsLost : "", st ? st[a].wagonsLost : ""],
     ["Ladders raised", st ? st[a].laddersRaised : "", st ? st[b].laddersRaised : ""],
     ["Storms begun", st ? st[a].stormsBegun : "", st ? st[b].stormsBegun : ""],
     ["Shots fired", info.shots[a], info.shots[b]],
@@ -4987,6 +5030,10 @@ const player = new ReplayPlayer(
     applyFrame: (f) => renderer.applyFrame(f),
     setProjectiles: (p, n, c, nc) => renderer.setProjectiles(p, n, c, nc),
     setStones: (s, n) => renderer.setStones(s, n),
+    setMoving: (tl) => {
+      renderer.setWagons(tl.wagons.data, tl.wagons.count, tl.wagonBits.data, tl.wagonBits.count, tl.oxen.data, tl.oxen.count);
+      if (tl.engineCount) renderer.setEngines(tl.engines, tl.engineCount);
+    },
     setCamera: (pose) => renderer.setCamera(pose),
     render: (dt) => {
       if (!skipRender) renderer.render(dt);
@@ -5165,7 +5212,7 @@ function frame(wall: number) {
   const wheelKeys = estate.keys(p, isMatch());
   steward.tick(now);
   if (!wheelKeys && p.weapon >= 0) {
-    const at = placeOf(p.weapon + 1, armedNow(), showsNow().build);
+    const at = placeOf(p.weapon + 1, placesNow());
     if (at >= 0) select(at);
   }
   if (p.next) step(1);
@@ -5266,6 +5313,7 @@ function frame(wall: number) {
   timeline.interpolate();
   renderer.setProjectiles(timeline.proj, timeline.projCount, timeline.chains, timeline.chainCount);
   if (timeline.stoneCount) renderer.setStones(timeline.stones, timeline.stoneCount);
+  renderer.setWagons(timeline.wagons.data, timeline.wagons.count, timeline.wagonBits.data, timeline.wagonBits.count, timeline.oxen.data, timeline.oxen.count);
   if (timeline.engineCount) renderer.setEngines(timeline.engines, timeline.engineCount, gid(current), charging && isEngine(EMP[current].weapon) ? needle : -1);
   if (follow) {
     const i = timeline.find(follow.id);
@@ -5387,6 +5435,8 @@ const smokes = new SmokeWatch();
 const bloods = new BloodWatch();
 /** And about men who gather behind a gate, and come out of it. */
 const sallies = new SallyWatch();
+/** 5.2: and about the pay roads and the gun hills. */
+const payWatch = new RoadWatch();
 const hints = new Hints(marchStore);
 hints.on = keyHintsBox.checked;
 layPaper();
@@ -6152,7 +6202,7 @@ function stageFrame(now: number, _dt: number, blocked: boolean) {
     const s = tabState({ empty: !!g.empty, out, reloadLeft: left, reloadTotal: w ? Math.max(w.reload, left > w.reload ? w.reload + (ROUNDS[g.weapon]?.[0].reload ?? 0) : 0) : 0, dry: !g.empty && !out && left === 0 && !!dryState(box), crew });
     const p = boxPips(box);
     const other = hasRound(i) ? roundNow(i) : null;
-    return { n: numberOf(i, armedNow(), sh.build), weapon: g.empty ? null : g.weapon, name: roundDef(g.weapon, g.empty ? 0 : other ?? 0)?.name ?? (w ? w.name : ""), load: g.empty ? 0 : s.fill, state: TOKEN_STATE[s.cls], pips: sh.powder && p.total > 0 ? [p.lit, p.total] : null, round: other, blind: isMatch() && i !== current && !!((info?.blind ?? 0) & (1 << gid(i))) };
+    return { n: numberOf(i, placesNow()), weapon: g.empty ? null : g.weapon, name: roundDef(g.weapon, g.empty ? 0 : other ?? 0)?.name ?? (w ? w.name : ""), load: g.empty ? 0 : s.fill, state: TOKEN_STATE[s.cls], pips: sh.powder && p.total > 0 ? [p.lit, p.total] : null, round: other, blind: isMatch() && i !== current && !!((info?.blind ?? 0) & (1 << gid(i))) };
   });
   const canVolley = !!r && r.salvoReady === 0 && r.canMark.length > 0;
   const t = (clock() - tookAt) / 1000;
@@ -6160,7 +6210,7 @@ function stageFrame(now: number, _dt: number, blocked: boolean) {
     on: on || (looking && !front.page && !blocked) || (mode !== null && mode !== "show" && mode !== "watch" && !front.page && (estate.wheelOpen || endFlow !== null || !!info?.result) && !!$("end").hidden && !!$("menu").hidden),
     view: looking ? "sight" : view,
     order: dressed ? dressed.order : duel ? "The first banner down has lost" : mode === "practice" ? "The range" : "",
-    goal: !st || !goal ? null : goal.kind === "towers" || goal.kind === "guns" ? { kind: "pips", of: goal.kind, done: st.done, need: st.need } : goal.kind === "hold" ? { kind: "clock", left: Math.max(0, st.need - tick / 60), share: Math.min(1, tick / 60 / st.need) } : goal.kind === "burn" || goal.kind === "kills" ? { kind: "share", done: Math.min(st.done, st.need), need: st.need, of: goal.kind === "burn" ? "fire" : "men", going: goal.kind === "burn" ? fires.burning[FOE] : 0 } : null,
+    goal: !st || !goal ? null : goal.kind === "towers" || goal.kind === "guns" || goal.kind === "wagons" ? { kind: "pips", of: goal.kind, done: st.done, need: st.need } : goal.kind === "hold" || goal.kind === "hill" ? { kind: "clock", left: Math.max(0, st.need - tick / 60), share: Math.min(1, tick / 60 / st.need) } : goal.kind === "burn" || goal.kind === "kills" ? { kind: "share", done: Math.min(st.done, st.need), need: st.need, of: goal.kind === "burn" ? "fire" : "men", going: goal.kind === "burn" ? fires.burning[FOE] : 0 } : null,
     keeps: keepsOn ? [{ floors: keepsShown[ME], sound: floorShown[ME], name: "Ours" }, { floors: keepsShown[FOE], sound: floorShown[FOE], name: "Theirs" }] : null,
     // (A duel's runs down to the bell.)
     clock: duel ? clockText(Math.ceil(bellIn(info?.result ? info.result.tick : tick)) * 60) : clockText(info?.result ? info.result.tick : tick),

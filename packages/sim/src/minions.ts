@@ -196,6 +196,8 @@ export const enum Role {
   Carrier = 5,
   /** 3.6: one of the household at a station of its own (a gun's crew, the bell ringer, the signaller, the spotter) or walking out to one (household.ts). */
   Crew = 6,
+  /** 5.2: told off from his company for the gun on a hill (hills.ts; aux: whose hill, post: his seat). */
+  Hill = 7,
 }
 
 /** A castle's worker (a mason, a powder boy, 3.6: a gun's crew or a keeper): never counted among its fighting men, never fights, never chased. */

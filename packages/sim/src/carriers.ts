@@ -76,6 +76,8 @@ import {
   BUILDING_KINDS,
   boxSize,
   castleOfEmp,
+  HILL_SLOT,
+  SLOTS_PER_CASTLE,
   KEG,
   keepDoor,
   magazineBurst,
@@ -245,7 +247,8 @@ export class Carriers {
   ) {
     this.boxes = emps.map((e) => boxSize(e));
     this.skipUntil = emps.map(() => 0);
-    for (const e of emps) this.gunsOf[castleOfEmp(e)].push(e.id);
+    // (5.2: nobody carries powder out to the hill: the men up there have their own, see top().)
+    for (const e of emps) if (e.id % SLOTS_PER_CASTLE !== HILL_SLOT) this.gunsOf[castleOfEmp(e)].push(e.id);
     for (const c of [0, 1] as const) {
       for (let k = 0; k < POWDER.boys; k++) this.boys[c].push({ castle: c, slot: k, minion: -1, due: -1, emp: -1, keg: 0, want: 0, stuck: 0, best: Infinity, goal: -1, lit: false, tx: 0, tz: 0, gx: NaN, gz: NaN, seek: 0 });
       for (let p = 0; p < PLOTS.length; p++) this.prev[c].push(this.structures ? this.structures.slot(c, p).state : PlotState.Empty);
@@ -358,6 +361,12 @@ export class Carriers {
     if (!this.canPay(emp, extra)) return false;
     this.boxes[emp] -= shotCost(this.emps[emp]) + extra;
     return true;
+  }
+
+  /** 5.2: one charge more in a gun's box, if there is room (the gun on a hill). */
+  top(emp: number) {
+    const most = boxSize(this.emps[emp]);
+    if (this.boxes[emp] < most) this.boxes[emp]++;
   }
 
   /** A gun was bought for an empty slot (the rules call it): its box starts full. */
