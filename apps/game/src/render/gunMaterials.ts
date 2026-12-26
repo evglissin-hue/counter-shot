@@ -54,6 +54,12 @@ function gives(f0: N, rough: N): N {
   return mix(f0, vec3(1), edge.mul(0.5));
 }
 
+/** Where metal is seen at a graze it spreads its light wide: the line a flash or a low sun draws along a thin band is finer than a pixel there, and would break into beads as the gun moves. */
+function broad(rough: N): N {
+  const nv: N = clamp(normalWorld.dot(cameraPosition.sub(positionWorld).normalize()), 0.0, 1.0);
+  return max(rough, smoothstep(0.42, 0.06, nv).mul(0.9));
+}
+
 /** Wrought iron: dark, a little brown, hammered; rubbed bright on edges, rusty where the wet stands. */
 export function ironMaterial(noise: THREE.Texture, sky: Sky): THREE.MeshStandardNodeMaterial {
   const m = new THREE.MeshStandardNodeMaterial();
@@ -68,7 +74,7 @@ export function ironMaterial(noise: THREE.Texture, sky: Sky): THREE.MeshStandard
   m.normalNode = bumpNormal(dents.mul(0.012).add(n.mul(0.02)), float(1.0));
   m.metalness = 0.7;
   const rough: N = clamp(float(0.5).add(rust.mul(0.35)).sub(worn.mul(0.16)), 0, 1);
-  m.roughnessNode = rough;
+  m.roughnessNode = broad(rough);
   m.emissiveNode = rimOf(look.x).add(mirror(sky, rough).mul(gives(col.mul(1.5), rough)).mul(tone.min(1.0)).mul(0.6)).add(col.mul(WEATHER.air).mul(0.14));
   applyCloudShadow(m, { snow: false, fire: 0.1 });
   return m;
@@ -135,7 +141,7 @@ export function bronzeMaterial(noise: THREE.Texture, sky: Sky): THREE.MeshStanda
   m.normalNode = bumpNormal(cast.mul(0.016).add(fine.mul(0.0022)).add(n.mul(0.004)), float(1.0));
   m.metalness = 0.72;
   const rough: N = clamp(mix(float(0.62), float(0.36), worn).add(green.mul(0.2)).add(soot.mul(0.4)), 0, 1);
-  m.roughnessNode = rough;
+  m.roughnessNode = broad(rough);
   // A gun fired as fast as it can be loaded: too hot to lay a hand on, and by night one just sees it, dull at the lip and round the vent.
   const heat: N = color(0xff4a12).mul(look.z.mul(look.z)).mul(smoothstep(0.55, 1.0, deco.z.add(n.sub(0.5).mul(0.3)))).mul((WEATHER.night as N).mul(0.011).add(0.003));
   const shade: N = float(1).sub(deep.mul(0.7));
