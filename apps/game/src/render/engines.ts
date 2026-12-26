@@ -14,7 +14,7 @@ import { ENGINE_SPLITS, WINCH_TURNS, wound } from "./crewLogic";
 import { alongTo, boulderGeometry, catapultGeos, GREAT_HEAP, rockMaterial, rubbleGeos, trebuchetGeos, type EngineGeos } from "./engineModel";
 import { grainRound, merge, paint, rod } from "./gunModel";
 import { newCrewInfo, type Guns } from "./guns";
-import { smooth01 } from "./recoilLogic";
+import { smooth01, springBeam } from "./recoilLogic";
 import { TEAM_RGB } from "./teams";
 import { boxUV } from "./tslUtils";
 
@@ -406,11 +406,7 @@ export class EngineModels {
       // Brought up short: the box at the bottom of its fall, the arm against its beam.
       if (thrown && m.gaining && gain < -4) this.jumps.push(m.root.position.x, m.root.position.y, m.root.position.z, m.kind === "trebuchet" ? 1 : 0.5);
       m.gaining = thrown && (gain > 1 || (m.gaining && gain >= -4));
-      const n = Math.ceil(dt * 120), h = dt / n;
-      for (let i = 0; i < n; i++) {
-        m.flexV += (B.rate * B.rate * (to - m.flex) - 2 * B.still * m.flexV) * h;
-        m.flex = Math.max(-B.most * 1.4, Math.min(B.most * 1.4, m.flex + m.flexV * h));
-      }
+      springBeam(m, to, B.rate, B.still, B.most * 1.4, dt);
     }
     m.spin = thrown ? spin : 0;
     for (const o of m.arm.children) {

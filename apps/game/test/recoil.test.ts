@@ -1,7 +1,7 @@
 // Look round L1: the gun's kick, its reload stage, the powder box's kegs and the camera's jolt (logic without three).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { BOX_KEGS, MORTAR_DIP, MORTAR_TIME, RECOIL_BACK, SWIVEL_TIME, kegCount, kick, newStage, ropeHum, sootOf, stageFeed, stageFire, stageStep } from "../src/render/recoilLogic";
+import { BOX_KEGS, MORTAR_DIP, MORTAR_TIME, RECOIL_BACK, SWIVEL_TIME, kegCount, kick, newStage, ropeHum, sootOf, springBeam, stageFeed, stageFire, stageStep } from "../src/render/recoilLogic";
 import { JOLT, JOLT_END, JOLT_PITCH_MAX, joltAt, joltEnvelope } from "../src/render/recoilCam";
 import type { WeaponKind } from "@keepfall/content";
 
@@ -160,6 +160,26 @@ test("stage: a loaded gun told it has ticks left (a shot not yet drawn) is left 
   assert.equal(s.stage, 1);
   stageStep(s, 1 / 60);
   assert.equal(s.stage, 1);
+});
+
+// --- a bent beam ---------------------------------------------------------------------------------
+
+test("a beam let go swings through its rest and is still again in a while, whatever the length of a frame", () => {
+  for (const dt of [1 / 120, 1 / 60, 1 / 12, 0.25]) for (const [rate, still, most] of [[15, 1.7, 0.6], [38, 4.5, 2.1]]) {
+    const b = { flex: -0.24, flexV: 0 };
+    let past = -1, wide = 0;
+    for (let t = 0; t < 4; t += dt) {
+      springBeam(b, 0, rate, still, most, dt);
+      assert.ok(Number.isFinite(b.flex) && Math.abs(b.flex) <= most + 1e-9);
+      past = Math.max(past, b.flex);
+      if (t > 3) wide = Math.max(wide, Math.abs(b.flex));
+    }
+    if (dt < 0.05) assert.ok(past > 0.05, `it whips past straight: ${past}`);
+    assert.ok(wide < 0.01, `still at the end: ${wide}`);
+  }
+  const held = { flex: 0.1, flexV: 0.3 };
+  springBeam(held, 0, 15, 1.7, 0.6, 0);
+  assert.deepEqual(held, { flex: 0.1, flexV: 0.3 }, "no time, no change");
 });
 
 // --- the powder box ------------------------------------------------------------------------------

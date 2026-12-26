@@ -149,6 +149,24 @@ export function stageStep(s: StageState, dt: number) {
   if (to > s.stage) s.stage = to;
 }
 
+// --- a bent beam ---------------------------------------------------------------------------------
+
+/** How far a beam is bent, and how fast that changes. */
+export interface Bent {
+  flex: number;
+  flexV: number;
+}
+
+/** `dt` seconds of a beam springing towards `to`: `rate` (rad/s) is how fast it swings, `still` (1/s) how soon it is at rest, and it never bends past `most`. */
+export function springBeam(b: Bent, to: number, rate: number, still: number, most: number, dt: number) {
+  if (!(dt > 0)) return;
+  const n = Math.ceil(dt * Math.max(60, rate * 4)), h = dt / n;
+  for (let i = 0; i < n; i++) {
+    b.flexV += (rate * rate * (to - b.flex) - 2 * still * b.flexV) * h;
+    b.flex = Math.max(-most, Math.min(most, b.flex + b.flexV * h));
+  }
+}
+
 // --- the powder box --------------------------------------------------------------------------------
 
 export const BOX_KEGS = 4;
