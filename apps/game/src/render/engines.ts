@@ -317,7 +317,7 @@ export class EngineModels {
     return {
       id, kind, root, turn, arm, box, winch, winchAt: new THREE.Vector3(...G.winchAt), fill, held, heap, sling, pouch, haul, pennon, staff: new THREE.Vector3(...G.staff),
       rope: new Float32Array(POINTS * 3), was: new Float32Array(POINTS * 3), laid: false,
-      flex: 0, flexV: 0, spin: 0, gaining: false,
+      flex: BEND[kind].held, flexV: 0, spin: 0, gaining: false,
       armLast: big ? Math.PI / 2 : CATAPULT.stop, boxLast: 0, armNow: loaded, boxNow: 0, full: 0.4, charge: 0.4, phase: EnginePhase.Rest, wreck: 0, lying: -1,
     };
   }
