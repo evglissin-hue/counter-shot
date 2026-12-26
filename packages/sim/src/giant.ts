@@ -156,7 +156,7 @@ export const enum GiantMode {
 /** Where a foot goes down: its middle on the ground, which way it points and how the ground lies there. */
 interface Hold { x: number; y: number; z: number; yaw: number; up: V }
 /** A foot set down (or a knee): on what, how long ago, how it touched and how it comes to lie. */
-interface Planted { on: Body; part: number; t: number; p: V; q: Q; p1: V; q1: Q }
+interface Planted { on: Body | null; part: number; t: number; p: V; q: Q; p1: V; q1: Q }
 
 export class Giant {
   readonly bodies: Body[] = [];
@@ -540,7 +540,7 @@ export class Giant {
    * where it stands, until he lifts it, its leg is drawn taut or what is under it gives way. On loose stones it stays a body
    * like any other, and shifts with them.
    */
-  private plant(i: number, on: Body) {
+  private plant(i: number, on: Body | null) {
     const b = this.bodies[FEET[i]], p = b.translation(), q = b.rotation(), f = turned(q, vec(0, 0, 1)), yaw = yawTo(f.x, f.z), lie = this.other;
     this.hold(p.x, p.z, yaw, p.y - SOLE[1], lie);
     const n = unit(mix(lie.up, turned(q, UP), 0.15));
@@ -556,7 +556,7 @@ export class Giant {
   }
 
   /** The same for a knee: his shin lies along the ground behind it. */
-  private plantKnee(i: number, on: Body) {
+  private plantKnee(i: number, on: Body | null) {
     const b = this.bodies[SHINS[i]], p = b.translation(), q = b.rotation(), f = front(this.heading), y = this.floor(p.x, p.z, p.y) + GIANT_PARTS[SHINS[i]].round![1] - 0.04;
     this.planted[i] = { on, part: SHINS[i], t: 0, p: { ...p }, q: { ...q }, p1: vec(p.x, y, p.z), q1: fromAxes(left(f), f, vec(0, -1, 0)) };
     b.setBodyType(this.R.RigidBodyType.KinematicPositionBased, true);
@@ -584,7 +584,7 @@ export class Giant {
   private stand(i: number): V {
     if (this.knee === i) {
       const s = this.planted[i], q = s ? s.q1 : this.q[SHINS[i]], k = mad(s ? s.p1 : this.p[SHINS[i]], turned(q, UP), 0.6);
-      return vec(k.x, k.y - 0.42, k.z);
+      return vec(k.x, s ? k.y - 0.42 : this.floor(k.x, k.z, k.y), k.z);
     }
     return mad(this.p[FEET[i]], turned(this.q[FEET[i]], UP), -SOLE[1]);
   }
@@ -991,14 +991,14 @@ export class Giant {
     if (on) {
       // Still standing on something, and not dragged off it?
       const B = this.bodies[Limb.Pelvis], hip = add(B.translation(), turned(B.rotation(), vec(i ? -HIP.x : HIP.x, HIP.y, HIP.z))), d = kneels ? vec(0, 0, 0) : sub(hip, sub(b.translation(), turned(b.rotation(), FOOT_AT)));
-      if (on.on.isValid() && on.on.isFixed() && on.on.isEnabled() && dot(d, d) < TAUT * TAUT) {
+      if ((!on.on || (on.on.isValid() && on.on.isFixed() && on.on.isEnabled())) && dot(d, d) < TAUT * TAUT) {
         this.grip[i] = 1;
         return;
       }
       this.pull(i);
       this.spent[i] = !kneels;
     }
-    let hit = false, a0 = 9, a1 = -9, b0 = 9, b1 = -9, firm: Body | null = null, loose = false;
+    let hit = false, a0 = 9, a1 = -9, b0 = 9, b1 = -9, under: Body | null = null, firm = false, loose = false;
     const col = this.colliders[part];
     this.world.contactPairsWith(col, (other) => {
       if (this.own.has(other.handle)) return;
@@ -1018,13 +1018,16 @@ export class Giant {
       if (!touch) return;
       hit = true;
       const p = other.parent();
-      if (p && p.isFixed()) firm = p;
-      else loose = true;
+      if (p && !p.isFixed()) loose = true;
+      else {
+        firm = true;
+        under = p;
+      }
     });
     this.grip[i] = hit ? clamp(this.grip[i] + 0.34, 0, 1) : clamp(this.grip[i] - 0.25, 0, 1);
     if (!hit) return;
     if (kneels) {
-      if (firm && this.numb[i] <= 0) this.plantKnee(i, firm);
+      if (firm && this.numb[i] <= 0) this.plantKnee(i, under);
       return;
     }
     const t = this.patch[i], w = b.angvel();
@@ -1035,7 +1038,7 @@ export class Giant {
     // At rest on whatever it came down on, that is how the ground lies there.
     if (this.firm[i] && w.x * w.x + w.z * w.z < 0.09) this.lies[i] = unit(mix(this.lies[i], turned(b.rotation(), UP), 0.06));
     const stands = !this.walking || (i === this.stance && this.phase < 0.5);
-    if (stands && firm && !loose && !this.spent[i] && this.numb[i] <= 0) this.plant(i, firm);
+    if (stands && firm && !loose && !this.spent[i] && this.numb[i] <= 0) this.plant(i, under);
   }
 
   /** Fallen: he comes apart where he strikes hard, and once he lies still he is part of the field. */
