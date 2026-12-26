@@ -165,8 +165,9 @@ await guest.close();
   await h.waitForSelector("#online-duel:not([disabled])", { state: "attached", timeout: 60000 });
   await click(h, "#online-duel");
   await g.waitForSelector("#online-list li button:not([disabled])", { state: "attached", timeout: 60000 });
-  const says = await g.textContent("#online-list li span");
-  if (!/waiting for a duel/.test(says)) fail(`the list says "${says}"`);
+  // (The list redraws now and then: whoever reads it in between finds nothing.)
+  const says = () => g.evaluate(() => document.querySelector("#online-list li span")?.textContent ?? "");
+  await g.waitForFunction(() => /waiting for a duel/.test(document.querySelector("#online-list li span")?.textContent ?? ""), null, { timeout: 60000, polling: 100 }).catch(async () => fail(`the list says "${await says()}"`));
   await g.evaluate(() => new Promise((done) => { const t = setInterval(() => { if (window.__sandbox.mode === "online") { clearInterval(t); done(); } else document.querySelector("#online-list li button:not([disabled])")?.click(); }, 700); }));
   for (const p of [h, g]) {
     await p.waitForFunction(() => window.__sandbox.mode === "online" && !!window.__sandbox.match, null, { timeout: 120000 });
