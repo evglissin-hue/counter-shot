@@ -13,7 +13,7 @@
 import * as THREE from "three/webgpu";
 import type { CastleLayout, Emplacement, WeaponKind } from "@keepfall/content";
 import { WEAPONS, isEngine, stoneBounds } from "@keepfall/content";
-import { Breeching, barrelGeos, batteryGeos, carriageGeos, cyl, glowGeometry, glowMaterial, kegGeometry, merge, mortarBedGeos, platformGeos, propsFor, quoinGeo, towerDeck, yokeGeos, type BarrelSpec } from "./gunModel";
+import { Breeching, barrelGeos, batteryGeos, carriageGeos, cyl, edgeTimbers, glowGeometry, glowMaterial, kegGeometry, merge, mortarBedGeos, platformGeos, propsFor, quoinGeo, towerDeck, yokeGeos, type BarrelSpec } from "./gunModel";
 import { GUN_NAMES } from "./castSheet";
 import { fineBarrel, fineCarriage, fineSwivel } from "./gunFine";
 import { bronzeMaterial, ironMaterial, ropeMaterial, woodMaterial, type GunLook } from "./gunMaterials";
@@ -175,8 +175,9 @@ export class Guns {
   private kegMesh: THREE.InstancedMesh | null = null;
   private glowMesh: THREE.InstancedMesh | null = null;
   private k: Kick = { back: 0, down: 0, pitch: 0 };
-  /** How many sides the barrel you sit behind is turned with (the renderer's tier says). */
-  fineSides = 36;
+  /** How many sides the barrel you sit behind is turned with, and every other; and whether what is small (straps, bolts, a pile of shot) throws a shadow. */
+  private sides = { yours: 36, others: 18 };
+  private smallShadows = true;
 
   constructor(noise: THREE.Texture, sky: Sky) {
     this.root.name = "guns";
@@ -185,6 +186,16 @@ export class Guns {
     this.glowMat = glowMaterial();
     this.iron = ironMaterial(noise, sky);
     this.bronze = bronzeMaterial(noise, sky);
+  }
+
+  /** How finely guns are made, by the renderer's tier: `fine` on every tier but the lowest. (Those that stand keep their shape till they are built again.) */
+  setDetail(fine: boolean) {
+    this.sides = fine ? { yours: 36, others: 18 } : { yours: 16, others: 12 };
+    edgeTimbers(fine);
+    this.smallShadows = fine;
+    this.root.traverse((o) => {
+      if (o.userData.small) o.castShadow = fine;
+    });
   }
 
   build(layout: CastleLayout, emplacements: Emplacement[]) {
@@ -294,12 +305,13 @@ export class Guns {
     return this.find(i)?.out === true;
   }
 
-  private mesh(parent: THREE.Object3D, geos: Geo[], mat: THREE.Material, shadow = true, gun?: Gun): THREE.Mesh | null {
+  private mesh(parent: THREE.Object3D, geos: Geo[], mat: THREE.Material, gun?: Gun, small = false): THREE.Mesh | null {
     const g = merge(geos);
     if (!g) return null;
     const m = new THREE.Mesh(g, mat);
     if (gun) m.userData.gunLook = gun.look;
-    m.castShadow = shadow;
+    m.userData.small = small;
+    m.castShadow = !small || this.smallShadows;
     m.receiveShadow = true;
     parent.add(m);
     return m;
@@ -375,7 +387,7 @@ export class Guns {
     g.kegPos = props.kegs.map((v) => v.clone().applyAxisAngle(Y_AXIS, em.baseYaw).setY(-drop + v.y));
     if (props.match) g.matchPos = props.match.clone().applyAxisAngle(Y_AXIS, em.baseYaw).setY(-drop + props.match.y);
     this.mesh(g.root, rootWood, this.wood);
-    this.mesh(g.root, rootIron, this.iron, true, g);
+    this.mesh(g.root, rootIron, this.iron, g, true);
     g.root.updateWorldMatrix(true, false);
     if (g.matchPos) g.matchWorld.copy(g.matchPos).applyMatrix4(g.root.matrixWorld);
     this.applyKick(g, true);
@@ -406,7 +418,7 @@ export class Guns {
       // Carriage: cheeks, transoms, axletrees and four trucks, below the trunnions.
       const ch = Math.min(drop, CARRIAGE_DROP);
       const car = carriageGeos(ch, chain, spec.z0);
-      g.plain = [this.mesh(pitch, barrelGeos(spec, "gun"), this.bronze, true, g)!, this.mesh(slide, car.wood, this.wood)!, this.mesh(slide, car.iron, this.iron, true, g)!];
+      g.plain = [this.mesh(pitch, barrelGeos(spec, "gun", this.sides.others), this.bronze, g)!, this.mesh(slide, car.wood, this.wood)!, this.mesh(slide, car.iron, this.iron, g, true)!];
       const q = new THREE.Mesh(quoinGeo(), this.wood);
       q.castShadow = true;
       q.receiveShadow = true;
@@ -430,15 +442,15 @@ export class Guns {
     } else if (kind === "mortar") {
       // Squat, wide bore; the bed sits under the trunnions.
       const spec: BarrelSpec = { r0: 0.42, r1: 0.4, z0: -0.35, z1: len, flare: 1.12 };
-      this.mesh(pitch, barrelGeos(spec, "mortar"), this.iron, true, g);
+      this.mesh(pitch, barrelGeos(spec, "mortar", this.sides.others), this.iron, g);
       const bed = mortarBedGeos(drop);
       this.mesh(slide, bed.wood, this.wood);
-      this.mesh(slide, bed.iron, this.iron, true, g);
+      this.mesh(slide, bed.iron, this.iron, g, true);
     } else {
       // Swivel gun: a short cast barrel in an iron yoke on a wooden post, tiller at the back.
       const tiller = new THREE.BoxGeometry(0.035, 0.035, 0.6);
       tiller.translate(0, 0, -0.72);
-      g.plain = [this.mesh(pitch, [...barrelGeos(swivelSpec(len), "swivel"), tiller], this.iron, true, g)!, this.mesh(yaw, yokeGeos(), this.iron, true, g)!];
+      g.plain = [this.mesh(pitch, [...barrelGeos(swivelSpec(len), "swivel", this.sides.others), tiller], this.iron, g)!, this.mesh(yaw, yokeGeos(), this.iron, g, true)!];
       rootWood.push(cyl(0.13, 0.1, drop - 0.22, 8, 0, -0.22 - (drop - 0.22) / 2, 0));
     }
   }
@@ -487,10 +499,10 @@ export class Guns {
     const { weapon: kind, barrel, id } = g.em, { pitch, slide, yaw } = g;
     if (kind === "swivel") {
       const F = fineSwivel(swivelSpec(barrel));
-      return [this.mesh(pitch, F.iron, this.iron, true, g)!, this.mesh(pitch, F.wood, this.wood)!, this.mesh(yaw, F.yoke, this.iron, true, g)!];
+      return [this.mesh(pitch, F.iron, this.iron, g)!, this.mesh(pitch, F.wood, this.wood)!, this.mesh(yaw, F.yoke, this.iron, g, true)!];
     }
     const chain = kind === "chainShot", spec = barrelSpec(chain, barrel), car = fineCarriage(Math.min(g.em.y - g.floorY!, CARRIAGE_DROP), chain, spec.r0, spec.z0);
-    return [this.mesh(pitch, fineBarrel(spec, chain, id % GUN_NAMES.length, this.fineSides), this.bronze, true, g)!, this.mesh(slide, car.wood, this.wood)!, this.mesh(slide, car.iron, this.iron, true, g)!];
+    return [this.mesh(pitch, fineBarrel(spec, chain, id % GUN_NAMES.length, this.sides.yours), this.bronze, g)!, this.mesh(slide, car.wood, this.wood)!, this.mesh(slide, car.iron, this.iron, g, true)!];
   }
 
   /** Rotating about local X by -pitch lifts the barrel (+Z) towards +Y; a shot's kick adds to it; the quoin follows the breech. */

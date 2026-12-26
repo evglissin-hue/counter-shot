@@ -12,7 +12,6 @@ import { DECO, STUFF } from "./gunMaterials";
 type Geo = THREE.BufferGeometry;
 
 const Y = new THREE.Vector3(0, 1, 0);
-export const RADIAL = 18;
 
 // --- geometry helpers --------------------------------------------------------------------------
 
@@ -84,8 +83,15 @@ export function box(w: number, h: number, d: number, x: number, y: number, z: nu
   return g;
 }
 
+let edged = true;
+/** Whether the timbers made from now on have their edges taken off, or (on the lowest tier) are left square. */
+export function edgeTimbers(on: boolean) {
+  edged = on;
+}
+
 /** A timber with its edges taken off, as every worn one has: `cut` m wide, and pale where it is worn (`edge`: how light). */
 export function block(w: number, h: number, d: number, x: number, y: number, z: number, cut = 0.009, edge = 1.18, ry = 0): Geo {
+  if (!edged) return paint(box(w, h, d, x, y, z, ry), 1, 1, 1);
   const X = w / 2, Y = h / 2, Z = d / 2, c = Math.min(cut, X * 0.4, Y * 0.4, Z * 0.4);
   const pos: number[] = [], nor: number[] = [], col: number[] = [], idx: number[] = [];
   const quad = (p: number[][], n: number[], t: number) => {
@@ -349,11 +355,11 @@ export const blackened = (s: BarrelSpec, vz: number) => (x: number, y: number, z
   return Math.max(mouth ** 1.2, vent * 0.9);
 };
 
-/** The barrel's pieces (about its pivot, along +Z): the cast body, the trunnions, a vent with its dark hole, the dark bore. All in one material's list. */
-export function barrelGeos(s: BarrelSpec, kind: "gun" | "mortar" | "swivel"): Geo[] {
+/** The barrel's pieces (about its pivot, along +Z), turned with `seg` sides: the cast body, the trunnions, a vent with its dark hole, the dark bore. All in one material's list. */
+export function barrelGeos(s: BarrelSpec, kind: "gun" | "mortar" | "swivel", seg: number): Geo[] {
   const out: Geo[] = [];
   const pts = kind === "mortar" ? mortarProfile(s) : gunProfile(s);
-  out.push(turned(pts, RADIAL, blackened(s, ventAt(s, kind === "mortar"))));
+  out.push(turned(pts, seg, blackened(s, ventAt(s, kind === "mortar"))));
   // Trunnions at the pivot, with shoulders.
   const trR = s.r0 * 0.38;
   const tr = new THREE.CylinderGeometry(trR, trR, s.r0 * 2 + 0.2, 10, 1);
@@ -587,7 +593,7 @@ function gabion(x: number, y: number, z: number, r: number, h: number, which: nu
 function coil(x: number, y: number, z: number, r: number): Geo[] {
   const out: Geo[] = [];
   for (let k = 0; k < 4; k++) {
-    const R = r - k * 0.036, t = grainRound(new THREE.TorusGeometry(R, 0.017, 5, 16), 2 * Math.PI * R, 0, 0, true, STUFF.rope);
+    const R = r - k * 0.036, t = grainRound(new THREE.TorusGeometry(R, 0.017, 4, 14), 2 * Math.PI * R, 0, 0, true, STUFF.rope);
     t.rotateX(Math.PI / 2);
     t.translate(x + (k % 2) * 0.006, y + 0.016, z);
     out.push(paint(t, 1 - k * 0.05, 1 - k * 0.05, 1 - k * 0.05));

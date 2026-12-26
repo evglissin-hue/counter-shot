@@ -2293,7 +2293,7 @@ export class GameRenderer implements GameRendererApi {
 
   private applyQuality() {
     const t = TIERS[this.tier];
-    this.guns.fineSides = this.tier === "low" ? 22 : 36;
+    this.guns.setDetail(this.tier !== "low");
     const l = this.sunFor(this.tier);
     if (this.sun !== l) {
       if (this.sun) {
