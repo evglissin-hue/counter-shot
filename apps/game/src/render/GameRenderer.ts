@@ -68,7 +68,7 @@ import { Yard } from "./yard";
 import { Fall } from "./fall";
 import { Terrain } from "./terrain";
 import { Views } from "./views";
-import { CLOUDS, setCloudNoise, updateClouds } from "./clouds";
+import { CLOUDS, setCloudMood, setCloudNoise, updateClouds } from "./clouds";
 import { WindField } from "./windField";
 import { GrassTufts } from "./grass";
 import { Meadow } from "./meadow";
@@ -714,6 +714,7 @@ export class GameRenderer implements GameRendererApi {
     if (!(id in MOODS)) return;
     this.moodId = id;
     this.blendTo(moodState(MOODS[id]), seconds);
+    if (seconds <= 0) this.sky.cloudDrift.value.set(...MOODS[id].sky);
   }
 
   /** The light a skirmish has reached after so many minutes (moods.ts, DAY). */
@@ -843,23 +844,26 @@ export class GameRenderer implements GameRendererApi {
     sun.intensity = n.sunI;
     fitShadowCamera(sun, dir);
     (sun.shadow as unknown as { intensity: number }).intensity = n.shadow;
-    this.sky.setMood(this.mood, dir);
+    this.sky.setMood(this.mood, this.side === 0);
     this.post?.setMood(n, this.picture);
     this.inset?.setMood(n, this.picture);
-    CLOUDS.cover.value = n.cover;
-    CLOUDS.depth.value = n.depth;
+    setCloudMood(n, dir, this.side === 0);
     WEATHER.snow.value = n.snow;
     WEATHER.wet.value = n.wet;
     WEATHER.night.value = n.night;
     WEATHER.grass.value.copy(c.grass);
     WEATHER.leaf.value.copy(c.leaf);
+    WEATHER.low.value.copy(c.horizon).lerp(c.away, 0.4);
+    WEATHER.high.value.copy(c.mid);
     (WEATHER.sun.value as THREE.Color).copy(c.sun).multiplyScalar(n.sunI / Math.PI);
     // Smoke is as bright as the sky and the sun make it: about 1 on a clear afternoon, a blue fifth of that by moonlight.
     const air = WEATHER.air.value as THREE.Color;
     air.copy(c.hemiSky).multiplyScalar(n.hemiI * 0.72);
-    air.r += c.sun.r * n.sunI * 0.082;
-    air.g += c.sun.g * n.sunI * 0.082;
-    air.b += c.sun.b * n.sunI * 0.082;
+    // (Where the hills' own shade fills the valley, little of the sun reaches it.)
+    const lit = n.sunI * 0.082 * (1 - 0.65 * Math.min(1, Math.max(0, (n.shade + 8) / 15)));
+    air.r += c.sun.r * lit;
+    air.g += c.sun.g * lit;
+    air.b += c.sun.b * lit;
     air.multiplyScalar(1.2 - 0.5 * n.night);
     this.fall.set(n.rain, n.flakes, c.hemiSky);
   }
@@ -2096,7 +2100,8 @@ export class GameRenderer implements GameRendererApi {
     // Flash light decays fast.
     this.flashLevel *= Math.exp(-dt * this.flashDecay);
     if (this.flashLevel < 0.01) this.flashLevel = 0;
-    this.flash.intensity = this.flashLevel * 900;
+    // (By day it has the sun beside it and is seen for some paces round; by night it lights the whole yard.)
+    this.flash.intensity = this.flashLevel * (280 + 300 * this.mood.n.night);
     this.flashPos.value.copy(this.flash.position);
     this.flashGlow.value = Math.min(1.4, this.flashLevel * 0.25);
     if (this.markerOn) {
@@ -2354,11 +2359,10 @@ export class GameRenderer implements GameRendererApi {
     for (const m of this.hangings?.root.children ?? []) m.castShadow = on;
   }
 
-  /** The materials of the painted look, tone mapping and the shadow's softness; the light itself is the mood's (applyMood). */
+  /** The materials of the painted look and the shadow's softness; the light itself is the mood's (applyMood). */
   private applyLook() {
     const style = STYLE;
     const t = TIERS[this.tier];
-    this.renderer.toneMapping = style.toneMapping;
     this.sun!.shadow.radius = t.softShadows ? Math.max(1, style.shadowRadius * (t.shadowMap / 2048)) : 1.0;
     this.terrain.setStyle(style);
     this.scatter.setStyle(style);

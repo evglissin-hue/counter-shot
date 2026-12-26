@@ -108,6 +108,29 @@ Measured against version 31 in software rendering, the same six places: at Low 1
 
 To hear from the owner: is it nicer, and is anything too much? Is the war table calm enough now, and are the red arrows clear? Does the first load feel longer? Does it still run smoothly on the M3 at High, and on the phone?
 
+## The eight lights (December 26)
+
+Each light is a picture of its own, after the painters of the game's own century, and one thing to remember it by. All of it is data in `moods.ts`, pushed into uniforms; nothing is rebuilt when the light turns.
+
+| Light | Where it comes from | What it is remembered by |
+|---|---|---|
+| Golden evening | low, from the left | honey on every left side, blue in every shade, heaped clouds |
+| First light | low, from the right | mist on the stream and in the hollows, the treetops out of it |
+| High summer | high, from behind | deep blue, white towers of cloud, their shadows sailing over the hills |
+| Harvest | from behind your right shoulder | copper woods and stubble under mares' tails |
+| Rain | from behind, through a gash in the clouds | the far castle in the light and everything else in slate, shafts of light, a road that shines |
+| Red dusk | the last of it, from the left | the castle and the hilltops red, the field in blue shade, the ridge on fire |
+| Moonlight | from the left | the moon in its ring over the ridge, silver sides, fires on the walls |
+| Deep winter | low, from the right | long blue shadows on the snow, dark woods, snow blowing off the ridges |
+
+- **The target stands in the light.** The clouds' shade keeps off the castle that is aimed at (`spare`), the light always falls a little on its front (a test says so), and the air is clear as far as it and thickens after (`fogFrom`), so the woods behind it are paler than it is.
+- **The sky goes from one side to the other** (`horizon` towards the sun, `away` across from it), and the far hills take its colour where they stand. A moon or a sunset may hang elsewhere in the sky than its light comes from (`discAz`, `discEl`): a painter's licence, so that it is in the picture and still shows the form of things.
+- **Two suns never cross.** Where one light turns into another on the other side of the sky, the one goes down before the other comes up (`blendMoods`).
+- **Mist lies where cold air would** (`mistLogic.ts`): over the stream and along the foot of the hills, hardly at all on the field where men are watched.
+- **Nothing burns out.** What is brighter than white is held back with its hue (`held` in `post.ts`), and one curve of our own takes light to paint (`film`), at every tier.
+- **Each light opens under a sky of its own** (`sky` in `moods.ts`: where the clouds stand), composed for the view from the guns; from there the wind takes it.
+- Clouds are laid in with a brush: each dab keeps which way the cloud faces where it was put, so any sun can light it (`cloudSheet.ts`).
+
 ## The dry year (versions 33 and 34)
 
 The owner's word (December 24): "continue with the further game development". That is the next milestone of phase 3, fire (`docs/phase-3/07-elements.md` has the rules and what differs from the spec), and a way to teach it: a second road.

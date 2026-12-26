@@ -2,8 +2,6 @@
 // cloth, grass, water) and how its blocks are cut. The light it stands in is
 // not here: that is a mood (moods.ts), which can change while you watch.
 
-import * as THREE from "three/webgpu";
-
 export type StyleName = "painted";
 
 export type TreeKind = "conifer";
@@ -15,7 +13,6 @@ export interface StylePreset {
   /** Distant mountains: base colour and how much they dissolve into haze. */
   mountain: number;
   mountainHaze: number;
-  toneMapping: THREE.ToneMapping;
   /** Glow round what is brighter than white (its strength is the mood's). */
   bloom: { radius: number; threshold: number };
   ao: { radius: number; thickness: number; power: number; strength: number };
@@ -99,7 +96,6 @@ export const PAINTED: StylePreset = {
   shadowRadius: 2.4,
   mountain: 0x53647e,
   mountainHaze: 0.62,
-  toneMapping: THREE.AgXToneMapping,
   bloom: { radius: 0.5, threshold: 1.0 },
   ao: { radius: 1.3, thickness: 1.3, power: 1.35, strength: 0.72 },
   // The target castle: pale limestone that takes the light, so it stands off the woods behind it.

@@ -9,10 +9,10 @@
 // a place and not as a hole in the view.
 
 import * as THREE from "three/webgpu";
-import { float, min, mix, pass, renderOutput, smoothstep, uniform, uv, vec3, vec4 } from "three/tsl";
+import { float, min, mix, pass, smoothstep, uniform, uv, vec3, vec4 } from "three/tsl";
 import type { InsetRect, Picture } from "./api";
 import type { MoodNumbers } from "./moods";
-import { Grade } from "./post";
+import { Grade, film, held } from "./post";
 import type { N } from "./tslUtils";
 
 /** The inset's share of the main view's resolution (linear). */
@@ -40,7 +40,7 @@ export class Inset {
     // The pass sizes its target from the drawing buffer each frame; this one keeps the inset's own 16 by 9 shape.
     const setSize = scenePass.setSize.bind(scenePass) as (w: number, h: number) => void;
     scenePass.setSize = () => setSize(this.width, this.height);
-    const toned: N = renderOutput(scenePass.getTextureNode("output"));
+    const toned: N = film(held(scenePass.getTextureNode("output")));
     this.pipeline = new THREE.RenderPipeline(renderer);
     this.pipeline.outputColorTransform = false;
     this.pipeline.outputNode = this.mounted(this.grade.node(toned, uv()));
