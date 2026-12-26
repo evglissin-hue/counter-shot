@@ -1,38 +1,30 @@
 // Projectiles in flight: iron round shot (red from the furnace when it is hot
-// shot), mortar shells with a glowing fuse spark (readability rule 3: threats
-// glow) or burning pitch, chain-shot balls and the chain between each pair,
-// and grapeshot pellets. All instanced; the page sends the
-// flat arrays from the sim every frame.
+// shot), mortar shells with a fuse that spits as it burns (readability rule 3:
+// threats glow) or burning pitch, chain-shot balls and the links between each
+// pair, and grapeshot pellets, each a short streak. All instanced; the page
+// sends the flat arrays from the sim every frame.
+//
+// A ball is followed by eye over 150 m, dark against the sky and lost against a
+// wood: so it is never drawn smaller than a few pixels, and the air it tears
+// shows round it as a faint pale bloom.
 
 import * as THREE from "three/webgpu";
-import {
-  attribute,
-  cameraPosition,
-  cameraWorldMatrix,
-  clamp,
-  color,
-  float,
-  hash,
-  mix,
-  positionGeometry,
-  select,
-  sin,
-  smoothstep,
-  texture,
-  varying,
-  vec3,
-  vec4,
-  positionWorld,
-} from "three/tsl";
+import { abs, atan, attribute, cameraPosition, cameraProjectionMatrix, cameraWorldMatrix, clamp, color, float, floor, hash, max, mix, normalWorld, positionGeometry, pow, select, sin, smoothstep, step, texture, varying, vec3, vec4 } from "three/tsl";
 import { CHAIN_STRIDE, PROJECTILE_STRIDE, ProjectileKind } from "@keepfall/sim";
 import type { StylePreset } from "./styles";
 import { noAoNormal, type N } from "./tslUtils";
 import { fireColour } from "./billow";
 import { applyCloudShadow } from "./clouds";
+import { mergeGeometries } from "./geometry";
+import { WEATHER } from "./weather";
 
 const MAX_BALLS = 256;
-const MAX_SPARKS = 32;
+const MAX_SPARKS = 48;
 const MAX_CHAINS = 32;
+/** The least a ball is drawn, its radius as a share of the picture's height, and a pellet of grapeshot; and how many times as long as wide a pellet is. */
+const LEAST = 0.0029, LEAST_PELLET = 0.0012, STREAK = 3.6;
+/** Links in a chain. */
+const LINKS = 13;
 
 const _m = new THREE.Matrix4();
 const _q = new THREE.Quaternion();
@@ -48,6 +40,9 @@ export class Projectiles {
   private kindArr = new Float32Array(MAX_BALLS);
   private ballAttr: THREE.InstancedBufferAttribute;
   private kindAttr: THREE.InstancedBufferAttribute;
+  /** The way each flies (a unit vector), for what is drawn along it. */
+  private wayArr = new Float32Array(MAX_BALLS * 3);
+  private wayAttr: THREE.InstancedBufferAttribute;
   private sparks: THREE.Mesh;
   private sparkArr = new Float32Array(MAX_SPARKS * 4);
   private sparkAttr: THREE.InstancedBufferAttribute;
@@ -63,7 +58,10 @@ export class Projectiles {
     this.ballAttr.setUsage(THREE.DynamicDrawUsage);
     this.kindAttr = new THREE.InstancedBufferAttribute(this.kindArr, 1);
     this.kindAttr.setUsage(THREE.DynamicDrawUsage);
+    this.wayAttr = new THREE.InstancedBufferAttribute(this.wayArr, 3);
+    this.wayAttr.setUsage(THREE.DynamicDrawUsage);
     g.setAttribute("iBall", this.ballAttr);
+    g.setAttribute("iWay", this.wayAttr);
     g.setAttribute("iKind", this.kindAttr);
     g.instanceCount = 0;
     const bm = new THREE.MeshStandardNodeMaterial();
@@ -71,12 +69,18 @@ export class Projectiles {
     bm.name = "projectiles";
     const b: N = attribute("iBall", "vec4");
     const kind: N = attribute("iKind", "float");
-    bm.positionNode = positionGeometry.mul(b.w).add(b.xyz);
+    const way: N = attribute("iWay", "vec3");
+    const pellet: N = kind.greaterThan(2.5).and(kind.lessThan(3.5));
+    // (1 / tan of half the view's height: with it a distance gives what a share of the picture's height is there.)
+    const focal: N = (cameraProjectionMatrix as N).element(1).y, off: N = b.xyz.sub(cameraPosition).length();
+    const size: N = max(b.w, off.mul(2.0).div(focal).mul(select(pellet, float(LEAST_PELLET), float(LEAST))));
+    const drawn: N = positionGeometry.add(way.mul(positionGeometry.dot(way)).mul(select(pellet, float(STREAK - 1), float(0))));
+    bm.positionNode = drawn.mul(size).add(b.xyz);
     const vKind: N = varying(kind, "vProjKind");
     const rust: N = texture(noise, positionGeometry.xy.mul(0.8).add(b.xz.mul(0.01))).r;
-    const iron: N = mix(color(style.iron), color(0x4a3426), smoothstep(0.55, 0.8, rust).mul(0.5));
+    const iron: N = mix(color(style.iron), color(0x5a3d2a), smoothstep(0.5, 0.75, rust).mul(0.6));
     // Shells: dull black cast iron; grape pellets tiny and dark.
-    bm.colorNode = select(vKind.equal(1).or(vKind.greaterThan(4.5)), color(0x161514), select(vKind.equal(3), color(0x1d1c1b), iron));
+    bm.colorNode = select(vKind.equal(1).or(vKind.greaterThan(4.5)), color(0x161514), select(vKind.equal(3), color(0x24211e), iron));
     bm.metalness = 0.6;
     bm.roughness = 0.6;
     // 3.7: hot shot, bright orange with darker scale on it; a fire shell shows its fire through the holes in its case.
@@ -93,7 +97,8 @@ export class Projectiles {
     this.balls.receiveShadow = true;
     this.balls.visible = false;
 
-    // Fuse sparks: camera-facing glow quads, a little larger with distance so they stay visible.
+    // Fuse sparks: camera-facing glow quads, a little larger with distance so they stay visible. The same quads carry the pale
+    // bloom of torn air round a ball of cold iron (`iSpark.w` below 0), which is no light of its own.
     const quad = new THREE.PlaneGeometry(1, 1);
     const sg = new THREE.InstancedBufferGeometry();
     sg.setIndex(quad.index);
@@ -110,34 +115,48 @@ export class Projectiles {
     noAoNormal(sm);
     sm.fog = false;
     const sp: N = attribute("iSpark", "vec4");
+    const air: N = step(sp.w, -0.5);
     const dist: N = sp.xyz.sub(cameraPosition).length();
     const flicker: N = sin(time.mul(53.0).add(sp.w.mul(17.0))).mul(0.25).add(sin(time.mul(31.0).add(sp.w)).mul(0.15)).add(1.0);
-    const size: N = clamp(dist.mul(0.012), 0.35, 3.0).mul(flicker);
+    const wide: N = mix(clamp(dist.mul(0.014), 0.5, 3.4).mul(flicker), max(float(1.5), dist.mul(2.0).div(focal).mul(LEAST * 7)), air);
     const right: N = (cameraWorldMatrix as N).element(0).xyz;
     const upv: N = (cameraWorldMatrix as N).element(1).xyz;
     const qp: N = positionGeometry.xy;
-    sm.positionNode = sp.xyz.add(right.mul(qp.x.mul(size))).add(upv.mul(qp.y.mul(size)));
-    const vuv: N = varying(qp.mul(2.0), "vSparkUV");
+    sm.positionNode = sp.xyz.add(right.mul(qp.x.mul(wide))).add(upv.mul(qp.y.mul(wide)));
+    const vuv: N = varying(qp.mul(2.0), "vSparkUV"), vAir: N = varying(air, "vSparkAir");
     const r: N = vuv.length();
-    const core: N = float(1).sub(smoothstep(0.0, 0.25, r));
-    const halo: N = float(1).sub(smoothstep(0.1, 1.0, r));
-    sm.colorNode = vec4(mix(vec3(1.0, 0.42, 0.08).mul(2.2), vec3(1.0, 0.85, 0.55).mul(5.0), core), 1.0);
-    sm.opacityNode = clamp(core.add(halo.mul(halo).mul(0.55)), 0.0, 1.0);
+    // A fuse burns white at its heart and throws thin needles of fire, now this way and now that.
+    const core: N = float(1).sub(smoothstep(0.0, 0.2, r));
+    const halo: N = float(1).sub(smoothstep(0.05, 1.0, r));
+    const turn: N = atan(vuv.y, vuv.x), beat: N = floor(time.mul(24.0)).add(varying(sp.w, "vSparkId"));
+    const needles: N = pow(abs(sin(turn.mul(2.5).add(hash(beat).mul(6.28)))), 26.0).add(pow(abs(sin(turn.mul(1.5).add(hash(beat.add(77.0)).mul(6.28)))), 40.0)).mul(float(1).sub(smoothstep(0.15, 0.55, r.add(hash(beat.add(13.0)).mul(0.35)))));
+    const fire: N = mix(vec3(1.0, 0.42, 0.08).mul(2.2), vec3(1.0, 0.85, 0.55).mul(5.0), clamp(core.add(needles.mul(0.6)), 0.0, 1.0));
+    sm.colorNode = vec4(mix(fire, vec3(WEATHER.air).mul(vec3(0.95, 1.0, 1.05)), vAir), 1.0);
+    const torn: N = halo.mul(halo).mul(0.17);
+    sm.opacityNode = clamp(mix(core.add(needles.mul(0.8)).add(halo.mul(halo).mul(halo).mul(0.6)), torn, vAir), 0.0, 1.0);
     this.sparks = new THREE.Mesh(sg, sm);
     this.sparks.name = "fuse-sparks";
     this.sparks.frustumCulled = false;
     this.sparks.renderOrder = 13;
     this.sparks.visible = false;
 
-    // Chains: thin dark cylinders between the two balls.
-    const cyl = new THREE.CylinderGeometry(1, 1, 1, 6, 1, true);
+    // Chains: real links, every other one turned on its side, a chain as long as it is drawn.
     const cm = new THREE.MeshStandardNodeMaterial();
-    applyCloudShadow(cm);
     cm.name = "chains";
-    cm.colorNode = color(0x1c1b1a).mul(hash(positionWorld.y.mul(40.0).floor()).mul(0.4).add(0.8));
+    cm.colorNode = mix(color(0x2a2724), color(0x5b5650), smoothstep(0.2, 0.9, normalWorld.y));
+    applyCloudShadow(cm);
     cm.metalness = 0.5;
-    cm.roughness = 0.6;
-    this.chains = new THREE.InstancedMesh(cyl, cm, MAX_CHAINS);
+    cm.roughness = 0.55;
+    const link: THREE.BufferGeometry[] = [];
+    for (let i = 0; i < LINKS; i++) {
+      const t = new THREE.TorusGeometry(1, 0.42, 5, 8);
+      t.scale(1, 0.72 / LINKS, 1);
+      if (i % 2) t.rotateY(Math.PI / 2);
+      t.translate(0, (i + 0.5) / LINKS - 0.5, 0);
+      t.deleteAttribute("uv");
+      link.push(t);
+    }
+    this.chains = new THREE.InstancedMesh(mergeGeometries(link), cm, MAX_CHAINS);
     this.chains.name = "chains";
     this.chains.count = 0;
     this.chains.frustumCulled = false;
@@ -187,10 +206,14 @@ export class Projectiles {
       this.ballArr[i * 4 + 2] = proj[o + 4];
       this.ballArr[i * 4 + 3] = r;
       this.kindArr[i] = kind;
-      if ((kind === ProjectileKind.Shell || kind >= ProjectileKind.Hot) && ns < MAX_SPARKS) {
+      const vx = proj[o + 6], vy = proj[o + 7], vz = proj[o + 8];
+      const vl = Math.hypot(vx, vy, vz) || 1;
+      this.wayArr[i * 3] = vx / vl;
+      this.wayArr[i * 3 + 1] = vy / vl;
+      this.wayArr[i * 3 + 2] = vz / vl;
+      if ((kind === ProjectileKind.Ball || kind === ProjectileKind.Chain) && vl > 12 && ns < MAX_SPARKS) this.sparkArr.set([proj[o + 2], proj[o + 3], proj[o + 4], -1], ns++ * 4);
+      else if ((kind === ProjectileKind.Shell || kind >= ProjectileKind.Hot) && ns < MAX_SPARKS) {
         // The fuse sits on the shell, trailing a little against the flight.
-        const vx = proj[o + 6], vy = proj[o + 7], vz = proj[o + 8];
-        const vl = Math.hypot(vx, vy, vz) || 1;
         const k = ns * 4;
         this.sparkArr[k] = proj[o + 2] - (vx / vl) * r * 0.9;
         this.sparkArr[k + 1] = proj[o + 3] - (vy / vl) * r * 0.9 + r * 0.4;
@@ -211,6 +234,9 @@ export class Projectiles {
       this.kindAttr.clearUpdateRanges();
       this.kindAttr.addUpdateRange(0, n);
       this.kindAttr.needsUpdate = true;
+      this.wayAttr.clearUpdateRanges();
+      this.wayAttr.addUpdateRange(0, n * 3);
+      this.wayAttr.needsUpdate = true;
     }
     const sg = this.sparks.geometry as THREE.InstancedBufferGeometry;
     sg.instanceCount = ns;
@@ -229,7 +255,7 @@ export class Projectiles {
       const len = _d.length();
       if (len > 1e-4) _q.setFromUnitVectors(_up, _d.multiplyScalar(1 / len));
       else _q.identity();
-      _s.set(0.035, Math.max(len, 0.01), 0.035);
+      _s.set(0.05, Math.max(len, 0.01), 0.05);
       _m.compose(_p, _q, _s);
       this.chains.setMatrixAt(i, _m);
     }

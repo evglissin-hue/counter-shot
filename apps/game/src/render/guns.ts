@@ -13,13 +13,13 @@
 import * as THREE from "three/webgpu";
 import type { CastleLayout, Emplacement, WeaponKind } from "@keepfall/content";
 import { WEAPONS, isEngine, stoneBounds } from "@keepfall/content";
-import { Breeching, barrelGeos, batteryGeos, carriageGeos, glowGeometry, glowMaterial, kegGeometry, merge, mortarBedGeos, platformGeos, propsFor, quoinGeo, towerDeck, yokeGeos, type BarrelSpec } from "./gunModel";
+import { Breeching, barrelGeos, batteryGeos, carriageGeos, cyl, glowGeometry, glowMaterial, kegGeometry, merge, mortarBedGeos, platformGeos, propsFor, quoinGeo, towerDeck, yokeGeos, type BarrelSpec } from "./gunModel";
 import { GUN_NAMES } from "./castSheet";
-import { fineBarrel, fineCarriage, quoinHandle } from "./gunFine";
+import { fineBarrel, fineCarriage, fineSwivel, quoinHandle } from "./gunFine";
 import { bronzeMaterial, ironMaterial, kegMaterial, ropeMaterial, woodMaterial, type GunLook } from "./gunMaterials";
 import type { Sky } from "./sky";
 import { markInstances, sharedCapacity } from "./instancing";
-import { crewSizeFor } from "./crewLogic";
+import { CARRIAGE_DROP, crewSizeFor } from "./crewLogic";
 import { BOX_KEGS, RECOIL_BACK, kegCount, kick, newStage, ropeHum, sootOf, stageFeed, stageFire, stageStep, type Kick, type StageState } from "./recoilLogic";
 
 type Geo = THREE.BufferGeometry;
@@ -405,7 +405,7 @@ export class Guns {
     if (kind === "longGun" || kind === "chainShot") {
       const chain = kind === "chainShot", spec = barrelSpec(kind, len);
       // Carriage: cheeks, transoms, axletrees and four trucks, below the trunnions.
-      const ch = Math.min(drop, 0.85);
+      const ch = Math.min(drop, CARRIAGE_DROP);
       const car = carriageGeos(ch, chain, spec.z0);
       g.plain = [this.mesh(pitch, barrelGeos(spec, "gun"), this.bronze, true, g)!, this.mesh(slide, car.wood, this.wood)!, this.mesh(slide, car.iron, this.iron, true, g)!];
       const q = new THREE.Mesh(quoinGeo(), this.wood);
@@ -437,14 +437,10 @@ export class Guns {
       this.mesh(slide, bed.iron, this.iron, true, g);
     } else {
       // Swivel gun: a short cast barrel in an iron yoke on a wooden post, tiller at the back.
-      const spec: BarrelSpec = { r0: 0.075, r1: 0.055, z0: -0.45, z1: len, flare: 1.3 };
       const tiller = new THREE.BoxGeometry(0.035, 0.035, 0.6);
       tiller.translate(0, 0, -0.72);
-      this.mesh(pitch, [...barrelGeos(spec, "swivel"), tiller], this.iron, true, g);
-      this.mesh(yaw, yokeGeos(), this.iron, true, g);
-      const post = new THREE.CylinderGeometry(0.1, 0.13, drop - 0.2, 8, 1);
-      post.translate(0, -0.2 - (drop - 0.2) / 2, 0);
-      rootWood.push(post);
+      g.plain = [this.mesh(pitch, [...barrelGeos(SWIVEL(len), "swivel"), tiller], this.iron, true, g)!, this.mesh(yaw, yokeGeos(), this.iron, true, g)!];
+      rootWood.push(cyl(0.13, 0.1, drop - 0.22, 8, 0, -0.22 - (drop - 0.22) / 2, 0));
     }
   }
 
@@ -482,9 +478,12 @@ export class Guns {
 
   /** The gun you take is drawn finely while it is yours, and as the others are when you leave it. */
   private dress(g: Gun) {
-    const kind = g.em.weapon, yours = g.activeTarget > 0 && (kind === "longGun" || kind === "chainShot") && g.armed !== "";
-    if (yours && !g.fine) {
-      const chain = kind === "chainShot", spec = barrelSpec(kind, g.em.barrel), car = fineCarriage(Math.min(g.em.y - g.floorY!, 0.85), chain, spec.r0, spec.z0);
+    const kind = g.em.weapon, yours = g.activeTarget > 0 && g.armed !== "" && g.plain.length > 0;
+    if (yours && !g.fine && kind === "swivel") {
+      const F = fineSwivel(SWIVEL(g.em.barrel));
+      g.fine = [this.mesh(g.pitch, F.iron, this.iron, true, g)!, this.mesh(g.pitch, F.wood, this.wood)!, this.mesh(g.yaw, F.yoke, this.iron, true, g)!];
+    } else if (yours && !g.fine) {
+      const chain = kind === "chainShot", spec = barrelSpec(kind as "longGun" | "chainShot", g.em.barrel), car = fineCarriage(Math.min(g.em.y - g.floorY!, CARRIAGE_DROP), chain, spec.r0, spec.z0);
       g.fine = [this.mesh(g.pitch, fineBarrel(spec, chain, g.em.id % GUN_NAMES.length, this.fineSides), this.bronze, true, g)!, this.mesh(g.slide, car.wood, this.wood)!, this.mesh(g.slide, car.iron, this.iron, true, g)!, this.mesh(g.quoin!, quoinHandle(), this.wood)!];
     }
     for (const o of g.plain) o.visible = !yours;
@@ -801,6 +800,9 @@ export class Guns {
     for (const m of [this.wood, this.rope, this.kegMat, this.glowMat, this.iron, this.bronze]) m.dispose();
   }
 }
+
+/** A swivel's measures. */
+const SWIVEL = (len: number): BarrelSpec => ({ r0: 0.075, r1: 0.055, z0: -0.45, z1: len, flare: 1.3 });
 
 /** A bronze gun's measures. */
 function barrelSpec(kind: "longGun" | "chainShot", len: number): BarrelSpec {

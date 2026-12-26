@@ -3,7 +3,7 @@
 // off the mesh as it is drawn (`GunLook`).
 
 import * as THREE from "three/webgpu";
-import { Fn, abs, atan, attribute, cameraPosition, clamp, color, float, floor, fract, length, max, mix, normalWorld, positionLocal, positionWorld, pow, reflect, select, sin, smoothstep, step, texture, uniform, varying, vec2, vec3, vec4, vertexColor } from "three/tsl";
+import { Fn, abs, atan, attribute, cameraPosition, clamp, color, float, floor, fract, fwidth, length, max, mix, normalWorld, positionLocal, positionWorld, pow, reflect, select, sin, smoothstep, step, texture, uniform, varying, vec2, vec3, vec4, vertexColor } from "three/tsl";
 import { CAST, CAST_H, CAST_W, paintCast } from "./castSheet";
 import { applyCloudShadow } from "./clouds";
 import { armsRelief } from "./heraldry";
@@ -13,8 +13,8 @@ import { WEATHER } from "./weather";
 
 /** What stands in `aDeco.y`, the ornament cast on a length of the barrel: nothing, a band of leaves, the arms, a vine, or (from NAME on) the ribbon with a gun's name. */
 export const DECO = { none: 0, leaves: 1, arms: 2, vine: 3, name: 4 } as const;
-/** What stands in `aGrain.w`: the side of a timber, its sawn end, wicker, earth in a basket, or something green or dyed that is simply painted. */
-export const STUFF = { side: 0, end: 1, wicker: 2, earth: 3, plain: 4 } as const;
+/** What stands in `aGrain.w`: the side of a timber, its sawn end, wicker, earth in a basket, something green or dyed that is simply painted, a rope laid on the planks. */
+export const STUFF = { side: 0, end: 1, wicker: 2, earth: 3, plain: 4, rope: 5 } as const;
 
 /** A gun as its materials see it: ridden (0..1), sooty (0..1), hot (0..1). A mesh carries it in `userData.gunLook`; what has none is cold and clean. */
 export type GunLook = THREE.Vector3;
@@ -109,7 +109,7 @@ export function bronzeMaterial(noise: THREE.Texture, sky: Sky): THREE.MeshStanda
   // One read of the sheet: the pattern's own square, how often it goes round the barrel, and the row of a name.
   const L = CAST.leaves, V = CAST.vine, R = CAST.names;
   const square: N = select(isName.greaterThan(0.5), vec4(R.x, kind.sub(DECO.name).mul(R.h).add(R.y), R.w, R.h), select(isVine.greaterThan(0.5), vec4(V.x, V.y, V.w, V.h), vec4(L.x, L.y, L.w, L.h)));
-  const turns: N = select(isName.greaterThan(0.5), clamp(round.mul(2.05).add(0.5), 0.0, 1.0), round.mul(select(isVine.greaterThan(0.5), 3.0, 9.0)));
+  const turns: N = select(isName.greaterThan(0.5), clamp(round.mul(2.7).add(0.5), 0.0, 1.0), round.mul(select(isVine.greaterThan(0.5), 3.0, 9.0)));
   const size: N = vec2(CAST_W, CAST_H);
   // (The levels are picked from coordinates that run on where the pattern begins again.)
   const on: N = vec2(turns.mul(square.z), v.mul(square.w)).div(size);
@@ -120,14 +120,15 @@ export function bronzeMaterial(noise: THREE.Texture, sky: Sky): THREE.MeshStanda
   const arms: N = armsRelief(team, vec2(P.x.div(-0.23).add(0.5), v)).mul(step(0.0, P.y));
   const cast: N = relief.add(arms.mul(isArms));
   // Soot: thick at the mouth and round the vent, ragged at its edge.
-  const soot: N = smoothstep(0.32, 0.78, deco.z.mul(look.y.mul(0.85).add(0.35)).add(n.sub(0.5).mul(0.35))).mul(clamp(look.y.mul(1.4).add(0.25), 0, 1));
+  const soot: N = smoothstep(0.2, 0.62, deco.z.mul(look.y.mul(0.8).add(0.3)).add(n.sub(0.5).mul(0.4))).mul(clamp(look.y.mul(1.5).add(0.3), 0, 1));
   // Rubbed bright: the crests of the rings, what stands up in relief, and in broad patches wherever hands go.
   const worn: N = clamp(smoothstep(1.0, 1.34, tone).add(smoothstep(0.35, 0.95, cast).mul(0.95)).add(smoothstep(0.5, 0.72, n).mul(0.22)), 0, 1).mul(fine.mul(0.5).add(0.66));
   const low: N = smoothstep(0.1, -0.8, normalWorld.y);
   const deep: N = clamp(smoothstep(0.85, 0.45, tone).add(banded.mul(smoothstep(0.3, 0.02, cast)).mul(0.75)), 0, 1);
   const green: N = clamp(low.mul(0.4).add(smoothstep(0.62, 0.95, n).mul(0.22)).add(deep.mul(smoothstep(0.35, 0.7, fine)).mul(0.8)), 0, 1);
   const brown: N = mix(color(0x6b5637), color(0x3d3023), smoothstep(0.3, 0.75, n).mul(0.6).add(deep.mul(0.5)).min(1.0));
-  const col: N = mix(mix(mix(brown, color(0x47644f), green.mul(0.75)), color(0xc49b57), worn.mul(0.85)), color(0x0f0d0b), soot.mul(0.92)).mul(clamp(tone, 0.0, 1.0));
+  const aged: N = mix(brown, color(0x47644f), green.mul(0.75)), bright: N = mix(aged, color(0xc49b57), worn.mul(0.85));
+  const col: N = mix(bright, color(0x0f0d0b), soot.mul(0.92)).mul(clamp(tone, 0.0, 1.0));
   m.colorNode = col;
   m.normalNode = bumpNormal(cast.mul(0.016).add(fine.mul(0.0022)).add(n.mul(0.004)), float(1.0));
   m.metalness = 0.72;
@@ -141,6 +142,12 @@ export function bronzeMaterial(noise: THREE.Texture, sky: Sky): THREE.MeshStanda
   return m;
 }
 
+/** The strands of a rope, 0 in the lay between two of them to 1 on their backs, `along` metres and `about` turns round it; from far off, where they would only flicker, their mean. */
+function strands(along: N, about: N): N {
+  const phase: N = along.mul(52.0).add(about.mul(9.42478));
+  return mix(abs(sin(phase)), float(0.64), smoothstep(0.5, 1.6, fwidth(along).mul(52.0)));
+}
+
 /**
  * Whatever is neither metal nor rope: oak that has stood in the weather, its grain along each timber and its rings on the
  * sawn ends, raw where it is worn; baskets of woven withies and the earth in them. `aGrain` says which, and how it lies.
@@ -150,7 +157,7 @@ export function woodMaterial(noise: THREE.Texture): THREE.MeshStandardNodeMateri
   m.name = "gun-wood";
   const G: N = varying(attribute("aGrain", "vec4"), "vGrain");
   const along: N = G.x, across: N = G.y, piece: N = G.z, kind: N = floor(G.w.add(0.5));
-  const isEnd: N = step(0.5, kind).mul(step(kind, 1.5)), isWicker: N = step(1.5, kind).mul(step(kind, 2.5)), isEarth: N = step(2.5, kind).mul(step(kind, 3.5)), isPlain: N = step(3.5, kind);
+  const isEnd: N = step(0.5, kind).mul(step(kind, 1.5)), isWicker: N = step(1.5, kind).mul(step(kind, 2.5)), isEarth: N = step(2.5, kind).mul(step(kind, 3.5)), isPlain: N = step(3.5, kind).mul(step(kind, 4.5)), isRope: N = step(4.5, kind);
   const tint: N = vc().rgb, lift: N = max(tint.r, max(tint.g, tint.b));
   // Long fibres and the fine pores between them; a slow wander in their course; here and there a split.
   const wander: N = texture(noise, vec2(along.mul(0.21).add(piece.mul(5.3)), across.mul(0.9).add(piece.mul(3.1)))).r;
@@ -168,18 +175,20 @@ export function woodMaterial(noise: THREE.Texture): THREE.MeshStandardNodeMateri
   const withy: N = bulge.mul(weave.mul(0.7).add(0.3));
   const clod: N = texture(noise, vec2(along.mul(2.1), across.mul(2.1))).g;
 
-  const oak: N = mix(mix(color(0x4a3b2c), color(0x86705a), fibre.mul(0.95).add(pore.mul(0.35)).sub(0.12)), color(0x1c1510), split.mul(0.8));
+  const oak: N = mix(mix(color(0x43382d), color(0x80705c), fibre.mul(0.95).add(pore.mul(0.35)).sub(0.12)), color(0x1c1510), split.mul(0.8));
   // Worn to the pale wood where the vertex colour says so (edges, the tops of steps), silvered by the weather where it looks up.
   const raw: N = smoothstep(1.06, 1.42, lift.add(fibre.sub(0.5).mul(0.35)));
   const aged: N = mix(mix(oak, color(0x918674).mul(pore.mul(0.5).add(0.72)), smoothstep(0.6, 0.98, normalWorld.y).mul(0.42)), color(0xb2946a).mul(pore.mul(0.4).add(0.75)), raw.mul(0.75));
   const sawn: N = mix(mix(color(0x5a4732), color(0x8f775a), ring.mul(0.42).add(pore.mul(0.4))), color(0x1b140f), crack.mul(0.85));
   const basket: N = mix(color(0x3f3121), color(0xb59c70), withy.mul(pore.mul(0.4).add(0.72)));
-  const soil: N = mix(color(0x35281c), color(0x6b5438), clod);
+  // (It lies out in the open: the one thing here that snow is let lie on.)
+  const soil: N = mix(mix(color(0x35281c), color(0x6b5438), clod), vec3(0.84, 0.88, 0.95), (WEATHER.snow as N).mul(smoothstep(0.2, 0.55, normalWorld.y.mul(0.6).add(clod.mul(0.3)))));
+  const lay: N = strands(along, across), hemp: N = mix(color(0x8a7753), color(0xc2ab7c), pore).mul(lay.mul(0.55).add(0.5));
   const bare: N = tint.div(max(lift, 1.0));
-  const col: N = mix(mix(mix(mix(aged, sawn, isEnd), basket, isWicker), soil, isEarth).mul(bare), tint, isPlain);
+  const col: N = mix(mix(mix(mix(aged, sawn, isEnd), basket, isWicker), soil, isEarth).mul(bare), mix(tint, hemp.mul(bare), isRope), clamp(isPlain.add(isRope), 0, 1));
   m.colorNode = col;
   const high: N = mix(mix(mix(fibre.mul(0.007).add(pore.mul(0.0025)).sub(split.mul(0.006)), ring.mul(0.0012).sub(crack.mul(0.005)), isEnd), withy.mul(0.016), isWicker), clod.mul(0.03), isEarth);
-  m.normalNode = bumpNormal(high.mul(float(1).sub(isPlain)), float(1.0));
+  m.normalNode = bumpNormal(mix(high.mul(float(1).sub(isPlain)), lay.mul(0.004), isRope), float(1.0));
   // A little of the sky's bounce, so a face turned from the sun is still timber and not a black shape.
   m.emissiveNode = col.mul(WEATHER.air).mul(0.11);
   m.roughnessNode = mix(float(0.92), float(0.72), raw.mul(float(1).sub(isPlain)));
@@ -193,11 +202,11 @@ export function ropeMaterial(noise: THREE.Texture): THREE.MeshStandardNodeMateri
   const m = new THREE.MeshStandardNodeMaterial();
   m.name = "gun-rope";
   const G: N = varying(attribute("aGrain", "vec4"), "vGrain");
-  const strand: N = abs(sin(G.x.mul(52.0).add(G.y.mul(9.42478)))), hair: N = texture(noise, vec2(G.x.mul(3.0), G.y.mul(2.0).add(G.x.mul(1.4)))).g;
+  const strand: N = strands(G.x, G.y), hair: N = texture(noise, vec2(G.x.mul(3.0), G.y.mul(2.0).add(G.x.mul(1.4)))).g;
   const laid: N = step(0.0005, G.x.add(G.y));
-  const deep: N = mix(float(1), strand.mul(0.62).add(0.44), laid);
-  m.colorNode = mix(color(0x7d6a4c), color(0xb39a6c), hair).mul(deep).mul(vc().rgb);
-  m.normalNode = bumpNormal(strand.mul(0.006).mul(laid), float(1.0));
+  const deep: N = mix(float(1), strand.mul(0.55).add(0.5), laid);
+  m.colorNode = mix(color(0x8a7753), color(0xc2ab7c), hair).mul(deep).mul(vc().rgb);
+  m.normalNode = bumpNormal(strand.mul(0.004).mul(laid), float(1.0));
   m.emissiveNode = (m.colorNode as N).mul(WEATHER.air).mul(0.09);
   m.roughness = 1;
   m.metalness = 0;

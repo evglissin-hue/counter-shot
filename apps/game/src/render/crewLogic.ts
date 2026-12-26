@@ -151,7 +151,7 @@ export const LINSTOCK = 1.55;
 /** How far a man's feet may stand from the pivot, along and across the gun (metres): the floor's reach. */
 export const REACH = { x: 2.2, zBack: 2.5, zFront: 1.6 };
 /** Platform: a wall gun's carriage stands on courses of beams this high at most below the trunnions (see gunModel). */
-export const CARRIAGE_DROP = 0.85;
+export const CARRIAGE_DROP = 0.79;
 
 // --- what the page tells it, and what it gives back ----------------------------------------------------------
 

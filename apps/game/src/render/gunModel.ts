@@ -66,12 +66,12 @@ export function grain(g: Geo, axis: 0 | 1 | 2, piece: number): Geo {
   g.setAttribute("aGrain", new THREE.BufferAttribute(a, 4));
   return g;
 }
-/** The same for something round whose uv runs about it (u) and along it (v), `len` long and r across: a pole, a rope (kind: how it is drawn). */
-export function grainRound(g: Geo, len: number, r: number, piece: number, turned = false): Geo {
+/** The same for something round whose uv runs about it (u) and along it (v), or the other way (`turned`: a ring), `len` long and r across: a pole, a hoop, a rope (r 0). */
+export function grainRound(g: Geo, len: number, r: number, piece: number, turned = false, stuff: number = STUFF.side): Geo {
   const uvs = g.attributes.uv, n = g.attributes.position.count, a = new Float32Array(n * 4);
   for (let i = 0; i < n; i++) {
     const u = uvs ? uvs.getX(i) : 0, v = uvs ? uvs.getY(i) : 0;
-    a.set([(turned ? u : v) * len + 0.01, r > 0 ? (turned ? v : u) * Math.PI * 2 * r : (turned ? v : u), piece, STUFF.side], i * 4);
+    a.set([(turned ? u : v) * len + 0.01, r > 0 ? (turned ? v : u) * Math.PI * 2 * r : (turned ? v : u), piece, stuff], i * 4);
   }
   g.setAttribute("aGrain", new THREE.BufferAttribute(a, 4));
   return g;
@@ -85,7 +85,7 @@ export function box(w: number, h: number, d: number, x: number, y: number, z: nu
 }
 
 /** A timber with its edges taken off, as every worn one has: `cut` m wide, and pale where it is worn (`edge`: how light). */
-export function block(w: number, h: number, d: number, x: number, y: number, z: number, cut = 0.009, edge = 1.3, ry = 0): Geo {
+export function block(w: number, h: number, d: number, x: number, y: number, z: number, cut = 0.009, edge = 1.18, ry = 0): Geo {
   const X = w / 2, Y = h / 2, Z = d / 2, c = Math.min(cut, X * 0.4, Y * 0.4, Z * 0.4);
   const pos: number[] = [], nor: number[] = [], col: number[] = [], idx: number[] = [];
   const quad = (p: number[][], n: number[], t: number) => {
@@ -237,7 +237,7 @@ export function profileExtrude(points: Array<[number, number]>, t: number, x0: n
   g.translate(x0 + t / 2 - cut, 0, 0);
   if (cut > 0) {
     const n = g.attributes.normal, col = new Float32Array(n.count * 3);
-    for (let i = 0; i < n.count; i++) col.fill(Math.abs(n.getX(i)) > 0.2 && Math.abs(n.getX(i)) < 0.95 ? 1.3 : 1, i * 3, i * 3 + 3);
+    for (let i = 0; i < n.count; i++) col.fill(Math.abs(n.getX(i)) > 0.2 && Math.abs(n.getX(i)) < 0.95 ? 1.2 : 1, i * 3, i * 3 + 3);
     g.setAttribute("color", new THREE.BufferAttribute(col, 3));
   }
   return grain(g, 2, own(x0, t, points.length));
@@ -341,11 +341,11 @@ function mortarProfile(s: BarrelSpec): Turn[] {
 /** Where the vent is (z). */
 export const ventAt = (s: BarrelSpec, mortar = false): number => (mortar ? s.z0 + 0.25 : s.z0 + 0.2 * (s.r0 / 0.22));
 
-/** Where powder blackens a barrel: its last hand's breadth, all round, and about the vent, from where it blows back over the breech. */
+/** Where powder blackens a barrel: its last foot or so, all round, and about the vent, from where it blows back over the breech. */
 export const blackened = (s: BarrelSpec, vz: number) => (x: number, y: number, z: number): number => {
-  const mouth = Math.max(0, 1 - (s.z1 - z) / (0.3 * s.r1 * 6));
+  const mouth = Math.max(0, 1 - (s.z1 - z) / (3.4 * s.r1));
   const dz = z - vz, vent = y > 0 ? Math.exp(-(x * x) / (s.r0 * s.r0 * 0.28) - (dz * dz) / (dz < 0 ? 0.045 : 0.014)) : 0;
-  return Math.max(mouth * mouth, vent * 0.9);
+  return Math.max(mouth ** 1.2, vent * 0.9);
 };
 
 /** The barrel's pieces (about its pivot, along +Z): the cast body, the trunnions, a vent with its dark hole, the dark bore. All in one material's list. */
@@ -497,7 +497,7 @@ export function platformGeos(h: number, out: number | null): { wood: Geo[]; iron
   const n = 11;
   for (let i = 0; i < n; i++) {
     const j = (i * 7) % 5, z = -L + (i + 0.5) * ((2 * L) / n);
-    const plank = block(2 * W + 0.1 - j * 0.022, PLANK, (2 * L) / n - 0.012, ((i * 3) % 4) * 0.012 - 0.018, -PLANK / 2 - (j % 2) * 0.006, z, 0.007, 1.22), c = plank.attributes.color as THREE.BufferAttribute, k = 0.94 + ((i * 5) % 7) * 0.05;
+    const plank = block(2 * W + 0.1 - j * 0.022, PLANK, (2 * L) / n - 0.012, ((i * 3) % 4) * 0.012 - 0.018, -PLANK / 2 - (j % 2) * 0.006, z, 0.01, 1.12), c = plank.attributes.color as THREE.BufferAttribute, k = 0.94 + ((i * 5) % 7) * 0.05;
     for (let v = 0; v < c.count; v++) c.setXYZ(v, c.getX(v) * k, c.getY(v) * k * 0.97, c.getZ(v) * k * 0.93);
     wood.push(plank);
     for (const sx of [-1, 1]) iron.push(box(0.03, 0.014, 0.03, sx * (W - 0.14), 0.002, z));
@@ -586,10 +586,10 @@ function gabion(x: number, y: number, z: number, r: number, h: number, which: nu
 function coil(x: number, y: number, z: number, r: number): Geo[] {
   const out: Geo[] = [];
   for (let k = 0; k < 4; k++) {
-    const R = r - k * 0.036, t = new THREE.TorusGeometry(R, 0.017, 5, 16);
+    const R = r - k * 0.036, t = grainRound(new THREE.TorusGeometry(R, 0.017, 5, 16), 2 * Math.PI * R, 0, 0, true, STUFF.rope);
     t.rotateX(Math.PI / 2);
     t.translate(x + (k % 2) * 0.006, y + 0.016, z);
-    out.push(paint(t, 1.5 - k * 0.09, 1.32 - k * 0.08, 1.0 - k * 0.06));
+    out.push(paint(t, 1 - k * 0.05, 1 - k * 0.05, 1 - k * 0.05));
   }
   return out;
 }

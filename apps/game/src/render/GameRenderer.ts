@@ -2056,6 +2056,10 @@ export class GameRenderer implements GameRendererApi {
       const C = this.engines.crashes;
       for (let k = 0; k + 3 < C.length; k += 4) for (const [dx, dz] of [[1.5, 1.5], [2.8, -1], [0.4, -3]]) this.spawnImpact(C[k] + dx * C[k + 3], C[k + 1] + 0.3, C[k + 2] + dz * C[k + 3], 0.9 * C[k + 3], 1.4);
       C.length = 0;
+      // One whose arm has been brought up short: the dust jumps off its timbers and from under its sills.
+      const J = this.engines.jumps;
+      for (let k = 0; k + 3 < J.length; k += 4) for (let q = 0; q < 6; q++) this.bursts.ring.spawn(this.now, J[k] + Math.cos(q * 1.05) * 2.3 * J[k + 3], J[k + 1] + 0.1, J[k + 2] + Math.sin(q * 1.05) * 3.4 * J[k + 3], 1.5 * J[k + 3], Math.cos(q * 1.05), 0.3, Math.sin(q * 1.05));
+      J.length = 0;
     }
     // L1: the men at the guns, drawn from the guns' own state (nothing of their own to keep).
     this.crews.update(this.guns, this.now, cam, this.crewCounts);

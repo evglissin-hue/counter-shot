@@ -13,12 +13,16 @@ export const MAX_POINTS = 24;
 /** Ribbon segments: one fewer than the points, plus the segment up to the live head. */
 export const MAX_SEGMENTS = MAX_SHOTS * MAX_POINTS;
 
-/** Round shot and chain-shot balls: a streak for the first half second of flight, fading over its last 0.15 s. */
+/** Round shot and chain-shot balls: a streak that is plain for the first half second of flight, then fades over 0.15 s to a share of that, and stays so while the ball flies: enough to find it by. */
 export const BALL_LIFE = 0.5;
 export const BALL_FADE = 0.15;
-/** The streak is the last 0.06 s of the ball's path. */
-export const BALL_PATH = 0.06;
-export const BALL_ALPHA = 0.34;
+export const BALL_FAR = 0.42;
+/** The streak is the last 0.09 s of the ball's path. */
+export const BALL_PATH = 0.09;
+export const BALL_ALPHA = 0.36;
+/** A trebuchet's stone: a broad faint wake along the last fifth of a second of its path. */
+export const STONE_PATH = 0.2;
+export const STONE_ALPHA = 0.2;
 /** Shells: a thread of smoke along the last 1.5 s of the path, thinning and fading with age. */
 export const SHELL_PATH = 1.5;
 export const SHELL_ALPHA = 0.6;
@@ -34,11 +38,13 @@ export const SHELL_SPACING = SHELL_PATH / (MAX_POINTS - 1) + 0.0001;
 
 export const TRAIL_BALL = 0;
 export const TRAIL_SHELL = 1;
+export const TRAIL_STONE = 2;
 
-/** The trail kind of a projectile kind (sim's ProjectileKind: 0 ball, 1 shell, 2 chain, 3 grape, 4 hot shot, 5 fire shell, 6 smoke shell), or -1 for none. */
+/** The trail kind of a projectile kind (sim's ProjectileKind: 0 ball, 1 shell, 2 chain, 3 grape, 4 hot shot, 5 fire shell, 6 smoke shell, 7 a trebuchet's stone, 8 a catapult's), or -1 for none. */
 export function trailKind(projectileKind: number): number {
   if (projectileKind === 0 || projectileKind === 2 || projectileKind === 4) return TRAIL_BALL;
   if (projectileKind === 1 || projectileKind === 5 || projectileKind === 6) return TRAIL_SHELL;
+  if (projectileKind === 7) return TRAIL_STONE;
   return -1;
 }
 
@@ -53,6 +59,8 @@ function clamp01(v: number): number {
 export class TrailSet {
   private ids = new Float64Array(MAX_SHOTS).fill(-1);
   private kinds = new Uint8Array(MAX_SHOTS);
+  /** 1 for a ball red from the furnace: its streak is warm. */
+  private hot = new Uint8Array(MAX_SHOTS);
   private born = new Float64Array(MAX_SHOTS);
   private lastT = new Float64Array(MAX_SHOTS);
   private count = new Uint8Array(MAX_SHOTS);
@@ -112,6 +120,7 @@ export class TrailSet {
       if (s < 0) return;
       this.ids[s] = id;
       this.kinds[s] = kind;
+      this.hot[s] = projectileKind === 4 ? 1 : 0;
       this.born[s] = now;
       this.lastT[s] = -1e9;
       this.count[s] = 0;
@@ -128,8 +137,7 @@ export class TrailSet {
       this.lastT[s] = -1e9;
       if (now < this.born[s]) this.born[s] = now;
     }
-    const spacing = kind === TRAIL_BALL ? BALL_SPACING : SHELL_SPACING;
-    if (kind === TRAIL_BALL && now - this.born[s] >= BALL_LIFE) return;
+    const spacing = kind === TRAIL_SHELL ? SHELL_SPACING : BALL_SPACING;
     if (now - this.lastT[s] < spacing) return;
     const n = this.count[s];
     const slot = n < MAX_POINTS ? (this.start[s] + n) % MAX_POINTS : this.start[s];
@@ -156,7 +164,7 @@ export class TrailSet {
 
   /**
    * The ribbon segments to draw at clock `now`, into three arrays of 4 floats a segment:
-   * A = older end (x, y, z, width share 0..1), B = newer end (same), C = (alpha at A, alpha at B, kind, 0).
+   * A = older end (x, y, z, width share 0..1), B = newer end (same), C = (alpha at A, alpha at B, kind, 1 if it is red hot).
    * Returns the segment count. Allocation free.
    */
   fill(now: number, windX: number, windZ: number, A: Float32Array, B: Float32Array, C: Float32Array): number {
@@ -167,9 +175,11 @@ export class TrailSet {
       const shotAge = now - this.born[s];
       let window: number, peak: number;
       if (kind === TRAIL_BALL) {
-        if (shotAge >= BALL_LIFE) continue;
         window = BALL_PATH;
-        peak = BALL_ALPHA * clamp01((BALL_LIFE - shotAge) / BALL_FADE);
+        peak = BALL_ALPHA * (BALL_FAR + (1 - BALL_FAR) * clamp01((BALL_LIFE - shotAge) / BALL_FADE));
+      } else if (kind === TRAIL_STONE) {
+        window = STONE_PATH;
+        peak = STONE_ALPHA;
       } else {
         window = SHELL_PATH;
         peak = SHELL_ALPHA * clamp01(shotAge / SHELL_FADE_IN);
@@ -222,7 +232,7 @@ export class TrailSet {
             B[o] = x + dx1;
             B[o + 1] = y + dy1;
             B[o + 2] = z + dz1;
-            if (kind === TRAIL_BALL) {
+            if (kind !== TRAIL_SHELL) {
               // Tapering to nothing at the tail.
               A[o + 3] = 1 - u0;
               B[o + 3] = 1 - u1;
@@ -234,7 +244,7 @@ export class TrailSet {
             C[o] = peak * (1 - u0);
             C[o + 1] = peak * (1 - u1);
             C[o + 2] = kind;
-            C[o + 3] = 0;
+            C[o + 3] = this.hot[s];
             ns++;
           }
         }
@@ -248,7 +258,7 @@ export class TrailSet {
   }
 
   /**
-   * Keyframe state: [shots, then per shot id, kind, age of its birth, age of its last point, points, head x y z,
+   * Keyframe state: [shots, then per shot id, kind (and 8 more if it is red hot), age of its birth, age of its last point, points, head x y z,
    * then each point as x, y, z, age]. Ages are relative to `now` (rounded to float32, so a round trip is exact).
    */
   capture(now: number): Float64Array {
@@ -266,7 +276,7 @@ export class TrailSet {
       if (this.ids[s] < 0) continue;
       const n = this.count[s];
       out[o] = this.ids[s];
-      out[o + 1] = this.kinds[s];
+      out[o + 1] = this.kinds[s] + 8 * this.hot[s];
       out[o + 2] = Math.fround(now - this.born[s]);
       out[o + 3] = n > 0 ? Math.fround(now - this.lastT[s]) : -1;
       out[o + 4] = n;
@@ -293,7 +303,8 @@ export class TrailSet {
     let o = 1;
     for (let s = 0; s < shots; s++) {
       this.ids[s] = state[o];
-      this.kinds[s] = state[o + 1];
+      this.kinds[s] = state[o + 1] & 7;
+      this.hot[s] = state[o + 1] >> 3;
       this.born[s] = now - state[o + 2];
       const n = Math.min(MAX_POINTS, state[o + 4] | 0);
       this.lastT[s] = n > 0 ? now - state[o + 3] : -1e9;

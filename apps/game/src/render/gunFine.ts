@@ -226,3 +226,74 @@ export function fineCarriage(ch: number, chain: boolean, r0: number, z0: number)
 export function quoinHandle(): Geo[] {
   return [paint(rod(V(0, 0.4, -0.21), V(0, 0.4, -0.31), 0.014, 7), 1.2, 1.2, 1.2), paint(rod(V(0, 0.4, -0.3), V(0, 0.4, -0.35), 0.026, 8), 1.3, 1.3, 1.3)];
 }
+
+/**
+ * The swivel you stand behind: an old breech loader, hooped like a barrel. Its charge lies in a chamber like a beer mug, set
+ * in a trough behind the tube and driven home with a wedge that hangs on a chain so that nobody loses it.
+ */
+export function fineSwivel(s: BarrelSpec): { iron: Geo[]; wood: Geo[]; yoke: Geo[] } {
+  const iron: Geo[] = [], { r1, z1 } = s, p = new Profile(), from = -0.13;
+  const R = (z: number) => r1 * (1.16 - 0.14 * ((z - from) / (z1 - from)));
+  p.at(0, from, 0.5).at(r1 * 1.5, from, 0.9).at(r1 * 1.58, from + 0.012, 1.3).at(r1 * 1.56, from + 0.052, 1.2).at(r1 * 1.44, from + 0.062, 0.8);
+  // Hoops shrunk on hot, close together where the powder burns.
+  for (const z of [0.0, 0.1, 0.24, 0.4, 0.57, 0.74, 0.9]) p.at(R(z), z - 0.024, 0.55).at(R(z) + 0.011, z - 0.02, 1.1).at(R(z) + 0.013, z, 1.3).at(R(z) + 0.011, z + 0.02, 1.1).at(R(z), z + 0.024, 0.55);
+  p.at(R(z1), z1 - 0.075, 0.6).at(r1 * 1.36, z1 - 0.055, 1.15).at(r1 * 1.5, z1 - 0.03, 1.3).at(r1 * 1.44, z1 - 0.006, 1.25).at(r1 * 1.2, z1, 1).at(boreRadius(s), z1, 0.5);
+  const tube = turned(p.pts, 20);
+  tube.deleteAttribute("aDeco");
+  iron.push(tube);
+  const bore = new THREE.CircleGeometry(boreRadius(s), 14);
+  bore.translate(0, 0, z1 + 0.001);
+  iron.push(paint(bore, 0.01, 0.01, 0.01));
+  // The trough: two straps from the tube back to a cheek of iron, a bar under them.
+  const back = -0.47;
+  for (const sx of [-1, 1]) iron.push(paint(block(0.014, 0.062, from - back + 0.05, sx * 0.082, 0, (from + back) / 2 + 0.02, 0.003, 1.35), 1, 1, 1));
+  iron.push(block(0.18, 0.1, 0.03, 0, 0, back, 0.005, 1.35), box(0.05, 0.016, from - back, 0, -0.056, (from + back) / 2));
+  // The chamber, its neck in the tube, its handle stood up to the right hand; its touch hole.
+  const mug = new Profile();
+  for (const [r, z, t] of [[0, -0.375, 1], [0.05, -0.375, 1.15], [0.057, -0.368, 1.35], [0.057, -0.35, 1.25], [0.051, -0.345, 0.6], [0.051, -0.2, 0.95], [0.057, -0.195, 1.3], [0.057, -0.176, 1.25], [0.048, -0.168, 0.7], [0.04, -0.125, 0.8]] as const) mug.at(r, z, t);
+  const cup = turned(mug.pts, 16);
+  cup.deleteAttribute("aDeco");
+  iron.push(cup);
+  const grip = new THREE.TorusGeometry(0.062, 0.0085, 6, 12, Math.PI);
+  grip.rotateY(Math.PI / 2);
+  grip.rotateZ(0.5);
+  grip.translate(-0.03, 0.042, -0.27);
+  iron.push(paint(grip, 1.35, 1.35, 1.35), cyl(0.012, 0.01, 0.01, 8, 0, 0.053, -0.19), paint(cyl(0.004, 0.004, 0.002, 6, 0, 0.0585, -0.19), 0.02, 0.02, 0.02));
+  // The wedge, driven in from the left across the back of it, and the chain it hangs by.
+  const wedge = block(0.27, 0.044, 0.05, 0.025, 0.004, -0.415, 0.004, 1.4);
+  iron.push(wedge);
+  for (let i = 0; i < 9; i++) {
+    const u = i / 8, l = new THREE.TorusGeometry(0.0125, 0.0035, 4, 8);
+    l.scale(0.75, 1.15, 1);
+    if (i % 2) l.rotateY(Math.PI / 2);
+    l.rotateZ(1.2 - u * 2.2);
+    l.translate(0.158 - u * 0.062, -0.006 - Math.sin(u * Math.PI) * 0.062 - u * 0.03, -0.415 + u * 0.05);
+    iron.push(paint(l, 1.15, 1.15, 1.15));
+  }
+  // The tail one swings it by, bent down a little to the hand, with a grip of ash at its end.
+  const T = [V(0, 0, back), V(0, -0.012, -0.66), V(0, -0.045, -0.83), V(0, -0.085, -0.93)];
+  for (let i = 0; i + 1 < T.length; i++) iron.push(rod(T[i], T[i + 1], 0.0155 - i * 0.001, 8));
+  const wood = [paint(rod(V(0, -0.078, -0.915), V(0, -0.142, -1.07), 0.026, 10), 1.12, 1.06, 0.98), paint(new THREE.SphereGeometry(0.034, 10, 8).translate(0, -0.146, -1.08), 1.2, 1.12, 1.02)];
+  // A bead to lay it by.
+  iron.push(paint(new THREE.SphereGeometry(0.009, 7, 6).translate(0, r1 * 1.5 + 0.007, z1 - 0.03), 1.4, 1.4, 1.4));
+
+  // The fork it swings in: two arms bent up from one stem, capped over the trunnions, on a collar round the post's head.
+  const yoke: Geo[] = [];
+  const tr = new THREE.CylinderGeometry(0.02, 0.02, 0.3, 10, 1);
+  tr.rotateZ(Math.PI / 2);
+  iron.push(tr);
+  for (const sx of [-1, 1]) {
+    const A = [V(0, -0.2, 0), V(sx * 0.075, -0.178, 0), V(sx * 0.118, -0.125, 0), V(sx * 0.124, -0.02, 0)];
+    for (let i = 0; i + 1 < A.length; i++) yoke.push(rod(A[i], A[i + 1], 0.019 - i * 0.001, 8));
+    const eye = new THREE.TorusGeometry(0.029, 0.011, 6, 12);
+    eye.rotateY(Math.PI / 2);
+    eye.translate(sx * 0.124, 0, 0);
+    yoke.push(paint(eye, 1.25, 1.25, 1.25));
+  }
+  yoke.push(cyl(0.024, 0.021, 0.07, 10, 0, -0.215, 0), paint(cyl(0.118, 0.118, 0.055, 16, 0, -0.262, 0), 1.05, 1.05, 1.05), cyl(0.112, 0.105, 0.012, 16, 0, -0.232, 0));
+  for (let k = 0; k < 6; k++) {
+    const a = (k / 6) * Math.PI * 2 + 0.3;
+    yoke.push(paint(new THREE.SphereGeometry(0.0085, 6, 5).translate(Math.sin(a) * 0.118, -0.262, Math.cos(a) * 0.118), 1.35, 1.35, 1.35));
+  }
+  return { iron, wood, yoke };
+}
