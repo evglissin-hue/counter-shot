@@ -40,6 +40,11 @@ export class Rooms {
     this.mesh.visible = list.length > 0;
   }
 
+  /** Once a frame: whole keeps hide all of it, and then one piece is drawn (in the dark), so that it is ready when a wall goes. */
+  update(open: boolean) {
+    (this.mesh.geometry as THREE.InstancedBufferGeometry).instanceCount = open ? this.riders.count : Math.min(1, this.riders.count);
+  }
+
   private material(): THREE.MeshStandardNodeMaterial {
     const m = new THREE.MeshStandardNodeMaterial();
     m.name = "rooms";

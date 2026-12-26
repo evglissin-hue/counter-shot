@@ -282,7 +282,7 @@ export function masonry(style: StylePreset, wedge: WedgeSpec, noise: THREE.Textu
 
   // Where a ball has struck and the stone held (its cracks say how hard): a scar of raw stone, dished and star-edged.
   const hurt: N = clamp(wear.z, 0, 1).mul(old).mul(upright);
-  const scar: N = until(0, 0.1, length(vec2(fu.sub(r(11.3).sub(0.5).mul(hu)), fv.sub(r(23.9).sub(0.5).mul(hv)).mul(1.35))).sub(hurt.mul(0.4)).add(crumble.mul(0.3))).mul(smoothstep(0.06, 0.2, hurt));
+  const scar: N = until(0, 0.1, length(vec2(fu.sub(r(11.3).sub(0.5).mul(hu)), fv.sub(r(23.9).sub(0.5).mul(hv)).mul(1.35))).sub(hurt.mul(0.3).add(0.04)).add(crumble.mul(0.3))).mul(smoothstep(0.06, 0.2, hurt));
 
   // --- the light on it ------------------------------------------------------------------
   // A corner that has gone turns its face, and so does a lump that has rolled over: the slope is that of the piece as it is drawn.
@@ -347,9 +347,9 @@ export function masonry(style: StylePreset, wedge: WedgeSpec, noise: THREE.Textu
     const moss: N = smoothstep(0.02, 0.2, n2.add(crumble.mul(0.35)).add(joint.mul(0.12))).mul(max(foot, smoothstep(0.55, 0.95, normalWorld.y).mul(0.6).mul(aged)));
     c.assign(mix(c, color(S.mossColor).mul(dab.mul(0.9).add(0.95)), moss.mul(mix(S.moss, S.moss * 0.4, brick))));
     // Soot out of the loops and windows, and what the rain washes off their sills.
-    const above: N = gv.sub(gh), soot: N = until(0.0, 1.35, above.add(thread.mul(0.8))).mul(until(gz.mul(0.4), gz.add(0.4), abs(gu).add(thread.mul(0.3)))).mul(step(0.0, above));
+    const above: N = gv.sub(gh), soot: N = until(0.1, 1.4, above.add(thread.mul(1.1))).mul(until(gz.mul(0.4), gz.add(0.42), abs(gu).sub(above.mul(0.12)).add(thread.mul(0.4)))).mul(step(0.0, above));
     const down: N = gv.negate().sub(gh), wash: N = until(0.0, 1.9, down).mul(until(gz.mul(0.3), gz.add(0.2), abs(gu).add(thread.mul(0.5)))).mul(step(0.0, down));
-    c.assign(mix(c, c.mul(vec3(0.17, 0.16, 0.16)), max(soot.mul(1.7).min(1).mul(0.92), wash.mul(0.5)).mul(has).mul(aged)));
+    c.assign(mix(c, c.mul(vec3(0.25, 0.235, 0.23)), max(soot.mul(0.95), wash.mul(0.5)).mul(has).mul(aged)));
     // Stone the masons laid stays a shade paler.
     c.mulAssign(isNew.mul(0.16).add(1));
 
@@ -361,12 +361,12 @@ export function masonry(style: StylePreset, wedge: WedgeSpec, noise: THREE.Textu
     c.assign(mix(c, lime, room.mul(until(0.62, 0.66, lump.g.mul(0.6).add(field.g.mul(0.4))))));
 
     // Broken: raw stone, and between the wall's two skins the rubble and mortar it is filled with.
-    const raw: N = mix(vec3(0.6, 0.54, 0.43), vec3(0.47, 0.18, 0.1), max(brick, second.mul(0.6)).mul(second)).mul(dab.mul(1.5).add(1)).mul(mix(float(0.74), float(1.12), r1));
+    const raw: N = mix(vec3(0.54, 0.485, 0.39), vec3(0.43, 0.17, 0.095), max(brick, second.mul(0.6)).mul(second)).mul(dab.mul(1.5).add(1)).mul(mix(float(0.74), float(1.12), r1));
     const lumps: N = smoothstep(0.03, 0.13, lump.b);
-    const fill: N = mix(vec3(0.42, 0.37, 0.29), raw.mul(lump.g.sub(0.5).mul(1.6).add(0.94)), lumps);
+    const fill: N = mix(vec3(0.27, 0.235, 0.185), raw.mul(lump.g.sub(0.5).mul(2.2).add(0.92)), lumps);
     const core: N = smoothstep(SKIN - 0.03, SKIN + 0.03, deep.add(crumble.mul(0.12))).mul(yes(max(hu, hv).greaterThan(0.55)));
     c.assign(mix(c, mix(raw, fill, core), fresh));
-    c.assign(mix(c, raw, scar.mul(0.8)));
+    c.assign(mix(c, raw.mul(1.15), scar.mul(0.85)));
 
     // Chipped arrises (High and Ultra): raw stone in the light.
     const chip: N = smoothstep(0.17, 0.27, crumble).mul(until(0.03, 0.085, edge)).mul(joint.oneMinus()).mul(WEAR_CHIPS).mul(isCut).mul(clamp(float(0.03).div(px), 0, 1));

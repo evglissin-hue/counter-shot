@@ -202,14 +202,14 @@ test("ivy climbs clear of the gate and the ladders, and each piece clings to one
   }
 });
 
-test("hangings: two by each gate, one on each front tower, one on each side of the keep, a shield over the gate", () => {
+test("hangings: two by each gate, one on each front tower, one on each side of the keep and two in its hall, a shield over the gate", () => {
   const list = placeHangings(layout);
   for (const castle of [0, 1] as const) {
     const mine = list.filter((h) => h.castle === castle);
     assert.equal(mine.filter((h) => h.shield).length, 1);
     const cloth = mine.filter((h) => !h.shield);
     const on = (part: Stone["part"]) => cloth.filter((h) => layout.stones[h.stone].part === part);
-    assert.deepEqual([on("wall").length, on("keep").length, on("tower").length], [2, 4, 2]);
+    assert.deepEqual([on("wall").length, on("keep").length, on("tower").length], [2, 6, 2]);
     for (const h of on("wall")) {
       const [x, y, out] = own(castle, placed(h));
       assert.ok(Math.abs(out - FRONT) < 0.1 && y - h.h > 2.5, "on the front wall, over a man's head");

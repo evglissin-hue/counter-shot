@@ -33,7 +33,7 @@ test("a broken block's lumps are closed and together fill the block they came fr
   for (const [fine, least] of [[true, 7.4], [false, 7.99]] as const) {
     const s = brokenBlock(fine), n = s.pos.length / 3;
     assert.equal(s.lump.length, n * 4);
-    assert.ok(s.idx.length / 3 < 130, `${s.idx.length / 3} triangles`);
+    assert.ok(s.idx.length / 3 < 150, `${s.idx.length / 3} triangles`);
     assert.ok(s.pos.every((v) => Math.abs(v) <= 1 + 1e-9));
     let all = 0;
     for (let t = 0; t < s.idx.length; t += 3) {

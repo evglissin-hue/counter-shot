@@ -36,20 +36,18 @@ class Maker {
     this.put(new THREE.BoxGeometry(w, h, d), Maker.at(x, y, z, rx, ry, rz), c, WOOD);
   }
   /** A round piece about its own y: `r` at its ends, `belly` at its middle. */
-  round(r: number, belly: number, h: number, x: number, y: number, z: number, c: RGB, rx = 0, rz = 0, sides = 9) {
-    const line = belly === r ? [[0, -0.5], [r, -0.5], [r, 0.5], [0, 0.5]] : [[0, -0.5], [r, -0.5], [belly, -0.16], [belly, 0.16], [r, 0.5], [0, 0.5]];
-    this.put(new THREE.LatheGeometry(line.map(([a, b]) => new THREE.Vector2(a, b * h)), sides).toNonIndexed(), Maker.at(x, y, z, rx, 0, rz), c, WOOD);
-    const g = this.parts[this.parts.length - 1];
-    g.computeVertexNormals();
+  round(r: number, belly: number, h: number, x: number, y: number, z: number, c: RGB, rx = 0, rz = 0, sides = 8) {
+    const g = belly === r ? new THREE.CylinderGeometry(r, r, h, sides, 1) : new THREE.LatheGeometry([[0, -0.5], [r, -0.5], [belly, 0], [r, 0.5], [0, 0.5]].map(([a, b]) => new THREE.Vector2(a, b * h)), sides);
+    this.put(g, Maker.at(x, y, z, rx, 0, rz), c, WOOD);
   }
   cask(x: number, z: number, s: number, c: RGB = OAK, lying = false) {
-    const y = lying ? 0.36 * s : 0.45 * s;
-    this.round(0.27 * s, 0.35 * s, 0.9 * s, x, y, z, c, lying ? Math.PI / 2 : 0, 0, 10);
-    for (const v of [-0.3, 0.3]) this.round(0.33 * s, 0.33 * s, 0.05 * s, x, lying ? y : y + v * s, lying ? z + v * s : z, IRON, lying ? Math.PI / 2 : 0, 0, 10);
+    const y = lying ? 0.36 * s : 0.45 * s, tip = lying ? Math.PI / 2 : 0;
+    this.round(0.27 * s, 0.35 * s, 0.9 * s, x, y, z, c, tip, 0, 9);
+    for (const v of [-0.27, 0.27]) this.put(new THREE.CylinderGeometry(0.325 * s, 0.325 * s, 0.05 * s, 9, 1, true), Maker.at(x, lying ? y : y + v * s, lying ? z + v * s : z, tip), IRON, WOOD);
   }
   /** A heap: a dome with lumps in it. */
   heap(wide: number, high: number, deep: number, x: number, z: number, c: RGB, stuff: number, seed: number, y = 0) {
-    const g = new THREE.SphereGeometry(1, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2), p = g.attributes.position as THREE.BufferAttribute;
+    const g = new THREE.SphereGeometry(1, 11, 5, 0, Math.PI * 2, 0, Math.PI / 2), p = g.attributes.position as THREE.BufferAttribute;
     for (let i = 0; i < p.count; i++) {
       const a = p.getX(i), b = p.getY(i), d = p.getZ(i), l = 1 + 0.12 * Math.sin(a * 5 + seed) * Math.cos(d * 4.3 + seed * 1.7) + 0.07 * Math.sin(b * 9 + a * 7);
       // (Steep above and spread at its foot, as a heap lies.)
@@ -59,10 +57,16 @@ class Maker {
     g.computeVertexNormals();
     this.put(g, Maker.at(x, y, z), c, stuff);
   }
-  ball(r: number, x: number, y: number, z: number, c: RGB, squash = 1) {
-    const g = new THREE.SphereGeometry(r, 8, 6);
+  ball(r: number, x: number, y: number, z: number, c: RGB, squash = 1, sides = 6) {
+    const g = new THREE.SphereGeometry(r, sides, Math.ceil(sides * 0.65));
     g.scale(1, squash, 1);
     this.put(g, Maker.at(x, y, z), c, WOOD);
+  }
+  /** A sack of meal, `lean` from upright. */
+  sack(x: number, z: number, s: number, lean: number) {
+    const line = [[0, 0], [0.24, 0.02], [0.29, 0.2], [0.25, 0.44], [0.13, 0.6], [0.055, 0.66], [0.12, 0.76], [0, 0.74]], g = new THREE.LatheGeometry(line.map(([r, y]) => new THREE.Vector2(r * s, y * s)), 8);
+    g.scale(1, 1, 0.8);
+    this.put(g, Maker.at(x, lean > 1 ? 0.22 * s : 0, z, 0, x * 9, lean), SACK, WOOD);
   }
   /** A cloth hung by its upper edge. */
   cloth(w: number, h: number, x: number, y: number, z: number, c: RGB) {
@@ -72,7 +76,7 @@ class Maker {
   }
   wheel(r: number, x: number, y: number, z: number) {
     // (Lying in the plane of x and y, as a cart's stands when it is pushed along x.)
-    this.put(new THREE.TorusGeometry(r, 0.045, 4, 12), Maker.at(x, y, z), OAK, WOOD);
+    this.put(new THREE.TorusGeometry(r, 0.045, 3, 12), Maker.at(x, y, z), OAK, WOOD);
     for (let k = 0; k < 3; k++) this.box(r * 1.9, 0.055, 0.04, x, y, z, OAK, 0, 0, (k * Math.PI) / 3);
     this.round(0.08, 0.08, 0.14, x, y, z, BARK, Math.PI / 2, 0, 6);
   }
@@ -123,8 +127,9 @@ const MAKE: Record<Thing["kind"], (m: Maker) => void> = {
     for (const x of [-1.24, 1.24]) m.box(0.09, 1.15, 0.09, x, 0.55, 0.05, OAK);
   },
   sacks: (m) => {
-    for (const [x, y, z, r] of [[-0.42, 0.24, 0, 0.34], [0.22, 0.24, -0.04, 0.35], [-0.08, 0.26, 0.42, 0.33], [-0.1, 0.62, 0.02, 0.31]] as const) m.ball(r, x, y, z, SACK, 0.72);
-    m.box(0.5, 0.02, 0.3, 0.7, 0.02, 0.4, SACK, 0, 0.5);
+    // Three stood up, tied at the neck, and one that has gone over.
+    for (const [x, z, s] of [[-0.46, -0.08, 1], [0.06, -0.12, 1.08], [-0.2, 0.36, 0.92]] as const) m.sack(x, z, s, (x * 7) % 0.2);
+    m.sack(0.62, 0.22, 0.95, 1.45);
   },
   ladder: (m) => {
     for (const x of [-0.24, 0.24]) m.box(0.065, 3.3, 0.065, x, 1.6, 0.05, PALE, -0.2);
@@ -144,17 +149,31 @@ const MAKE: Record<Thing["kind"], (m: Maker) => void> = {
     m.round(0.26, 0.3, 0.28, 1.5, 0.14, 0.35, PALE);
   },
   crates: (m) => {
-    m.box(0.8, 0.6, 0.6, -0.35, 0.3, -0.05, PALE, 0, 0.08);
-    m.box(0.62, 0.48, 0.5, -0.28, 0.84, -0.06, OAK, 0, -0.16);
+    // Boards with a dark gap between them, and battens round the edges.
+    for (const [w, h, d, x, y, a] of [[0.8, 0.6, 0.6, -0.35, 0, 0.08], [0.62, 0.46, 0.5, -0.28, 0.6, -0.16]] as const) {
+      m.box(w - 0.05, h - 0.04, d - 0.05, x, y + h / 2, -0.05, BARK, 0, a);
+      const c = Math.cos(a), s = Math.sin(a), at = (u: number, v: number): [number, number] => [x + u * c + v * s, -0.05 - u * s + v * c];
+      for (let k = 0; k < 3; k++) {
+        const [bx, bz] = at(0, 0);
+        m.box(w, h / 3 - 0.03, d, bx, y + (k + 0.5) * (h / 3), bz, k % 2 ? PALE : OAK, 0, a);
+      }
+      for (const u of [-1, 1]) for (const v of [-1, 1]) {
+        const [bx, bz] = at((u * w) / 2, (v * d) / 2);
+        m.box(0.07, h, 0.07, bx, y + h / 2, bz, OAK, 0, a);
+      }
+      const [lx, lz] = at(0, 0);
+      m.box(w + 0.05, 0.035, d + 0.05, lx, y + h, lz, PALE, 0, a);
+    }
     m.cask(0.55, 0.02, 0.92);
   },
   pikes: (m) => {
     m.box(1.4, 0.08, 0.08, 0, 1.35, -0.12, OAK);
     for (const x of [-0.62, 0.62]) m.box(0.08, 1.4, 0.08, x, 0.7, -0.12, OAK);
     for (let k = 0; k < 5; k++) {
-      const x = -0.46 + k * 0.23, t = ((k * 3) % 4) * 0.012 - 0.018;
-      m.box(0.035, 3.3, 0.035, x, 1.62, 0.02, PALE, -0.1, 0, t);
-      m.box(0.05, 0.22, 0.02, x - t * 1.7, 3.36, -0.155, IRON, -0.1, 0, t);
+      // Leant this way and that, no two heads at one height.
+      const x = -0.5 + k * 0.25, t = [0.05, -0.03, 0.07, -0.06, 0.02][k], h = 3.0 + ((k * 3) % 5) * 0.09;
+      m.box(0.035, h, 0.035, x, h / 2, 0.04, PALE, -0.09, 0, t);
+      m.round(0.028, 0.05, 0.24, x - Math.sin(t) * (h / 2 + 0.1), h + 0.08, 0.04 - 0.09 * (h / 2 + 0.1), IRON, -0.09, t, 4);
     }
   },
   shot: (m) => {

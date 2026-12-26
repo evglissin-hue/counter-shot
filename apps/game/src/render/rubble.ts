@@ -184,7 +184,7 @@ export class Rubble {
   /** Its scars, and the dust that lies on whatever has fallen. */
   setWear(id: number, faces: number, soot: number, crack: number, dust: number) {
     const k = this.held.at.get(id);
-    if (k !== undefined) this.rows.iWear.set(k, [faces, soot, crack, Math.max(dust, 0.45 * this.rows.iSize.data[k * 4 + 3])]);
+    if (k !== undefined) this.rows.iWear.set(k, [faces, soot, crack, Math.max(dust, 0.3 * this.rows.iSize.data[k * 4 + 3])]);
   }
 
   /** The stone is back in its wall (or out of the world): no rubble of it. */
@@ -278,9 +278,9 @@ function splinterMaterial(style: StylePreset): THREE.MeshStandardNodeMaterial {
     const uv: N = select(an.y.greaterThan(max(an.x, an.z)), vP.xz, select(an.x.greaterThan(an.z), vP.zy, vP.xy)).mul(0.9);
     const dab: N = texture(stoneTexture(), uv).r.sub(0.5);
     const kind: N = fract(vC.w), brick: N = step(0.49, kind), second: N = step(0.2, fract(kind.mul(2)));
-    const raw: N = mix(vec3(0.62, 0.555, 0.44), vec3(0.47, 0.18, 0.1), brick);
+    const raw: N = mix(vec3(0.54, 0.485, 0.39), vec3(0.43, 0.17, 0.095), brick);
     const c: N = mix(vC.rgb, raw, smoothstep(0.25, 0.4, vR)).mul(vR.mul(0.5).add(0.72)).mul(dab.mul(1.2).add(1)).toVar();
-    c.assign(mix(c, vec3(0.6, 0.555, 0.46), smoothstep(0.5, 0.95, an.y).mul(0.4)));
+    c.assign(mix(c, vec3(0.5, 0.46, 0.38), smoothstep(0.5, 0.95, an.y).mul(0.35)));
     return c.mul(mix(WEATHER.stone[0], WEATHER.stone[1], second));
   })();
   applyCloudShadow(m);

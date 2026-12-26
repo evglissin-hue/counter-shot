@@ -92,6 +92,8 @@ export class StoneSet {
   /** Masonry that has left its place is drawn there, broken up; per stone id, whether it is. */
   readonly rubble: Rubble;
   private broken: Uint8Array;
+  /** How many of the keeps' stones are gone (0: nobody can see into a room). */
+  keepsOpen = 0;
 
   constructor(layout: CastleLayout, noise: THREE.Texture) {
     this.layout = layout;
@@ -246,13 +248,19 @@ export class StoneSet {
 
   /** Masonry that has left its place goes over to the rubble; what the masons put back comes home. Whether it is drawn there. */
   private breakUp(id: number, g: Group, slot: number, loose: boolean): boolean {
+    const keep = this.layout.stones[id].part === "keep" ? 1 : 0;
     if (!loose || (g.kind !== "stone" && g.kind !== "wedge")) {
-      if (this.broken[id]) this.rubble.release(id);
-      return (this.broken[id] = 0) === 1;
+      if (this.broken[id]) {
+        this.rubble.release(id);
+        this.keepsOpen -= keep;
+      }
+      this.broken[id] = 0;
+      return false;
     }
-    if (!this.broken[id]) {
-      const a = g.dynArray, k = slot * 8;
-      this.broken[id] = this.rubble.take(id, a[k], a[k + 1], a[k + 2], a[k + 4], a[k + 5], a[k + 6], a[k + 7]) ? 1 : 0;
+    const a = g.dynArray, k = slot * 8;
+    if (!this.broken[id] && this.rubble.take(id, a[k], a[k + 1], a[k + 2], a[k + 4], a[k + 5], a[k + 6], a[k + 7])) {
+      this.broken[id] = 1;
+      this.keepsOpen += keep;
     }
     return this.broken[id] === 1;
   }
@@ -419,6 +427,7 @@ export class StoneSet {
     }
     for (const r of this.riders) r.reset();
     this.broken.fill(0);
+    this.keepsOpen = 0;
     this.rubble.clear();
   }
 

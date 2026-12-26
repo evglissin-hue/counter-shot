@@ -31,7 +31,7 @@ export const THINGS: readonly Thing[] = [
   { kind: "firewood", x: -13.6, z: -2.1, yaw: Q, half: 1.25, deep: 0.35, high: 1.05 },
   { kind: "sacks", x: -13.35, z: -7.9, yaw: Q, half: 0.75, deep: 0.5, high: 0.7 },
   { kind: "ladder", x: -13.6, z: 8.7, yaw: Q, half: 0.5, deep: 0.5, high: 3.2 },
-  { kind: "washing", x: 5.0, z: 13.35, yaw: Math.PI, half: 1.9, deep: 0.25, high: 2.3 },
+  { kind: "washing", x: 5.0, z: 13.5, yaw: Math.PI, half: 1.9, deep: 0.3, high: 2.3 },
   { kind: "crates", x: -4.8, z: 13.35, yaw: Math.PI, half: 0.9, deep: 0.5, high: 1.1 },
   { kind: "pikes", x: 6.3, z: -13.65, yaw: 0, half: 0.75, deep: 0.35, high: 3.4 },
   { kind: "shot", x: -6.3, z: -13.5, yaw: 0, half: 0.6, deep: 0.5, high: 0.6 },

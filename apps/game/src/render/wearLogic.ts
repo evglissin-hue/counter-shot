@@ -389,13 +389,23 @@ export class WearModel {
     });
   }
 
+  /** A blow at a point: it cracks what stands within a stride of it, measured to the stone's own face (a wall's blocks go two metres in). */
   impact(x: number, y: number, z: number, strength: number) {
-    const c = this.cur;
-    this.near(x, y, z, 1.2, (id) => {
+    this.near(x, y, z, 2.4, (id) => {
       if (this.gone[id]) return;
-      const d = Math.hypot(c[id * 3] - x, c[id * 3 + 1] - y, c[id * 3 + 2] - z);
-      if (d < 1.2) this.addCrack(id, strength * 0.6 * (1 - d / 1.2));
+      const d = this.toFace(id, x, y, z);
+      if (d < 0.7) this.addCrack(id, strength * 0.55 * (1 - d / 0.7));
     });
+  }
+
+  /** How far a point is from a standing stone (0: on it or in it). */
+  private toFace(id: number, x: number, y: number, z: number): number {
+    const s = this.stones[id], c = this.cur, o = id * 3;
+    const dx = x - c[o], dy = y - c[o + 1], dz = z - c[o + 2];
+    if (s.shape === "wedge") return Math.max(0, Math.hypot(dx, dy, dz) - 0.6);
+    const [qx, qy, qz, qw] = [-s.q[0], -s.q[1], -s.q[2], s.q[3]], tx = 2 * (qy * dz - qz * dy), ty = 2 * (qz * dx - qx * dz), tz = 2 * (qx * dy - qy * dx);
+    const lx = dx + qw * tx + (qy * tz - qz * ty), ly = dy + qw * ty + (qz * tx - qx * tz), lz = dz + qw * tz + (qx * ty - qy * tx);
+    return Math.hypot(Math.max(0, Math.abs(lx) - s.hx), Math.max(0, Math.abs(ly) - s.hy), Math.max(0, Math.abs(lz) - s.hz));
   }
 
   /** A gun fired from (x, y, z) towards (dx, dy, dz): scorch the stones below or behind the muzzle. */

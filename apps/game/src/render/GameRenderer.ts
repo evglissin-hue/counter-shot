@@ -2059,6 +2059,7 @@ export class GameRenderer implements GameRendererApi {
       this.organs?.update(dt, this.now);
       this.flags?.update(this.stones, dt);
       this.hangings?.update(this.stones, dt);
+      this.rooms?.update(this.stones.keepsOpen > 0);
       this.pennants.update(this.stones, this.windField, dt, this.seated ? this.views.camera.position : null);
     }
     this.storm.update(real, this.now);

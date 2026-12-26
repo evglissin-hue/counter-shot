@@ -37,9 +37,9 @@ export function yardGround(style: StylePreset, noise: THREE.Texture, x: N, z: N,
   // Cobbles: from under the gate to the foot of the keep, their edge broken away.
   const laid: N = max(abs(p.x).sub(2.5), max(p.y.add(5.2), p.y.add(16.4).negate())).add(ragged.mul(1.05));
   const cobbled: N = until(-0.25, 0.35, laid);
-  const stones: N = texture(noise, vec2(x, z).div(2.35)), wide: N = stones.b;
+  const stones: N = texture(noise, vec2(x, z).div(2.0)), wide: N = stones.b;
   const gutter: N = until(0.1, 0.34, abs(p.x.add(fine.g.sub(0.5).mul(0.3))));
-  const round2: N = smoothstep(0.03, 0.3, wide);
+  const round2: N = smoothstep(0.02, 0.5, wide).sqrt();
   // Straw: about the hay, before the houses, and blown along the walls.
   const straw: N = smoothstep(0.52, 0.72, turf.dry.mul(0.5).add(fine.g.mul(0.35)).add(mid.b.mul(0.3)))
     .mul(max(until(0.6, 4.2, length(p.sub(vec2(12.6, 2.0)))), max(until(0.8, 3.4, length(p.sub(vec2(8.4, -12.2)))).mul(0.8), until(0.2, 1.5, float(14).sub(walls)).mul(0.55))));
@@ -50,8 +50,8 @@ export function yardGround(style: StylePreset, noise: THREE.Texture, x: N, z: N,
     y = mix(y, soil(color(G.mud)), foot.mul(0.75));
     y = mix(y, soil(mix(color(G.road), color(G.dirt), 0.45)), trodden);
     // Stones of the stream, set in earth: each its own grey or brown, worn pale on top.
-    const tint: N = mix(vec3(0.33, 0.29, 0.235), vec3(0.46, 0.42, 0.35), smoothstep(0.35, 0.65, stones.g)).mul(stones.a.mul(0.3).add(0.85));
-    const paved: N = mix(color(G.mud).mul(0.55), tint, round2).mul(mix(float(1), float(0.62), gutter));
+    const tint: N = mix(vec3(0.24, 0.215, 0.18), vec3(0.4, 0.365, 0.3), smoothstep(0.34, 0.66, fine.g.mul(0.5).add(stones.r.mul(0.5)))).mul(turf.earth.mul(0.6).add(0.7));
+    const paved: N = mix(color(G.mud).mul(0.8), tint, round2).mul(mix(float(1), float(0.66), gutter));
     y = mix(y, paved, cobbled.mul(0.95));
     y = mix(y, mix(color(G.straw), vec3(0.62, 0.5, 0.25), turf.light).mul(turf.light.mul(0.9).add(0.55)), straw.mul(step(0.3, turf.blade).mul(0.55).add(0.3)));
     return mix(c, y, within);
