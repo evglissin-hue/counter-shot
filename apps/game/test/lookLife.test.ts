@@ -163,21 +163,23 @@ test("circling birds stay above the ground and away from the middle of the valle
 
 // --- braziers --------------------------------------------------------------------
 
-test("three braziers per castle ride merlons at the gatehouse and on a tower", () => {
+test("four braziers per castle ride merlons at the gatehouse and on its two front towers", () => {
   const layout = buildLayout(1, GAME_LAYOUT);
   const spots = pickBraziers(layout);
-  assert.equal(spots.length, 6);
+  assert.equal(spots.length, 8);
   for (const castle of [0, 1] as const) {
     const mine = spots.filter((s) => s.castle === castle);
     assert.equal(mine.filter((s) => s.where === "gate").length, 2);
-    assert.equal(mine.filter((s) => s.where === "tower").length, 1);
+    const towers = mine.filter((s) => s.where === "tower");
+    assert.equal(towers.length, 2);
+    assert.ok(towers[0].x * towers[1].x < 0, "one on each side");
   }
   for (const s of spots) {
     const st = layout.stones[s.stone];
     assert.equal(st.part, "merlon");
     assert.ok(Math.abs(s.y - (st.y + st.hy)) < 1e-9, "stands on the stone");
   }
-  assert.equal(new Set(spots.map((s) => s.stone)).size, 6);
+  assert.equal(new Set(spots.map((s) => s.stone)).size, 8);
 });
 
 test("a brazier goes out when its stone moves more than half a metre, and burns again after a reset", () => {

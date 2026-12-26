@@ -19,7 +19,9 @@ export interface MoodColors {
   zenith: number;
   /** The pale clear band between the horizon and the zenith. */
   mid: number;
+  /** Low in the sky on the sun's side, and on the side across from it: a sky goes from the one to the other. */
   horizon: number;
+  away: number;
   /** Below the horizon (seen only past the far hills). */
   ground: number;
   /** The glow round the sun, and its disc. */
@@ -30,8 +32,11 @@ export interface MoodColors {
   cloudShade: number;
   /** The warm band low along the horizon under the sun. */
   band: number;
+  /** The air between you and what is far: its colour, and what it turns to where you look towards the sun. */
   fog: number;
   fogSun: number;
+  /** The mist that lies in the hollows. */
+  mist: number;
   /** Multiplies the grass and the leaves (white: as painted). */
   grass: number;
   leaf: number;
@@ -39,9 +44,16 @@ export interface MoodColors {
 
 /** Numbers of a mood. */
 export interface MoodNumbers {
-  /** Where the sun (or moon) stands: degrees from straight ahead of the player's guns, turning left, and degrees up. */
+  /** Where its light comes from: degrees from straight ahead of the player's guns, turning left, and degrees up. */
   az: number;
   el: number;
+  /**
+   * How far from there its disc (and the glow round it) stands in the sky, turning left and up. As painters do it: a
+   * moon hangs in the picture, or a sunset burns behind the ridge, while the light comes in from the side and shows the
+   * form of things. 0: the light comes from the disc itself.
+   */
+  discAz: number;
+  discEl: number;
   sunI: number;
   shadow: number;
   hemiI: number;
@@ -59,8 +71,19 @@ export interface MoodNumbers {
   /** High thin streaks of cloud (0..1). */
   cirrus: number;
   bandI: number;
+  /** Low bars of cloud along the horizon, lit from beneath by a low sun (0..1). */
+  bars: number;
+  /** A ring round the moon (0..1). */
+  halo: number;
+  /** Shafts of light that come down through a torn sky, above the disc's place (0..1). */
+  beams: number;
+  /** The air: how thick, how fast it thins with height, and how far off it begins (m), so that the castle aimed at stands clear and the woods behind it do not. */
   fogD: number;
   fogFall: number;
+  fogFrom: number;
+  /** Mist: how thick where it lies (0..1), and how deep over level ground (m; deeper in the hollows: mist.ts). */
+  mist: number;
+  mistTop: number;
   exposure: number;
   bloom: number;
   sat: number;
@@ -73,9 +96,12 @@ export interface MoodNumbers {
   gainR: number;
   gainG: number;
   gainB: number;
-  /** Shadows of the clouds on the land: how much of it, and how dark. */
+  /** Shadows of the clouds on the land: how much of it, how dark, and how far they keep off the castle that is aimed at (0..1). */
   cover: number;
   depth: number;
+  spare: number;
+  /** The hills' own shade when the sun is almost gone: how high it stands in the valley (m); only what is higher has the sun. (Far below ground: none.) */
+  shade: number;
   /** Snow lying (0..1), wet ground (0..1), rain and snow falling (0..1), stars and firelight (0 by day, 1 at night). */
   snow: number;
   wet: number;
@@ -90,123 +116,135 @@ export interface Mood {
   id: string;
   /** What the menus call it. */
   name: string;
+  /** Where its clouds stand when a battle opens in it (Sky.cloudDrift): each light has a sky of its own, composed for the view from the guns. */
+  sky: [number, number];
   c: MoodColors;
   n: MoodNumbers;
 }
 
-/** The game's own light: the last two hours of a clear day after rain, the sun behind your left shoulder. */
+/** The game's own light, a Dutch evening: honey from the left, low enough to rake the field, and blue in every shade. */
 export const GOLD: Mood = {
   id: "gold",
   name: "Golden evening",
+  sky: [0.249, -0.599],
   c: {
-    sun: 0xffc889,
-    hemiSky: 0x86a4dc,
-    hemiGround: 0x59503a,
-    fill: 0x93abea,
-    zenith: 0x1f5ab6,
-    mid: 0xa6c9e2,
-    horizon: 0xf7d29c,
+    sun: 0xffbd76,
+    hemiSky: 0x7d9fe2,
+    hemiGround: 0x6b5a3a,
+    fill: 0x7f9cec,
+    zenith: 0x1d58b0,
+    mid: 0x8fc0de,
+    horizon: 0xffc67a,
+    away: 0xd9cfd0,
     ground: 0xb7a688,
-    glow: 0xffb469,
+    glow: 0xffb05a,
     disc: 0xfff0d2,
-    haze: 0xffd9a6,
-    cloudLit: 0xfff1da,
-    cloudShade: 0x8b92b8,
-    band: 0xff9c4e,
-    fog: 0xabb6cf,
-    fogSun: 0xffd19a,
+    haze: 0xffd092,
+    cloudLit: 0xfff0d4,
+    cloudShade: 0x858cb6,
+    band: 0xff9a48,
+    fog: 0x9db2d6,
+    fogSun: 0xffcd8c,
+    mist: 0xe8d6b8,
     grass: 0xffffff,
     leaf: 0xffffff,
   },
   n: {
-    az: 122, el: 18, sunI: 6.8, shadow: 0.93, hemiI: 1.0, fillI: 0.36,
-    glowPower: 5, glowI: 0.42, discSize: 0.9994, discI: 0.35, hazeH: 0.085,
-    clouds: 0.46, cloudScale: 0.95, cloudSharp: 0.6, cloudFade: 0.06, cirrus: 0.3, bandI: 0.46,
-    fogD: 0.0011, fogFall: 0.02, exposure: 1.12, bloom: 0.12,
-    sat: 1.22, contrast: 1.16, vignette: 0.26, grain: 0.012,
-    liftR: 0.004, liftG: 0.006, liftB: 0.02, gainR: 1.03, gainG: 1, gainB: 0.96,
-    cover: 0.4, depth: 0.45, snow: 0, wet: 0, rain: 0, flakes: 0, night: 0, plate: 1.32,
+    az: 108, el: 15, discAz: 0, discEl: 0, sunI: 8.2, shadow: 0.95, hemiI: 1.0, fillI: 0.3,
+    glowPower: 4, glowI: 0.5, discSize: 0.9994, discI: 0.35, hazeH: 0.08,
+    clouds: 0.44, cloudScale: 0.95, cloudSharp: 0.6, cloudFade: 0.06, cirrus: 0.45, bandI: 0.5, bars: 0.35, halo: 0, beams: 0,
+    fogD: 0.0013, fogFall: 0.012, fogFrom: 170, mist: 0.12, mistTop: 0.6, exposure: 1.1, bloom: 0.12,
+    sat: 1.12, contrast: 1.04, vignette: 0.2, grain: 0.01,
+    liftR: 0.0, liftG: 0.004, liftB: 0.02, gainR: 1.02, gainG: 1, gainB: 0.97,
+    cover: 0.42, depth: 0.55, spare: 0.8, shade: -60, snow: 0, wet: 0, rain: 0, flakes: 0, night: 0, plate: 1.32,
   },
 };
 
-function mood(id: string, name: string, c: Partial<MoodColors>, n: Partial<MoodNumbers>): Mood {
-  return { id, name, c: { ...GOLD.c, ...c }, n: { ...GOLD.n, ...n } };
+function mood(id: string, name: string, sky: [number, number], c: Partial<MoodColors>, n: Partial<MoodNumbers>): Mood {
+  return { id, name, sky, c: { ...GOLD.c, ...c }, n: { ...GOLD.n, ...n } };
 }
 
-/** First light: the sun just up ahead and to the left, mist lying in the valley, the far castle a shape. */
+/** First light, from the other side of the valley: a peach sun just up, lilac across from it, mist on the stream and in the hollows with the treetops out of it. */
 const DAWN = mood(
   "dawn",
   "First light",
+  [-0.129, -0.008],
   {
-    sun: 0xffc296, hemiSky: 0xa9b8ee, hemiGround: 0x5a5450, fill: 0xa9b6ee, zenith: 0x4d7ecf, mid: 0xd6dcea, horizon: 0xffcaa2, ground: 0xc6b2ae, glow: 0xffa878, disc: 0xffe6cf,
-    haze: 0xffd2b4, cloudLit: 0xffe0cc, cloudShade: 0xa79bc6, band: 0xff9468, fog: 0xd4cfe0, fogSun: 0xffcba4, grass: 0xf0f6e8, leaf: 0xf2f4ea,
+    sun: 0xffb68c, hemiSky: 0x93b2ea, hemiGround: 0x5a5a60, fill: 0x93a8e8, zenith: 0x3f7cc8, mid: 0xa9cfe6, horizon: 0xffb878, away: 0xa9a6d8, ground: 0xc6b2ae, glow: 0xffb27c, disc: 0xffe6cf,
+    haze: 0xffcf9e, cloudLit: 0xffdcc4, cloudShade: 0x9a94c4, band: 0xffa070, fog: 0xaebfe0, fogSun: 0xffd8ae, mist: 0xe4e6f0, grass: 0xe6f2e6, leaf: 0xecf2ea,
   },
-  { az: 130, el: 15, sunI: 6.3, hemiI: 1.15, fillI: 0.4, fogD: 0.0021, fogFall: 0.06, clouds: 0.34, cirrus: 0.6, cloudSharp: 0.4, hazeH: 0.12, glowI: 0.5, sat: 1.2, contrast: 1.14, exposure: 1.22, vignette: 0.2, cover: 0.3, depth: 0.3, wet: 0.2, plate: 1.35 },
+  { az: 254, el: 11, discAz: 46, discEl: -6, sunI: 6.6, hemiI: 1.15, fillI: 0.3, fogD: 0.0021, fogFall: 0.02, fogFrom: 210, mist: 0.9, mistTop: 1.0, clouds: 0.2, cirrus: 0.55, cloudSharp: 0.4, hazeH: 0.11, glowPower: 5, glowI: 0.5, bandI: 0.45, bars: 0.6, sat: 1.06, contrast: 1.0, exposure: 1.04, vignette: 0.16, cover: 0.24, depth: 0.35, wet: 0.2, plate: 1.35 },
 );
 
-/** High noon in summer: hard white light, deep blue, tall white clouds. */
+/** High noon in summer: hard white light, deep blue, tall white clouds and their shadows sailing over the land. */
 const NOON = mood(
   "noon",
   "High summer",
+  [0.36, 0.008],
   {
-    sun: 0xfff0d8, hemiSky: 0x8fb6f2, hemiGround: 0x6a6444, fill: 0x9db9f0, zenith: 0x1f5fb8, mid: 0x7fb2e6, horizon: 0xc6def0, ground: 0xa9b9b4, glow: 0xfff2d8, disc: 0xffffff,
-    haze: 0xdcebf8, cloudLit: 0xffffff, cloudShade: 0x9db0ce, band: 0xffe8c0, fog: 0xb3c8e0, fogSun: 0xfff1da, grass: 0xf6ffe6, leaf: 0xf4ffe8,
+    sun: 0xfff2dc, hemiSky: 0x7faef4, hemiGround: 0x75703f, fill: 0x9db9f0, zenith: 0x1450ae, mid: 0x62a2e4, horizon: 0xbcdaf2, away: 0xaccfee, ground: 0xa9b9b4, glow: 0xfff2d8, disc: 0xffffff,
+    haze: 0xd8eafa, cloudLit: 0xffffff, cloudShade: 0x8fa6cc, band: 0xffe8c0, fog: 0x9cbce6, fogSun: 0xeaf0f6, mist: 0xd8e6f0, grass: 0xf2ffdc, leaf: 0xf0ffe0,
   },
-  { az: 138, el: 47, sunI: 6.2, shadow: 0.9, hemiI: 1.12, fillI: 0.3, glowI: 0.2, clouds: 0.52, cloudScale: 0.8, cloudSharp: 0.85, cirrus: 0.18, bandI: 0.06, fogD: 0.0008, exposure: 1.0, sat: 1.2, contrast: 1.12, vignette: 0.18, cover: 0.46, depth: 0.5, liftB: 0.012, gainR: 1.01, gainB: 1, plate: 1.15 },
+  { az: 160, el: 52, sunI: 6.4, shadow: 0.92, hemiI: 1.0, fillI: 0.2, glowI: 0.16, clouds: 0.62, cloudScale: 0.8, cloudSharp: 0.85, cirrus: 0.12, bandI: 0.03, bars: 0, fogD: 0.0009, fogFrom: 200, mist: 0, exposure: 1.0, sat: 1.1, contrast: 1.06, vignette: 0.14, cover: 0.5, depth: 0.66, liftB: 0.012, gainR: 1.01, gainB: 1, plate: 1.15 },
 );
 
-/** Autumn after harvest: amber woods, a thin high sky. */
+/** Autumn after harvest, the sun behind your right shoulder: copper woods and stubble under a thin high sky, the distance blue-green. */
 const HARVEST = mood(
   "harvest",
   "Harvest",
+  [0.456, -0.523],
   {
-    sun: 0xffd29a, hemiSky: 0x93aedd, hemiGround: 0x67573a, zenith: 0x2764b6, mid: 0xb2d0dc, horizon: 0xf6dca6, cloudLit: 0xfff2dc, cloudShade: 0xa39cb4, fog: 0xbfc0c4, fogSun: 0xffd8a2, grass: 0xffe08e, leaf: 0xffa23e,
+    sun: 0xffd8a0, hemiSky: 0x8fb4e4, hemiGround: 0x6f5a36, zenith: 0x226cb0, mid: 0x92c6d6, horizon: 0xf8dca0, away: 0xdfe0cc, glow: 0xffe0a8, haze: 0xf6e2b8, cloudLit: 0xfffaec, cloudShade: 0xa4a8bc, band: 0xffdc9c, fog: 0x9fc2cc, fogSun: 0xf6e4b4, mist: 0xe6e2cc, grass: 0xffd97c, leaf: 0xff9c38,
   },
-  { az: 128, el: 26, sunI: 6.2, clouds: 0.26, cirrus: 0.75, cloudFade: 0.08, fogD: 0.0012, sat: 1.26, contrast: 1.14, cover: 0.3, exposure: 1.08, plate: 1.28 },
+  { az: 232, el: 27, sunI: 6.6, clouds: 0.14, cirrus: 0.8, cloudFade: 0.08, bars: 0.1, bandI: 0.25, fogD: 0.0013, fogFrom: 190, mist: 0.08, sat: 1.16, contrast: 1.04, cover: 0.26, exposure: 1.0, plate: 1.28 },
 );
 
-/** Rain coming over: slate cloud, one long gash of light on the far castle. */
+/** Rain coming over: slate everywhere, and one long gash of light, on the far castle. */
 const RAIN = mood(
   "rain",
   "Rain on the wind",
+  [0.013, 0.004],
   {
-    sun: 0xffeec8, hemiSky: 0x93a9c2, hemiGround: 0x474a40, fill: 0x8ea4c0, zenith: 0x55677e, mid: 0x93a2b0, horizon: 0xd2dada, ground: 0x8a9296, glow: 0xe9e2cf, disc: 0xf2f0ea,
-    haze: 0xd6dcd8, cloudLit: 0xccd2d4, cloudShade: 0x465364, band: 0xf0d8a4, fog: 0xa6b4be, fogSun: 0xdcd8c2, grass: 0xdcead0, leaf: 0xd6e2d0,
+    sun: 0xffe8b8, hemiSky: 0x8496b0, hemiGround: 0x44473e, fill: 0x8090ac, zenith: 0x4a586c, mid: 0x6b7a8a, horizon: 0xd6d4b8, away: 0x7d8a94, ground: 0x7c868c, glow: 0xf2e2ba, disc: 0xf2f0ea,
+    haze: 0xb4bab2, cloudLit: 0x98a3ac, cloudShade: 0x333e4e, band: 0xffe2a4, fog: 0x8898a8, fogSun: 0xd6d2b6, mist: 0xaab6bc, grass: 0xd4e4c8, leaf: 0xcad8c6,
   },
-  { az: 124, el: 27, sunI: 5.0, shadow: 0.82, hemiI: 1.12, fillI: 0.3, glowI: 0.22, clouds: 0.8, cloudScale: 0.75, cloudSharp: 0.35, cloudFade: 0.02, cirrus: 0, bandI: 0.35, fogD: 0.0013, exposure: 1.34, sat: 1.1, contrast: 1.16, vignette: 0.28, cover: 0.52, depth: 0.62, wet: 1, rain: 1, gainR: 1, gainB: 1.01, liftB: 0.016, plate: 1.36 },
+  { az: 126, el: 26, discAz: -96, discEl: -14, beams: 0.6, sunI: 6.6, shadow: 0.86, hemiI: 1.0, fillI: 0.26, glowPower: 6, glowI: 0.3, clouds: 0.86, cloudScale: 0.75, cloudSharp: 0.35, cloudFade: 0.02, cirrus: 0, bandI: 0.5, bars: 0.2, fogD: 0.0021, fogFrom: 200, mist: 0.3, mistTop: 0.8, exposure: 1.24, sat: 1.04, contrast: 1.06, vignette: 0.24, cover: 0.78, depth: 0.86, spare: 1, wet: 1, rain: 1, gainR: 1, gainB: 1.01, liftB: 0.016, plate: 1.36 },
 );
 
-/** The sun gone behind the hills: a red west, long blue shade, the first fires. */
+/** The sun gone behind the ridge, which burns along its edge: the last red light is on the keep and the tops of the hills, and the valley lies in blue shade under it with its first fires. */
 const DUSK = mood(
   "dusk",
   "Red dusk",
+  [0.215, 0.444],
   {
-    sun: 0xff8a54, hemiSky: 0x7a86cc, hemiGround: 0x4a3b40, fill: 0x7b88d8, zenith: 0x2a3f86, mid: 0xb0789c, horizon: 0xff9c64, ground: 0x7e6470, glow: 0xff6e3a, disc: 0xffc79a,
-    haze: 0xff9d72, cloudLit: 0xff9f78, cloudShade: 0x54487c, band: 0xff5a2c, fog: 0x837ba6, fogSun: 0xff9468, grass: 0xe6e0da, leaf: 0xe8dcd8,
+    sun: 0xff6e38, hemiSky: 0x7088da, hemiGround: 0x3c3c54, fill: 0x6f82d8, zenith: 0x142f78, mid: 0x7f93a8, horizon: 0xff8038, away: 0x5a659c, ground: 0x5a5470, glow: 0xff7030, disc: 0xffc79a,
+    haze: 0xff7a3a, cloudLit: 0xff8e62, cloudShade: 0x443f78, band: 0xff5a1e, fog: 0x5f70a8, fogSun: 0xff8c5a, mist: 0x7684b6, grass: 0xe2e6e6, leaf: 0xe4e0e0,
   },
-  { az: 118, el: 10, sunI: 5.6, hemiI: 1.02, fillI: 0.42, glowI: 0.62, clouds: 0.5, cirrus: 0.7, cloudSharp: 0.5, bandI: 0.8, fogD: 0.0014, exposure: 1.2, bloom: 0.2, sat: 1.12, contrast: 1.12, vignette: 0.34, cover: 0.3, depth: 0.3, night: 0.45, liftB: 0.03, gainB: 0.98, plate: 1.75 },
+  { az: 104, el: 8, discAz: -48, discEl: -5, sunI: 8.5, hemiI: 1.3, fillI: 0.4, glowPower: 8, glowI: 0.4, clouds: 0.42, cirrus: 0.6, cloudSharp: 0.5, bandI: 1.0, bars: 0.9, fogD: 0.0017, fogFrom: 180, mist: 0.45, mistTop: 0.8, exposure: 1.1, bloom: 0.18, sat: 1.06, contrast: 1.04, vignette: 0.26, cover: 0.2, depth: 0.3, shade: 7, night: 0.45, liftB: 0.03, gainB: 0.98, plate: 1.75 },
 );
 
-/** Night by a high moon: silver edges, warm fires on the walls, every gun a flash you can lay on. */
+/** A clear night: the moon stands over the ridge in its ring, silver down one side of things, and everything warm is a fire, a window or a gun. */
 const NIGHT = mood(
   "night",
   "Moonlight",
+  [0.013, 0.004],
   {
-    sun: 0xa9c2ff, hemiSky: 0x4a66b8, hemiGround: 0x20263c, fill: 0x4d68b8, zenith: 0x060f28, mid: 0x11204c, horizon: 0x2c4378, ground: 0x18223e, glow: 0x8fb0ff, disc: 0xf4f7ff,
-    haze: 0x3b5590, cloudLit: 0x6f8ac8, cloudShade: 0x16224a, band: 0x4a68a8, fog: 0x2c3e6c, fogSun: 0x5673b0, grass: 0xc4d4f0, leaf: 0xb8c8e8,
+    sun: 0xb2ccff, hemiSky: 0x3a559c, hemiGround: 0x182036, fill: 0x3a559c, zenith: 0x030818, mid: 0x0b1938, horizon: 0x30487a, away: 0x14244a, ground: 0x18223e, glow: 0x9ab8f4, disc: 0xf4f7ff,
+    haze: 0x34507e, cloudLit: 0x7c94c8, cloudShade: 0x121c38, band: 0x4a68a8, fog: 0x1e2f58, fogSun: 0x4c669c, mist: 0x5e78a6, grass: 0xbccfe6, leaf: 0xb0c2e0,
   },
-  { az: 132, el: 34, sunI: 2.5, shadow: 0.92, hemiI: 0.72, fillI: 0.22, glowPower: 24, glowI: 0.32, discSize: 0.99955, discI: 0.12, clouds: 0.36, cirrus: 0.4, bandI: 0.1, fogD: 0.0013, exposure: 1.42, bloom: 0.34, sat: 0.98, contrast: 1.12, vignette: 0.42, grain: 0.02, cover: 0.34, depth: 0.5, night: 1, liftB: 0.034, liftG: 0.012, gainR: 0.98, gainB: 1.04, plate: 2.15 },
+  { az: 100, el: 30, discAz: -72, discEl: -14, sunI: 2.9, shadow: 0.94, hemiI: 0.7, fillI: 0.16, glowPower: 20, glowI: 0.14, discSize: 0.99955, discI: 0.12, clouds: 0.3, cirrus: 0.22, bandI: 0.1, bars: 0.25, halo: 1, fogD: 0.0017, fogFrom: 190, mist: 0.4, mistTop: 0.8, exposure: 1.34, bloom: 0.26, sat: 0.98, contrast: 1.04, vignette: 0.34, grain: 0.016, cover: 0.3, depth: 0.5, night: 1, liftB: 0.03, liftG: 0.01, gainR: 0.98, gainB: 1.03, plate: 2.15 },
 );
 
-/** Deep winter: snow on every ledge, a low white sun, blue shade. */
+/** Deep winter as Avercamp saw it: an ivory sky, a low sun, and every shadow on the snow long and blue. */
 const WINTER = mood(
   "winter",
   "Deep winter",
+  [-0.327, 0.475],
   {
-    sun: 0xffe2c0, hemiSky: 0xa9c4f4, hemiGround: 0x8e9cb8, fill: 0xa6c0f4, zenith: 0x5284c6, mid: 0xb9d0ec, horizon: 0xf4e8e0, ground: 0xc4ccd8, glow: 0xffe0bc, disc: 0xffffff,
-    haze: 0xf4ece6, cloudLit: 0xfdf6f0, cloudShade: 0xa8b4d0, band: 0xffd0a4, fog: 0xc6d0e2, fogSun: 0xffe6cc, grass: 0xd8d6c6, leaf: 0xc9d2cc,
+    sun: 0xffd6aa, hemiSky: 0x84aaf0, hemiGround: 0x8ea4d2, fill: 0x8fb0f4, zenith: 0x3f80c6, mid: 0xa8cfe6, horizon: 0xffdcae, away: 0xd6cbdc, ground: 0xc4ccd8, glow: 0xffd8a8, disc: 0xffffff,
+    haze: 0xffe8c8, cloudLit: 0xfff4e4, cloudShade: 0x9dabd0, band: 0xffc694, fog: 0xb0c6e6, fogSun: 0xffe2c0, mist: 0xe4ebf6, grass: 0xd8d6c6, leaf: 0xc9d2cc,
   },
-  { az: 124, el: 15, sunI: 5.0, shadow: 0.9, hemiI: 1.0, fillI: 0.3, clouds: 0.55, cloudSharp: 0.3, cirrus: 0.5, bandI: 0.3, fogD: 0.0021, fogFall: 0.022, exposure: 0.98, sat: 1.04, contrast: 1.1, vignette: 0.2, cover: 0.35, depth: 0.3, snow: 1, flakes: 0.7, gainR: 1.01, gainB: 1.01, plate: 1.0 },
+  { az: 102, el: 11, sunI: 5.4, discSize: 0.9997, shadow: 0.95, hemiI: 0.85, fillI: 0.2, clouds: 0.3, cloudSharp: 0.3, cirrus: 0.5, bandI: 0.4, bars: 0.5, fogD: 0.0019, fogFall: 0.012, fogFrom: 180, mist: 0.35, mistTop: 0.7, exposure: 0.88, sat: 1.06, contrast: 1.06, vignette: 0.16, cover: 0.3, depth: 0.4, snow: 1, flakes: 0.7, gainR: 1.01, gainB: 1.01, plate: 1.0 },
 );
 
 export const MOODS: Record<string, Mood> = Object.fromEntries([GOLD, DAWN, NOON, HARVEST, RAIN, DUSK, NIGHT, WINTER].map((m) => [m.id, m]));
@@ -225,21 +263,44 @@ export function moodState(m: Mood): MoodState {
   return { c, n: { ...m.n } };
 }
 
-/** out = a towards b by t (0..1); the sun goes the short way round. */
+/** Two lights stand this far apart (degrees round the sky) at most for the one to travel to where the other is. */
+const APART = 75;
+
+/** out = a towards b by t (0..1); the sun goes the short way round. If it is too far to go, the one light sets as the other comes up. */
 export function blendMoods(a: MoodState, b: MoodState, t: number, out: MoodState): MoodState {
+  const turn = ((((b.n.az - a.n.az) % 360) + 540) % 360) - 180;
   for (const k of Object.keys(out.c) as (keyof MoodColors)[]) out.c[k].copy(a.c[k]).lerp(b.c[k], t);
-  for (const k of Object.keys(out.n) as (keyof MoodNumbers)[]) {
-    if (k === "az") {
-      const d = ((((b.n.az - a.n.az) % 360) + 540) % 360) - 180;
-      out.n.az = a.n.az + d * t;
-    } else out.n[k] = a.n[k] + (b.n[k] - a.n[k]) * t;
+  const from = a.n, to = b.n;
+  if (Math.abs(turn) <= APART) {
+    for (const k of Object.keys(out.n) as (keyof MoodNumbers)[]) out.n[k] = k === "az" ? from.az + turn * t : from[k] + (to[k] - from[k]) * t;
+    return out;
   }
+  // Which of the two is up, and how far: everything that has a side to it (the light, its glow, the two halves of the sky) goes with it.
+  const one = t < 0.5 ? from : to, up = Math.abs(2 * t - 1);
+  const { az, el, discAz, discEl, sunI, discI, glowI, bandI } = one;
+  for (const k of Object.keys(out.n) as (keyof MoodNumbers)[]) out.n[k] = from[k] + (to[k] - from[k]) * t;
+  Object.assign(out.n, { az, el, discAz, discEl, sunI: sunI * up, discI: discI * up, glowI: glowI * up, bandI: bandI * up });
+  _even.copy(out.c.horizon).lerp(out.c.away, 0.5);
+  out.c.horizon.lerp(_even, 1 - up);
+  out.c.away.lerp(_even, 1 - up);
+  out.c.fogSun.lerp(out.c.fog, 1 - up);
   return out;
 }
 
-/** Unit vector towards the sun. `mirrored`: for the player on the far side of the field, whose sky is turned with the valley, so both players' targets are lit alike. */
+const _even = new THREE.Color();
+
+/** Unit vector towards where the light comes from. `mirrored`: for the player on the far side of the field, whose sky is turned with the valley, so both players' targets are lit alike. */
 export function sunVector(n: MoodNumbers, mirrored: boolean, out: THREE.Vector3): THREE.Vector3 {
-  const a = ((n.az + (mirrored ? 180 : 0)) * Math.PI) / 180, e = (n.el * Math.PI) / 180;
+  return bearing(n.az, n.el, mirrored, out);
+}
+
+/** Unit vector towards its disc in the sky. */
+export function discVector(n: MoodNumbers, mirrored: boolean, out: THREE.Vector3): THREE.Vector3 {
+  return bearing(n.az + n.discAz, n.el + n.discEl, mirrored, out);
+}
+
+function bearing(az: number, el: number, mirrored: boolean, out: THREE.Vector3): THREE.Vector3 {
+  const a = ((az + (mirrored ? 180 : 0)) * Math.PI) / 180, e = (el * Math.PI) / 180;
   return out.set(Math.sin(a) * Math.cos(e), Math.sin(e), Math.cos(a) * Math.cos(e)).normalize();
 }
 

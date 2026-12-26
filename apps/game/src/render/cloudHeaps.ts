@@ -1,10 +1,11 @@
 // The heaped clouds of a fair sky: some forty of them on one level high over
 // the valley, near ones overhead and the rest in ranks down to the horizon,
 // each a square of the cloud sheet (cloudSheet) turned to the camera and lit by
-// the sun where it stands: bright on the sun's side, blue in its creases and
-// under its flat base, its edge on fire when the sun is behind it. They ride
-// the game's wind with their shadows on the land. How many are out is the
-// mood's (its `clouds`); a sky quite covered is the dome's own (sky.ts).
+// the sun or the moon where it stands in the sky: bright on its side, blue in
+// the creases and under the flat base, the edge on fire when it is behind. They
+// ride the game's wind with their shadows on the land. How many are out is the
+// mood's (its `clouds`); a sky quite covered is the dome's own (sky.ts), and
+// then these are the dark scud that blows along under it.
 
 import * as THREE from "three/webgpu";
 import { Fn, attribute, cameraPosition, clamp, cross, dot, exp, float, floor, fract, max, mix, normalize, pow, smoothstep, sqrt, texture, varying, vec2, vec3, vec4 } from "three/tsl";
@@ -68,7 +69,7 @@ export function cloudHeaps(sky: Sky): THREE.Mesh {
   g.instanceCount = COUNT;
 
   const u = sky.u;
-  const sun: N = sky.sunDir;
+  const sun: N = sky.discDir;
   const m = new THREE.MeshBasicNodeMaterial();
   m.name = "cloud-heaps";
   m.transparent = true;
@@ -106,16 +107,17 @@ export function cloudHeaps(sky: Sky): THREE.Mesh {
     const toSun: N = max(dot(eye, sun), 0);
     const facing: N = dot(n, vSun).mul(0.5).add(0.5);
     // Light comes round a cloud: three soft tones, not a hard edge. Creases and the base keep to the shade.
-    const lit: N = smoothstep(0.28, 0.84, facing.add(vSun.y.mul(0.08))).mul(s.b.mul(1.25).sub(0.12)).add(s.b.sub(0.55).mul(0.3));
-    // Under a closed deck they are rain clouds: no sun reaches their tops.
-    const deck: N = smoothstep(0.56, 0.76, u.clouds as N);
-    const c: N = mix((u.cloudShade as N).mul(deck.mul(-0.2).add(0.92)), (u.cloudColor as N).mul(deck.mul(-0.62).add(1.28)), clamp(lit, 0, 1)).toVar();
-    // The sun behind: its thin edges burn, and the whole takes a little of the glow.
-    const thin: N = float(1).sub(smoothstep(0.55, 1.0, s.a)).mul(smoothstep(0.3, 0.6, s.b));
-    c.addAssign((u.glow as N).mul(pow(toSun, 5).mul(0.12).add(pow(toSun, 7).mul(thin).mul(1.7))));
-    // Far ones take the haze's colour, as far hills do.
+    const lit: N = smoothstep(0.26, 0.86, facing.add(vSun.y.mul(0.08))).mul(s.b.mul(1.25).sub(0.12)).add(s.b.sub(0.55).mul(0.3));
+    // Under a closed deck no sun reaches their tops.
+    const deck: N = smoothstep(0.66, 0.84, u.clouds as N);
+    const c: N = mix((u.cloudShade as N).mul(deck.mul(-0.2).add(0.95)), (u.cloudColor as N).mul(deck.mul(-0.7).add(1.25)), clamp(lit, 0, 1)).toVar();
+    // Behind it the sun or the moon: its thin edges burn, and the whole takes a little of the glow.
+    const thin: N = float(1).sub(smoothstep(0.5, 1.0, s.a)).mul(smoothstep(0.2, 0.5, s.b));
+    c.addAssign((u.glow as N).mul(pow(toSun, 5).mul(0.12).add(pow(toSun, 6).mul(thin).mul(1.5))));
+    // Far ones take the colour of the sky they stand in, as far hills do.
     const hi: N = max(eye.y, 0);
-    c.assign(mix(c, u.haze as N, exp(hi.div(0.1).negate()).mul(0.62)));
+    const toward: N = dot(normalize(eye.xz as N), normalize(sun.xz as N));
+    c.assign(mix(c, mix(u.away as N, u.haze as N, smoothstep(-0.6, 0.9, toward)), exp(hi.div(0.1).negate()).mul(0.6)));
     const a: N = s.a.mul(vOut).mul(smoothstep(0.004, 0.05, hi));
     return vec4(c, a);
   })();

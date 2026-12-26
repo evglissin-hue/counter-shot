@@ -552,6 +552,8 @@ export function makeTerrainMaterial({ style, noise, sky, wind }: TerrainCtx): TH
     const base: N = mix(float(G.roughness), float(0.55), smoothstep(0.5, 0.65, big.g).mul(0.5));
     mat.roughnessNode = mix(mix(base, float(0.42), bankWet.mul(0.8)), float(0.38), wetC);
   }
+  // The castles' walls keep half the sky off the ground at their feet, inside and out: they stand on it and not over it.
+  mat.aoNode = smoothstep(0.0, 11.0, abs(dWall)).mul(0.45).add(0.55);
   // Relief: strata and cracks in the rock, a fine grain in the ground close up.
   {
     const h: N = rockMask.mul(strata.mul(0.6).sub(cracks.mul(0.8)).add(cragFine.g.mul(0.35))).add(blade.mul(0.32).add(turf.earth.mul(0.2)).mul(close));
