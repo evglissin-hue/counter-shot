@@ -8,7 +8,7 @@
 
 import * as THREE from "three/webgpu";
 import { float, uniform } from "three/tsl";
-import type { CastleLayout, Emplacement, RouteName, WeaponKind } from "@keepfall/content";
+import type { CastleLayout, Emplacement, NationName, RouteName, WeaponKind } from "@keepfall/content";
 import { EVENT_STRIDE, EventKind, GiantNews, PART_STRIDE, PROJECTILE_STRIDE, TERRAIN_GRID, TORN_TEAM, type FrameData, type TerrainPatch } from "@keepfall/sim";
 import { CASTLE_SHAPE, isEngine, STREAM } from "@keepfall/content";
 import type { CameraPose, GameRendererApi, InsetPose, InsetRect, Listener, PathHit, Picture, QualityTier, RenderStats } from "./api";
@@ -69,7 +69,7 @@ import { Storm } from "./storm";
 import { PAINTED } from "./styles";
 import { blendMoods, dayAt, MOODS, moodState, sunVector, type MoodId, type MoodState } from "./moods";
 import { setLamps, setWeatherNoise, WEATHER } from "./weather";
-import { setTeamArms, setTeamColours } from "./teams";
+import { setTeamArms, setTeamColours, setTeamNations } from "./teams";
 import { Pennants } from "./pennants";
 import { Ivy } from "./ivy";
 import { Hangings } from "./hangings";
@@ -752,11 +752,12 @@ export class GameRenderer implements GameRendererApi {
     this.moodDirty = true;
   }
 
-  /** Each castle's masonry and each team's cloth, for this battle (hex; undefined: as painted). */
-  setColours(o: { stone?: [number | undefined, number | undefined]; cloth?: [number | undefined, number | undefined]; arms?: [number | undefined, number | undefined] } = {}): void {
+  /** Each castle's masonry and each team's cloth, for this battle (hex; undefined: as painted), and whose men they are. */
+  setColours(o: { stone?: [number | undefined, number | undefined]; cloth?: [number | undefined, number | undefined]; arms?: [number | undefined, number | undefined]; folk?: [NationName | null, NationName | null] } = {}): void {
     for (const c of [0, 1] as const) WEATHER.stone[c].value.setHex(o.stone?.[c] ?? 0xffffff);
     setTeamColours(o.cloth?.[0], o.cloth?.[1]);
     setTeamArms(o.arms?.[0], o.arms?.[1]);
+    setTeamNations(o.folk?.[0], o.folk?.[1]);
   }
 
   /**

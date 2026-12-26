@@ -18,3 +18,9 @@ export function nationsOf(mode: Mode, setup: MatchSetup, replay?: ReplayFile): r
   const n: [NationName, NationName] | undefined = mode === "watch" ? replay?.setup.opts.nations : mode === "versus" || mode === "online" ? setup.nations : mode === "siege" ? marchSiege(setup.siege ?? "")?.rules.nations : undefined;
   return n ? [NATIONS[n[0]], NATIONS[n[1]]] : [null, null];
 }
+
+/** Whose men each side's are drawn as: its nation's; where nobody says (a siege), whoever holds a Cairn is Graniteborn. */
+export function folkOf(nations: readonly [Nation | null, Nation | null], forts: readonly [FortName, FortName]): [NationName | null, NationName | null] {
+  const of = (t: 0 | 1): NationName | null => nations[t]?.name ?? (forts[t] === "cairn" ? "graniteborn" : null);
+  return [of(0), of(1)];
+}

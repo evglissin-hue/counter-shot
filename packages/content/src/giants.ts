@@ -179,7 +179,7 @@ export const GIANT_HURT = {
   /** Ticks a struck leg has no strength at all; and how long he stays on his knee before he gets up again, limping: the first time a leg gives, and the second. The third time it breaks. */
   numb: 24,
   kneel: [9 * 60, 6 * 60],
-  /** A blow on the knee he is down on keeps him there at least so long yet (ticks). */
+  /** A blow on either leg while he is down keeps him there at least so long yet (ticks). */
   longer: 3 * 60,
   /** So long after he has begun to get up a blow throws him back onto that knee (ticks). */
   rises: 80,
@@ -219,10 +219,10 @@ export const GIANT_CRASH = {
 export const GIANT_HANDS = {
   /** How far from the wall's face he stands (his middle, m), how wide a way he makes (to each side of him, m), and how much of it he leaves standing: he steps over that. */
   stand: 1.8,
-  /** ... and how far back he steps to get from one such place to the next (m). */
-  round: 4.5,
   half: 2.1,
   sill: 0.9,
+  /** How far back he steps to get from one such place to the next (m). */
+  round: 4.5,
   /** The highest he takes hold of (its top, m): of a keep he takes the foot away. */
   top: 9.3,
   /** Ticks to reach for a piece, to lift it out and to swing it round behind him; how far behind his shoulder he lets it go (m); and how long the other hand waits. */
@@ -332,8 +332,8 @@ export const GIANT_RIDE = {
   turn: 3.2,
   /** How steeply a boulder goes up (rad): as he throws it, always. */
   loft: 0.66,
-  /** He turns when his captain looks this far past his nose (rad). */
-  nudge: 0.12,
+  /** He turns when his captain looks this far past his nose (rad); a little less than that he throws to the side. */
+  nudge: 0.4,
   /** Ticks he stands with a stone in his hand, waiting to be told where, before he walks on. */
   stands: 5 * 60,
 } as const;

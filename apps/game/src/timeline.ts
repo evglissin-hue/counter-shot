@@ -11,6 +11,7 @@
 // frame and the next one. Slow motion stays smooth for the same reason.
 
 import type { CastleLayout } from "@keepfall/content";
+import { GIANT_PARTS } from "@keepfall/content";
 import { BIT_STRIDE, CHAIN_STRIDE, ENGINE_STRIDE, EnginePhase, GIANT_STRIDE, OX_STRIDE, PROJECTILE_STRIDE, ProjectileKind, STONE_STRIDE, WAGON_STRIDE, type FrameData } from "@keepfall/sim";
 
 /** How far the render clock runs behind the newest frame, in ticks. */
@@ -90,7 +91,7 @@ export class Moving {
 
 /** Most giants and heaps of giants in the world at once (sim giants.ts: four that move, five that lie, one that is about to go). */
 export const MOST_GIANTS = 10;
-const GIANT_BODIES = (GIANT_STRIDE - 8) / 8;
+const GIANT_BODIES = GIANT_PARTS.length, GIANT_STONE = 8 + GIANT_BODIES * 8;
 
 /** 5.4: the giants between two frames: each found again by who he is, every one of his bodies moved and turned part of the way. */
 class Tall {
@@ -129,6 +130,8 @@ class Tall {
         len = Math.sqrt(len) || 1;
         for (let c = 3; c < 7; c++) d[w + c] /= len;
       }
+      const w = o + GIANT_STONE, q = k * S + GIANT_STONE;
+      if (p[w + 3] && next[q + 3]) for (let c = 0; c < 3; c++) d[w + c] = p[w + c] + (next[q + c] - p[w + c]) * a;
     }
   }
 }

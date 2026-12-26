@@ -12,7 +12,8 @@
 // the one in the air to its place and move his arms. One help is allowed him,
 // a weight in his chest that turns him upright when his feet cannot
 // (GIANT_POISE.gyro): it can turn him, never push him, and it works only
-// while a sound leg stands on the ground.
+// while a sound leg stands on the ground. With a hand on a wall, a fist on
+// the ground or a boulder to throw it does more (GIANT_HANDS.brace).
 //
 // Deterministic: Rapier's own arithmetic, and + - * / with core's sine and
 // square root. What the engine reports is used in the engine's own order.
@@ -214,6 +215,8 @@ export class Giant {
   goal: Point | null = null;
   readonly route: Point[] = [];
   private there = false;
+  /** The spot he turns on. */
+  private post: { x: number; z: number } | null = null;
 
   // How he goes.
   heading: number;
@@ -305,8 +308,9 @@ export class Giant {
   thrown: Hurled | null = null;
   /** What it was asked to fly at. */
   private asked = vec(0, 0, 0);
-  /** Ticks in which the stone he has just thrown passes him by. */
+  /** Ticks in which the stone he has just thrown passes him by; and in which he wants to bend for the next before he turns anywhere. */
   private flown = 0;
+  private eager = 0;
   /** How far his trunk is turned (to his left) and leaned (forward) for a throw. */
   private twist = 0;
   private lean = 0;
@@ -549,8 +553,13 @@ export class Giant {
 
   // ---- Where he goes ----
 
-  /** Walk by way of these points, one after the other, and stand at the last. None: he stops where he is. */
+  /** Walk by way of these points, one after the other, and stand at the last. None: he stops where he is. (To turn on the spot he keeps the boulder in his hand; to go anywhere he lets it drop.) */
   walk(points: readonly Point[]) {
+    const c = this.bodies[Limb.Pelvis].translation();
+    if (points.some((p) => (p.x - c.x) * (p.x - c.x) + (p.z - c.z) * (p.z - c.z) > 36)) {
+      this.drop();
+      this.post = null;
+    }
     this.route.length = 0;
     this.route.push(...points);
     this.goal = this.route.shift() ?? null;
@@ -562,7 +571,7 @@ export class Giant {
     to.far = 0;
     to.off = 0;
     to.see = 0;
-    if (!this.goal) return false;
+    if (!this.goal || (this.engaged && !this.walking)) return false;
     const away = (p: Point, x: number, z: number) => dsqrt((p.x - x) * (p.x - x) + (p.z - z) * (p.z - z));
     // A point on the way is done with when he is near it, or nearer the next one than it is. (Before a wall he is to take down he stops.)
     const stops = this.job?.stand ?? null, passes = this.route.length > 0 && this.goal !== stops;
@@ -619,7 +628,9 @@ export class Giant {
     if (bad > 0.05) this.care = 1;
     const sore = this.gave[0] || this.gave[1] ? GIANT_HURT.limp : 1;
     const round = abs(off) > abs(to) ? abs(off) : abs(to), best = clamp((far - 0.3) * 0.5, 0, A.speed * A.step * sore) * clamp(1.4 - round * 0.9, 0.15, 1) * (1 - 0.5 * clamp((this.rough - 0.12) * 3, 0, 1)) * (1 - 0.4 * clamp(step * 2, 0, 1));
-    this.stride = clamp(best, this.stride - 0.7, this.stride + 0.6);
+    // (Turning on the spot he puts his feet back towards his place, backwards too, or he would creep away from it.)
+    const back = this.there && this.goal ? clamp(dot(vec(this.goal.x - c.x, 0, this.goal.z - c.z), front(h)) * 0.6, -0.6, 0.6) : best;
+    this.stride = clamp(back, this.stride - 0.7, this.stride + 0.6);
     // (The foot in the air now can be turned out further than in, across the other.)
     const outward = to > 0 === (this.stance === 1), most = outward ? A.turn : A.turn * 0.6;
     this.veer = clamp(to, -most, most);
@@ -1165,8 +1176,9 @@ export class Giant {
     const c = this.middle, near: number[] = [], S = GIANT_CRASH.wades;
     for (const k of castle.dynList) {
       if (castle.shattered[k]) continue;
-      const p = castle.bodies[k].translation();
-      if (abs(p.x - c.x) < S && abs(p.z - c.z) < S) this.passes(castle.bodies[k].collider(0), true);
+      const p = castle.bodies[k].translation(), v = castle.bodies[k].linvel();
+      // (What lies there he wades through up to the hips; what still falls his trunk feels.)
+      if (abs(p.x - c.x) < S && abs(p.z - c.z) < S) this.passes(castle.bodies[k].collider(0), dot(v, v) > 1 || p.y > this.base + 3.5);
     }
     for (let y = 1; y < 9; y += 4) castle.standingNear(c.x, this.base + y, c.z, S, near);
     for (const k of near) if (FRAIL.has(castle.layout.stones[k].part)) this.passes(castle.bodies[k].collider(0), true);
@@ -1285,6 +1297,11 @@ export class Giant {
     return this.whole[Limb.HandR] ? 1 : this.whole[Limb.HandL] ? 0 : -1;
   }
 
+  /** Is he in the middle of something with a boulder that he must stand still for? */
+  get engaged(): boolean {
+    return this.hands.some((h) => h.at === Busy.Stoop || h.at === Busy.Heave || h.at === Busy.Wind || h.at === Busy.Follow);
+  }
+
   /** How hard he throws, by what is asked of him (1: all he has). */
   private get effort(): number {
     return clamp(len(this.asked) / GIANT_THROW.full, 0.5, 1.1);
@@ -1298,18 +1315,6 @@ export class Giant {
     return this.loaded && this.mode === GiantMode.Up && !this.walking;
   }
 
-  /** Is he bending for one, heaving it up, or throwing it? (Then he is not to be asked for anything else.) */
-  get throwing(): boolean {
-    const i = this.throws, at = i < 0 ? Busy.Free : this.hands[i].at;
-    return at === Busy.Stoop || at === Busy.Heave || at === Busy.Wind || at === Busy.Follow;
-  }
-
-  /** The boulder on his shoulder falls where he stands. */
-  drop() {
-    const i = this.throws;
-    if (i >= 0 && this.hands[i].at === Busy.Hold) this.letGo(i);
-  }
-
   /** Where he is going, all of it. */
   get ahead(): Point[] {
     return this.goal ? [this.goal, ...this.route] : [];
@@ -1318,17 +1323,28 @@ export class Giant {
   /** Bend for a boulder and heave it to the shoulder. False: he cannot now, or has one. */
   load(): boolean {
     const i = this.throws;
-    if (i < 0 || this.mode !== GiantMode.Up || this.walking || this.job || this.hands[i].at !== Busy.Free) return false;
+    if (i < 0 || this.mode !== GiantMode.Up || this.job || this.hands[i].at !== Busy.Free) return false;
+    if (this.walking) {
+      // Only turning on the spot: he stops that first.
+      if (this.there) this.goal = null;
+      this.eager = 60;
+      return false;
+    }
     const T = GIANT_THROW, f = front(this.heading), l = mul(left(f), i ? -1 : 1), mid = mix(this.p[Limb.FootL], this.p[Limb.FootR], 0.5), h = this.hands[i];
     if (this.boulder) this.world.removeRigidBody(this.boulder);
     const x = mid.x + f.x * 1.9 + l.x * 1.2, z = mid.z + f.z * 1.9 + l.z * 1.2;
     // (Half in the ground: he breaks it out.)
-    this.boulder = this.world.createRigidBody(this.R.RigidBodyDesc.fixed().setTranslation(x, this.ground.heightAt(x, z) + T.radius * 0.5, z));
+    this.boulder = this.world.createRigidBody(this.R.RigidBodyDesc.fixed().setTranslation(x, this.ground.heightAt(x, z) + T.radius * 0.5, z).setAngularDamping(1.5).setLinearDamping(0.05));
     this.world.createCollider(this.R.ColliderDesc.ball(T.radius).setMass(T.mass).setFriction(0.8).setCollisionGroups(0), this.boulder);
     h.at = Busy.Stoop;
     h.t = 0;
     h.from = { ...this.p[i ? Limb.HandR : Limb.HandL] };
     return true;
+  }
+
+  /** Let go of the boulder, or of the thought of it: it falls beside him and stays there, until he bends for the next. */
+  drop() {
+    for (const i of [0, 1]) if (this.hands[i].at >= Busy.Stoop && this.hands[i].at < Busy.Follow) this.letGo(i);
   }
 
   /**
@@ -1346,10 +1362,13 @@ export class Giant {
     return true;
   }
 
-  /** Turn on the spot until he faces this way. */
+  /** Turn on the spot until he faces this way; the spot is where he was first told to, until he is sent somewhere. (It may be said again at every tick, as a rider looks about: he keeps his place. While he bends for a boulder or throws it he does not listen.) */
   face(yaw: number) {
-    const mid = mix(this.p[Limb.FootL], this.p[Limb.FootR], 0.5);
-    if (abs(wrap(yaw - this.heading)) > 0.12) this.walk([{ x: mid.x, z: mid.z, yaw }]);
+    if (this.eager > 0 || this.engaged) return;
+    if (!this.post) this.post = mix(this.p[Limb.FootL], this.p[Limb.FootR], 0.5);
+    const here = this.goal !== null && !this.route.length && this.goal.x === this.post.x && this.goal.z === this.post.z;
+    if (here) this.goal = { x: this.post.x, z: this.post.z, yaw };
+    else if (abs(wrap(yaw - this.heading)) > 0.12) this.walk([{ x: this.post.x, z: this.post.z, yaw }]);
   }
 
   /** Where a stone will leave him, thrown this way from where he stands. */
@@ -1363,6 +1382,7 @@ export class Giant {
     const T = GIANT_THROW, i = this.throws, h = i < 0 ? null : this.hands[i], b = this.boulder;
     this.thrown = null;
     if (this.flown > 0) this.flown--;
+    if (this.eager > 0) this.eager--;
     let twist = 0, lean = 0, low = 9;
     if (h && h.at >= Busy.Stoop && h.at < Busy.Sweep && (b || h.at === Busy.Follow)) {
       h.t++;
@@ -1935,7 +1955,7 @@ export class Giant {
   hashInto(out: number[]) {
     const yes = (b: boolean) => (b ? 1 : 0);
     out.push(this.mode, this.since, this.heading, this.stance, this.phase, this.rate, yes(this.walking), yes(this.there), this.steps, this.stride, this.veer, this.drive, this.care, this.base, this.lift, this.rough, this.fright, this.torn, this.mass, this.knee, this.lost, this.rest, this.bent, this.slim, this.pulled, this.broke);
-    out.push(...this.grip, ...this.numb, ...this.footYaw, ...this.gave, this.down, this.draw, this.rose, ...this.firm.map(yes), ...this.spent.map(yes), ...this.cracks, ...this.worn, this.foes, this.foe.x, this.foe.z, this.temper, yes(this.stamped), yes(this.stamps), this.stares, this.sight.x, this.sight.y, this.sight.z, this.turnsHead, this.bowsHead, this.twist, this.lean, this.flown, this.asked.x, this.asked.y, this.asked.z);
+    out.push(...this.grip, ...this.numb, ...this.footYaw, ...this.gave, this.down, this.draw, this.rose, ...this.firm.map(yes), ...this.spent.map(yes), ...this.cracks, ...this.worn, this.foes, this.foe.x, this.foe.z, this.temper, yes(this.stamped), yes(this.stamps), this.stares, this.sight.x, this.sight.y, this.sight.z, this.turnsHead, this.bowsHead, this.twist, this.lean, this.flown, this.eager, this.asked.x, this.asked.y, this.asked.z);
     for (const h of [this.from, this.to]) out.push(h.x, h.y, h.z, h.yaw, h.up.x, h.up.z);
     for (const s of this.planted) out.push(s ? s.t : -1);
     for (const h of this.hands) out.push(h.at, h.t, h.id, h.to.x, h.to.y, h.to.z);

@@ -22,7 +22,7 @@ import { SHADOW_LAYER } from "./stones";
 import { boxUV, qrot, type N } from "./tslUtils";
 import { WEATHER } from "./weather";
 
-/** A row of the sheet, in texels of four numbers: two to a bone (its turn; where it is, and the blood on it), one to a colour, one for the rest (pieces worn, girth, joints torn, size). */
+/** A row of the sheet, in texels of four numbers: two to a bone (its turn; where it is, and the blood on it), one to a colour, one for the rest (pieces worn, girth, joints torn, size). The first colour is no colour (SLOT.own is white), so its texel holds the breadth, whether it is a woman (0 or 1), nothing, and the second word of pieces. */
 const AT_COLOURS = BONES * 2, AT_REST = AT_COLOURS + SLOTS, ROW = AT_REST + 1;
 /** Rows to begin with; more are made when they are needed. */
 const ROWS = 128;
@@ -66,8 +66,10 @@ function manMaterial(sheet: N): THREE.MeshStandardNodeMaterial {
   const row: N = int(attribute("iRow", "float"));
   const px = (i: N): N => sheet.load(ivec2(i, row));
   const bone: N = attribute("aBone", "vec4"), more: N = attribute("aMore", "vec4"), paint: N = attribute("aPaint", "vec4");
-  const rest: N = px(int(AT_REST));
+  const rest: N = px(int(AT_REST)), body: N = px(int(AT_COLOURS));
   const has = (bits: N, n: N): N => float(uint(bits).shiftRight(uint(max(n, float(0)))).bitAnd(uint(1)));
+  /** Whether he wears piece n (figureShapes.ts FEATURE: 24 to a word). */
+  const wears = (n: N): N => { const late: N = n.greaterThan(23.5); return has(select(late, body.w, rest.x), select(late, n.sub(24.0), n)); };
   // Where a joint is torn, each side of it keeps to its own bone.
   const second: N = select(bone.w.greaterThanEqual(0.0), float(1).sub(has(rest.z, bone.w)), float(1)).mul(bone.z);
   const a: N = int(bone.x).mul(2), b: N = int(bone.y).mul(2);
@@ -75,15 +77,16 @@ function manMaterial(sheet: N): THREE.MeshStandardNodeMaterial {
   m.positionNode = Fn(() => {
     const w: N = float(second).toVar();
     const qa: N = px(a).toVar(), qb: N = px(b).toVar();
-    // Stouter men are the same man, let out along his seams.
-    const p: N = positionGeometry.add(normalGeometry.mul(more.y.mul(rest.y))).mul(rest.w).toVar();
-    normalLocal.assign((mix(qrot(qa, normalGeometry), qrot(qb, normalGeometry), w) as N).normalize());
+    // Stouter men are the same man, let out along his seams; women too, taken in at the waist. And a broad man is drawn out, but not upwards.
+    const wide: N = vec3(body.x, 1.0, body.x), n: N = normalGeometry.mul(vec3(1.0, body.x, 1.0)).toVar();
+    const p: N = positionGeometry.add(normalGeometry.mul(more.y.mul(rest.y).add(attribute("aForm", "float").mul(body.y)))).mul(wide).mul(rest.w).toVar();
+    normalLocal.assign((mix(qrot(qa, n), qrot(qb, n), w) as N).normalize());
     const at: N = mix(qrot(qa, p).add(ta.xyz), qrot(qb, p).add(tb.xyz), w);
     // A piece he does not wear is folded away to nothing. (-2 and below: what shows only where he has none of a piece.)
-    const worn: N = select(more.x.greaterThanEqual(0.0), has(rest.x, more.x), select(more.x.lessThan(-1.5), float(1).sub(has(rest.x, more.x.negate().sub(2))), float(1)));
+    const worn: N = select(more.x.greaterThanEqual(0.0), wears(more.x), select(more.x.lessThan(-1.5), float(1).sub(wears(more.x.negate().sub(2))), float(1)));
     return select(worn.greaterThan(0.5), at, vec3(0, -500, 0));
   })();
-  const dye: N = varying(px(int(paint.w).add(AT_COLOURS)).rgb.mul(paint.rgb), "vManDye");
+  const dye: N = varying(select(paint.w.lessThan(0.5), vec3(1, 1, 1), px(int(paint.w).add(AT_COLOURS)).rgb).mul(paint.rgb), "vManDye");
   const kind: N = varying(more.zw, "vManKind");
   const blood: N = varying(mix(ta.w, tb.w, second), "vManBlood");
   const uv: N = boxUV(positionGeometry, normalGeometry);
@@ -122,6 +125,7 @@ function figureGeometry(s: FigureShape): THREE.InstancedBufferGeometry {
   g.setAttribute("aPaint", new THREE.Float32BufferAttribute(s.paint, 4));
   g.setAttribute("aBone", new THREE.Float32BufferAttribute(s.bone, 4));
   g.setAttribute("aMore", new THREE.Float32BufferAttribute(s.more, 4));
+  g.setAttribute("aForm", new THREE.Float32BufferAttribute(s.form, 1));
   g.setIndex(s.idx);
   g.instanceCount = 0;
   return g;
@@ -173,7 +177,7 @@ export class Figures {
     }
     // The same corners as the plainest, and a list of its own.
     const plain = this.levels[2].geo, geo = new THREE.InstancedBufferGeometry();
-    for (const name of ["position", "normal", "aPaint", "aBone", "aMore"]) geo.setAttribute(name, plain.getAttribute(name));
+    for (const name of ["position", "normal", "aPaint", "aBone", "aMore", "aForm"]) geo.setAttribute(name, plain.getAttribute(name));
     geo.setIndex(plain.index);
     geo.instanceCount = 0;
     this.shade = level(geo, "men-shadows");
@@ -237,7 +241,7 @@ export class Figures {
   /** A man: his bones at X[xo] (figurePose.ts), how he looks, which joints are torn (bits), and the blood on each of the sim's parts (at blood[0..10]; null: none); `also`: pieces he has on him just now, besides what he wears. */
   add(X: Float32Array, xo: number, dress: Dress, torn: number, blood: Float32Array | null, also = 0) {
     if (this.used >= this.capacity) this.grow();
-    const row = this.used++, D = this.data, R = this.rest, s = X[xo + XF_SCALE];
+    const row = this.used++, D = this.data, R = this.rest, s = X[xo + XF_SCALE], wide = s * dress.breadth;
     let o = row * ROW * 4;
     this.at[row * 3] = X[xo];
     this.at[row * 3 + 1] = X[xo + 1];
@@ -249,7 +253,7 @@ export class Figures {
       D[o + 2] = qz;
       D[o + 3] = qw;
       // Its middle at rest taken off here, so the shader only turns and shifts.
-      const x = R[b * 3] * s, y = R[b * 3 + 1] * s, z = R[b * 3 + 2] * s;
+      const x = R[b * 3] * wide, y = R[b * 3 + 1] * s, z = R[b * 3 + 2] * wide;
       const tx = 2 * (qy * z - qz * y), ty = 2 * (qz * x - qx * z), tz = 2 * (qx * y - qy * x);
       D[o + 4] = X[k] - (x + qw * tx + qy * tz - qz * ty);
       D[o + 5] = X[k + 1] - (y + qw * ty + qz * tx - qx * tz);
@@ -257,7 +261,12 @@ export class Figures {
       D[o + 7] = blood ? blood[PART[b]] : 0;
     }
     const C = dress.colours;
-    for (let k = 0; k < SLOTS; k++, o += 4) {
+    D[o] = dress.breadth;
+    D[o + 1] = dress.woman ? 1 : 0;
+    D[o + 2] = 0;
+    D[o + 3] = dress.more;
+    o += 4;
+    for (let k = 1; k < SLOTS; k++, o += 4) {
       D[o] = C[k * 3];
       D[o + 1] = C[k * 3 + 1];
       D[o + 2] = C[k * 3 + 2];

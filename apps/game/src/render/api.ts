@@ -4,7 +4,7 @@
 // @keepfall/sim (frame.ts) for the flat array formats.
 
 import type { Gore } from "./blood";
-import type { CastleLayout, Emplacement, RouteName } from "@keepfall/content";
+import type { CastleLayout, Emplacement, NationName, RouteName } from "@keepfall/content";
 import type { FrameData, TerrainPatch } from "@keepfall/sim";
 import type { PowderInfo } from "../protocol";
 import type { KeyframePart, RenderKeyframe } from "./keyframe";
@@ -105,8 +105,8 @@ export interface GameRendererApi {
   /** The light a skirmish has reached after so many minutes. */
   setDay(minutes: number): void;
   readonly moodNow: MoodId;
-  /** Each castle's masonry and each team's cloth for this battle (hex; undefined: as painted). */
-  setColours(o?: { stone?: [number | undefined, number | undefined]; cloth?: [number | undefined, number | undefined]; arms?: [number | undefined, number | undefined] }): void;
+  /** Each castle's masonry and each team's cloth for this battle (hex; undefined: as painted), and whose men they are (null: of no nation). */
+  setColours(o?: { stone?: [number | undefined, number | undefined]; cloth?: [number | undefined, number | undefined]; arms?: [number | undefined, number | undefined]; folk?: [NationName | null, NationName | null] }): void;
   /** Towards an engraved plate (1) or the painting (0) over some seconds: how much colour is washed over it, how heavily it is ruled, whether it is a map to read rather than a plate, where on the screen the paint comes from, and how much paper is left bare for the page's words (a share of the width on the left, or of the height at the foot). */
   setInk(amount: number, seconds?: number, opts?: { wash?: number; rule?: number; map?: number; from?: [number, number]; margin?: [number, number] }): void;
   readonly ink: number;

@@ -76,6 +76,15 @@ interface Seat {
 
 const SHOULDER = WEAPONS.giant;
 
+const TURN = 6.283185307179586;
+/** How far apart two bearings are (rad, 0 to half a turn). */
+function apart(a: number, b: number): number {
+  let d = a - b;
+  while (d > TURN / 2) d -= TURN;
+  while (d < -TURN / 2) d += TURN;
+  return d < 0 ? -d : d;
+}
+
 /** How far from him a boulder comes down (m) that he throws so hard (0 to 1), onto ground as high as what he stands on, with no wind. */
 export function giantThrows(charge: number): number {
   const v = SHOULDER.minSpeed + (SHOULDER.speed - SHOULDER.minSpeed) * charge, up = v * dsin(GIANT_RIDE.loft), on = v * dcos(GIANT_RIDE.loft);
@@ -92,8 +101,8 @@ export function giantAsk(range: number): number {
   return (a + b) / 2;
 }
 
-/** Per giant: [id, team, mode, torn, phase, is his captain on his shoulder, has he a boulder in his hand, 1 to spare], fifteen parts of [x, y, z, qx, qy, qz, qw], and how far each is cracked (0 to 1). */
-export const GIANT_STRIDE = 8 + GIANT_PARTS.length * 8;
+/** Per giant: [id, team, mode, torn, phase, is his captain on his shoulder, has he a boulder in his hand, 1 to spare], fifteen parts of [x, y, z, qx, qy, qz, qw], how far each is cracked (0 to 1), and the boulder in his hand or at his feet: [x, y, z, is there one]. */
+export const GIANT_STRIDE = 8 + GIANT_PARTS.length * 8 + 4;
 
 const BITS = [0x0020, 0x0040, 0x0080, 0x0100];
 /** A heap is ground like any other: everything lies on it, whatever its own giant's bit was. */
@@ -223,10 +232,7 @@ export class Giants {
       const v = SHOULDER.minSpeed + (SHOULDER.speed - SHOULDER.minSpeed) * a.charge, flat = v * dcos(GIANT_RIDE.loft);
       if (g.hurl(flat * dsin(a.yaw), v * dsin(GIANT_RIDE.loft), flat * dcos(a.yaw))) s.asked = null;
       else g.face(want);
-    } else if (!g.throwing) {
-      if (!g.loaded && !g.load()) g.face(want);
-      else if (g.loaded) g.face(want);
-    }
+    } else if (!g.engaged && (g.loaded || !g.load()) && apart(want, g.heading) > GIANT_RIDE.nudge) g.face(want);
   }
 
   /** Before the world's step: his orders, and everything his muscles do. */
@@ -236,10 +242,9 @@ export class Giants {
       if (s.t === t && s.on && s.stands > 0) {
         this.carry(t, s);
         // (He gives his captain time from when he has a stone to throw, and is not asked for it already.)
-        if (!s.asked && !t.g.throwing && t.g.mode === GiantMode.Up) s.stands--;
-      } else if (t.halted && t.g.mode === GiantMode.Up && !t.g.throwing) {
-        // Nobody has anything more to say: he walks on.
-        t.g.drop();
+        if (!s.asked && !t.g.engaged && t.g.mode === GiantMode.Up) s.stands--;
+      } else if (t.halted && t.g.mode === GiantMode.Up && !t.g.engaged) {
+        // Nobody has anything more to say: he lets his stone drop and walks on.
         t.g.walk(t.halted);
         t.halted = null;
       } else if (!t.halted) this.order(t);
@@ -341,7 +346,7 @@ export class Giants {
       if (spare && m.team === t.team) this.minions.yielding(m);
       else this.others.push(m);
     }
-    if (this.others.length) g.sweep(Object.assign(Object.create(this.minions) as Minions, { list: this.others }), tick);
+    g.sweep(Object.assign(Object.create(this.minions) as Minions, { list: this.others }), tick, t.team);
   }
 
   hashInto(out: number[]) {
@@ -369,6 +374,11 @@ export class Giants {
       out[o + 7] = 0;
       const at = t.g.collect(out, o + 8);
       for (let i = 0; i < GIANT_PARTS.length; i++) out[at + i] = Math.min(1, t.g.cracks[i] / HOLDS[i]);
+      const b = t.g.boulder?.translation(), last = at + GIANT_PARTS.length;
+      out[last] = b ? b.x : 0;
+      out[last + 1] = b ? b.y : 0;
+      out[last + 2] = b ? b.z : 0;
+      out[last + 3] = b ? 1 : 0;
       n++;
     }
     return n;

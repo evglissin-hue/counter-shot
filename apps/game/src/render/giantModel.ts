@@ -337,20 +337,21 @@ export function giantMaterial(noise: THREE.Texture): THREE.MeshStandardNodeMater
   const P: N = positionGeometry, moss: N = attribute("aMoss", "float"), crack: N = attribute("aCrack", "float");
   const big: N = texture(noise, vec2(P.x.mul(0.31).add(P.y.mul(0.17)), P.z.mul(0.33).add(P.y.mul(0.23)))).r;
   const fine: N = texture(noise, vec2(P.x.mul(1.3).add(P.z.mul(0.7)), P.y.mul(1.5).sub(P.z.mul(0.4)))).g;
-  const spots: N = texture(noise, vec2(P.z.mul(0.86).sub(P.y.mul(0.6)), P.x.mul(0.9).add(P.y.mul(0.5)))).b;
+  const spots: N = texture(noise, vec2(P.z.mul(0.34).sub(P.y.mul(0.22)), P.x.mul(0.36).add(P.y.mul(0.2)))).b;
+  const other: N = texture(noise, vec2(P.x.mul(0.19).sub(P.z.mul(0.13)).add(0.37), P.y.mul(0.21).add(P.z.mul(0.11)).add(0.61))).r;
   const base: N = (vertexColor() as N).rgb;
   // Rough all over, with veins where two noises agree, and pale rounds of lichen.
   const vein: N = smoothstep(0.035, 0.0, abs(big.sub(fine.mul(0.35)).sub(0.33))).mul(0.45);
   const grey: N = base.mul(fine.mul(0.62).add(0.66)).mul(float(1).sub(vein.mul(moss.min(1.0))));
-  const lichen: N = smoothstep(0.7, 0.78, spots).mul(smoothstep(0.0, 0.5, moss)).mul(0.55);
+  const lichen: N = smoothstep(0.7, 0.8, spots).mul(smoothstep(0.0, 0.5, moss)).mul(0.38);
   const aged: N = mix(grey, vec3(0.34, 0.33, 0.24), lichen);
   // Moss: on what looks up as he stands, more where there is more of it to begin with, and it creeps down over the edges.
   const up: N = normalGeometry.y.add(big.sub(0.5).mul(0.9)).add(fine.sub(0.5).mul(0.35));
   const cover: N = smoothstep(0.28, 0.72, up.add(moss.sub(1).max(0.0).mul(0.6))).mul(smoothstep(0.0, 0.9, moss));
   const green: N = mix(vec3(0.045, 0.075, 0.014), vec3(0.14, 0.185, 0.035), fine.mul(0.8).add(big.mul(0.35)));
   const grown: N = mix(aged, green, cover.mul(0.92));
-  // The cracks run where two sizes of noise pass their middles; beside them the moss is off and the stone is new.
-  const run: N = abs(big.sub(0.5)).mul(0.8).min(abs(fine.sub(0.52)).mul(0.62));
+  // The cracks run where two slow noises pass their middles; beside them the moss is off and the stone is new.
+  const run: N = abs(big.sub(0.5)).mul(0.8).min(abs(other.sub(0.5)).mul(0.62));
   const open: N = smoothstep(crack.mul(0.052), crack.mul(0.012), run).mul(smoothstep(0.02, 0.12, crack)), fresh: N = smoothstep(crack.mul(0.17), crack.mul(0.05), run).mul(smoothstep(0.05, 0.4, crack)).mul(0.8);
   const col: N = mix(mix(grown, vec3(0.36, 0.34, 0.3), max(fresh, 0)), vec3(0.018, 0.016, 0.014), max(open, 0));
   m.colorNode = col;

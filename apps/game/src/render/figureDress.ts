@@ -6,25 +6,46 @@
 // iron, masons and gunners in shirt sleeves and leather, boys in smocks, and
 // whoever carries a company's colours in plume, plate and sash.
 //
+// That is everybody where a match names no nations. Where it does, the
+// Ashwright are gunners and gentlemen, tall and neat, in coats to the knee and
+// hats with feathers, their crews black with powder; the Graniteborn are hill
+// people, short and broad, with fur on their shoulders and bare arms under it,
+// legs bound in wool, plaits, round iron caps and a shield on their backs. The
+// two are told apart by their outlines alone; the cloth is their lord's on
+// both. More than a quarter of either are women.
+//
 // Pure (no three.js), so Node can test it.
 
+import type { NationName } from "@keepfall/content";
 import { FEATURE, SLOT, SLOTS } from "./figureShapes";
-import { CREW, HOUSEHOLD, MASON, MUSKETEER, PIKEMAN, POWDER_BOY, SAPPER, hash01 } from "./minionRig";
+import { CREW, HOUSEHOLD, MASON, MUSKETEER, PIKEMAN, POWDER_BOY, SAPPER, breadthOf, hash01, isWoman } from "./minionRig";
 
 export type Rgb = readonly [number, number, number];
 
 /** What a man's row says of how he looks. */
 export interface Dress {
-  /** The pieces he wears (a bit for each FEATURE). */
+  /** The pieces he wears: a bit for each FEATURE, the first 24 and the rest. */
   mask: number;
+  more: number;
   /** How stout he is: 0 a lean man, 1 a fat one. */
   girth: number;
+  /** How broad he is for his height (1: as a man is built), and whether it is a woman. */
+  breadth: number;
+  woman: boolean;
   /** The colours of the slots (SLOT), linear rgb each. */
   colours: Float32Array;
 }
 
 export function newDress(): Dress {
-  return { mask: 0, girth: 0, colours: new Float32Array(SLOTS * 3).fill(1) };
+  return { mask: 0, more: 0, girth: 0, breadth: 1, woman: false, colours: new Float32Array(SLOTS * 3).fill(1) };
+}
+
+/** Put these on. */
+function wear(d: Dress, ...names: Array<keyof typeof FEATURE>) {
+  for (const n of names) {
+    if (FEATURE[n] < 24) d.mask |= 1 << FEATURE[n];
+    else d.more |= 1 << (FEATURE[n] - 24);
+  }
 }
 
 function lin(hex: number): Rgb {
@@ -45,6 +66,19 @@ const LEATHERS = [0x6e4a2c, 0x5b3f29, 0x7d5836, 0x4a3524].map(lin);
 const LINENS = [0xded3b8, 0xd2c5a6, 0xc6b996].map(lin);
 const BUFF = [0x9a7a4c, 0x86683f, 0x6b5136].map(lin);
 const SMOCKS = [0xcbbf9f, 0xb8ab88, 0xa89c7e].map(lin);
+/** The Ashwright's: pale breeches, white stockings, black hats, brushed boots. */
+const PALE = [0xb5a27c, 0xc4b591, 0xa08c66].map(lin);
+const WHITES = [0xd6ccb2, 0xcabf9f].map(lin);
+const HATS = [0x26211e, 0x302822, 0x3b3029].map(lin);
+const BOOTS = [0x4a2f1e, 0x3a261a, 0x5a3b26].map(lin);
+/** The hill people's: furs (wolf, bear, badger, fox), wool as the sheep wore it, hides, weathered skin, more red hair. */
+const FURS = [0x7d746a, 0x4b3727, 0x5c5650, 0x8a5a34, 0x8f8068, 0x3a2d24].map(lin);
+const WOOLS = [0x6d5a44, 0x857257, 0x594a3a, 0x9a8a6c].map(lin);
+const HIDES = [0x4d3c2a, 0x5c4a34, 0x42382e].map(lin);
+const WEATHERED = [0xb27a58, 0xbf8762, 0xa86f50, 0xc6916d, 0x8f6246].map(lin);
+const HILL_HAIRS = [0x8a4a26, 0xa35a2a, 0x5a3b22, 0x9a7440, 0x2e2019, 0x7a4326].map(lin);
+/** What a gun leaves on whoever serves it. */
+const POWDER = lin(0x2a2622);
 
 /** A dyed coat is darker than a banner with the light through it: in full sun the banner's own colour would bleach. */
 const COAT = 0.7;
@@ -59,8 +93,12 @@ export function leads(id: number, unit: number): boolean {
 /** A gun's two men: the gunner with the match, and his mate. */
 export const GUNNER = 100, MATE = 101;
 
-/** How a man looks: `trade` is his unit, or GUNNER or MATE at a gun; `side` his side's colour. */
-export function dressMan(id: number, trade: number, side: Rgb, out: Dress): Dress {
+/** How a man looks: `trade` is his unit, or GUNNER or MATE at a gun; `side` his side's colour; `people` his nation, if the match names any. */
+export function dressMan(id: number, trade: number, side: Rgb, out: Dress, people: NationName | null = null): Dress {
+  out.mask = out.more = 0;
+  out.breadth = breadthOf(id, trade, people);
+  out.woman = isWoman(id, trade, people);
+  if (people) return people === "ashwright" ? dressAshwright(id, trade, side, out) : dressGraniteborn(id, trade, side, out);
   const h = (k: number) => hash01(id, 100 + k);
   const of = <T>(list: readonly T[], k: number): T => list[Math.floor(h(k) * list.length) % list.length];
   const c = out.colours, set = (slot: number, v: Rgb, k = 1) => {
@@ -141,5 +179,117 @@ export function dressMan(id: number, trade: number, side: Rgb, out: Dress): Dres
     else m |= bit("sash");
   }
   out.mask = m;
+  if (!(m & bit("boots"))) wear(out, "garter");
+  return out;
+}
+
+/** The means of dressing somebody of a nation: his own dice, a choice from a list, and a slot's colour. */
+function wardrobe(id: number, out: Dress) {
+  const h = (k: number) => hash01(id, 100 + k);
+  return {
+    h,
+    of: <T>(list: readonly T[], k: number): T => list[Math.floor(h(k) * list.length) % list.length],
+    set: (slot: number, v: Rgb, k = 1) => {
+      for (let i = 0; i < 3; i++) out.colours[slot * 3 + i] = v[i] * k;
+    },
+  };
+}
+const between = (a: Rgb, b: Rgb, t: number): Rgb => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+
+/** One of the Ashwright: a coat to the knee over pale breeches, a hat with a feather, white at the neck and the wrists. All coats come from one tailor. */
+function dressAshwright(id: number, trade: number, side: Rgb, out: Dress): Dress {
+  const { h, of, set } = wardrobe(id, out), woman = out.woman, boy = trade === POWDER_BOY, gun = trade === GUNNER || trade === MATE;
+  const tone = COAT * (0.94 + 0.12 * h(0)), cloth: Rgb = [side[0] * tone, side[1] * tone, side[2] * tone], old = !boy && h(2) < 0.16, white = of(LINENS, 3);
+  const skin = of(SKINS, 9);
+  set(SLOT.own, [1, 1, 1]);
+  set(SLOT.coat, cloth);
+  set(SLOT.sleeve, cloth);
+  set(SLOT.breeches, of(PALE, 6), 0.9 + 0.2 * h(7));
+  set(SLOT.hose, of(WHITES, 8));
+  // (Whoever serves a gun is black with it, more or less.)
+  set(SLOT.skin, gun ? between(skin, POWDER, 0.3 + 0.3 * h(27)) : skin, 0.96 + 0.1 * h(10));
+  set(SLOT.hair, old ? of(GREYS, 11) : of(HAIRS, 11));
+  set(SLOT.felt, of(HATS, 12));
+  set(SLOT.team, side);
+  set(SLOT.linen, white, 1.06);
+  set(SLOT.leather, of(BOOTS, 13));
+  out.girth = boy || woman ? 0.12 * h(16) : h(16) ** 2 * (old ? 1.2 : 0.8);
+  // Moustaches, and few beards.
+  const chin = h(14), neck = h(18), boots = h(25);
+  if (!boy && !woman && chin < 0.72) wear(out, "moustache");
+  if (!boy && !woman && (chin < 0.12 || (old && chin < 0.4))) wear(out, "beard");
+  if (woman) wear(out, h(15) < 0.6 ? "tail" : "hair");
+  else if (h(15) < 0.42) wear(out, "hair");
+  if (trade === PIKEMAN || trade === MUSKETEER || trade === CREW || trade === SAPPER) {
+    const leader = leads(id, trade);
+    wear(out, "hat", "sleeved", trade === CREW ? "doublet" : "long");
+    if (leader || h(20) < 0.82) wear(out, "plume");
+    if (leader) wear(out, "breast", "sash", "ruff", "boots", "sword");
+    else {
+      wear(out, neck < 0.78 ? "collar" : "ruff");
+      wear(out, boots < 0.46 ? "boots" : "garter");
+      if (trade === MUSKETEER) wear(out, "flasks");
+      else if (h(23) < 0.72) wear(out, "sword");
+      if (trade === SAPPER) wear(out, "breast");
+    }
+  } else if (boy) {
+    set(SLOT.coat, of(SMOCKS, 21));
+    set(SLOT.sleeve, of(SMOCKS, 21));
+    wear(out, "coat", "cap", "garter", h(19) < 0.6 ? "rolled" : "sleeved");
+  } else {
+    // At a gun, or at the walls: his side's waistcoat, shirt sleeves, an apron. The gunner keeps his hat on.
+    set(SLOT.sleeve, white, 0.96);
+    wear(out, "doublet", "apron", h(19) < 0.6 ? "rolled" : "sleeved", boots < 0.35 ? "boots" : "garter");
+    if (neck < 0.6) wear(out, "collar");
+    if (trade === GUNNER) wear(out, "hat", "plume");
+    else if (woman) wear(out, "coif");
+    else wear(out, h(17) < 0.6 ? "cap" : "bandage");
+  }
+  return out;
+}
+
+/** One of the Graniteborn: a closed tunic of their lord's cloth (dyed at home, so no two alike), arms bare, fur over the shoulders, legs bound, a shield on the back. */
+function dressGraniteborn(id: number, trade: number, side: Rgb, out: Dress): Dress {
+  const { h, of, set } = wardrobe(id, out), woman = out.woman, boy = trade === POWDER_BOY, gun = trade === GUNNER || trade === MATE, fighter = !boy && !gun && trade !== MASON && trade !== HOUSEHOLD;
+  const tone = COAT * (1.02 + 0.3 * h(0)), warm = (h(1) - 0.5) * 0.18, cloth: Rgb = [side[0] * tone * (1 + warm), side[1] * tone, side[2] * tone * (1 - warm)], old = !boy && h(2) < 0.2;
+  const skin = of(WEATHERED, 9), flesh = 0.94 + 0.14 * h(10);
+  set(SLOT.own, [1, 1, 1]);
+  set(SLOT.coat, cloth);
+  set(SLOT.sleeve, skin, flesh);
+  // (Fur takes the shoulders from his lord's colour, so nearly half of them have breeches of it too: they must be told from afar, in the shade.)
+  if (h(5) < 0.45) set(SLOT.breeches, cloth, 0.62);
+  else set(SLOT.breeches, of(HIDES, 6), 0.9 + 0.3 * h(7));
+  set(SLOT.hose, of(WOOLS, 8));
+  set(SLOT.skin, gun ? between(skin, POWDER, 0.18 * h(27)) : skin, flesh);
+  set(SLOT.hair, old ? of(GREYS, 11) : of(HILL_HAIRS, 11));
+  set(SLOT.felt, of(FURS, 12));
+  set(SLOT.team, side);
+  set(SLOT.linen, of(WOOLS, 3), 1.5);
+  set(SLOT.leather, of(LEATHERS, 13));
+  out.girth = boy ? 0 : (woman ? 0.45 : 0.75) * h(16) ** 1.4;
+  wear(out, "tunic", "bare", "bound");
+  // Hair as it grows, on almost everybody; plaits on the women and on some who are proud of theirs.
+  if (woman || (!boy && h(15) < 0.16)) wear(out, "plaits");
+  if (woman || h(15) < 0.86) wear(out, "hair");
+  if (!woman && !boy) {
+    wear(out, "moustache");
+    if (h(14) < 0.9) wear(out, "beard");
+  }
+  let iron = h(17) < 0.52;
+  if (boy) iron = false;
+  else if (fighter) {
+    wear(out, "fur");
+    if (leads(id, trade)) {
+      iron = true;
+      wear(out, "plume", "sash", "sword");
+    } else wear(out, "shield", "strap");
+  } else {
+    // At a gun, at the walls, about the castle: a hide before him, and fur only on whoever has the word.
+    if (trade !== HOUSEHOLD) wear(out, "apron");
+    if (trade === GUNNER || (trade === HOUSEHOLD && h(22) < 0.6)) wear(out, "fur");
+    iron = h(17) < (trade === GUNNER ? 0.7 : 0.25);
+  }
+  // (Where there is no hair to show, there is iron; a boy has a cap.)
+  if (iron || !(out.mask & bit("hair"))) wear(out, boy ? "cap" : "iron");
   return out;
 }
