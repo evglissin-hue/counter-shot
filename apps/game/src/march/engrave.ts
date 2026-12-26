@@ -12,7 +12,7 @@ export type Pt = readonly [number, number];
  * Kinds of mark: a hair, a line and a heavy line; solid black; bare paper; the lord's cloth; and the colourist's
  * washes, laid on when a castle is taken ("w" and what is coloured).
  */
-export type Mark = "a" | "b" | "c" | "k" | "p" | "f" | "w sky" | "w stone" | "w land" | "w water" | "w roof" | "w fire" | "w snow";
+export type Mark = "a" | "b" | "c" | "k" | "p" | "f" | "w sky" | "w stone" | "w rock" | "w land" | "w water" | "w roof" | "w fire" | "w snow";
 
 const n = (v: number): string => String(Math.round(v * 10) / 10);
 const at = (p: Pt): string => `${n(p[0])} ${n(p[1])}`;

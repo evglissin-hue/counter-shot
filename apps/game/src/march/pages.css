@@ -110,6 +110,7 @@ body.unlit #scene, body.turning #scene { opacity: 0; }
 .won .vig .w { opacity: 0.42; }
 .vig .w.sky { fill: var(--air); }
 .vig .w.stone { fill: #c98a58; }
+.vig .w.rock { fill: #8f9a8a; }
 .vig .w.land, .map-road .w.land { fill: #8b9a45; }
 .vig .w.water { fill: #568fa8; }
 .vig .w.roof { fill: #a5602a; }

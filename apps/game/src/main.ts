@@ -5819,12 +5819,16 @@ const LOST_TIPS: Record<string, string> = {
   ember: "Water first. A fire nobody fights takes the whole yard, and the magazine with it.",
   bucket: "Meet them on the bridges. Once they are under your wall a bucket cannot reach them.",
   stones: "Her engine is nearer than her keep, and one good stone puts it on its side for half a minute.",
+  pay: "Lay on the road ahead of the oxen, not on the wagon. It will be along.",
+  seat: "Break them up on the way across the valley. Once they are on the slope it is your men's work, and you have few.",
+  logs: "Hot iron, low down, on the side the wind comes from. Then leave it alone.",
+  cairn: "The first ball only cracks one. Do not touch the gun, and send another after it.",
 };
 /** What the sergeant has to say at the end of each road, once it is walked. */
 const ROAD_ENDS = [
   "It has not rained since. There is another road, captain, and everything on it is dry.",
-  "And that was the last of the powder. There is one more road. They say you walk it with a rope and a barn door.",
-  "I shall have to write to my grandmother.",
+  "And that was the last of the powder. There is another road. They say you walk it with a rope and a barn door.",
+  "I shall have to write to my grandmother. There is one more road, over the top, and I am told to bring a ladder to talk to them.",
 ];
 function endPage() {
   const info = matchInfo;

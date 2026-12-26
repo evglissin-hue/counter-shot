@@ -56,6 +56,15 @@ export const SHEETS: readonly Sheet[] = [
     dry: false,
     high: false,
   },
+  {
+    name: "The tall year",
+    begin: "Over the top of the valley, where they build with whatever was lying about, and some of them are rather tall.",
+    over: "Every castle on this road is down, and it took a good deal of lifting. Fight any of them again for the seals you missed.",
+    seed: 1733,
+    woods: 0.75,
+    dry: false,
+    high: true,
+  },
 ];
 
 const r = (v: number) => Math.round(v * 10) / 10;

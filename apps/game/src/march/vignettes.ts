@@ -5,6 +5,7 @@
 
 import type { MarchSiege } from "@keepfall/content";
 import { Burin, type Mark, type Pt } from "./engrave";
+import { boarded, boulders, cow, giant, IDLE, palisade, rock } from "./props";
 
 /** Every engraving's own size: they stand on y = 80, and what flies is above. */
 export const PLATE_W = 132, PLATE_H = 96;
@@ -370,6 +371,79 @@ const SCENES: Record<string, (b: Burin) => void> = {
     beam(b, [46, 79], [66, 77], 1.8);
     b.line("c", [[49, 90], [48.4, 78]]).line("c", [[64, 88], [63.4, 76.4]]);
     b.ground(30, 126, 91, 2).tuft(74, 74).tuft(98, 84, 0.9).tuft(86, 62, 0.8);
+  },
+  // He had no patience with masons, so he cut down a wood and stood it on end.
+  logs: (b) => {
+    b.blot("w sky", 70, 44, 58, 30);
+    b.sun(22, 68, 8, true).hill(24, 72, 48, 9).hill(112, 72, 46, 10).birds([36, 26, 3.4], [44, 31, 2.8]);
+    boarded(b, 66, 74, 22, 27);
+    b.flag(76, 36, 13, 12);
+    palisade(b, 42, 121, 82, 17, [72, 82]);
+    b.arch(72.4, 82, 9.6, 12);
+    // What is left of the wood: stumps, his axe in one of them, and the ends nobody needed.
+    for (const [x, y, w] of [[30, 84, 7], [15, 80, 5], [47, 93, 6.4]]) {
+      const d = `M${n(x - w / 2)} ${n(y - 5)}l${n(-w * 0.16)} 6q${n(w * 0.66)} 2.2 ${n(w * 1.32)} 0l${n(-w * 0.16)} -6z`, top = round(x, y - 5, w / 2, w * 0.2);
+      b.mark("p", d).mark("w roof", d).hatch("a", [[x, y - 4], [x + w / 2, y - 5], [x + w * 0.62, y + 1], [x, y + 1.6]], 90, 1).mark("b", d).mark("p", top).mark("b", top + round(x, y - 5, w * 0.24, w * 0.09));
+    }
+    b.line("c", [[31, 78.6], [39, 67]], false, 0.2).fill("k", [[28.6, 79.6], [31.6, 75.4], [34.6, 77.6], [30.4, 80.4]]);
+    for (const [x, y] of [[8, 90], [16.4, 90], [12.2, 83]]) cask(b, x, y, 4.2, true);
+    b.ground(22, 122, 86, 3).tuft(60, 90).tuft(104, 90, 0.9);
+  },
+  // Nobody built it: it was here. The cow is there for the size of the stones.
+  cairn: (b) => {
+    b.blot("w sky", 66, 44, 58, 30);
+    b.sun(108, 66, 8, true).hill(26, 70, 54, 14).hill(104, 71, 54, 11);
+    boulders(b, [[49, 73], [51.5, 27], [57, 23], [64, 25], [72, 22], [79, 26], [81, 73]], 8);
+    b.flag(66, 23, 13, 12);
+    boulders(b, [[33, 80], [33.6, 62], [44, 60], [58, 62], [74, 60.5], [90, 62], [99, 60], [100, 80]], 3);
+    b.arch(60, 80, 12, 13);
+    boulders(b, [[17, 82], [19.6, 48], [25, 45.6], [32, 48], [37, 46.4], [40, 82]], 6);
+    boulders(b, [[91, 82], [94, 46.6], [100, 48.4], [107, 45.8], [111, 49], [113.6, 82]], 6);
+    b.ground(12, 122, 85, 3).tuft(18, 88).tuft(118, 87);
+    rock(b, [54, 89.6], 10, 7.6, 0.2);
+    rock(b, [44.6, 91.4], 6.4, 5);
+    cow(b, 64, 93.4, 4);
+  },
+  // Somebody at the gate. He knocks first.
+  knock: (b) => {
+    b.blot("w sky", 60, 42, 56, 32);
+    b.sun(20, 22, 5.6).hill(20, 74, 44, 9).hill(66, 74, 40, 7).birds([48, 18, 3.4], [56, 23, 2.8]);
+    b.wall([96, 80], [131, 82], 47, { shade: true, tooth: 4.4 });
+    const gate: Pt[] = [[84, 81], [84, 28], [109, 28], [109, 81]];
+    b.fill("p", gate).fill("w stone", gate).joints(86, 34, 21, 14, 9).hatch("b", [[101, 34], [109, 34], [109, 81], [101, 81]], 0, 1.7, 0.4).line("b", [[84, 33.4], [109, 33.4]]).line("c", [[84, 81], [84, 28], [88.2, 28], [88.2, 23.6], [92.4, 23.6], [92.4, 28], [96.6, 28], [96.6, 23.6], [100.8, 23.6], [100.8, 28], [105, 28], [105, 23.6], [109, 23.6], [109, 81]], false, 0.1);
+    b.arch(88, 81, 15, 30, true).ground(8, 124, 83, 3);
+    giant(b, 52, 84, 6.9, { arms: [[[-2.3, 4.5], [-2.2, 2.8]], [[3.05, 5.3], [4.5, 6.5]]], legs: [[[-0.9, 2.1], [-1.05, 0]], [[0.8, 2.1], [0.95, 0]]], lean: 0.08, look: 1 });
+    for (const [x0, y0, x1, y1] of [[75.6, 31.6, 72.8, 28.4], [79.4, 29.4, 78.2, 25], [73.8, 35, 69.8, 33.6]]) b.line("b", [[x0, y0], [x1, y1]], false, 0);
+    b.tuft(20, 88).tuft(74, 91, 0.9);
+  },
+  // His stones, and whoever is riding on his shoulder to say where.
+  boulder: (b) => {
+    b.blot("w sky", 72, 40, 56, 32);
+    b.hill(24, 72, 46, 9).hill(74, 71, 60, 8).hill(116, 71, 40, 7);
+    b.wall([96, 72], [124, 73], 13).keep(104, 71, 9, 25, 5, { windows: 1 }).drum(94, 73, 8, 20, { windows: 1 }).drum(120, 74, 8, 19, { windows: 1 }).flag(109, 46, 11, 10);
+    b.line("a", [[56, 17], [70, 12], [84, 16], [95, 27], [101, 41]], false, 0.8);
+    rock(b, [101.4, 44], 7, 6, 0.6);
+    b.ground(12, 78, 84, 3).ground(84, 126, 77, 2);
+    const s = 6.3;
+    giant(b, 40, 85, s, { arms: [[[-2.35, 7.5], [-1.35, 9.2]], [[2.3, 7.6], [1.3, 9.3]]], legs: [[[-1.2, 2.1], [-1.7, 0]], [[1.15, 2.2], [1.8, 0]]], lean: -0.1, look: 0.8 });
+    rock(b, [33.8, 19], 2.9 * s, 2.5 * s, 0.4);
+    for (const [x, y, w] of [[68.6, 87.4, 10], [79, 88, 8.4], [73.6, 80.6, 8.6]]) rock(b, [x, y], w, w * 0.84, w);
+    b.tuft(16, 89).tuft(62, 90, 0.9);
+  },
+  // Two of them, and everything else as well.
+  tall: (b) => {
+    b.blot("w sky", 66, 42, 60, 33);
+    b.sun(66, 70, 9, true).hill(34, 72, 50, 8).hill(100, 72, 52, 9).birds([60, 16, 3.6], [70, 21, 3], [79, 15, 3.2]);
+    b.keep(57, 72, 13, 32, 7, { windows: 2 }).flag(64, 41, 13, 12).wall([44, 74], [92, 74], 13).arch(62, 74, 8, 9);
+    b.smoke(88, 58, 6, [[0.2, -1.6, 0.9], [-0.4, -0.7, 0.9], [0.6, 0.1, 1]]);
+    // Their pikes, coming up between.
+    for (let k = 0; k < 9; k++) {
+      const x = 53 + k * 3.6, y = 84 + (k % 2) * 2.4;
+      b.line("b", [[x, y], [x + 1.6, y - 17]], false, 0.2).fill("k", [[x + 1.1, y - 16.4], [x + 1.9, y - 20], [x + 2.2, y - 16.2]]).mark("k", `${round(x - 0.4, y - 6.4, 1.2)}M${n(x - 2)} ${n(y)}l.5-4.4q1.1-1.4 2.2 0l.5 4.4z`);
+    }
+    giant(b, 108, 87, 6.1, { ...IDLE, arms: [[[-2.6, 4.7], [-3.3, 3.2]], [[2.2, 4.5], [2.3, 2.85]]], look: -1 });
+    giant(b, 26, 89, 7.3, { arms: [[[-2.3, 4.6], [-2.6, 3]], [[2.5, 4.9], [3.3, 3.5]]], legs: [[[-0.8, 2.1], [-1.2, 0]], [[1.05, 2.5], [1.35, 0.5]]], lean: 0.06, look: 0.9 });
+    b.ground(4, 128, 90, 2);
   },
 };
 

@@ -150,6 +150,23 @@ export const BEATS: Record<string, Beat[]> = {
     { id: "h-many", when: (c) => c.t > 104, prio: 2, say: "Two dozen, one lot behind the other. She is quite upset." },
     { id: "bell", when: (c) => !!siege(c) && siege(c)!.need - done(c) <= 30 && siege(c)!.need - done(c) > 0, prio: 2, say: "Half a minute to the bell." },
   ],
+  // The tall year: a castle that burns, and one that has to be hit twice.
+  logs: [
+    { id: "hello", when: (c) => c.t > 0.6, prio: 2, ms: 6500, say: "Every stick of it is timber, captain, keep and all. She is loaded hot." },
+    { id: "l-wind", when: (c) => c.t > 9 && c.shots === 0, prio: 1, say: "Put it in low, on the side the wind comes from. After that it climbs by itself." },
+    { id: "l-wait", when: (c) => c.shots >= 3 && c.idle > 7, prio: 1, say: "Let it work. You would not poke a stew." },
+    { id: "l-sag", when: (c) => c.keepHolds < 0.7, prio: 2, tone: "good", say: "Hear that? That was something the rest of it was standing on." },
+    { id: "l-spare", when: (c) => c.t > 60, prio: 0, say: "His towers are the same stuff, if you have the iron to spare." },
+    ...RANGING,
+  ],
+  cairn: [
+    { id: "hello", when: (c) => c.t > 0.6, prio: 2, ms: 6500, say: "The first ball cracks a stone and the second fetches it out. So once you are on, do not move the gun." },
+    { id: "k-low", often: true, times: 3, prio: 1, again: 7000, when: (c) => !!c.fall && near(c.fall, 6) && c.fall.y > 6 && done(c) === 0, say: ["Lower. Take one out from under and the rest will come and look.", "You are only dusting the top of it."] },
+    { id: "k-engine", when: (c) => c.t > 24 && c.gun !== "trebuchet", prio: 0, say: "The great engine is loaded too. She throws them back their own size." },
+    { id: "one", when: (c) => done(c) === 1, prio: 3, tone: "good", say: "I felt that one in my teeth. The next, if you please." },
+    ...RANGING,
+    ...TREB,
+  ],
   daily: [
     // One of these each day, in turn.
     { id: "hello", when: (c) => c.t > 0.6, prio: 2, say: ["One castle, captain, and nobody counting but the whole valley.", "Fewest shots wins. It is our powder, so I would be obliged.", "Everybody in the valley gets this one today. Let us not be last.", "The same castle for everyone, and the same wind. No excuses.", "A short day's work, if you aim it right."] },

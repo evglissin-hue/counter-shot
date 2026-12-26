@@ -40,7 +40,6 @@ const DEVICE = {
   flag: "M6.4 2.8h1.8v18.4H6.4zM9 4h10.2l-3 4 3 4H9z",
   wheel: "M12 2.6a9.4 9.4 0 1 1 0 18.8a9.4 9.4 0 1 1 0-18.8zM12 4.7a7.3 7.3 0 1 0 0 14.6a7.3 7.3 0 1 0 0-14.6zM11 4.4h2v5.8h-2zM11 13.8h2v5.8h-2zM4.4 11h5.8v2H4.4zM13.8 11h5.8v2h-5.8zM12 9.2a2.8 2.8 0 1 1 0 5.6a2.8 2.8 0 1 1 0-5.6z",
 } as const;
-/** (The last two are for the pay road and the hill above it, which are on their way.) */
 const HONOUR_DEVICE: Record<SiegeHonour["kind"], keyof typeof DEVICE> = {
   shots: "shot",
   time: "glass",
