@@ -117,7 +117,7 @@ export class Blows {
     if (h.of === "earth") axis.set(-h.way.x * 0.1, 1, -h.way.z * 0.1).addScaledVector(h.way, 0.38);
     const ax = axis.normalize().clone();
     const g = T.ground(x, z), px = x + h.face.x * 0.12, py = y + h.face.y * 0.12, pz = z + h.face.z * 0.12;
-    T.blink.spawn(now, px, py, pz, s < 0.4 ? s * 0.8 : 0.45 + 0.6 * s, _c.setHex(v.star), 0, dice.next());
+    T.blink.spawn(now, px, py, pz, s < 0.4 ? s * 0.8 : 0.4 + 0.52 * s, _c.setHex(v.star), 0, dice.next());
     _t.setHex(v.dust);
     if (h.tint) _t.multiply(h.tint);
     T.bursts.puff.spawn(now, px, py, pz, (0.25 + 1.05 * s) * v.puff, ax.x * 0.9, ax.y * 0.9, ax.z * 0.9, _t);

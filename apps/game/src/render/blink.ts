@@ -91,7 +91,7 @@ export class Blink {
     const heat: N = clamp(st.b.mul(1.2).add(0.12).sub(vU.mul(0.5)), 0, 1);
     // (A little over white in the middle, for the glow to take. Powder's is sharp to its points; one of stone or earth is no more
     // than dust jumping out of it, and thins out to the colour of that dust.)
-    const burning: N = smoothstep(0, 0.1, colour.w), cold: N = colour.xyz.mul(st.b.mul(st.b).mul(0.95).add(0.62)), hot: N = fireColour(heat).mul(heat.mul(heat).mul(colour.w).add(0.6));
+    const burning: N = smoothstep(0, 0.1, colour.w), cold: N = colour.xyz.mul(vec3(1.0, 0.86, 0.66)).mul(st.b.mul(st.b).mul(1.1).add(0.72)), hot: N = fireColour(heat).mul(heat.mul(heat).mul(colour.w).add(0.6));
     m.colorNode = vec4(mix(cold, hot, burning) as N, 1.0);
     m.opacityNode = smoothstep(cut, cut.add(mix(float(0.55), float(0.16), burning)), thick).mul(float(1).sub(smoothstep(0.8, 1.0, vU)));
     this.mesh = new THREE.Mesh(geo, m);
