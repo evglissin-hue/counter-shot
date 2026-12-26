@@ -156,9 +156,9 @@ export class Burin {
     return this.line("c", [...left.slice().reverse().slice(0, 1), ...crown, ...under], false, 0.2).line("c", [[x, top + (broken ? h * 0.12 : w * 0.62)], [x, y]]).line("c", [[x + w, broken ? top + h * 0.46 : top + w * 0.62], [x + w, y]]);
   }
 
-  /** A square keep standing on y, its shaded side turned a little to us (`side` wide, its foot rising by `rise`). */
-  keep(x: number, y: number, w: number, h: number, side: number, o: { rise?: number; gap?: number; windows?: number; low?: boolean } = {}): this {
-    const { rise = side * 0.32, gap = 1.7, windows = 2, low = false } = o, top = y - h, m = Math.min(4.6, w * 0.16), out = low ? 0 : m * 0.45, sx = x + w + side;
+  /** A square keep standing on y, its shaded side turned a little to us (`side` wide). */
+  keep(x: number, y: number, w: number, h: number, side: number, o: { gap?: number; windows?: number } = {}): this {
+    const { gap = 1.7, windows = 2 } = o, rise = side * 0.32, top = y - h, m = Math.min(4.6, w * 0.16), out = m * 0.45, sx = x + w + side;
     const front = this.teeth([x - out, top + m], [x + w + out, top + m], m, m), flank = this.teeth([x + w + out, top + m], [sx + out * 0.4, top + m - rise], m, m * 0.72);
     const face: Pt[] = [...front, [x + w + out, top + m * 1.7], [x + w, top + m * 2.3], [x + w, y], [x, y], [x, top + m * 2.3], [x - out, top + m * 1.7]];
     const back: Pt[] = [...flank, [sx + out * 0.4, top + m * 1.7 - rise], [sx, top + m * 2.3 - rise], [sx, y - rise], [x + w, y], [x + w, top + m * 2.3], [x + w + out, top + m * 1.7]];
