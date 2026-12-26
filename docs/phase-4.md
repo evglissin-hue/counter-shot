@@ -87,10 +87,13 @@ What it follows:
 
 | What | Where (`apps/game/src/render/`) |
 |---|---|
-| Trees, birches, bushes, gorse, fallen trunks and stumps of painted leaves, full from every side, their far cards painted from the same strokes | `leafAtlas.ts`, `treeShapes.ts`, `plantMaterial.ts`, `treeRaster.ts`, `treeCards.ts`, `scatter.ts` |
-| Ground in strokes at three sizes, roads and mud with an edge of grass blades, crags read along their face; grass near you, a meadow with flowers over the field | `turfSheet.ts`, `groundPaint.ts`, `terrain.ts`, `grassCards.ts`, `grass.ts`, `meadow.ts` |
+| Trees, birches, bushes, gorse, fallen trunks and stumps of painted leaves, full from every side, their far cards painted from the same strokes; in winter the leafy ones are bare twigs | `leafAtlas.ts`, `treeShapes.ts`, `plantMaterial.ts`, `treeRaster.ts`, `treeCards.ts`, `scatter.ts` |
+| Ground in strokes at three sizes, roads and mud with an edge of grass blades, crags read along their face; grass near you, a meadow with flowers over the field; turf with a body, so that every tussock has a lit side and a shaded one | `turfSheet.ts`, `swardSheet.ts`, `groundPaint.ts`, `terrain.ts`, `grassCards.ts`, `grass.ts`, `meadow.ts` |
+| The lie of the land, laid out once as either gunner sees it (`a` metres to his left, `v` metres ahead of the middle of the field) and painted into two small maps that the ground, the grass and the planting all read: woods with edges and clearings, walled fields, hay, flowers, hollows, the ways of carts and sheep. What is to be kept off a new road or hill: `routeEdge` in `valleyWays.ts` | `landCover.ts`, `planting.ts`, `valleyWays.ts` |
+| Far things that tell where we are: a farm with its smoke, a mill that turns, a church, a gallows, dry stone walls, haycocks, all one mesh | `farShapes.ts`, `landmarks.ts` |
+| Crows on the grass and sheep in the meadow until the first shot; the sheep are a pure function of the clock and of when they took fright | `wildlife.ts`, `flocks.ts`, `birds.ts`, `herd.ts`, `sheep.ts` |
 | Rocks cut from planes, with worn edges and moss | `rockShapes.ts` |
-| Heaped clouds lit from the sun's side; a clear stream over pebbles, with bulrushes | `heapPaint.ts`, `cloudSheet.ts`, `cloudHeaps.ts`, `stream.ts` |
+| Heaped clouds lit from the sun's side; a clear stream over pebbles, with bulrushes, a wake behind every post and stone, and ice along its banks in deep winter | `heapPaint.ts`, `cloudSheet.ts`, `cloudHeaps.ts`, `stream.ts` |
 | Smoke and dust as billows that roll, are eaten away and rest on the ground; fire with heat in it; real flames on the braziers | `puffSheet.ts`, `billow.ts`, `bursts.ts`, `effects.ts`, `braziers.ts` |
 | Soldiers, masons and gun crews modelled as men of the pike and shot years, with kit and hats | `figureShapes.ts`, `figureModel.ts`, `minions.ts`, `crews.ts` |
 | Castles with a sloping foot, piers, corbelled parapets, capped merlons, sills, jambs; ivy; half-timbered houses with leaded windows, lit at night | `trims.ts`, `trimMesh.ts`, `ivyGrowth.ts`, `ivy.ts`, `stoneMaterials.ts` |
