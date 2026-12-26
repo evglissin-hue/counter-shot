@@ -129,6 +129,11 @@ const DRUM = 1.12;
 /** How long a man keeps his head down after a burst near him, and how long a side cheers (s). */
 const DUCK = 2.4;
 const CHEER = 5.5;
+/** How far a man is carried away by a cheer that went up `t` seconds ago (0 to 1; each starts a little after the first). */
+export function cheering(t: number, id: number): number {
+  const at = t - 1.1 * hash01(id, 22);
+  return at <= 0 || at >= CHEER ? 0 : smooth(0, 0.3, at) * (1 - smooth(CHEER - 1.6, CHEER - 0.6, at));
+}
 
 const TAU = Math.PI * 2;
 
@@ -1224,10 +1229,8 @@ export class Rig {
 
   /** Their keep is coming down: whoever has his hands free enough throws them up and shouts. */
   private rejoice(P: Float32Array) {
-    const t = this.time - this.cheerAt[this.team[this.s] === 1 ? 1 : 0] - 1.1 * hash01(this.id[this.s], 22);
-    if (t < 0 || t >= CHEER || this.loaded()) return;
-    const e = smooth(0, 0.3, t) * (1 - smooth(CHEER - 1.6, CHEER - 0.6, t)) * (1 - this.cR) * (1 - 0.5 * this.cG);
-    if (e < 0.01) return;
+    const t = this.time - this.cheerAt[this.team[this.s] === 1 ? 1 : 0], e = cheering(t, this.id[this.s]) * (1 - this.cR) * (1 - 0.5 * this.cG);
+    if (e < 0.01 || this.loaded()) return;
     const V = this.vars, vo = this.cVar, beat = t * (4.6 + V[vo + V_ARMS]) + V[vo + V_SC], pump = 0.5 + 0.5 * Math.sin(beat), hop = Math.max(0, Math.sin(beat)) * 0.07 * e * (1 - this.cG);
     P[P_PEL + 1] += hop - 0.03 * (1 - pump) * e;
     for (const a of [P_ANK_L, P_ANK_R]) P[a + 1] += hop;
@@ -1295,8 +1298,8 @@ export class Rig {
     const push = drive * 0.42, rx = -0.2 + 0.08 * out, ry = 1.05 - drop * 0.5 + 0.09 * out + 0.03 * wind, rz = z - 0.12 + push;
     const fx = 0.02 + 0.03 * weave, fy = ry + 0.075 + 0.02 * weave - 0.03 * out, fz = z + (musket ? 0.36 : 0.44) + drive * 0.16;
     const dx = fx - rx, dy = fy - ry, dz = fz - rz, l = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1;
-    // (Not at arm's length across his body: a shaft is as good as straight ahead.)
-    const ax = (dx / l) * 0.3, ay = dy / l, az = dz / l, back = musket ? 0.3 : 1.5;
+    // (On guard the point looks past his enemy's shoulder; it comes in as he drives it home. A pike is held near its middle at this distance.)
+    const ax = mix(0.085, 0.02, Math.max(out, wind * 0.6)) * (musket ? 0.4 : 1), ay = dy / l, az = dz / l, back = musket ? 0.3 : 2.12;
     this.kit(P, KM_FREE, rx - ax * back, ry - ay * back, rz - az * back, ax, ay, az);
     const kx = P[P_KIT_D], ky = P[P_KIT_D + 1], kz = P[P_KIT_D + 2], far = l * 0.98;
     this.hand(P, -1, rx, ry, rz, -0.7, -0.55, -0.75);
@@ -1487,7 +1490,8 @@ export class Rig {
       // Diagonal pairs move together: the left hand with the right foot.
       const off = handLimb ? (side > 0 ? 0 : 0.5) : side > 0 ? 0.5 : 0;
       const uu = frac(c + off);
-      const top = handLimb ? 1.62 : 0.4;
+      // (Rungs are half a metre apart from 0.35 m up: a hand closes on one, a sole stands on one.)
+      const top = handLimb ? 1.85 * 0.944 : 0.35 * 0.944 + 0.024;
       let h: number, outz = 0, up = 0;
       if (uu < 0.5) h = top - 0.944 * uu;
       else {
@@ -1500,16 +1504,16 @@ export class Rig {
       if (handLimb) {
         this.hand(P, side, side * 0.17, h, lz - 0.02 - outz, side * 0.9, -0.7, -0.35);
         this.grip(P, side, -side, 0, 0, 0.95 - 0.6 * up);
-        P[side > 0 ? P_SHRUG_L : P_SHRUG_R] = 0.05 * smooth(1.2, 1.6, h);
+        P[side > 0 ? P_SHRUG_L : P_SHRUG_R] = 0.06 * smooth(1.35, 1.7, h);
       } else {
         const f = side > 0 ? P_FOOT_L : P_FOOT_R;
-        this.set3(P, side > 0 ? P_ANK_L : P_ANK_R, side * 0.12, h + ANKLE - 0.01, lz - 0.09 - outz);
+        this.set3(P, side > 0 ? P_ANK_L : P_ANK_R, side * 0.12, h + ANKLE, lz - 0.07 - outz);
         P[f] = -0.12 + 0.55 * up;
         P[f + 1] = side * 0.2;
       }
     }
     // The body parallel to the ladder, off it; it swings over the leg that pushes, and the shoulder of the hand that reaches goes up.
-    const sway = Math.sin(TAU * (c + 0.05)), py = 0.86 + 0.018 * Math.cos(2 * TAU * c);
+    const sway = Math.sin(TAU * (c + 0.05)), py = 0.82 + 0.018 * Math.cos(2 * TAU * c);
     this.trunk(P, -sway * 0.045, py, 0.22 + 0.348 * py - 0.38, sway * 0.1, -sway * 0.1, 0.34, -sway * 0.16, sway * 0.13, 0.3, sway * 0.06, sway * 0.04, -0.3 + 0.05 * Math.sin(TAU * c * 0.5));
     P[P_SKIRT] = -0.12;
     P[P_KIT_M] = this.slung();

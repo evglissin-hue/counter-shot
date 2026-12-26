@@ -45,7 +45,7 @@ import { glowGeometry, glowMaterial } from "./gunModel";
 import { markInstances, sharedCapacity } from "./instancing";
 import { newCrewInfo, type CrewInfo, type Guns } from "./guns";
 import { CREW_MEN, HIDE_NEAR, LINSTOCK, LINSTOCK_TOOL, NO_CARRY, NO_TOOL, POLE, SHELL, STAFF, CARTRIDGE, headOf, liftOf, newCrewGun, newFigures, poseCrew, type CrewGun, type Figure } from "./crewLogic";
-import { hash01, sizeOf, stepAt, type Step } from "./minionRig";
+import { cheering, hash01, sizeOf, stepAt, type Rig, type Step } from "./minionRig";
 import { TEAM_RGB } from "./teams";
 
 /** Figures drawn at most: nine guns a castle, of two men. */
@@ -124,8 +124,8 @@ export class Crews {
   private pb = v3();
   private readonly head = v3();
 
-  /** `figures`: the men of the page, which the crews join each frame. */
-  constructor(private readonly figures: Figures) {
+  /** `figures`: the men of the page, which the crews join each frame; `rig`: the men on the field, whose cheers they take up. */
+  constructor(private readonly figures: Figures, private readonly rig: Rig) {
     this.root.name = "crews";
     const tool = new THREE.MeshStandardNodeMaterial();
     applyCloudShadow(tool);
@@ -265,7 +265,7 @@ export class Crews {
     this.men++;
     const look = LOOKS + id;
     const size = 0.4 + 0.6 * sizeOf(look, 0);
-    this.pose(f, look, size);
+    this.pose(f, look, size, cheering(this.rig.time - this.rig.cheerAt[team ? 1 : 0], look) * (1 - f.pace));
     this.P[P_SCALE] = size;
     this.skeleton.solve(this.P, 0, g.x + f.px * cy + f.pz * sy, g.floorY + f.py, g.z - f.px * sy + f.pz * cy, yawC + f.face, this.X, 0);
     let d = this.dresses.get(look + team * 1e6);
@@ -274,8 +274,8 @@ export class Crews {
     this.tools(f, g, cy, sy);
   }
 
-  /** A man's pose from what the drill says of him: his steps, his back, where he looks, and what his hands are at. */
-  private pose(f: Figure, id: number, size: number) {
+  /** A man's pose from what the drill says of him: his steps, his back, where he looks, and what his hands are at; `cheer`: how far he is carried away by good news. */
+  private pose(f: Figure, id: number, size: number, cheer: number) {
     const P = this.P, t = this.now, h = hash01(id, 3), h2 = hash01(id, 5);
     P.fill(0);
     const c = Math.cos(f.face), s = Math.sin(f.face);
@@ -334,7 +334,14 @@ export class Crews {
     P[P_HEAD_A + 1] = 0.04 * ease;
     P[P_HEAD_A + 2] = (f.hw ? 0.16 : 0.03) + lean * 0.1 + 0.22 * f.ears + 0.02 * breath;
     P[P_SKIRT] = -0.06 * pace;
-    P[P_SHRUG_L] = P[P_SHRUG_R] = 0.004 * breath + 0.045 * f.ears;
+    P[P_SHRUG_L] = P[P_SHRUG_R] = 0.004 * breath + 0.045 * f.ears + 0.03 * cheer;
+    if (cheer > 0) {
+      const hop = Math.max(0, Math.sin(t * 5.4 + id)) * 0.06 * cheer;
+      P[P_PEL + 1] += hop;
+      P[P_ANK_L + 1] += hop;
+      P[P_ANK_R + 1] += hop;
+      P[P_HEAD_A + 2] -= 0.28 * cheer;
+    }
     // Arms: hanging and swinging, or at the work.
     const w = f.hw, along: V3 = [f.tb[0] - f.ta[0], f.tb[1] - f.ta[1], f.tb[2] - f.ta[2]], shaft = f.tool !== NO_TOOL;
     const ax = along[0] * c - along[2] * s, az = along[0] * s + along[2] * c, al = Math.hypot(ax, along[1], az) || 1;
@@ -363,13 +370,23 @@ export class Crews {
         py = mix(py, -0.25, e);
         pzz = mix(pzz, 0.25, e);
       }
+      if (cheer > 0 && w < 0.5) {
+        // Both fists in the air, up and down.
+        const pump = 0.5 + 0.5 * Math.sin(t * 5.4 + id + side * 0.6);
+        x = mix(x, S.rx + side * 0.09, cheer);
+        yh = mix(yh, S.ry + 0.3 + 0.16 * pump, cheer);
+        z = mix(z, S.rz + 0.1, cheer);
+        px = mix(px, side, cheer);
+        py = mix(py, -0.4, cheer);
+        pzz = mix(pzz, 0.1, cheer);
+      }
       P[hi] = x;
       P[hi + 1] = yh;
       P[hi + 2] = z;
       P[pi] = px;
       P[pi + 1] = py;
       P[pi + 2] = pzz;
-      P[ci] = mix(0.3, shaft ? 0.95 : 0.28, w) * (1 - 0.8 * f.ears);
+      P[ci] = mix(mix(0.3, shaft ? 0.95 : 0.28, w) * (1 - 0.8 * f.ears), 0.95, w < 0.5 ? cheer : 0);
       if (shaft && w > 0) {
         // Closed on the pole, thumbs towards its butt or its head as his arm comes to it.
         const k = (ax * 0.2 + along[1] + az * 0.4) / al < 0 ? -1 : 1;

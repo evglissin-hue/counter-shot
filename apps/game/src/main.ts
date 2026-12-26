@@ -3621,6 +3621,7 @@ function onMatch(info: MatchInfo) {
   if (r && endShownFor !== r.tick && mode !== "watch") {
     endShownFor = r.tick;
     clearTimeout(endTimer);
+    if (r.winner !== -1) renderer.cheer(r.winner);
     if (r.reason === "keep" || r.reason === "storm") sound.matchEnd(r.winner === ME);
     // Against the AI a blow's last moment is shown before the end screen (S4); a surrender, the clock or a draw has no blow to show.
     // The bell of a duel: three strokes.

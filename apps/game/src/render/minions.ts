@@ -292,6 +292,11 @@ export class Minions implements FigureSink {
     }
   }
 
+  /** A side has something to cheer about. */
+  cheer(team: number) {
+    this.rig.cheerAt[team ? 1 : 0] = this.rig.time;
+  }
+
   /** How closely men are drawn (the page's quality). */
   setTier(tier: QualityTier) {
     this.figures.tier = tier;
@@ -452,7 +457,7 @@ export class Minions implements FigureSink {
       if (kind === EventKind.Explosion) rig.burst(ev[o + 1], ev[o + 3], 5 + 2.4 * ev[o + 4]);
       else if (kind === EventKind.Impact && ev[o + 4] > 0.3) rig.burst(ev[o + 1], ev[o + 3], 1.5 + 5 * Math.min(1, ev[o + 4]));
       // (Five structures a castle: its keep, then its towers.)
-      else if (kind === EventKind.Topple || kind === EventKind.Crush) rig.cheerAt[ev[o + 1] < 5 ? 1 : 0] = rig.time;
+      else if (kind === EventKind.Topple || kind === EventKind.Crush) this.cheer(ev[o + 1] < 5 ? 1 : 0);
     }
   }
 

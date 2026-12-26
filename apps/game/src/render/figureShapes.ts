@@ -556,8 +556,8 @@ export function figureShape(b: Build, d: Detail): FigureShape {
     m.add(s, hung(0.9, list[last][0]), { feature, swell: stout, fold: 1 });
   };
   const hem = mix(K, H, 0.42);
-  const long: Array<[number, number, number]> = [[W - 0.005, 0.156, 0.121], [W - 0.08, 0.178, 0.148], [mix(hem, W, 0.45), 0.216, 0.194], [hem + 0.035, 0.246, 0.228], [hem, 0.252, 0.234]];
-  const short: Array<[number, number, number]> = [[W - 0.005, 0.156, 0.121], [W - 0.07, 0.178, 0.147], [H - 0.03, 0.202, 0.176]];
+  const long: Array<[number, number, number]> = [[W - 0.005, 0.156, 0.121], [W - 0.08, 0.182, 0.157], [mix(hem, W, 0.45), 0.223, 0.211], [hem + 0.035, 0.248, 0.236], [hem, 0.254, 0.242]];
+  const short: Array<[number, number, number]> = [[W - 0.005, 0.156, 0.121], [W - 0.07, 0.18, 0.154], [H - 0.03, 0.206, 0.188]];
   skirt(FEATURE.coat, d === 0 ? [long[0], long[2], long[4]] : long, d === 0 ? [0.02, 0.1, 0.22] : [0.0, 0.04, 0.1, 0.19, 0.22], of(SLOT.team, 0.62));
   skirt(FEATURE.doublet, short, [0.0, 0.05, 0.12], of(SLOT.coat, 0.9));
 

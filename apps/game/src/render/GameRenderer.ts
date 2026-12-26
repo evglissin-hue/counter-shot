@@ -322,7 +322,7 @@ export class GameRenderer implements GameRendererApi {
     this.scene.add(this.guns.root);
     this.engines = new EngineModels(this.noise, this.guns.mats);
     this.scene.add(this.engines.root);
-    this.crews = new Crews(this.minions.figures);
+    this.crews = new Crews(this.minions.figures, this.minions.rig);
     this.scene.add(this.crews.root);
     this.decals = new Decals(this.time, this.noise);
     this.scene.add(this.decals.mesh);
@@ -675,6 +675,10 @@ export class GameRenderer implements GameRendererApi {
   /** How far a courtyard's storm has gone (0..1, castle 0 the enemy's) and whether its attackers outnumber its defenders now. */
   setStorm(castle: number, progress: number, holding: boolean): void {
     this.storm.set(castle, progress, holding);
+  }
+
+  cheer(team: number): void {
+    this.minions.cheer(team);
   }
 
   /** Show the first n emplacements' guns (a match has the enemy's too). */
