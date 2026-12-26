@@ -3,7 +3,9 @@
 // Cosmetic only: nothing here feeds the match, so the clump scatter uses its
 // own integer hash (the same tile always grows the same clumps).
 
-import { BRIDGES, MID_Z, ROUTE_HALF, flankX, roadX, streamOffset, streamSlope, streamWidth } from "@keepfall/content";
+import { MID_Z } from "@keepfall/content";
+import { coverAt, newCover, vnoise } from "./landCover";
+import { bridgeDistance, routeEdge, streamEdge } from "./valleyWays";
 
 /** Side of a tile (m). */
 export const TILE = 8;
@@ -44,34 +46,6 @@ export interface GrassGround {
   drawn(x: number, z: number): number;
   /** The share of its grass still standing (0..1): none where fire has been, less where men have walked. Without it, all of it. */
   left?(x: number, z: number): number;
-}
-
-function streamEdge(x: number, z: number): number {
-  const s = streamSlope(x);
-  return Math.abs(z - MID_Z - streamOffset(x)) / Math.sqrt(1 + s * s) - streamWidth(x) / 2;
-}
-
-function routeEdge(x: number, z: number): number {
-  const u = z - MID_Z;
-  if (Math.abs(u) > 61) return Infinity;
-  const e = 0.05;
-  const slope = (fn: (u: number) => number) => (fn(u + e) - fn(u - e)) / (2 * e);
-  const rs = slope(roadX), fs = slope(flankX);
-  const road = Math.abs(x - roadX(u)) / Math.sqrt(1 + rs * rs) - ROUTE_HALF.centre;
-  const k = Math.sqrt(1 + fs * fs);
-  const left = Math.abs(x - flankX(u)) / k - ROUTE_HALF.left;
-  const right = Math.abs(x + flankX(u)) / k - ROUTE_HALF.right;
-  return Math.min(road, left, right);
-}
-
-function bridgeDistance(x: number, z: number): number {
-  let best = Infinity;
-  for (const b of BRIDGES) {
-    const dx = Math.max(0, Math.abs(x - b.x) - b.width / 2 - 0.4);
-    const dz = Math.max(0, Math.abs(z - b.z) - b.length / 2 - 0.5);
-    best = Math.min(best, Math.hypot(dx, dz));
-  }
-  return best;
 }
 
 /** Distance (m) from the nearest castle's outer wall square (negative inside); the walls are 15 m from each centre. */
@@ -178,14 +152,6 @@ function hash(a: number, b: number, c: number): number {
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 }
 
-function vnoise(x: number, z: number): number {
-  const ix = Math.floor(x), iz = Math.floor(z);
-  const fx = x - ix, fz = z - iz;
-  const ux = fx * fx * (3 - 2 * fx), uz = fz * fz * (3 - 2 * fz);
-  const a = hash(ix, iz, 7), b = hash(ix + 1, iz, 7), c = hash(ix, iz + 1, 7), d = hash(ix + 1, iz + 1, 7);
-  return a + (b - a) * ux + (c - a) * uz + (a - b - c + d) * ux * uz;
-}
-
 /** Where a tile's clump i would stand (stratified over the tile, jittered) and its look; `out` is [x, z, height, yaw, tint, phase]. */
 export function clumpSeed(tx: number, tz: number, i: number, out: number[]) {
   const cx = i % COLS, cz = Math.floor(i / COLS);
@@ -236,15 +202,16 @@ export function placeTile(
 
 // --- the meadow over the whole field ------------------------------------------------
 
-/** What stands in the meadow (grassCards.ts draws them): two tufts of grass, tall grass in seed, fern, flowers, white umbels. */
-export const TUFT_A = 0, TUFT_B = 1, TALL = 2, FERN = 3, FLOWER = 4, UMBEL = 5;
+/** What stands in the meadow (grassCards.ts draws them): two tufts of grass, tall grass in seed, fern, flowers, white umbels, thistles. */
+export const TUFT_A = 0, TUFT_B = 1, TALL = 2, FERN = 3, FLOWER = 4, UMBEL = 5, THISTLE = 6;
 
 /** How far the meadow reaches from the middle of the field (m each way in x and z). */
 export const MEADOW_X = 150;
 export const MEADOW_Z = 196;
-/** Spacing of the candidates (m): between the castles, and on the slopes round them. */
+/** Spacing of the candidates (m): between the castles, on the slopes round them, and the stems that make a drift of hay close. */
 const CORE_STEP = 1.2;
 const OUTER_STEP = 2.5;
+const HAY_STEP = 1.05;
 
 export interface MeadowPlants {
   count: number;
@@ -257,9 +224,9 @@ export interface MeadowPlants {
 }
 
 /**
- * Plant the meadow: grass over the open valley, patchy as grass is, taller by the stream and on the knolls' slopes; flowers in
- * drifts of one kind; fern towards the woods. The plants come out in a shuffled order, so any first part of them is an even
- * thinning of the whole.
+ * Plant the meadow by the land's cover: short grass over the open valley, patchy as grass is; hay standing close in its
+ * drifts; taller grass by the stream; flowers in drifts of one kind; thistles where the turf is cropped; fern in the woods and
+ * along their edges. The plants come out in a shuffled order, so any first part of them is an even thinning of the whole.
  */
 export function plantMeadow(valley: (x: number, z: number) => number, drawn: (x: number, z: number) => number): MeadowPlants {
   // Heights on a two-metre lattice give the slopes.
@@ -272,35 +239,47 @@ export function plantMeadow(valley: (x: number, z: number) => number, drawn: (x:
     return [(H[j * nx + i + 1] - H[j * nx + i - 1]) / (2 * L), (H[(j + 1) * nx + i] - H[(j - 1) * nx + i]) / (2 * L)];
   };
   const out: number[][] = [];
+  const cover = newCover();
   const plant = (x: number, z: number, step: number, k: number) => {
     const r = (n: number) => hash(Math.round(x * 16), Math.round(z * 16), n + k * 13);
-    const core = step === CORE_STEP;
-    if (r(1) > density(x, z) * (core ? 1 : 0.9)) return;
+    coverAt(x, z, cover);
+    const extra = step === HAY_STEP, core = step !== OUTER_STEP;
+    // A way is walked bare; nothing stands in the hill's cut and ploughed fields.
+    if (cover.way > 0.86 || cover.crop > 0.2) return;
+    if (extra ? r(1) > cover.hay * 1.25 - 0.3 : r(1) > density(x, z) * (core ? 1 : 0.9)) return;
     if (!openGround(x, z)) return;
     const rise = climb(x, z);
     if (Math.hypot(rise[0], rise[1]) > KEEP_OFF.slope) return;
-    const up = Math.abs(x) - 66, bank = streamEdge(x, z);
-    const drift = vnoise(x / 15 + 31.7, z / 15 - 12.9), what = vnoise(x / 23 - 8.1, z / 23 + 44.3);
+    const bank = streamEdge(x, z);
     let kind = r(2) < 0.55 ? TUFT_A : TUFT_B, h = 0.3 + 0.34 * Math.pow(r(3), 1.3), num = r(4);
     let w = h * 2 * (0.9 + r(5) * 0.35);
-    if (bank < 8 && r(6) < 0.4) {
+    if (extra) {
+      kind = TALL;
+      h = 0.5 + r(3) * 0.3;
+      w = h * 1.15;
+    } else if (cover.wood > 0.12) {
+      if (r(6) > 0.42) return;
+      kind = FERN;
+      h = 0.4 + r(3) * 0.34;
+      w = h * 1.5;
+    } else if (bank < 8 && r(6) < 0.4) {
       kind = TALL;
       h = 0.62 + r(3) * 0.34;
       w = h * 0.95;
-    } else if (drift > 0.66 && r(6) < (drift - 0.6) * 3.2) {
+    } else if (r(6) < cover.flowers * 0.8) {
       // A drift of flowers: mostly one kind and colour, a few strays.
-      kind = what > 0.7 ? UMBEL : FLOWER;
+      kind = cover.flower > 0.88 ? UMBEL : FLOWER;
       h = kind === UMBEL ? 0.5 + r(3) * 0.24 : 0.36 + r(3) * 0.2;
       w = h * (0.95 + r(5) * 0.3);
-      num = r(7) < 0.16 ? r(8) : Math.min(0.999, Math.max(0, (what - 0.18) * 1.7));
-    } else if (up > -8 && r(6) < 0.22) {
-      kind = FERN;
-      h = 0.4 + r(3) * 0.3;
-      w = h * 1.5;
-    } else if (r(6) < 0.07) {
+      num = r(7) < 0.16 ? r(8) : Math.min(0.999, cover.flower);
+    } else if (r(6) < cover.hay * 0.6) {
       kind = TALL;
-      h = 0.5 + r(3) * 0.28;
-      w = h * 0.95;
+      h = 0.5 + r(3) * 0.3;
+      w = h * 1.1;
+    } else if (r(6) > 0.975 && cover.hay < 0.3) {
+      kind = THISTLE;
+      h = 0.55 + r(3) * 0.3;
+      w = h * 0.9;
     }
     if (!core) {
       h *= 1.18;
@@ -308,17 +287,18 @@ export function plantMeadow(valley: (x: number, z: number) => number, drawn: (x:
     }
     out.push([x, drawn(x, z) - 0.03, z, h, r(9) < 0.5 ? -w : w, num, r(10) * 6.2831853, kind, r(11), rise[0], rise[1]]);
   };
-  const sweep = (step: number, core: boolean) => {
+  const sweep = (step: number, core: boolean, k: number) => {
     for (let z = MID_Z - MEADOW_Z; z < MID_Z + MEADOW_Z; z += step) {
       for (let x = -MEADOW_X; x < MEADOW_X; x += step) {
-        const px = x + hash(Math.round(x * 16), Math.round(z * 16), 91) * step, pz = z + hash(Math.round(x * 16), Math.round(z * 16), 92) * step;
+        const px = x + hash(Math.round(x * 16), Math.round(z * 16), 91 + k) * step, pz = z + hash(Math.round(x * 16), Math.round(z * 16), 92 + k) * step;
         const inner = Math.abs(px) < 74 && pz > -176 && pz < 26;
-        if (inner === core) plant(px, pz, step, core ? 0 : 1);
+        if (inner === core) plant(px, pz, step, k);
       }
     }
   };
-  sweep(CORE_STEP, true);
-  sweep(OUTER_STEP, false);
+  sweep(CORE_STEP, true, 0);
+  sweep(OUTER_STEP, false, 1);
+  sweep(HAY_STEP, true, 2);
   out.sort((a, b) => a[8] - b[8]);
   const pos = new Float32Array(out.length * 4), look = new Float32Array(out.length * 4), rise = new Float32Array(out.length * 2);
   out.forEach((p, i) => {

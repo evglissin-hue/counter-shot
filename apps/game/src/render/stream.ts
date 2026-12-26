@@ -16,7 +16,8 @@ import { turfAt } from "./groundPaint";
 import type { Sky } from "./sky";
 import type { StylePreset } from "./styles";
 import type { N } from "./tslUtils";
-import { PIER_POSTS, streamEdgeNode } from "./valleyNodes";
+import { streamEdgeNode } from "./valleyNodes";
+import { PIER_POSTS } from "./valleyWays";
 import { WEATHER } from "./weather";
 
 /** Metres per second the water runs (towards -x). */

@@ -36,11 +36,13 @@ export class Meadow {
   private whole = false;
   private readonly wind: WindField;
   private readonly noise: THREE.Texture;
+  private readonly sun: N;
   private readonly ground: MeadowGround;
 
-  constructor(wind: WindField, noise: THREE.Texture, ground: MeadowGround) {
+  constructor(wind: WindField, noise: THREE.Texture, sun: N, ground: MeadowGround) {
     this.wind = wind;
     this.noise = noise;
+    this.sun = sun;
     this.ground = ground;
     const p = plantMeadow(valleyHeight, (x, z) => ground.heightAt(x, z));
     this.count = p.count;
@@ -60,7 +62,7 @@ export class Meadow {
   setStyle(style: StylePreset) {
     this.mat?.dispose();
     // Full from a few metres off (nearer, the tufts of grass.ts take over and a card would fill the lens), gone where it would be a speck.
-    this.mat = grassCardMaterial("meadow", style, this.noise, this.wind, (d: N) => smoothstep(1.2, 4, d).mul(float(1).sub(smoothstep(190, 260, d))));
+    this.mat = grassCardMaterial("meadow", style, this.noise, this.wind, this.sun, (d: N) => smoothstep(1.2, 4, d).mul(float(1).sub(smoothstep(190, 260, d))));
     this.mesh.material = this.mat;
   }
 

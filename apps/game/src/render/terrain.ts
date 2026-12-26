@@ -9,31 +9,38 @@
 // to wet black mud with a rim of fresh earth.
 //
 // The ground material reads the valley per pixel, in brush strokes
-// (groundPaint): grass in patches, straw and heath, the road and the flank
-// paths worn into it, wet mud, gravel and pebbles along the stream, rock with
-// strata and lichen on steep slopes and crags, moss low down, trampled earth
-// by the walls. What stands on it is meadow.ts and grass.ts.
+// (groundPaint), and where things grow from the land's cover (landCover):
+// grass long and short with the body of its tussocks, hay, flowers, heath, a
+// wood's dark floor, the hill's fields; the road and the paths, the carts'
+// and the sheep's own ways worn into it; wet mud, gravel and pebbles along
+// the stream, rock with strata and lichen on steep slopes and crags, trampled
+// earth by the walls; and in winter the snow. What stands on it is meadow.ts
+// and grass.ts.
 
 import * as THREE from "three/webgpu";
 import {
   Fn,
+  If,
   abs,
   attribute,
   cameraPosition,
   clamp,
   color,
+  cos,
   dot,
   float,
+  fwidth,
   max,
   min,
   mix,
-  normalWorld,
+  normalWorldGeometry,
   normalize,
   positionWorld,
   pow,
   sin,
   smoothstep,
   texture,
+  transformNormalToView,
   varying,
   vec2,
   vec3,
@@ -43,12 +50,13 @@ import { Rng } from "@keepfall/core";
 import { TERRAIN_GRID, type TerrainPatch } from "@keepfall/sim";
 import { GORE } from "./blood";
 import { applyCloudShadow } from "./clouds";
-import { bladeEdge, groundNoise, meadowColor, turfAt } from "./groundPaint";
+import { bladeEdge, coverNodes, groundNoise, meadowColor, petalColor, swardAt, turfAt } from "./groundPaint";
 import type { Sky } from "./sky";
 import { buildStreamGeometry, makeStreamMaterial } from "./stream";
 import type { StylePreset } from "./styles";
 import { N, aaLine, bumpNormal } from "./tslUtils";
 import { routeDistanceNodes, streamEdgeNode, wallDistanceNode } from "./valleyNodes";
+import { WEATHER } from "./weather";
 import { applyWindSheen } from "./windSheen";
 import type { WindField } from "./windField";
 
@@ -391,20 +399,27 @@ export function makeTerrainMaterial({ style, noise, sky, wind }: TerrainCtx): TH
   const x: N = wp.x;
   const z: N = wp.z;
   const y: N = wp.y;
+  const xz: N = vec2(x, z);
+  // The land's own face: what it is made of goes by this, and never by the turf's small relief on it.
+  const up: N = normalWorldGeometry;
   // Signed crater depth: positive below the original ground, negative on raised rims.
   const crater: N = varying(attribute("aCrater", "float"), "vCrater");
-  const dist: N = wp.sub(cameraPosition).length();
+  const toEye: N = cameraPosition.sub(wp);
+  const dist: N = toEye.length();
   const close: N = float(1).sub(smoothstep(6.0, 50.0, dist));
 
-  // Shared lookups: the broad noise, and the strokes the ground is painted in.
+  // Shared lookups: the broad noise, what covers the land here, the strokes it is painted in and the body of its turf.
   const gn = groundNoise(noise, x, z);
   const { big, mid, fine } = gn;
-  const turf = turfAt(vec2(x, z), dist);
+  const cover = coverNodes(xz);
+  const turf = turfAt(xz, dist);
+  const sward = swardAt(xz, dist);
   const blade: N = turf.blade;
   /** Earth of a colour, with its crumbs, stones and cracks. */
   const soil = (c: N): N => c.mul(turf.earth.mul(1.3).add(0.27));
-  const steep: N = clamp(float(1).sub(normalWorld.y), 0.0, 1.0);
+  const steep: N = clamp(float(1).sub(up.y), 0.0, 1.0);
   const { edge: streamEdge } = streamEdgeNode(x, z);
+  const aboveWater: N = y.sub(STREAM.level);
   const routes = routeDistanceNodes(x, z);
   const dWall: N = wallDistanceNode(x, z);
   // Rock faces are read along the face and up it, not from above: from above every mark would run down it in a streak.
@@ -419,28 +434,74 @@ export function makeTerrainMaterial({ style, noise, sky, wind }: TerrainCtx): TH
   const strata: N = smoothstep(0.25, 0.75, sin(strataY.mul(1.7)).mul(0.5).add(0.5).mul(0.6).add(crag.r.mul(0.4)));
   const cracks: N = float(1).sub(smoothstep(0.0, 0.08, texture(noise, vec2(x.add(z.mul(0.3)), y.mul(1.7)).div(4.0)).b));
 
+  // Where the grass is worn away, each by its own feet and wheels. The edge of each is a row of blades standing over the earth.
+  const edgeNoise: N = mid.g.sub(0.5).mul(1.4).add(fine.r.sub(0.5).mul(0.9));
+  const band: N = float(1).sub(smoothstep(0.5, 6.5, dWall.add(mid.r.sub(0.5).mul(5.0)))).mul(smoothstep(-1.6, -0.2, dWall));
+  const court: N = float(1).sub(smoothstep(-2.6, -1.2, dWall));
+  const wornOut: N = band.mul(0.85).mul(smoothstep(0.25, 0.6, big.g.add(fine.r.mul(0.3))).mul(0.6).add(0.45));
+  const wornIn: N = court.mul(float(0.95).sub(smoothstep(0.55, 0.75, mid.g.add(fine.r.mul(0.4))).mul(0.55)));
+  const worn: N = bladeEdge(max(wornOut, wornIn), blade);
+  const crown: N = float(1).sub(smoothstep(0.12, 0.55, routes.road)).mul(smoothstep(0.38, 0.6, mid.b.mul(0.5).add(fine.g.mul(0.5))));
+  const road: N = bladeEdge(float(1).sub(smoothstep(1.9, 3.4, routes.road.add(edgeNoise))).sub(crown.mul(0.55)), blade);
+  const pathD: N = min(routes.left, routes.right);
+  const pathMid: N = float(1).sub(smoothstep(0.1, 0.5, pathD));
+  const path: N = bladeEdge(float(1).sub(smoothstep(1.05, 2.4, pathD.add(edgeNoise.mul(0.8)))).mul(0.95).sub(pathMid.mul(0.45)), blade);
+  // The carts' and the sheep's own ways over the meadow and up the hills.
+  const way: N = bladeEdge(float(1).sub(smoothstep(0.12, 0.95, cover.way.add(edgeNoise.mul(0.22)))).mul(0.92), blade, 0.2);
+  // Mud lies where the ground is low between the castles, and between the tussocks before it covers them.
+  const field: N = float(1).sub(smoothstep(30.0, 60.0, abs(x))).mul(smoothstep(-160.0, -125.0, z)).mul(float(1).sub(smoothstep(-25.0, 10.0, z)));
+  const mudA: N = smoothstep(0.54, 0.68, big.g.mul(0.5).add(mid.r.mul(0.4)).add(float(0.5).sub(cover.open).mul(0.5)).add(float(0.4).sub(sward.high).mul(0.22))).mul(field);
+  const earth: N = max(max(worn, road), max(path, way));
+  /** How much of the ground here is standing grass. */
+  const grassy: N = float(1).sub(max(rockMask, earth)).mul(float(1).sub(mudA.mul(0.7))).mul(float(1).sub(smoothstep(0.02, 0.12, crater.abs())));
+  // Rows on the hill's fields: the plough's furrows, and hay lying as it was raked.
+  const plough: N = smoothstep(0.7, 0.8, cover.crop), mown: N = smoothstep(0.32, 0.42, cover.crop).mul(float(1).sub(plough));
+  const across: N = x.mul(0.92).add(z.mul(0.39)).add(mid.r.sub(0.5).mul(1.6));
+  const rows: N = sin(across.mul(mix(1.5, 3.1, plough))).mul(float(1).sub(smoothstep(0.35, 1.2, fwidth(across).mul(mix(1.5, 3.1, plough)))));
+
   const colorFn = Fn(() => {
     // Grass, stroke by stroke: darker in the gaps between the tufts, lighter at the tips.
-    const grown = meadowColor(style, gn, y, turf.dry);
-    const c: N = vec3(grown.color).toVar();
+    const c: N = vec3(meadowColor(style, gn, cover, y, turf.dry)).toVar();
     const strokes: N = mix(float(1.5), float(1.05), smoothstep(20.0, 140.0, dist));
     c.mulAssign(turf.light.sub(0.5).mul(strokes).add(1.02));
+    // Tussock by tussock: dark down between them, pale on their tops, no two of a tone. Cropped turf shows less of it than hay.
+    const stand: N = mix(float(0.62), float(1.0), cover.hay);
+    c.mulAssign(mix(float(1), mix(float(0.6), float(1.24), smoothstep(0.16, 0.66, sward.high)).mul(sward.tone.sub(0.5).mul(0.42).add(1)), stand));
+    // Drifts of flowers: dabs of their colour among the tufts, one wash of it from afar.
+    {
+      const dabs: N = mix(smoothstep(0.62, 0.74, fine.a), smoothstep(0.5, 0.68, mid.a).mul(0.8), smoothstep(24.0, 60.0, dist));
+      const spread: N = cover.flowers.mul(mix(dabs, float(0.34), smoothstep(110.0, 260.0, dist))).mul(smoothstep(7.0, 26.0, dist)).mul(float(1).sub(WEATHER.snow));
+      c.assign(mix(c, petalColor(style, cover.flower).mul(turf.light.mul(0.5).add(0.62)), spread.mul(0.66)));
+    }
+    // A wood's floor: needles, moss and its own shade.
+    {
+      const floor: N = mix(color(G.grassDark).mul(0.5), color(0x4d3a29).mul(0.62), smoothstep(0.35, 0.75, turf.dry.mul(0.6).add(mid.g.mul(0.5)))).mul(turf.light.mul(0.9).add(0.5));
+      c.assign(mix(c, floor.mul(WEATHER.leaf), bladeEdge(cover.wood, blade, 0.2).mul(0.94)));
+    }
+    // The hill's fields.
+    c.assign(mix(c, color(G.straw).mul(1.22).mul(WEATHER.grass).mul(rows.mul(0.13).add(turf.light.mul(0.4)).add(0.82)), mown));
+    c.assign(mix(c, color(G.dirt).mul(0.82).mul(rows.mul(0.26).add(turf.earth.mul(0.7)).add(0.6)), plough));
+    // Molehills, and the bare spots where beasts have stood.
+    {
+      const hill: N = smoothstep(0.66, 0.78, mid.b).mul(smoothstep(0.25, 0.6, cover.bare));
+      c.assign(mix(c, soil(color(G.dirt)).mul(0.86), bladeEdge(hill, blade, 0.16)));
+    }
     // Steep ground below the rock line: patches of bare soil and grey scree among the grass.
     {
-      const bare: N = smoothstep(0.1, 0.3, steep).mul(smoothstep(0.35, 0.6, mid.g.mul(0.6).add(fine.r.mul(0.4))));
+      const bare: N = smoothstep(0.1, 0.3, steep).mul(smoothstep(0.4, 0.66, mid.g.mul(0.6).add(fine.r.mul(0.4)))).mul(float(1).sub(cover.wood)).mul(float(1).sub(max(plough, mown)));
       const scree: N = soil(mix(mix(color(G.dirt), color(style.rock), 0.4), color(style.rock), smoothstep(0.4, 0.7, crag.b)));
-      c.assign(mix(c, scree, bladeEdge(bare.mul(0.85), blade)));
+      c.assign(mix(c, scree, bladeEdge(bare.mul(0.8), blade)));
     }
     // Rock on crags and steep slopes: weathered strata, cracks, lichen on the tops, moss low down, and grass in the ledges.
     {
       const rc: N = mix(color(style.rock).mul(0.66), color(G.rockLight).mul(0.86), strata.mul(0.6).add(crag.r.mul(0.3))).toVar();
       rc.mulAssign(cragFine.g.mul(0.5).add(crag.g.mul(0.25)).add(0.62));
       rc.assign(mix(rc, rc.mul(0.42), cracks.mul(0.7)));
-      const lichen: N = smoothstep(0.6, 0.8, cragFine.r.mul(0.6).add(mid.g.mul(0.4))).mul(smoothstep(0.3, 0.8, normalWorld.y));
+      const lichen: N = smoothstep(0.6, 0.8, cragFine.r.mul(0.6).add(mid.g.mul(0.4))).mul(smoothstep(0.3, 0.8, up.y));
       rc.assign(mix(rc, color(G.lichen).mul(0.85), lichen.mul(0.45)));
       const moss: N = smoothstep(6.0, 0.0, y).mul(smoothstep(0.45, 0.7, mid.g.add(crag.r.mul(0.3))));
       rc.assign(mix(rc, color(G.moss), moss.mul(0.6)));
-      const ledges: N = smoothstep(0.55, 0.75, crag.b.mul(0.5).add(mid.g.mul(0.5))).mul(smoothstep(0.55, 0.8, normalWorld.y));
+      const ledges: N = smoothstep(0.55, 0.75, crag.b.mul(0.5).add(mid.g.mul(0.5))).mul(smoothstep(0.55, 0.8, up.y));
       rc.assign(mix(rc, color(G.grassDark).mul(1.1), ledges.mul(0.7)));
       c.assign(mix(c, rc, rockMask));
     }
@@ -448,38 +509,25 @@ export function makeTerrainMaterial({ style, noise, sky, wind }: TerrainCtx): TH
     // Trampled, darker grass around both castles; then the worn earth just outside the walls and in the courtyards.
     const trampled = float(1).sub(smoothstep(4.0, 30.0, dWall.add(mid.g.sub(0.5).mul(12.0))));
     c.assign(mix(c, c.mul(vec3(0.82, 0.76, 0.68)), trampled.mul(0.7)));
-    const band = float(1).sub(smoothstep(0.5, 6.5, dWall.add(mid.r.sub(0.5).mul(5.0)))).mul(smoothstep(-1.6, -0.2, dWall));
-    const court = float(1).sub(smoothstep(-2.6, -1.2, dWall));
-    const wornOut = band.mul(0.85).mul(smoothstep(0.25, 0.6, big.g.add(fine.r.mul(0.3))).mul(0.6).add(0.45));
-    const yardGrass = smoothstep(0.55, 0.75, mid.g.add(fine.r.mul(0.4)));
-    const wornIn = court.mul(float(0.95).sub(yardGrass.mul(0.55)));
-    const worn: N = bladeEdge(max(wornOut, wornIn), blade).toVar();
     c.assign(mix(c, soil(color(G.dirt)), worn));
 
     // The centre road: packed earth with wheel ruts and a grassy crown.
-    const edgeNoise: N = mid.g.sub(0.5).mul(1.4).add(fine.r.sub(0.5).mul(0.9));
-    const crown: N = float(1).sub(smoothstep(0.12, 0.55, routes.road)).mul(smoothstep(0.38, 0.6, mid.b.mul(0.5).add(fine.g.mul(0.5))));
-    const road: N = bladeEdge(float(1).sub(smoothstep(1.9, 3.4, routes.road.add(edgeNoise))).sub(crown.mul(0.55)), blade).toVar();
     const ruts: N = aaLine(abs(routes.road.sub(0.95).add(fine.r.sub(0.5).mul(0.16))), 0.27).mul(road);
     c.assign(mix(c, soil(color(G.road)), road));
     c.mulAssign(float(1).sub(ruts.mul(0.3)));
     // The flank paths: narrower tracks of worn earth with two faint ruts and grass between.
-    const pathD: N = min(routes.left, routes.right);
-    const pathMid: N = float(1).sub(smoothstep(0.1, 0.5, pathD));
-    const path: N = bladeEdge(float(1).sub(smoothstep(1.05, 2.4, pathD.add(edgeNoise.mul(0.8)))).mul(0.95).sub(pathMid.mul(0.45)), blade).toVar();
     const pathRuts: N = aaLine(abs(pathD.sub(0.7)), 0.22).mul(path);
     c.assign(mix(c, soil(color(G.dirt)), path));
     c.mulAssign(float(1).sub(pathRuts.mul(0.26)));
+    c.assign(mix(c, soil(mix(color(G.dirt), color(G.road), 0.5)).mul(1.12), way));
 
-    // A churned, muddy battlefield between the castles: mud in patches and along the routes.
-    const field: N = float(1).sub(smoothstep(30.0, 60.0, abs(x))).mul(smoothstep(-160.0, -125.0, z)).mul(float(1).sub(smoothstep(-25.0, 10.0, z)));
-    const mudA: N = smoothstep(0.5, 0.64, big.g.mul(0.65).add(mid.r.mul(0.35))).mul(field).toVar();
+    // A churned, muddy battlefield between the castles: mud in the low places and along the routes.
     {
       const mud = bladeEdge(mudA.mul(0.72).add(road.mul(0.42)).add(path.mul(0.3)).add(band.mul(0.5)), blade, 0.16);
       c.assign(mix(c, soil(color(G.mud)), mud.mul(0.85)));
       // Puddles in the mud reflect the sky.
       const puddle = smoothstep(0.6, 0.625, mid.g.mul(0.7).add(fine.r.mul(0.3)).sub(turf.earth.sub(0.5).mul(0.03))).mul(smoothstep(0.6, 0.85, mud));
-      const v: N = normalize(wp.sub(cameraPosition));
+      const v: N = toEye.div(dist).negate();
       const open: N = sky.skyColor(normalize(vec3(v.x, abs(v.y), v.z)), false);
       // Muddy water: the sky in it is dulled.
       const refl: N = mix(vec3(dot(open, vec3(0.3, 0.6, 0.1))), open, 0.45).mul(vec3(0.74, 0.7, 0.64));
@@ -487,9 +535,8 @@ export function makeTerrainMaterial({ style, noise, sky, wind }: TerrainCtx): TH
       c.assign(mix(c, mix(color(G.mud).mul(0.45), refl, fres), puddle.mul(0.9)));
     }
 
-    // The stream: gravel shoals and pebbles at the water line, wet dark mud up the banks.
+    // The stream: gravel shoals and pebbles at the water line, wet dark mud up the banks, and a dark wet lip where the water has just been.
     {
-      const aboveWater: N = y.sub(STREAM.level);
       const bankZone: N = float(1).sub(smoothstep(2.0, 6.0, streamEdge));
       const wet: N = float(1).sub(smoothstep(0.08, 0.9, aboveWater.add(fine.g.sub(0.5).mul(0.3)))).mul(bankZone);
       // Pebbles and stones: worley cells at two sizes (about 0.2 and 0.45 m), dark between them,
@@ -503,11 +550,16 @@ export function makeTerrainMaterial({ style, noise, sky, wind }: TerrainCtx): TH
       // Shoals in patches along the water's edge (on some stretches only), from just under the water to a little above it.
       const shoal: N = smoothstep(0.55, 0.7, mid.r.mul(0.6).add(fine.g.mul(0.25)).add(big.b.mul(0.35)));
       const gravelZone: N = smoothstep(-0.45, -0.1, aboveWater).mul(float(1).sub(smoothstep(0.08, 0.38, aboveWater.sub(shoal.mul(0.15))))).mul(shoal.mul(0.85).add(0.1)).mul(bankZone);
+      // The bank above the mud is cut: bare earth in ledges, held by roots.
+      const cut: N = smoothstep(0.1, 0.2, steep).mul(smoothstep(0.25, 0.5, aboveWater)).mul(bankZone).mul(smoothstep(0.42, 0.56, mid.g.mul(0.5).add(fine.g.mul(0.5))));
+      const roots: N = smoothstep(0.52, 0.6, texture(noise, vec2(x.mul(0.21).add(z.mul(0.09)), y.mul(0.55).add(x.mul(0.05)))).g);
+      c.assign(mix(c, soil(color(G.dirt)).mul(sin(y.mul(17).add(fine.r.mul(7))).mul(0.12).add(0.8)).mul(mix(float(1), float(0.55), roots)), bladeEdge(cut.mul(0.9), blade, 0.2)));
       c.assign(mix(c, soil(color(G.wetMud)).mul(1.1), bladeEdge(wet.mul(0.95), blade, 0.18)));
       c.assign(mix(c, gravel, gravelZone.mul(0.9)));
+      c.mulAssign(float(1).sub(float(1).sub(smoothstep(0.03, 0.17, aboveWater.add(fine.g.sub(0.5).mul(0.08)))).mul(bankZone).mul(0.45)));
       // Rank grass along the banks, a little greener and darker above the mud.
       const rank: N = smoothstep(0.6, 1.4, aboveWater).mul(float(1).sub(smoothstep(1.4, 4.5, streamEdge))).mul(float(1).sub(rockMask));
-      c.assign(mix(c, color(G.grassDark).mul(1.15), rank.mul(0.5)));
+      c.assign(mix(c, color(G.grassDark).mul(1.15).mul(WEATHER.grass), rank.mul(0.5)));
     }
 
     // Craters: thrown-up fresh earth around the rim and on the slopes, wet black mud in the hollow.
@@ -516,10 +568,10 @@ export function makeTerrainMaterial({ style, noise, sky, wind }: TerrainCtx): TH
     const wetC = smoothstep(0.25, 0.9, crater);
     c.assign(mix(c, soil(color(0x1c1814)), wetC.mul(0.9)));
     // L2/L3 ground marks: scorch, a pale dust wash and trodden paths (per vertex, ragged per pixel by the noise).
+    const mk: N = varying(attribute("aMarks", "vec4"), "vMarks");
+    const trod: N = bladeEdge(smoothstep(0.0, 0.8, mk.z), blade).toVar();
     {
-      const mk: N = varying(attribute("aMarks", "vec4"), "vMarks");
       const grain: N = fine.g.mul(0.3).add(turf.earth.mul(0.7));
-      const trod: N = bladeEdge(smoothstep(0.0, 0.8, mk.z), blade);
       c.assign(mix(c, soil(color(G.mud)).mul(1.05), trod.mul(0.85)));
       const wash: N = smoothstep(0.03, 0.5, mk.y.add(grain.sub(0.5).mul(0.2)));
       c.assign(mix(c, color(0xb5ac99).mul(grain.mul(0.2).add(0.9)), wash.mul(0.6)));
@@ -531,31 +583,51 @@ export function makeTerrainMaterial({ style, noise, sky, wind }: TerrainCtx): TH
       const soaked: N = bladeEdge(smoothstep(0.02, 0.9, mk.w), blade, 0.16).mul(smoothstep(0.03, 0.12, mk.w)).mul(GORE);
       c.assign(mix(c, mix(c.mul(vec3(0.42, 0.16, 0.13)), mix(color(0x2a0503), color(0x560d09), grain), 0.62), soaked.mul(0.88)));
     }
-    // L3 wind and clouds: the game's wind bends the grass (a pale sheen in streaks) and a gust's front crosses the land.
-    if (wind) {
-      // Grass areas only: not rock, worn earth, roads, paths, craters, the churned mud of the battlefield, or the stream's banks.
-      const earth: N = max(max(worn, road), max(path, fresh));
-      const bank: N = float(1).sub(smoothstep(1.5, 5.0, streamEdge)).mul(float(1).sub(smoothstep(0.3, 1.4, y.sub(STREAM.level))));
-      const grass: N = float(1).sub(max(max(rockMask, earth), max(mudA, bank)));
-      c.assign(applyWindSheen(c, noise, wind, vec2(x, z), dist, grass));
+    // L3 wind and clouds: the game's wind runs over the tall grass in pale waves (cropped turf hardly shows it), and a gust's front crosses the land.
+    const bank: N = float(1).sub(smoothstep(1.5, 5.0, streamEdge)).mul(float(1).sub(smoothstep(0.3, 1.4, aboveWater)));
+    if (wind) c.assign(applyWindSheen(c, noise, wind, xz, dist, grassy.mul(float(1).sub(bank)).mul(float(1).sub(cover.wood)).mul(cover.hay.mul(0.75).add(0.25)).mul(smoothstep(0.1, 0.55, sward.high).mul(0.7).add(0.3))));
+    // The nap of the grass: seen along the ground its tips shine, and against a low sun they are lit through.
+    {
+      const v: N = toEye.div(dist);
+      const along: N = pow(float(1).sub(max(dot(up, v), 0)), 3.0);
+      const against: N = pow(max(dot(v.negate(), sky.sunDir), 0), 3.0);
+      const nap: N = grassy.mul(float(1).sub(cover.wood)).mul(smoothstep(0.2, 0.75, sward.high)).mul(float(1).sub(WEATHER.snow)).mul(float(1).sub(WEATHER.wet.mul(0.4)));
+      c.mulAssign(mix(vec3(1), vec3(1.22, 1.16, 0.98), along.mul(nap)));
+      c.mulAssign(mix(vec3(1), vec3(2.3, 1.95, 1.05), against.mul(nap)));
     }
+    // Snow: deep and blue in the hollows and in the lee of the tussocks, thin on their tops where straw comes through, worn to slush where feet and wheels go.
+    If(WEATHER.snow.greaterThan(0.001), () => {
+      const lie: N = smoothstep(0.42, 0.7, up.y.add(fine.g.sub(0.5).mul(0.4)).add(mid.r.sub(0.5).mul(0.3)));
+      const thin: N = smoothstep(0.58, 0.86, sward.high.mul(0.72).add(cover.open.mul(0.4)).add(cover.hay.mul(0.16))).mul(0.66);
+      const feet: N = max(max(road.mul(0.62), path.mul(0.5)), max(trod.mul(0.85), max(way.mul(0.4), max(worn.mul(0.42), ruts))));
+      const slush: N = bladeEdge(feet, turf.earth, 0.3).mul(0.7);
+      const edge: N = float(1).sub(smoothstep(0.04, 0.4, aboveWater.add(fine.g.sub(0.5).mul(0.24)))).mul(bank);
+      const deep: N = smoothstep(0.25, 0.75, cover.open.mul(0.7).add(sward.high.mul(0.5)));
+      const snow: N = mix(vec3(0.6, 0.72, 0.95), vec3(0.93, 0.945, 0.97), deep).mul(turf.light.mul(0.1).add(0.95)).toVar();
+      // Under the trees it lies grey, with needles on it.
+      snow.assign(mix(snow, vec3(0.46, 0.52, 0.6), cover.wood.mul(0.6)));
+      c.assign(mix(c, snow, lie.mul(float(1).sub(max(thin.mul(float(1).sub(cover.wood)), max(slush, edge)))).mul(float(1).sub(smoothstep(0.1, 0.4, crater.abs()).mul(0.8))).mul(WEATHER.snow)));
+    });
     return c;
   });
   mat.colorNode = colorFn();
   // L3 wind and clouds: the clouds' shade drifts over the ground.
-  applyCloudShadow(mat);
+  applyCloudShadow(mat, { snow: false });
   // Wet mud and the banks are shinier, rock and straw rougher, crater bottoms the shiniest.
   {
-    const { edge } = streamEdgeNode(x, z);
-    const bankWet: N = float(1).sub(smoothstep(0.1, 1.0, y.sub(STREAM.level))).mul(float(1).sub(smoothstep(2.0, 6.0, edge)));
+    const bankWet: N = float(1).sub(smoothstep(0.05, 0.8, aboveWater)).mul(float(1).sub(smoothstep(2.0, 6.0, streamEdge)));
     const wetC: N = smoothstep(0.25, 0.9, crater);
-    const base: N = mix(float(G.roughness), float(0.55), smoothstep(0.5, 0.65, big.g).mul(0.5));
-    mat.roughnessNode = mix(mix(base, float(0.42), bankWet.mul(0.8)), float(0.38), wetC);
+    const base: N = mix(float(G.roughness), float(0.6), smoothstep(0.5, 0.65, big.g).mul(0.4).mul(mudA));
+    mat.roughnessNode = mix(mix(base, float(0.36), bankWet.mul(0.85)), float(0.38), wetC);
   }
-  // Relief: strata and cracks in the rock, a fine grain in the ground close up.
+  // Relief. The turf leans the way its tussocks do, more in hay than where it is cropped, hardly at all where it is worn or
+  // under snow; the fields have their rows. On top of that the strata and cracks of the rock, and a fine grain close up.
   {
+    const body: N = grassy.mul(mix(float(0.27), float(0.52), cover.hay)).mul(float(1).sub(WEATHER.snow.mul(0.45))).add(earth.mul(0.1));
+    const lean: N = sward.slope.mul(body).add(vec2(0.92, 0.39).mul(cos(across.mul(mix(1.5, 3.1, plough))).mul(plough.mul(0.5).add(mown.mul(0.2))).mul(float(1).sub(smoothstep(60.0, 260.0, dist).mul(0.6)))));
+    const turned: N = transformNormalToView(normalize(up.sub(vec3(lean.x, 0, lean.y)))) as N;
     const h: N = rockMask.mul(strata.mul(0.6).sub(cracks.mul(0.8)).add(cragFine.g.mul(0.35))).add(blade.mul(0.32).add(turf.earth.mul(0.2)).mul(close));
-    mat.normalNode = bumpNormal(h, float(0.35).mul(float(1).sub(smoothstep(30.0, 120.0, dist))));
+    mat.normalNode = bumpNormal(h, float(0.35).mul(float(1).sub(smoothstep(30.0, 120.0, dist))), turned);
   }
   return mat;
 }

@@ -1,11 +1,11 @@
 // The valley's routes and stream for the renderer: shader (TSL) versions of
 // content's map functions, so a material can tell per pixel how far it is
-// from the road, a flank path or the stream, and CPU distances for placing
-// scatter. Render only: these follow @keepfall/content's map.ts formulas but
-// never feed the physics.
+// from the road, a flank path or the stream (the same in plain numbers:
+// valleyWays.ts). Render only: these follow @keepfall/content's map.ts
+// formulas but never feed the physics.
 
 import { abs, clamp, cos, float, max, min, select, sin, smoothstep, sqrt } from "three/tsl";
-import { BRIDGES, MID_Z, ROUTE_HALF, STREAM, STREAM_BEND, flankX, roadX, streamOffset, streamSlope, streamWidth } from "@keepfall/content";
+import { MID_Z, STREAM_BEND } from "@keepfall/content";
 import type { N } from "./tslUtils";
 
 const SK = (2 * Math.PI) / 144;
@@ -74,54 +74,3 @@ export function wallDistanceNode(x: N, z: N): N {
   const d1: N = max(ax.sub(15), abs(z.add(150)).sub(15));
   return min(d0, d1);
 }
-
-// --- CPU helpers for placing scatter ---------------------------------------------
-
-/** Distance (m) from the water's edge: negative in the water. */
-export function streamEdge(x: number, z: number): number {
-  const s = streamSlope(x);
-  return Math.abs(z - MID_Z - streamOffset(x)) / Math.sqrt(1 + s * s) - streamWidth(x) / 2;
-}
-
-/** Distance (m) from the nearest route's edge (negative on it); Infinity beyond the routes. */
-export function routeEdge(x: number, z: number): number {
-  const u = z - MID_Z;
-  if (Math.abs(u) > 61) return Infinity;
-  const e = 0.05;
-  const slope = (fn: (u: number) => number) => (fn(u + e) - fn(u - e)) / (2 * e);
-  const rs = slope(roadX), fs = slope(flankX);
-  const road = Math.abs(x - roadX(u)) / Math.sqrt(1 + rs * rs) - ROUTE_HALF.centre;
-  const k = Math.sqrt(1 + fs * fs);
-  const left = Math.abs(x - flankX(u)) / k - ROUTE_HALF.left;
-  const right = Math.abs(x + flankX(u)) / k - ROUTE_HALF.right;
-  return Math.min(road, left, right);
-}
-
-/** Distance (m) from the nearest bridge's footprint. */
-export function bridgeDistance(x: number, z: number): number {
-  let best = Infinity;
-  for (const b of BRIDGES) {
-    const dx = Math.max(0, Math.abs(x - b.x) - b.width / 2 - 0.4);
-    const dz = Math.max(0, Math.abs(z - b.z) - b.length / 2 - 0.5);
-    best = Math.min(best, Math.hypot(dx, dz));
-  }
-  return best;
-}
-
-/** Distance (m) from the nearest castle centre's square (Chebyshev). */
-export function castleDistance(x: number, z: number): number {
-  return Math.min(Math.max(Math.abs(x), Math.abs(z)), Math.max(Math.abs(x), Math.abs(z + 150)));
-}
-
-/** Between the castle fronts, where shots fly: keep tall things out. */
-export function inFiringLane(x: number, z: number): boolean {
-  return Math.abs(x) < 30 && z > -170 && z < 20;
-}
-
-/** Pier posts in the stream: x, z of each (two per bridge). */
-export const PIER_POSTS: Array<[number, number]> = BRIDGES.flatMap((b) => [
-  [b.x - (b.width / 2 - 0.35), b.z] as [number, number],
-  [b.x + (b.width / 2 - 0.35), b.z] as [number, number],
-]);
-
-export const WATER_LEVEL = STREAM.level;

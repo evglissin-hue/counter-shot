@@ -3,7 +3,8 @@
 // flocks.ts; this file draws them. The flap is in the vertex shader; the CPU
 // writes each bird's place and heading once a frame (a few dozen birds). They
 // thin out near the aim line and the crosshair (ClearView) and shrink away
-// close to the camera, so one never crosses the sight.
+// close to the camera, so one never crosses the sight. On the ground they
+// stand with folded wings and peck.
 
 import * as THREE from "three/webgpu";
 import { attribute, cameraPosition, float, length, positionGeometry, select, sin, smoothstep, vec3 } from "three/tsl";
@@ -56,15 +57,20 @@ export class Birds {
     // Flap: the tips beat up and down, the wing tilting with them.
     const beat: N = sin((time as N).mul(D.w).add(D.z));
     const y: N = w.mul(beat.mul(0.34).add(0.04)).mul(lp.x.abs().mul(2));
+    // On the ground: wings folded up along its sides, and every few seconds a peck.
+    const sits: N = D.w.lessThan(0.5);
+    const peck: N = smoothstep(0.55, 0.95, sin((time as N).mul(1.7).add(D.z.mul(3))).mul(sin((time as N).mul(5.3).add(D.z))));
+    const back: N = float(0.24).sub(w.mul(0.17)).sub(lp.z.mul(peck.mul(0.9).sub(0.25)));
     // Keep away from the lens and thin out near the aim line and the crosshair.
     const dist: N = length(P.xyz.sub(cameraPosition));
     let vis: N = smoothstep(18, 55, dist);
     if (clear) vis = vis.mul(smoothstep(0.2, 0.6, clear.fade(P.xyz)));
     const s: N = select(P.w.greaterThan(0.5), P.w.mul(vis), float(0));
     const fx: N = D.x, fz: N = D.y;
-    const wx: N = lp.x.mul(fz).add(lp.z.mul(fx));
-    const wz: N = lp.x.mul(fx.negate()).add(lp.z.mul(fz));
-    m.positionNode = vec3(P.x.add(wx.mul(s)), P.y.add(y.mul(s)), P.z.add(wz.mul(s)));
+    const lx: N = lp.x.mul(select(sits, float(0.2), float(1)));
+    const wx: N = lx.mul(fz).add(lp.z.mul(fx));
+    const wz: N = lx.mul(fx.negate()).add(lp.z.mul(fz));
+    m.positionNode = vec3(P.x.add(wx.mul(s)), P.y.add(select(sits, back, y).mul(s)), P.z.add(wz.mul(s)));
     this.mat = m;
 
     this.mesh = new THREE.Mesh(this.geo, m);
@@ -97,7 +103,7 @@ export class Birds {
     const dt = this.last < 0 ? 0 : Math.max(0, Math.min(0.25, now - this.last));
     this.last = now;
     const out = { x: 0, z: 0 };
-    let up = false;
+    let up = false, seen = false;
     const P = this.aPos.array as Float32Array, D = this.aDir.array as Float32Array;
     let i = 0;
     for (const f of this.flocks) {
@@ -117,8 +123,9 @@ export class Birds {
           D[i * 4] = b.fx;
           D[i * 4 + 1] = b.fz;
           D[i * 4 + 2] = b.phase;
-          D[i * 4 + 3] = b.rate;
+          D[i * 4 + 3] = f.state === "up" ? b.rate : 0;
         }
+        if (b.shown) seen = true;
         i++;
       }
       if (f.state === "up") up = true;
@@ -128,15 +135,12 @@ export class Birds {
       this.aDir.needsUpdate = true;
     }
     this.dirty = up;
-    this.mesh.visible = up;
+    this.mesh.visible = seen;
   }
 
   /** Back to rest (a new match). */
   reset() {
-    for (const f of this.flocks) {
-      f.state = "perched";
-      for (const b of f.birds) b.shown = false;
-    }
+    for (const f of this.flocks) f.rest();
     this.dirty = true;
   }
 

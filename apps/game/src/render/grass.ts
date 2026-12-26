@@ -37,11 +37,13 @@ export class GrassTufts {
   private dirty = false;
   private readonly wind: WindField;
   private readonly noise: THREE.Texture;
+  private readonly sun: N;
   private readonly ground: GrassGround;
 
-  constructor(wind: WindField, noise: THREE.Texture, ground: GrassGround) {
+  constructor(wind: WindField, noise: THREE.Texture, sun: N, ground: GrassGround) {
     this.wind = wind;
     this.noise = noise;
+    this.sun = sun;
     this.ground = ground;
     const n = MAX_TILES * CLUMPS_PER_TILE;
     this.cards = grassCards(new Float32Array(n * 4), new Float32Array(n * 4), new Float32Array(n * 2));
@@ -62,7 +64,7 @@ export class GrassTufts {
   setStyle(style: StylePreset) {
     this.mat?.dispose();
     // Full size within the ring, shrinking to nothing at its edge (and at the lens).
-    this.mat = grassCardMaterial("grass-tufts", style, this.noise, this.wind, (d: N) => smoothstep(0.5, 2.0, d).mul(float(1).sub(smoothstep(RANGE - 12, RANGE, d))));
+    this.mat = grassCardMaterial("grass-tufts", style, this.noise, this.wind, this.sun, (d: N) => smoothstep(0.5, 2.0, d).mul(float(1).sub(smoothstep(RANGE - 12, RANGE, d))));
     this.mesh.material = this.mat;
   }
 

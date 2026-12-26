@@ -17,6 +17,7 @@
 //   the trunk showing low down;
 // - the oak: a stout trunk that forks into limbs, a heavy clump of leaves at
 //   the end of each with sky between them;
+// - the pine: a tall bare red stem, a few flat clouds of needles at its top;
 // - the birch: a thin pale stem, a light, narrow crown that moves in any wind;
 // - the dead tree: a bent trunk and bare forked limbs with twigs.
 // Every builder takes a seed, so each variant is the same on every device.
@@ -25,7 +26,7 @@
 
 import { MID_Z } from "@keepfall/content";
 import { Rng } from "@keepfall/core";
-import { cellUv, type CellName } from "./leafAtlas";
+import { bareUv, cellUv, type CellName } from "./leafAtlas";
 
 export type V3 = [number, number, number];
 
@@ -55,8 +56,8 @@ export function triangleCount(s: Soup): number {
 // --- the near and far split ------------------------------------------------------
 
 /** The box round the battlefield inside which trees are full models (half width in x, half length in z from the field's middle). */
-export const TREE_NEAR_X = 112;
-export const TREE_NEAR_Z = 172;
+export const TREE_NEAR_X = 98;
+export const TREE_NEAR_Z = 150;
 /** Beyond the box a model fades into its card over this many metres (a dithered crossfade, so nothing pops in the orbit). */
 export const TREE_FADE = 6;
 
@@ -224,6 +225,8 @@ export interface ConiferSpec {
   fingers: number;
   height: number;
   radius: number;
+  /** How high its lowest branches spring (m): an old one shows its trunk, a young one is green to the ground. */
+  low?: number;
 }
 
 /** The spruce: a slim trunk and tiers of drooping branches, narrowing to a feathered tip. */
@@ -231,9 +234,9 @@ export function spruce(spec: ConiferSpec): Soup {
   const rng = new Rng(spec.seed);
   const s = newSoup();
   const H = spec.height;
-  const y0 = 1.75; // the lowest tier: the trunk shows below it
-  const yTop = H - 1.15;
-  addLimb(s, [[0, 0, 0], [0.02, 2.4, 0], [0, H - 0.4, 0]], [0.27, 0.19, 0.015], 6, [0.75, 0.3, 0.2]);
+  const y0 = spec.low ?? 1.75;
+  const yTop = H - 1.15, thick = Math.min(1, H / 8.4);
+  addLimb(s, [[0, 0, 0], [0.02, H * 0.26, 0], [0, H - 0.4, 0]], [0.27 * thick, 0.19 * thick, 0.015], 6, [0.75, 0.3, 0.2]);
   // Inner twigs hang round the stem: whoever looks sees branches in front of it, not a pole.
   for (let i = 0; i < 6; i++) {
     const t = (i + 0.35) / 6;
@@ -254,7 +257,7 @@ export function spruce(spec: ConiferSpec): Soup {
       const a = yaw + (k / n) * Math.PI * 2 + (rng.next() - 0.5) * 0.5;
       const len = r * (roll < 0.14 ? 0.62 : 0.84 + rng.next() * 0.3);
       // Low branches hang and turn up a little at the end; those near the top reach for the light.
-      const hang = (0.36 - 0.62 * t) * len * (0.75 + rng.next() * 0.5);
+      const hang = Math.min(y * 0.8, (0.36 - 0.62 * t) * len * (0.75 + rng.next() * 0.5));
       const half = 0.26 * len + 0.1;
       addSpray(s, [Math.cos(a) * 0.06, y - rng.next() * 0.28, Math.sin(a) * 0.06], a, len, half, -hang * 0.62, -hang, 0.18 + t * 0.34, 0.74 + t * 0.26 + rng.next() * 0.1, rng.next() < 0.5 ? "sprayA" : "sprayB", rng.next() < 0.5);
     }
@@ -264,6 +267,42 @@ export function spruce(spec: ConiferSpec): Soup {
   const base = s.part.length;
   for (let r = 0; r < 2; r++) for (const side of [-1, 1]) vert(s, [top[0], top[1] + r * 1.25, top[2]], [0, 0.8, 0.6], cellUv("sprayA", side * 0.5 + 0.5, 0.12 + r * 0.88), side * 0.3, 0, [0, 1, 0], 1, 0.8 + r * 0.25);
   s.idx.push(base, base + 1, base + 2, base + 1, base + 3, base + 2);
+  return s;
+}
+
+export interface PineSpec {
+  seed: number;
+  height: number;
+  /** Clouds of needles, from the lowest side one to the top. */
+  clouds: number;
+}
+
+/** The pine: a tall bare stem, dark below and red above, a few broken stubs on it, and flat clouds of needles near the top, sky between them. */
+export function pine(spec: PineSpec): Soup {
+  const rng = new Rng(spec.seed);
+  const s = newSoup();
+  const H = spec.height;
+  const b1 = (rng.next() - 0.5) * 0.9, b2 = (rng.next() - 0.5) * 0.7;
+  const at = (t: number): V3 => [b1 * Math.sin(t * 2.6) * t, H * t, b2 * Math.sin(t * 2.1) * t];
+  addLimb(s, [at(0), at(0.26), at(0.55), at(0.8), at(0.95)], [0.3, 0.23, 0.17, 0.11, 0.03], 6, [0.5, 0.75, 1.15, 1.2, 1.1]);
+  // Stubs where lower branches broke off.
+  for (let i = 0; i < 3; i++) {
+    const t = 0.3 + i * 0.1 + rng.next() * 0.05, a = rng.next() * 6.283, p = at(t), l = 0.5 + rng.next() * 0.6;
+    addTube(s, p, [p[0] + Math.cos(a) * l, p[1] + 0.12, p[2] + Math.sin(a) * l], 0.05, 0.012, 3, 0.7, 0.7);
+  }
+  const crown = at(0.7);
+  for (let i = 0; i < spec.clouds; i++) {
+    const t = i / (spec.clouds - 1), a = i * 2.399963 + rng.next() * 0.7;
+    const root = at(0.58 + 0.36 * t), out = (2.1 - 1.9 * t) * (0.7 + rng.next() * 0.5), r = 1.5 - 0.5 * t + rng.next() * 0.3;
+    const c: V3 = [root[0] + Math.cos(a) * out, root[1] + 0.3 + rng.next() * 0.5, root[2] + Math.sin(a) * out];
+    addTube(s, root, [c[0], c[1] - 0.1, c[2]], 0.075, 0.02, 4, 1.05, 0.8);
+    // A cloud is a flat bed of tufts: wide, thin, light on top and dark below, its edge ragged.
+    for (let k = 0; k < 10; k++) {
+      const q = Math.sqrt((k + 0.4) / 10), b = k * 2.399963 + i, p: V3 = [c[0] + Math.cos(b) * r * q, c[1] + (1 - q * q) * 0.34 - 0.1 + (rng.next() - 0.5) * 0.12, c[2] + Math.sin(b) * r * q];
+      const away = norm(sub(p, crown));
+      addCluster(s, p, 0.46 + rng.next() * 0.16, norm([away[0] * 0.8, 0.75, away[2] * 0.8]), 0.36 + t * 0.26 + (1 - q) * 0.3 + rng.next() * 0.1, "small", (rng.next() - 0.5) * 1.2, rng.next() < 0.5);
+    }
+  }
   return s;
 }
 
@@ -486,6 +525,21 @@ export function gorse(seed: number, clusters = 7): Soup {
   return s;
 }
 
+/** Which plants stand bare in winter, and the size of the cells their leaves wear (how many the leaf sheet has across and up). */
+export const BARE: Partial<Record<TreeKind["species"], readonly [number, number]>> = { broadleaf: [4, 2], birch: [8, 4] };
+
+/** The same plant in winter: twigs where its leaves were, and only every other cluster of them (the plant material does the same). */
+export function inWinter(s: Soup, cells: readonly [number, number]): Soup {
+  const uv = s.uv.slice(), off = s.off.slice();
+  s.part.forEach((p, i) => {
+    if (!p) return;
+    [uv[i * 2], uv[i * 2 + 1]] = bareUv([uv[i * 2], uv[i * 2 + 1]], cells);
+    const own = s.pos[i * 3] * 7.31 + s.pos[i * 3 + 1] * 3.17 + s.pos[i * 3 + 2] * 5.73;
+    if (own - Math.floor(own) < 0.45) off[i * 2] = off[i * 2 + 1] = 0;
+  });
+  return { ...s, uv, off };
+}
+
 /**
  * Where every corner stands for a viewer looking from `view` (unit, towards the viewer) with the picture's `right` and `up`:
  * the same sums as the plant material's vertex stage. x, y, z per vertex.
@@ -511,13 +565,15 @@ export function spread(s: Soup, view: V3 = [0, 0, 1], right: V3 = [1, 0, 0], up:
 export interface TreeKind {
   id: string;
   /** Picks the palette, the wind's stiffness and how its leaves turn. */
-  species: "conifer" | "broadleaf" | "birch" | "dead";
+  species: "conifer" | "pine" | "broadleaf" | "birch" | "dead";
   build: () => Soup;
 }
 
 export const TREE_KINDS: TreeKind[] = [
   { id: "spruce-a", species: "conifer", build: () => spruce({ seed: 31, whorls: 13, fingers: 9, height: 9.6, radius: 2.2 }) },
   { id: "spruce-b", species: "conifer", build: () => spruce({ seed: 47, whorls: 12, fingers: 8, height: 8.4, radius: 2.0 }) },
+  { id: "young", species: "conifer", build: () => spruce({ seed: 58, whorls: 9, fingers: 7, height: 5.4, radius: 1.45, low: 0.8 }) },
+  { id: "pine", species: "pine", build: () => pine({ seed: 22, height: 10.4, clouds: 7 }) },
   { id: "oak-a", species: "broadleaf", build: () => oak({ seed: 12, waist: 5, upper: 3, size: 1 }) },
   { id: "oak-b", species: "broadleaf", build: () => oak({ seed: 29, waist: 4, upper: 3, size: 0.92 }) },
   { id: "birch", species: "birch", build: () => birch({ seed: 63, height: 8.4, radius: 1.55, leaves: 72 }) },

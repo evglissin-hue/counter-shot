@@ -5,7 +5,7 @@
 // plant material does, so a card is the tree it stands for. It lives apart
 // from three.js so Node can test the silhouettes.
 
-import { halve, keepCover, kept, readLeaf, sheetBytes, type Sheet } from "./leafAtlas";
+import { ATLAS_H, ATLAS_W, halve, keepCover, kept, leafLevels, sheetBytes, type Sheet } from "./leafAtlas";
 import { spread, type Soup } from "./treeShapes";
 
 export interface PlantColors {
@@ -60,11 +60,7 @@ export function plantColor(P: PlantColors, part: number, shade: number, value = 
   return mix3([t[0] * w, t[1] * w, t[2] * w], leaf, part);
 }
 
-function powerOfTwo(x: number): number {
-  return Math.pow(2, Math.max(4, Math.round(Math.log2(x))));
-}
-
-/** Paint the soup seen from +z (x to the right, y up), `pxHigh` pixels tall (a power of two; the width is the nearest one). */
+/** Paint the soup seen from +z (x to the right, y up), `pxHigh` pixels tall; its width is rounded up to a whole number of 32 pixels. */
 export function rasterCard(soup: Soup, P: PlantColors, pxHigh: number): CardImage {
   const ss = 2;
   const pos = spread(soup);
@@ -73,15 +69,17 @@ export function rasterCard(soup: Soup, P: PlantColors, pxHigh: number): CardImag
     maxX = Math.max(maxX, Math.abs(pos[i]));
     maxY = Math.max(maxY, pos[i + 1]);
   }
-  const halfWidth = maxX * 1.02;
-  const tall = maxY * 1.01;
+  const tall = maxY * 1.02;
   const height = pxHigh;
-  const width = powerOfTwo((pxHigh * 2 * halfWidth) / tall);
+  const width = Math.ceil((pxHigh * 2 * maxX * 1.03) / tall / 32) * 32;
+  const halfWidth = (width * tall) / height / 2;
   const W = width * ss, Hh = height * ss;
   const kx = W / (halfWidth * 2), ky = Hh / tall;
   const depth = new Float32Array(W * Hh).fill(-1e9);
   const col = new Float32Array(W * Hh * 3);
-  const leaf = new Float32Array(4);
+  const sheet = leafLevels()[0].data;
+  // plantColor in plain numbers: this loop runs a few million times at load.
+  const dark = rgb(P.leafDark), mid = rgb(P.leaf), light = rgb(P.leafLight), bloom = rgb(P.flower ?? 0xe8c040), bark = rgb(P.trunk);
   const px = (i: number) => W / 2 + pos[i * 3] * kx;
   const py = (i: number) => Hh - pos[i * 3 + 1] * ky;
   for (let t = 0; t < soup.idx.length; t += 3) {
@@ -91,28 +89,41 @@ export function rasterCard(soup: Soup, P: PlantColors, pxHigh: number): CardImag
     if (Math.abs(den) < 1e-9) continue;
     const x0 = Math.max(0, Math.floor(Math.min(ax, bx, cx))), x1 = Math.min(W - 1, Math.ceil(Math.max(ax, bx, cx)));
     const y0 = Math.max(0, Math.floor(Math.min(ay, by, cy))), y1 = Math.min(Hh - 1, Math.ceil(Math.max(ay, by, cy)));
-    const part = soup.part[a];
+    const leafy = soup.part[a] > 0.5;
+    const d1 = (by - cy) / den, d2 = (cy - ay) / den;
+    const za = pos[a * 3 + 2], zb = pos[b * 3 + 2], zc = pos[c * 3 + 2];
+    const ua = soup.uv[a * 2], ub = soup.uv[b * 2], uc = soup.uv[c * 2], va = soup.uv[a * 2 + 1], vb = soup.uv[b * 2 + 1], vc = soup.uv[c * 2 + 1];
+    const sa = soup.shade[a], sb = soup.shade[b], sc = soup.shade[c], na = soup.nor[a * 3 + 1], nb = soup.nor[b * 3 + 1], nc = soup.nor[c * 3 + 1];
     for (let y = y0; y <= y1; y++) {
-      for (let x = x0; x <= x1; x++) {
-        const sx = x + 0.5, sy = y + 0.5;
-        const l1 = ((by - cy) * (sx - cx) + (cx - bx) * (sy - cy)) / den;
-        const l2 = ((cy - ay) * (sx - cx) + (ax - cx) * (sy - cy)) / den;
+      const sy = y + 0.5 - cy;
+      let l1 = ((by - cy) * (x0 + 0.5 - cx) + (cx - bx) * sy) / den, l2 = ((cy - ay) * (x0 + 0.5 - cx) + (ax - cx) * sy) / den;
+      for (let x = x0; x <= x1; x++, l1 += d1, l2 += d2) {
         const l3 = 1 - l1 - l2;
         if (l1 < -1e-4 || l2 < -1e-4 || l3 < -1e-4) continue;
-        const z = l1 * pos[a * 3 + 2] + l2 * pos[b * 3 + 2] + l3 * pos[c * 3 + 2];
+        const z = l1 * za + l2 * zb + l3 * zc;
         const o = y * W + x;
         if (z <= depth[o]) continue;
-        readLeaf(l1 * soup.uv[a * 2] + l2 * soup.uv[b * 2] + l3 * soup.uv[c * 2], l1 * soup.uv[a * 2 + 1] + l2 * soup.uv[b * 2 + 1] + l3 * soup.uv[c * 2 + 1], leaf);
-        if (part > 0.5 && leaf[3] <= 0.5) continue;
+        const tx = Math.min(ATLAS_W - 1, Math.max(0, ((l1 * ua + l2 * ub + l3 * uc) * ATLAS_W) | 0)), ty = Math.min(ATLAS_H - 1, Math.max(0, ((l1 * va + l2 * vb + l3 * vc) * ATLAS_H) | 0));
+        const q = (ty * ATLAS_W + tx) * 4;
+        if (leafy && sheet[q + 3] <= 127) continue;
         depth[o] = z;
-        const shade = l1 * soup.shade[a] + l2 * soup.shade[b] + l3 * soup.shade[c];
-        const ny = l1 * soup.nor[a * 3 + 1] + l2 * soup.nor[b * 3 + 1] + l3 * soup.nor[c * 3 + 1];
+        const shade = l1 * sa + l2 * sb + l3 * sc, value = sheet[q] / 255;
         // Only the sky's share of the light is painted in; the sun is the card material's.
-        const lit = 0.84 + 0.16 * ny;
-        const base = plantColor(P, part, shade, leaf[0], leaf[1], leaf[2]);
-        col[o * 3] = base[0] * lit;
-        col[o * 3 + 1] = base[1] * lit;
-        col[o * 3 + 2] = base[2] * lit;
+        const lit = 0.84 + 0.16 * (l1 * na + l2 * nb + l3 * nc);
+        if (!leafy) {
+          const w = (RAMP.wood[0] + value * RAMP.wood[1]) * (shade * 0.6 + 0.5) * lit;
+          col[o * 3] = bark[0] * w;
+          col[o * 3 + 1] = bark[1] * w;
+          col[o * 3 + 2] = bark[2] * w;
+          continue;
+        }
+        const k = shade * RAMP.shade + (value - 0.5) * RAMP.value + (sheet[q + 1] / 255 - 0.5) * RAMP.warm;
+        const t1 = smooth(RAMP.dark[0], RAMP.dark[1], k), t2 = smooth(RAMP.light[0], RAMP.light[1], k), deep = 1 + (value - 0.5) * RAMP.stroke, f = sheet[q + 2] / 255, fv = 0.55 + value * 0.8;
+        for (let i = 0; i < 3; i++) {
+          let v = dark[i] + (mid[i] - dark[i]) * t1;
+          v = (v + (light[i] - v) * t2) * deep;
+          col[o * 3 + i] = (v + (bloom[i] * fv - v) * f) * lit;
+        }
       }
     }
   }
@@ -161,20 +172,55 @@ export function rasterCard(soup: Soup, P: PlantColors, pxHigh: number): CardImag
   return { width, height, data, halfWidth, tall };
 }
 
-/** A card's levels in texture order, the full size first: each keeps the covered share of the first, so a far wood neither thins out nor fills in. */
-export function cardLevels(img: CardImage): Array<{ width: number; height: number; data: Uint8Array }> {
-  const rgba = new Float32Array(img.data.length);
-  for (let i = 0; i < rgba.length; i++) rgba[i] = img.data[i] / 255;
-  let s: Sheet = { w: img.width, h: img.height, rgba };
-  const want = kept(s, 0, 0, s.w, s.h, 0.5);
-  const out = [{ width: s.w, height: s.h, data: sheetBytes(s) }];
+/** One picture's place on the sheet of cards: its corner and size as texture coordinates (v up), and its size in model metres. */
+export interface CardCell {
+  u: number;
+  v: number;
+  w: number;
+  h: number;
+  /** The picture's whole width and its height from the ground up (m). */
+  wide: number;
+  tall: number;
+}
+
+/** Every far tree's picture on one sheet, so all of them are one draw. */
+export interface CardSheet {
+  width: number;
+  height: number;
+  /** The levels in texture order, the full size first: each picture keeps the covered share of its first, so a far wood neither thins out nor fills in. */
+  levels: Array<{ width: number; height: number; data: Uint8Array }>;
+  cells: Map<string, CardCell>;
+}
+
+/** Lay the pictures side by side in rows (all are of one height, a power of two). */
+export function packCards(pictures: ReadonlyArray<readonly [string, CardImage]>, width = 1024): CardSheet {
+  const row = pictures[0][1].height;
+  const at: Array<{ id: string; img: CardImage; x: number; y: number }> = [];
+  let x = 0, y = 0;
+  for (const [id, img] of pictures) {
+    if (x + img.width > width) (x = 0), (y += row);
+    at.push({ id, img, x, y });
+    x += img.width;
+  }
+  const height = Math.pow(2, Math.ceil(Math.log2(y + row)));
+  const rgba = new Float32Array(width * height * 4);
+  const cells = new Map<string, CardCell>();
+  for (const { id, img, x, y } of at) {
+    for (let j = 0; j < img.height; j++) for (let i = 0; i < img.width * 4; i++) rgba[((y + j) * width + x) * 4 + i] = img.data[j * img.width * 4 + i] / 255;
+    cells.set(id, { u: x / width, v: 1 - (y + img.height) / height, w: img.width / width, h: img.height / height, wide: img.halfWidth * 2, tall: img.tall });
+  }
+  let s: Sheet = { w: width, h: height, rgba };
+  const want = at.map((c) => kept(s, c.x, c.y, c.img.width, c.img.height, 0.5));
+  const levels = [{ width: s.w, height: s.h, data: sheetBytes(s) }];
   while (s.w > 1 || s.h > 1) {
     s = halve(s);
-    const level: Sheet = { w: s.w, h: s.h, rgba: s.rgba.slice() };
-    if (s.w >= 4 && s.h >= 4) keepCover(level, 0, 0, s.w, s.h, want);
-    out.push({ width: s.w, height: s.h, data: sheetBytes(level) });
+    const level: Sheet = { w: s.w, h: s.h, rgba: s.rgba.slice() }, k = s.w / width;
+    at.forEach((c, i) => {
+      if (c.img.width * k >= 4) keepCover(level, c.x * k, c.y * k, c.img.width * k, c.img.height * k, want[i]);
+    });
+    levels.push({ width: s.w, height: s.h, data: sheetBytes(level) });
   }
-  return out;
+  return { width, height, levels, cells };
 }
 
 /** The share of a card's pixels that are mostly covered (alpha over half), and the share of its columns' rows that are open between covered pixels. */
