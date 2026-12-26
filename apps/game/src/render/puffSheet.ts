@@ -67,7 +67,7 @@ export function relief(h: Heap, out: Uint8Array, width: number, ox: number, oy: 
     for (let x = 0; x < W; x++) {
       const i = y * W + x, o = ((oy + y) * width + ox + x) * 4;
       const l = i - (x > 1 ? 2 : 0), rt = i + (x < W - 2 ? 2 : 0), d = i - (y > 1 ? 2 * W : 0), t = i + (y < H - 2 ? 2 * W : 0);
-      const gx = -(z[rt] - z[l]) / 4, gy = -(z[t] - z[d]) / 4, gl = Math.hypot(gx, gy, steep);
+      const gx = -(z[rt] - z[l]) / 4, gy = -(z[t] - z[d]) / 4, gl = Math.sqrt(gx * gx + gy * gy + steep * steep);
       const crease = broad[i] - z[i];
       out[o] = Math.round(clamp01((gx / gl) * 0.5 + 0.5) * 255);
       out[o + 1] = Math.round(clamp01((gy / gl) * 0.5 + 0.5) * 255);

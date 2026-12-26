@@ -28,7 +28,7 @@ import {
 } from "three/tsl";
 import { fireColour, strokeAt } from "./billow";
 import { STROKES } from "./strokeSheet";
-import type { N } from "./tslUtils";
+import { noAoNormal, type N } from "./tslUtils";
 
 export const BLINK_SLOTS = 24;
 /** Seconds a star lasts. */
@@ -66,6 +66,7 @@ export class Blink {
     m.name = "blink";
     m.transparent = true;
     m.depthWrite = false;
+    noAoNormal(m);
     m.fog = false;
     // A: where, when. B: size, how long, its turn, which star. C: colour, how hot (0: it is the light of the blow itself, no fire).
     const A: N = uA.element(instanceIndex), B: N = uB.element(instanceIndex), C: N = uC.element(instanceIndex);
@@ -88,10 +89,11 @@ export class Blink {
     // Its heart is spent first: what is left of it at the end is the ends of its spikes, flying out.
     const thick: N = st.a.sub(smoothstep(0.6, 0.0, r).mul(smoothstep(0.35, 0.85, vU)).mul(1.2)), cut: N = vU.mul(0.5).add(0.04);
     const heat: N = clamp(st.b.mul(1.2).add(0.12).sub(vU.mul(0.5)), 0, 1);
-    // (A little over white in the middle, for the glow to take; the rim is the colour of the dust it knocks loose.)
-    const cold: N = colour.xyz.mul(st.b.mul(st.b).mul(0.9).add(0.85)), hot: N = fireColour(heat).mul(heat.mul(heat).mul(colour.w).add(0.6));
-    m.colorNode = vec4(mix(cold, hot, smoothstep(0, 0.1, colour.w) as N) as N, 1.0);
-    m.opacityNode = smoothstep(cut, cut.add(0.16), thick).mul(float(1).sub(smoothstep(0.8, 1.0, vU)));
+    // (A little over white in the middle, for the glow to take. Powder's is sharp to its points; one of stone or earth is no more
+    // than dust jumping out of it, and thins out to the colour of that dust.)
+    const burning: N = smoothstep(0, 0.1, colour.w), cold: N = colour.xyz.mul(st.b.mul(st.b).mul(0.95).add(0.62)), hot: N = fireColour(heat).mul(heat.mul(heat).mul(colour.w).add(0.6));
+    m.colorNode = vec4(mix(cold, hot, burning) as N, 1.0);
+    m.opacityNode = smoothstep(cut, cut.add(mix(float(0.55), float(0.16), burning)), thick).mul(float(1).sub(smoothstep(0.8, 1.0, vU)));
     this.mesh = new THREE.Mesh(geo, m);
     this.mesh.name = "blink";
     this.mesh.frustumCulled = false;

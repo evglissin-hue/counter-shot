@@ -195,9 +195,9 @@ export class Burst {
     m.name = `burst-${cfg.name}`;
     m.transparent = true;
     m.depthWrite = false;
+    noAoNormal(m);
     if (cfg.additive) {
       m.blending = THREE.AdditiveBlending;
-      noAoNormal(m);
       m.fog = false;
     }
     const idx: N = instanceIndex;

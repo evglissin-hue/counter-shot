@@ -2341,11 +2341,12 @@ export class GameRenderer implements GameRendererApi {
     this.postDirty = true;
   }
 
-  /** Whether mouldings, ivy and hangings throw shadows of their own. */
+  /** Whether mouldings, ivy, hangings and what breaks off throw shadows of their own. */
   private fineShadows() {
     const on = TIERS[this.tier].fineShadows;
     this.stones?.fineShadows(on);
     if (this.ivy) this.ivy.mesh.castShadow = on;
+    this.debris.mesh.castShadow = on;
     for (const m of this.hangings?.root.children ?? []) m.castShadow = on;
   }
 

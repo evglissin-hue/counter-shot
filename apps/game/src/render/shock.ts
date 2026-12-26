@@ -65,6 +65,7 @@ export class Shock {
       rm.name = "shock-ring";
       rm.transparent = true;
       rm.depthWrite = false;
+      noAoNormal(rm);
       rm.side = THREE.DoubleSide;
       rm.polygonOffset = true;
       rm.polygonOffsetFactor = -3;

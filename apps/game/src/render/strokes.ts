@@ -11,7 +11,7 @@ import type { FlashLight } from "./bursts";
 import type { ClearView } from "./clearview";
 import { Pool } from "./pool";
 import { STROKES, type StrokeName } from "./strokeSheet";
-import type { N } from "./tslUtils";
+import { noAoNormal, type N } from "./tslUtils";
 
 export const MAX_STROKES = 420;
 /** Columns across the sheet. */
@@ -55,6 +55,7 @@ export class Strokes {
     m.name = "strokes";
     m.transparent = true;
     m.depthWrite = false;
+    noAoNormal(m);
     m.side = THREE.DoubleSide;
     // 0: from, when. 1: how far each way, how long it lasts. 2: drag, fall, width, foot. 3: colour, heat. 4: cell and wetness, which way round, floor, wind.
     const A: N = attribute("iSt0", "vec4"), B: N = attribute("iSt1", "vec4"), C: N = attribute("iSt2", "vec4"), D: N = attribute("iSt3", "vec4"), E: N = attribute("iSt4", "vec4");
@@ -66,12 +67,12 @@ export class Strokes {
     const blown: N = vec3((wind as N).x, 0, (wind as N).y).mul(E.w).mul(t.mul(t).div(t.add(0.5)));
     const tip0: N = A.xyz.add(B.xyz.mul(out)).sub(sink).add(blown), foot0: N = A.xyz.add(B.xyz.mul(late).mul(C.w)).sub(sink.mul(0.7)).add(blown.mul(0.7));
     const tip: N = vec3(tip0.x, max(tip0.y, E.z), tip0.z), foot: N = vec3(foot0.x, max(foot0.y, E.z), foot0.z);
-    const wide: N = C.z.mul(out.mul(0.65).add(0.35)).mul(age.mul(0.35).add(1));
-    // The quad faces you, turned so that it runs the way the stroke does; one that comes straight at you is as long as it is wide.
+    // The quad faces you, turned so that it runs the way the stroke does; one that comes straight at you is short, and slighter for it.
     const mid: N = mix(foot, tip, 0.5), see: N = normalize(cameraPosition.sub(mid));
     const along: N = tip.sub(foot), right: N = (cameraWorldMatrix as N).element(0).xyz;
-    const side: N = normalize(cross(along, see).add(right.mul(0.0005))), up: N = cross(see, side);
-    const long: N = max(dot(along, up), wide.mul(0.85));
+    const side: N = normalize(cross(along, see).add(right.mul(0.0005))), up: N = cross(see, side), shown: N = dot(along, up);
+    const wide: N = C.z.mul(out.mul(0.65).add(0.35)).mul(age.mul(0.35).add(1)).mul(mix(float(0.6), float(1), clamp(shown.div(max(along.length(), 0.01)).mul(1.25), 0, 1)));
+    const long: N = max(shown, wide.mul(0.95));
     const q: N = positionGeometry.xy;
     const p: N = mid.add(up.mul(long.mul(q.y))).add(see.mul(dot(along, see).mul(q.y))).add(side.mul(wide.mul(q.x)));
     m.positionNode = select(alive, p, vec3(0, -500, 0));

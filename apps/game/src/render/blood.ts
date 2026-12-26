@@ -17,7 +17,7 @@ import { Fn, attribute, cameraPosition, clamp, color, cross, float, length, max,
 import { STREAM } from "@keepfall/content";
 import type { Decals } from "./decals";
 import type { Strokes } from "./strokes";
-import { N } from "./tslUtils";
+import { noAoNormal, type N } from "./tslUtils";
 import { WEATHER } from "./weather";
 
 /** How much of it the page shows: none (dust, and bodies drawn whole), a little (spray and stains, bodies whole), all of it. */
@@ -135,6 +135,7 @@ export class Blood {
     m.name = "blood-drops";
     m.transparent = true;
     m.depthWrite = false;
+    noAoNormal(m);
     m.side = THREE.DoubleSide;
     const A: N = attribute("iDropA", "vec4"), B: N = attribute("iDropB", "vec4"), C: N = attribute("iDropC", "vec2");
     const t: N = time.sub(A.w);
