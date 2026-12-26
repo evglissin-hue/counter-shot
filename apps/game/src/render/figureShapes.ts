@@ -480,10 +480,10 @@ export function figureShape(b: Build, d: Detail): FigureShape {
     return [BONE.torso, BONE.chest, ease((y - (R - 0.12)) / 0.19), -1];
   };
   const waist: Tie = () => [BONE.torso, BONE.pelvis, 0.5, J.waist];
-  /** Cloth hung from the belt: with the hips at the top, more and more with the thigh of its side towards the hem. */
-  const hung = (full: number, hem: number): Tie => (x, y) => {
-    const down = ease((W - 0.05 - y) / Math.min(0.25, W - 0.05 - hem)), wide = clamp(Math.abs(x) / (0.09 * G));
-    return [BONE.skirt, x >= 0 ? BONE.thighL : BONE.thighR, full * down * (0.55 + 0.45 * wide), x >= 0 ? J.hipL : J.hipR];
+  /** Cloth hung from the belt: with the hips at the top, more and more with the thigh of its side towards the hem; behind, half as much (a knee that comes up does not pull the tails under him). */
+  const hung = (full: number, hem: number): Tie => (x, y, z) => {
+    const down = ease((W - 0.05 - y) / Math.min(0.25, W - 0.05 - hem)), wide = clamp(Math.abs(x) / (0.09 * G)), behind = clamp(-z / (0.12 * G));
+    return [BONE.skirt, x >= 0 ? BONE.thighL : BONE.thighR, full * down * (0.55 + 0.45 * wide) * (1 - 0.5 * behind), x >= 0 ? J.hipL : J.hipR];
   };
   /** A limb's upper bone and lower bone at the joint between them (height y0), softened over `half` metres. */
   const upper = (up: number, low: number, joint: number, y0: number, half: number): Tie => (_x, y) => [up, low, clamp(0.5 - (0.5 * (y - y0)) / half, 0, 0.62), joint];
@@ -560,7 +560,7 @@ export function figureShape(b: Build, d: Detail): FigureShape {
   };
   const hem = mix(K, H, 0.42);
   const long: Array<[number, number, number]> = [[W - 0.005, 0.156, 0.121], [W - 0.08, 0.182, 0.157], [mix(hem, W, 0.45), 0.223, 0.211], [hem + 0.035, 0.248, 0.236], [hem, 0.254, 0.242]];
-  const short: Array<[number, number, number]> = [[W - 0.005, 0.156, 0.121], [W - 0.07, 0.18, 0.154], [H - 0.03, 0.206, 0.188]];
+  const short: Array<[number, number, number]> = [[W - 0.005, 0.156, 0.121], [W - 0.07, 0.186, 0.163], [H - 0.035, 0.224, 0.212]];
   skirt(FEATURE.coat, d === 0 ? [long[0], long[2], long[4]] : long, d === 0 ? [0.02, 0.1, 0.22] : [0.0, 0.04, 0.1, 0.19, 0.22], of(SLOT.team, 0.62));
   skirt(FEATURE.doublet, short, [0.0, 0.05, 0.12], of(SLOT.coat, 0.9));
 
