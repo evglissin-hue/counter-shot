@@ -12,7 +12,8 @@
 // the one in the air to its place and move his arms. One help is allowed him,
 // a weight in his chest that turns him upright when his feet cannot
 // (GIANT_POISE.gyro): it can turn him, never push him, and it works only
-// while a sound leg stands on the ground.
+// while a sound leg stands on the ground. With a hand on a wall, a fist on
+// the ground or a boulder to throw it does more (GIANT_HANDS.brace).
 //
 // Deterministic: Rapier's own arithmetic, and + - * / with core's sine and
 // square root. What the engine reports is used in the engine's own order.

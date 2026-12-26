@@ -1,6 +1,6 @@
-// Phase 5, 5.4: the giant, a trial. A ragdoll with muscles, eight metres tall: he walks where he is sent and stands there, goes
-// down on a knee when a ball takes his leg and falls at the second, comes down on a wall like a tower, takes one apart with his
-// hands, treads men down, and does it all twice the same.
+// Phase 5, 5.4: the giant. A ragdoll with muscles, eight metres tall: he walks where he is sent and stands there, goes down on a
+// knee when a ball takes his leg, twice, and loses it the third time, comes down on a wall like a tower, takes one apart with his
+// hands, throws boulders, treads men down who hack at his ankles, and does it all twice the same.
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
