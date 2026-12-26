@@ -130,6 +130,28 @@ export const BEATS: Record<string, Beat[]> = {
     { id: "one", when: (c) => siege(c)?.honours[0] === 1, prio: 2, tone: "good", say: "Her engine is on its side! Half a minute before they have it up again." },
     ...TREB.filter((b) => b.id !== "t-none"),
   ],
+  // The two roads round the castles.
+  pay: [
+    { id: "hello", when: (c) => c.t > 0.6, prio: 2, ms: 6500, say: "There is the first of them, captain, with a lantern on it. That is thoughtful." },
+    { id: "p-lead", when: (c) => c.t > 9, prio: 1, ms: 7000, say: "Aim at the oxen and the ball will find the cart. They walk out of the way by themselves." },
+    { id: "p-miss", when: (c) => c.shots >= 2 && done(c) === 0 && !!c.fall, prio: 1, say: ["Behind it. It has gone on while the ball was in the air. More to the front of it."] },
+    { id: "p-wait", when: (c) => c.shots >= 4 && done(c) === 0, prio: 1, say: "Or lay on a stretch of road and wait. It will come to you. They always do." },
+    { id: "p-one", when: (c) => done(c) === 1 && c.t > 1, prio: 2, tone: "good", say: "One. The oxen know the way home, bless them." },
+    { id: "p-home", when: (c) => c.info.road?.home[c.foe] === 1, prio: 2, say: "That one got home. He can have one more. Not two." },
+    { id: "p-two", when: (c) => done(c) === 2, prio: 2, tone: "good", say: "Two. One more, and nobody over there is paid until Easter." },
+    { id: "p-last", when: (c) => c.info.road?.home[c.foe] === 2, prio: 3, tone: "bad", say: "Two of them home. We need every one that is left, captain." },
+  ],
+  seat: [
+    { id: "hello", when: (c) => c.t > 0.6, prio: 2, ms: 6500, say: "Mind the edge. From up here we see her castle from the side, and her gunners cannot see us." },
+    { id: "h-foot", when: (c) => c.t > 9 && c.shots < 3, prio: 1, say: "Two towers on this side of it. The feet, captain, as always." },
+    { id: "h-come", when: (c) => c.t > 24, prio: 2, say: "Here come the first of them, over the bridge and up the hill. The lads will hold the top." },
+    { id: "h-ours", when: (c) => c.t > 44, prio: 1, tone: "good", say: "Six more of ours are on the road behind us." },
+    { id: "one", when: (c) => done(c) === 1, prio: 3, tone: "good", say: "One down. She will have felt that through the bench." },
+    { id: "h-path", when: (c) => c.t > 104, prio: 1, say: "A ball down the path does wonders, if you have one to spare." },
+    { id: "h-many", when: (c) => c.t > 200, prio: 2, say: "That is everybody she has. After these there is only her to come up." },
+    { id: "h-back", when: (c) => c.info.road?.hills?.[c.me].holder === c.foe, prio: 2, say: "They have the hill. There is a gun on our own wall yet, and her towers have not moved." },
+    ...RANGING,
+  ],
   daily: [
     // One of these each day, in turn.
     { id: "hello", when: (c) => c.t > 0.6, prio: 2, say: ["One castle, captain, and nobody counting but the whole valley.", "Fewest shots wins. It is our powder, so I would be obliged.", "Everybody in the valley gets this one today. Let us not be last.", "The same castle for everyone, and the same wind. No excuses.", "A short day's work, if you aim it right."] },

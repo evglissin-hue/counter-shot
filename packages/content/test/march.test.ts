@@ -1,16 +1,16 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { allowedOn, bucketAt, buildLayout, DAILY_KINDS, DAILY_PAR, dailyDay, dailyId, dailySiege, dayNumber, DRY, ENGINE_SLOT, EVERY_SIEGE, FIRE, fuelOf, GAME_LAYOUT, GARRISON, isEngine, LEAN, marchSiege, MATCH_EMPLACEMENTS, OUR_CLOTH, PLOTS, ROADS, ROUNDS, ruinPieces, SIEGES, SLOTS_PER_CASTLE, structureList, tinder } from "@keepfall/content";
+import { allowedOn, bucketAt, buildLayout, DAILY_KINDS, DAILY_PAR, dailyDay, dailyId, dailySiege, dayNumber, DRY, ENGINE_SLOT, HILL_SLOT, EVERY_SIEGE, FIRE, fuelOf, GAME_LAYOUT, GARRISON, isEngine, LEAN, marchSiege, MATCH_EMPLACEMENTS, OUR_CLOTH, PLOTS, ROADS, ROUNDS, ruinPieces, SIEGES, SLOTS_PER_CASTLE, structureList, tinder } from "@keepfall/content";
 
 const layout = buildLayout(1, GAME_LAYOUT);
 
-test("three roads, eight sieges and five and three, in order, each with an order, a lord and three honours", () => {
-  assert.deepEqual([SIEGES.length, DRY.length, LEAN.length], [8, 5, 3]);
+test("three roads, eight sieges and five and five, in order, each with an order, a lord and three honours", () => {
+  assert.deepEqual([SIEGES.length, DRY.length, LEAN.length], [8, 5, 5]);
   assert.deepEqual(ROADS, [SIEGES, DRY, LEAN]);
   assert.deepEqual(EVERY_SIEGE.map((s) => s.n), EVERY_SIEGE.map((_, i) => i + 1));
-  assert.equal(EVERY_SIEGE.length, 16);
-  assert.equal(new Set(EVERY_SIEGE.map((s) => s.id)).size, 16);
-  assert.equal(new Set(EVERY_SIEGE.map((s) => s.lord.name)).size, 16);
+  assert.equal(EVERY_SIEGE.length, 18);
+  assert.equal(new Set(EVERY_SIEGE.map((s) => s.id)).size, 18);
+  assert.equal(new Set(EVERY_SIEGE.map((s) => s.lord.name)).size, 18);
   for (const s of EVERY_SIEGE) assert.equal(marchSiege(s.id), s);
   for (const s of EVERY_SIEGE) {
     assert.equal(s.honours.length, 3, s.id);
@@ -48,11 +48,13 @@ test("every siege's castle can be built: a gun you ride, guns its slots take, bu
     const r = s.rules;
     assert.ok(r.guns[1][s.ride], `${s.id}: you start at an empty place`);
     for (const c of [0, 1] as const) {
-      assert.ok(r.guns[c].length === 8 || r.guns[c].length === SLOTS_PER_CASTLE, s.id);
+      assert.ok(r.guns[c].length >= 8 && r.guns[c].length <= SLOTS_PER_CASTLE, s.id);
       r.guns[c].forEach((w, slot) => {
         const e = MATCH_EMPLACEMENTS.find((x) => x.id === (c === 1 ? slot : SLOTS_PER_CASTLE + slot))!;
         // (An engine cannot be bought: a siege puts one on its own ground, or a catapult on a tower's top.)
         if (w && isEngine(w)) assert.ok(slot === ENGINE_SLOT || (w === "catapult" && [2, 3, 6].includes(slot)), `${s.id}: ${w} on slot ${slot}`);
+        // (Nor can the gun on a hill: where there is one, there are men on the hill to serve it.)
+        else if (w && slot === HILL_SLOT) assert.ok(r.hills?.[c], s.id);
         else if (w && e.empty) assert.ok(e.allowed?.includes(w), `${s.id}: ${w} on slot ${slot}`);
       });
       const plots = new Set<number>();
@@ -62,6 +64,8 @@ test("every siege's castle can be built: a gun you ride, guns its slots take, bu
       }
     }
     if (r.goal.kind === "magazine") assert.ok(r.buildings[0].some((b) => b.kind === "magazine"), s.id);
+    // Enough wagons are sent, one after another, for the goal to be met.
+    if (r.goal.kind === "wagons") assert.ok(r.wagons?.castle === 0 && r.wagons.at.length > r.goal.count && r.wagons.at.every((t, i, a) => !i || t > a[i - 1] + 20), s.id);
     if (r.goal.kind === "guns") assert.ok(r.guns[0].filter(Boolean).length >= r.goal.count, s.id);
     for (const w of r.waves) assert.ok(w.units.length > 0 && w.units.length <= 14, s.id);
     // A gun that starts with its other round in it has the building that round comes from.
