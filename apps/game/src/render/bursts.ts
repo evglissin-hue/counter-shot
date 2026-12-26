@@ -283,7 +283,7 @@ export class Burst {
         const heat: N = clamp(mix(puff.light.mul(0.55).add(0.4), crease.mul(1.5).add(0.12), smoothstep(0.8, 0.3, left)).mul(within).mul(left.mul(0.9).add(0.14)), 0.0, 1.0);
         const flame: N = fireColour(heat).mul(heat.mul(heat).mul(cfg.glow).add(0.4));
         const smoke: N = daylight(c1, lit, puff.light, L).add(vec3(1.0, 0.32, 0.06).mul(clamp(left, 0.0, 1.0).mul(crease).mul(0.35)));
-        return vec4(mix(smoke, flame, smoothstep(0.13, 0.36, heat) as N), 1.0);
+        return vec4(mix(smoke, flame, smoothstep(0.13, 0.36, heat) as N) as N, 1.0);
       }
       const warm: N = vec3(1.0, 0.42, 0.14).mul(vFlash).mul(puff.light.mul(0.8).add(0.3)).mul(base.mul(1.5).add(0.05));
       const out: N = day.mul(cfg.glow).add(warm);

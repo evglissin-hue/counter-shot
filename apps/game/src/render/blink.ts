@@ -90,7 +90,7 @@ export class Blink {
     const heat: N = clamp(st.b.mul(1.2).add(0.12).sub(vU.mul(0.5)), 0, 1);
     // (A little over white in the middle, for the glow to take; the rim is the colour of the dust it knocks loose.)
     const cold: N = colour.xyz.mul(st.b.mul(st.b).mul(0.9).add(0.85)), hot: N = fireColour(heat).mul(heat.mul(heat).mul(colour.w).add(0.6));
-    m.colorNode = vec4(mix(cold, hot, smoothstep(0, 0.1, colour.w) as N), 1.0);
+    m.colorNode = vec4(mix(cold, hot, smoothstep(0, 0.1, colour.w) as N) as N, 1.0);
     m.opacityNode = smoothstep(cut, cut.add(0.16), thick).mul(float(1).sub(smoothstep(0.8, 1.0, vU)));
     this.mesh = new THREE.Mesh(geo, m);
     this.mesh.name = "blink";

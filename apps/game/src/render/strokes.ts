@@ -94,7 +94,7 @@ export class Strokes {
       // Burning: white hot at its root for a moment, red where it tears off.
       const heat: N = clamp(b.light.mul(1.12).sub(vAge.x.mul(0.62)), 0, 1);
       const fire: N = fireColour(heat).mul(heat.mul(heat).mul(colour.w).add(0.5));
-      return vec4(mix(day.add(daylight(vec3(0.5), float(1), float(1), 0).mul(glint)), fire, smoothstep(0, 0.1, colour.w) as N), 1);
+      return vec4(mix(day.add(daylight(vec3(0.5), float(1), float(1), 0).mul(glint)), fire, smoothstep(0, 0.1, colour.w) as N) as N, 1);
     })();
     m.opacityNode = clamp(b.body.mul(vA), 0, 1).mul(clear ? clear.hole() : 1);
     this.mesh = new THREE.Mesh(this.pool.geometry, m);
