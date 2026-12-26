@@ -13,8 +13,12 @@
 //      sheet; __test.bench() times the minions' update and step without
 //      drawing.
 
-import { ASHWRIGHT_EMPLACEMENTS, GAME_LAYOUT, LADDER, MID_Z, PLOTS, WEAPONS, buildLayout, ladderSpots, streamOffset } from "@keepfall/content";
+import * as THREE from "three/webgpu";
+import { ASHWRIGHT_EMPLACEMENTS, GAME_LAYOUT, LADDER, Load, MID_Z, PLOTS, valleyHeight, WAGON, WagonBit, WEAPONS, buildLayout, ladderSpots, streamOffset } from "@keepfall/content";
 import {
+  BIT_CART,
+  BIT_STRIDE,
+  CartState,
   CHAIN_STRIDE,
   EVENT_STRIDE,
   EventKind,
@@ -22,11 +26,13 @@ import {
   LADDER_STRIDE,
   MINION_PARTS,
   MINION_STRIDE,
+  OX_STRIDE,
   PART_STRIDE,
   PLOT_STRIDE,
   PROJECTILE_STRIDE,
   ProjectileKind,
   TERRAIN_GRID,
+  WAGON_STRIDE,
   WORKS_STRIDE,
   type FrameData,
   type TerrainPatch,
@@ -383,9 +389,41 @@ function buildFrame(dt: number): FrameData {
     fires: new Float32Array(0),
     engines: new Float32Array(0),
     engineCount: 0,
+    ...roadFrame(),
     fireCount: 0,
     smoke: null,
   };
+}
+
+/** 5.2: a wagon of coin on its way across the meadow, one of powder behind it, one being unloaded at the gate, one broken up and one on its side, and oxen on the run. */
+function roadFrame(): Pick<FrameData, "wagons" | "wagonCount" | "wagonBits" | "wagonBitCount" | "oxen" | "oxCount"> {
+  const wagons = new Float32Array(3 * WAGON_STRIDE), bits = new Float32Array(20 * BIT_STRIDE), oxen = new Float32Array(2 * OX_STRIDE);
+  const cart = (i: number, castle: number, team: number, load: Load, state: CartState, x: number, z: number, yaw: number, roll: number, v: number, share: number) => {
+    const s = Math.sin(yaw), c = Math.cos(yaw), y = valleyHeight(x, z), ox = x + s * WAGON.oxen, oz = z + c * WAGON.oxen;
+    wagons.set([i, castle, team, load, state, x, y, z, 0, Math.sin(yaw / 2), 0, Math.cos(yaw / 2), roll + 20, v, share, 1, ox, valleyHeight(ox, oz), oz, yaw], i * WAGON_STRIDE);
+  };
+  const go = (t * 1.4) % 16;
+  cart(0, 1, 1, Load.Gold, CartState.Roll, -20 + go, -31, Math.PI / 2, go, 1.4, 0);
+  cart(1, 0, 0, Load.Powder, CartState.Roll, -28 + go, -31, Math.PI / 2, go, 1.4, 0);
+  cart(2, 0, 0, Load.Gold, CartState.Unload, -7, -19.6, 0.4, 0, 0, (t / 3) % 1);
+  let n = 0;
+  const lie = (kind: number, x: number, y: number, z: number, ax: number, ay: number, az: number) => {
+    const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(ax, ay, az));
+    bits.set([9, kind, x, valleyHeight(x, z) + y, z, q.x, q.y, q.z, q.w], n++ * BIT_STRIDE);
+  };
+  lie(WagonBit.Plank, 6, 0.05, -30, 0, 0.6, 0.05);
+  lie(WagonBit.Plank, 7.2, 0.3, -31.1, 0.3, 2.1, 0);
+  lie(WagonBit.Side, 5.2, 0.1, -31.6, 0, 1.2, Math.PI / 2);
+  lie(WagonBit.Wheel, 8.3, 0.08, -29.6, 0, 0, Math.PI / 2);
+  lie(WagonBit.Wheel, 4.4, 0.5, -30.4, 0, 0.8, 0.3);
+  lie(WagonBit.Pole, 7.4, 0.08, -33, 0, 1.9, 0);
+  lie(WagonBit.Chest, 6.6, 0.24, -32.3, 0, 0.5, 0);
+  lie(WagonBit.Keg, 8.9, 0.22, -32.4, 0, 0.9, 0);
+  lie(WagonBit.Keg, 5.4, 0.22, -33.6, 0.6, 2, 0);
+  lie(BIT_CART, 12.5, 0.75, -31, 0, 0.4, Math.PI / 2 - 0.1);
+  const run = (t * 5.2) % 24;
+  for (const k of [0, 1]) oxen.set([20 + k, 14 - run - k * 1.6, valleyHeight(14 - run - k * 1.6, -36 - k), -36 - k, -Math.PI / 2, run], k * OX_STRIDE);
+  return { wagons, wagonCount: 3, wagonBits: bits, wagonBitCount: n, oxen, oxCount: 2 };
 }
 
 /** The animation scenes' frame (render-anim.ts): figures, a falling body, ladders, a keg; no shots flying. */
@@ -422,6 +460,12 @@ function animFrame(dt: number): FrameData {
     fires: new Float32Array(0),
     engines: new Float32Array(0),
     engineCount: 0,
+    wagons: new Float32Array(0),
+    wagonCount: 0,
+    wagonBits: new Float32Array(0),
+    wagonBitCount: 0,
+    oxen: new Float32Array(0),
+    oxCount: 0,
     fireCount: 0,
     smoke: null,
   };
@@ -510,8 +554,12 @@ async function main() {
     r.setWeaponPose(1, 0, 0.9 + Math.sin(t * 0.4) * 0.2, camMode === "mortar");
     r.setWeaponPose(2, 0.08 + Math.sin(t * 0.5) * 0.3, 0.05, false);
     r.setWeaponPose(3, -0.08 + Math.sin(t * 0.7) * 0.5, -0.1, false);
-    if (sim) r.applyFrame(buildFrame(dt));
-    else t += dt;
+    if (sim) {
+      const f = buildFrame(dt);
+      r.applyFrame(f);
+      r.setWagons(f.wagons, f.wagonCount, f.wagonBits, f.wagonBitCount, f.oxen, f.oxCount);
+      r.setHills([0, 1], [false, false]);
+    } else t += dt;
     r.setCamera(pose());
     r.render(dt);
     state.frames++;

@@ -25,9 +25,9 @@ const TRICK_NAMES: Partial<Record<Earn, string>> = {
   [Earn.Collapse]: "Trick shot: a wall on their heads",
   [Earn.MultiKill]: "Trick shot: several at a blow",
 };
-const FEED_NAMES: Partial<Record<Earn, string>> = { [Earn.Bounty]: "bounties", [Earn.Masonry]: "masonry", [Earn.KeepHit]: "keep hit", [Earn.Silenced]: "gun silenced" };
+const FEED_NAMES: Partial<Record<Earn, string>> = { [Earn.Bounty]: "bounties", [Earn.Masonry]: "masonry", [Earn.KeepHit]: "keep hit", [Earn.Silenced]: "gun silenced", [Earn.Pay]: "pay wagon", [Earn.Wagon]: "wagon wrecked" };
 /** Earnings that float with a label and ping, as a keep hit does (after M5: an enemy gun knocked out). */
-const DEED_NAMES: Partial<Record<Earn, string>> = { [Earn.KeepHit]: "Keep hit", [Earn.Silenced]: "Gun silenced" };
+const DEED_NAMES: Partial<Record<Earn, string>> = { [Earn.KeepHit]: "Keep hit", [Earn.Silenced]: "Gun silenced", [Earn.Pay]: "The pay is in", [Earn.Wagon]: "Wagon wrecked" };
 /** Gold of one kind earned this close (metres) and this soon after (ms) adds to the number already rising there. */
 const MERGE_M = 15, MERGE_MS = 1200;
 /** A number rises this far (px) over its life (ms); two never start closer than the gap (px). */

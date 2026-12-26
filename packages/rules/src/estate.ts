@@ -25,6 +25,7 @@ import {
   WEAPON_KINDS,
   BARREL,
   GUN_HITS,
+  HILL_SLOT,
   POWDER,
   type BuildingKind,
   type ButtressFace,
@@ -146,7 +147,8 @@ export class Estate {
   upgrade(team: number, emp: number, upgrade: UpgradeKind): boolean {
     const e = this.emplacements[emp];
     const u = UPGRADES[upgrade];
-    if (!e || !u || this.teamOfEmp(emp) !== team || e.empty || e.upgrade || u.weapon !== e.weapon || !this.foundry(team)) return false;
+    // (5.2: nobody carts a gun down from the hill and up again.)
+    if (!e || !u || this.teamOfEmp(emp) !== team || emp % SLOTS_PER_CASTLE === HILL_SLOT || e.empty || e.upgrade || u.weapon !== e.weapon || !this.foundry(team)) return false;
     if (!this.economy.pay(team, u.cost)) return false;
     e.upgrade = upgrade;
     return true;

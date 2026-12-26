@@ -51,6 +51,8 @@ import { FLOW_INF, FLOW_REGION, FlowFields, type FieldSpec } from "./flow";
 import type { Fire } from "./fire";
 import type { Ladders } from "./ladders";
 import type { Gangs } from "./gangs";
+import type { Hills } from "./hills";
+import type { Wagons } from "./wagons";
 import { LOCAL_INF, LocalFields } from "./local";
 import { Cause, MinionState, Role, isWorker, yawOf, type Minion, type Minions } from "./minions";
 import type { Specialists, Steer } from "./specialists";
@@ -253,7 +255,11 @@ export class Army {
   gangs: Gangs | null = null;
   /** 3.7: what burns (the sandbox sets it): waves stand off from a burning gate. */
   fire: Fire | null = null;
+  /** 5.2: the gun hills men are told off for, and the wagons on the pay roads (the sandbox sets them where pay comes by road). */
+  hills: Hills | null = null;
+  wagons: Wagons | null = null;
   private steerOut: Steer = { mx: 0, mz: 0, speed: 0, face: NaN, action: 0 };
+  private berth: [number, number] = [0, 0];
 
   constructor(
     private minions: Minions,
@@ -323,7 +329,7 @@ export class Army {
       if (this.waveTeam[w] !== team || this.waveCrew[w] || this.waveRoute[w] === route) continue;
       let n = 0, z = 0;
       for (const m of list) {
-        if (m.wave !== w || m.state !== MinionState.Upright || m.role === Role.Gang) continue;
+        if (m.wave !== w || m.state !== MinionState.Upright || detached(m)) continue;
         n++;
         z += m.z;
       }
@@ -332,7 +338,7 @@ export class Army {
       const b = this.bridges[this.waveRoute[w]];
       if (team === 1 ? z > b.z : z < b.z) continue; // already across
       this.waveRoute[w] = route;
-      for (const m of list) if (m.wave === w && m.role !== Role.Gang) m.route = route;
+      for (const m of list) if (m.wave === w && !detached(m)) m.route = route;
     }
   }
 
@@ -544,7 +550,7 @@ export class Army {
           else this.attackers[c]++;
         }
       }
-      if (this.waveCrew[m.wave] || m.role === Role.Gang) continue; // a gang man is not on his wave's march
+      if (this.waveCrew[m.wave] || detached(m)) continue; // a man told off for something else is not on his wave's march
       counted[m.wave]++;
       this.waveX[m.wave] += m.x;
       this.waveZ[m.wave] += m.z;
@@ -580,9 +586,10 @@ export class Army {
     let face = NaN; // the yaw to turn to (NaN: wherever it walks)
     let action = Action.Walk;
     const home = m.role === Role.Garrison || m.role === Role.Defend;
+    const hill = m.role === Role.Hill ? this.hills : null;
     // M3: a sapper or a musketeer may have his own business this tick (specialists.ts).
     const sp = this.specialists !== null && this.specialists.steer(m, tick, this.steerOut);
-    const t = sp ? null : home ? this.targetInside(m, unit, tick) : this.target(m, unit, tick);
+    const t = sp ? null : home ? this.targetInside(m, unit, tick) : this.target(m, unit, tick, hill ? hill.sight(m) : unit.sight);
     if (sp) {
       const s = this.steerOut;
       mx = s.mx;
@@ -607,6 +614,18 @@ export class Army {
         }
         speed = m.speed * unit.charge;
       }
+    } else if (hill) {
+      // 5.2: up the hill, or at his seat on it.
+      const s = hill.steer(m, this.dir);
+      if (s.go) {
+        mx = this.dir[0];
+        mz = this.dir[1];
+        speed = m.speed;
+      } else if (s.yaw === s.yaw) {
+        action = Action.Stand;
+        face = s.yaw;
+      } else if (hill.clamber(m)) return;
+      else action = Action.Stand;
     } else if ((m.role === Role.Garrison || m.role === Role.Defend) && this.intruded(m.home) && this.defend(m)) {
       mx = this.dir[0];
       mz = this.dir[1];
@@ -669,6 +688,13 @@ export class Army {
         this.ladders.claim(m, this.flow.at(breachField(m.team), m.x, m.z) < FLOW_INF);
       }
       if (m.task !== Climb.ToLadder) {
+        // 5.2: a wagon to take or to bring home, or a hill to climb.
+        if (this.wagons && this.wagons.leads(m, this.steerOut)) {
+          const s = this.steerOut;
+          this.move(m, s.mx, s.mz, s.speed, s.face, s.action);
+          return;
+        }
+        if (this.hills?.call(m)) return;
         this.march(m, unit);
         return;
       }
@@ -923,6 +949,11 @@ export class Army {
         }
       }
     }
+    // 5.2: nobody walks through a wagon.
+    if (this.wagons?.crowds(m.x, m.z, this.berth)) {
+      sx += this.berth[0];
+      sz += this.berth[1];
+    }
     const push = speed > 0 ? SEP_PUSH : SEP_PUSH * 0.5;
     let vx = mx * speed + sx * push, vz = mz * speed + sz * push;
     const cap = (speed > 0.6 ? speed : 0.6) * 1.3;
@@ -1157,19 +1188,19 @@ export class Army {
   }
 
   /** The enemy a minion fights or closes on: keeps its target while it stands and is near; out of reach it looks again and may switch to a freer one. */
-  private target(m: Minion, unit: UnitDef, tick: number): Minion | null {
+  private target(m: Minion, unit: UnitDef, tick: number, sight: number): Minion | null {
     let t = m.target >= 0 ? this.minions.list[m.target] : null;
     if (t) {
       const dx = t.x - m.x, dz = t.z - m.z;
-      const far = unit.sight * 1.4;
+      const far = sight * 1.4;
       const d2 = dx * dx + dz * dz;
       if (t.state !== MinionState.Upright || d2 > far * far || climbing(t) || (isWorker(t) && d2 > TARGETING.workerReach * TARGETING.workerReach)) {
         this.setAim(m, -1);
         t = null;
       }
     }
-    if (unit.sight <= 0) return t;
-    return this.choose(m, unit, t, (tick + m.id) % LOOK_EVERY === 0, unit.sight, -1);
+    if (sight <= 0) return t;
+    return this.choose(m, unit, t, (tick + m.id) % LOOK_EVERY === 0, sight, -1);
   }
 
   /** As target(), for the garrison and defenders: only enemies inside their own courtyard (or its gate passage). */
@@ -1480,6 +1511,11 @@ export class Army {
     const ids = [...this.gateHits.keys()].sort((a, b) => a - b);
     for (const id of ids) out.push(id, this.gateHits.get(id)!);
   }
+}
+
+/** Told off from his wave for something else: a bridge gang's man, or one for a gun hill. */
+function detached(m: Minion): boolean {
+  return m.role === Role.Gang || m.role === Role.Hill;
 }
 
 /** On a ladder, the wall walk or the rope inside: above the courtyard and the field. */

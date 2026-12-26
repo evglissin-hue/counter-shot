@@ -22,6 +22,8 @@ export const GUIDED_OPTIONS: Omit<MatchOptions, "seed"> = {
   // The tutor's guns never fire on their own (the player's chair: its chain shot and swivel cut down every wave
   // before its gate, so waves could never break in); it fires by hand as it wakes. Yours fire on their own as ever.
   gunnery: [false, true],
+  // 5.2: the keep earns all of it here: one new thing at a time, and the roads are not among them.
+  pay: false,
 };
 
 /** The team the tutor commands in the guided match. */

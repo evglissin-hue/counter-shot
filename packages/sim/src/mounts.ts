@@ -28,6 +28,8 @@ export const enum OutCause {
   Chain = 3,
   /** A shell burst beside it. */
   Burst = 4,
+  /** 5.2: the other side stood over it (the gun on a hill) and drove a spike into it. */
+  Spiked = 5,
 }
 
 /** Why a knocked-out gun is not back yet (for the page). */

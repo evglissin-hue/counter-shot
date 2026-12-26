@@ -7,8 +7,8 @@
 // waves setting out, marching drums and tramp, cries and falls, gate blows,
 // buildings rising and falling, masons' ropes, and your castle's alarms.
 
-import { BRIDGES, CRANE, MID_Z, ORGAN_KINDS, STREAM, plotCentre, streamOffset, streamWidth, valleyHeight, type CastleLayout, type WeaponKind } from "@keepfall/content";
-import { EVENT_STRIDE, EventKind, FIRE_STRIDE, KEG_STRIDE, MINION_STRIDE, PART_STRIDE, PLOT_STRIDE, WORKS_STRIDE, type FrameData } from "@keepfall/sim";
+import { BRIDGES, CRANE, hillAt, MID_Z, ORGAN_KINDS, STREAM, plotCentre, streamOffset, streamWidth, valleyHeight, type CastleLayout, type WeaponKind } from "@keepfall/content";
+import { CartNews, CartState, EVENT_STRIDE, EventKind, FIRE_STRIDE, HillNews, KEG_STRIDE, MINION_STRIDE, PART_STRIDE, PLOT_STRIDE, WAGON_STRIDE, WORKS_STRIDE, type FrameData } from "@keepfall/sim";
 import type { Listener } from "./render/api";
 import { organWatch } from "./organWatch";
 import type { Sound } from "./sound";
@@ -220,6 +220,21 @@ export class Soundscape {
     this.plots(f, ear);
     this.kegsSet(f);
     this.fire(f, ear);
+    this.wheels(f, ear);
+  }
+
+  /** 5.2: the nearest wagon that is rolling, by how fast (a walking pace is all of it). */
+  private wheels(f: FrameData, ear: Listener) {
+    const n = f.wagonCount ?? 0, W = f.wagons;
+    let best = -1, near = 90;
+    for (let i = 0; i < n && W; i++) {
+      const o = i * WAGON_STRIDE;
+      if (W[o + 4] !== CartState.Roll && W[o + 4] !== CartState.Turn) continue;
+      const d = Math.hypot(W[o + 5] - ear.x, W[o + 6] - ear.y, W[o + 7] - ear.z);
+      if (d < near) [best, near] = [o, d];
+    }
+    if (best >= 0 && W) this.sound.setWheels(Math.min(1, W[best + 13] / 1.3), W[best + 5], W[best + 6], W[best + 7]);
+    else this.sound.setWheels(0, 0, 0, 0);
   }
 
   /** 3.7: how much burns, weighed by how near it is, and where the heart of it is. */
@@ -336,6 +351,20 @@ export class Soundscape {
         // (Off water its speed is given below nothing: that is a splash.)
         if (d < 0) this.sound.splash(a, b, c, 0.8);
         else this.sound.skip(a, b, c, Math.min(1, d / 75));
+      } else if (kind === EventKind.Wagon) {
+        // 5.2: a wagon broken up (the timbers, what it carried, and the oxen's opinion of it), seized, or its load going up.
+        const y = valleyHeight(c, d) + 0.8, news = b | 0;
+        if (news === CartNews.Smashed || news === CartNews.Over) {
+          this.sound.crash(c, y, d);
+          this.sound.spill(c, y, d);
+          this.sound.low(c, y, d);
+        } else if (news === CartNews.Held || news === CartNews.Taken || news === CartNews.Back) this.sound.low(c, y, d);
+        else if (news === CartNews.Home || news === CartNews.Robbed) this.sound.creak(c, y + 4, d, 1.6);
+      } else if (kind === EventKind.Hill) {
+        if ((b | 0) === HillNews.Taken) {
+          const h = hillAt(a | 0);
+          this.sound.hornCall(h.x, valleyHeight(h.x, h.z) + 2, h.z, 0.25);
+        }
       } else if (kind === EventKind.Laid) {
         this.lift(a | 0);
       } else if (kind === EventKind.OrganDown && (b | 0) === ORGAN_KINDS.indexOf("bell") && (a === 0 || a === 1)) {

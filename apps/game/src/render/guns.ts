@@ -357,6 +357,8 @@ export class Guns {
       return;
     }
     let floor = sup.under;
+    // 5.2: a gun out on open ground (the hill's): the ground is its floor.
+    if (floor <= 0 && em.y > 3 && this.groundAt) floor = this.groundAt(em.x, em.z);
     const rootWood: Geo[] = [];
     const rootIron: Geo[] = [];
     if (sup.ring - sup.under > 1.5) {

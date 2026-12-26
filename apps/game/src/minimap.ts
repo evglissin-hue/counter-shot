@@ -16,9 +16,9 @@
 // the glow under each castle) are drawn once into a cache.
 
 import { stockShare } from "./render/powderLogic";
-import { BRIDGES, CASTLE_SHAPE, DIST, MID_Z, PLOTS, plotCentre, ROUTE_NAMES, routeAt, SMOKE_GRID, streamOffset, type Stone } from "@keepfall/content";
+import { BRIDGES, CASTLE_SHAPE, DIST, hillAt, Load, MID_Z, payLines, PLOTS, plotCentre, ROUTE_NAMES, routeAt, SMOKE_GRID, streamOffset, type Stone } from "@keepfall/content";
 import type { SmokeCells } from "./render/smokeLogic";
-import { MINION_STRIDE, PLOT_STRIDE } from "@keepfall/sim";
+import { CartState, MINION_STRIDE, PLOT_STRIDE, WAGON_STRIDE } from "@keepfall/sim";
 
 // ---- the worker's sections ----------------------------------------------------
 
@@ -194,6 +194,9 @@ export interface MinimapState {
   fires?: ReadonlyArray<{ x: number; z: number; heat: number }>;
   /** 3.7: the smoke over the field. */
   smoke?: Pick<SmokeCells, "any" | "box" | "over">;
+  /** 5.2: the wagons on the pay roads (WAGON_STRIDE each); and whose men have each castle's gun hill (-1: nobody's), and is its gun served: null where they are only hills. */
+  wagons?: { data: Float32Array; count: number };
+  hills?: Array<{ holder: number; served: boolean }> | null;
 }
 
 interface Plate {
@@ -236,6 +239,12 @@ function getSigns() {
     flame: new Path2D("M0 -6.5 C3.6 -3 5 0 3.6 3.4 C2.6 5.8 -2.6 5.8 -3.6 3.4 C-4.8 0.6 -2.6 -1.2 -1.6 -3.2 C-1 -1.6 0.6 -2 0 -6.5 Z"),
     flag: new Path2D("M-6.2 -8 H2 L-0.4 -4.9 L2 -1.8 H-6.2 Z"),
   });
+}
+
+/** A castle's gun hill on the plan: it stands past the plan's edge, so its sign is just inside it. */
+function hillPx(me: 0 | 1, castle: number): [number, number] {
+  const h = hillAt(castle), [x, y] = Minimap.px(me, h.x, h.z);
+  return [clampi(x, 14, VW - 14), y];
 }
 
 /** Rubble in a breach: along the wall, across it, radius. */
@@ -396,7 +405,34 @@ export class Minimap {
     g.stroke();
     route("right");
     g.stroke();
+    // The pay roads, from the edge of the plan to the flank path; and the two gun hills, as a surveyor draws a hill.
+    g.setLineDash([3, 4]);
+    g.lineWidth = 2;
+    for (const c of [0, 1] as const) {
+      const L = payLines(c), p = L.home;
+      g.beginPath();
+      let on = false;
+      for (let k = 0; k + 1 < p.length && Math.abs(p[k]) > 47.5; k += 2) {
+        if (Math.abs(p[k]) > 60) continue;
+        const [a, b] = Minimap.px(me, p[k], p[k + 1]);
+        on ? g.lineTo(a, b) : g.moveTo(a, b);
+        on = true;
+      }
+      g.stroke();
+    }
     g.setLineDash([]);
+    g.strokeStyle = "rgba(189, 165, 122, 0.7)";
+    g.lineWidth = 1.3;
+    for (const c of [0, 1]) {
+      const [a, b] = hillPx(me, c);
+      g.beginPath();
+      for (let k = 0; k < 14; k++) {
+        const t = (k / 14) * Math.PI * 2, s = Math.sin(t), q = Math.cos(t);
+        g.moveTo(a + s * 7.5, b + q * 6.5);
+        g.lineTo(a + s * 11.5, b + q * 10);
+      }
+      g.stroke();
+    }
     // The stream, a ribbon with a lighter thread down its middle.
     const stream = () => {
       g.beginPath();
@@ -466,7 +502,9 @@ export class Minimap {
     for (const c of [(1 - me) as 0 | 1, me]) this.castle(st, c, now);
     for (const c of [0, 1] as const) this.stormRing(st, c, now);
     this.fires(st, now);
+    this.hills(st);
     this.guns(st);
+    this.wagons(st);
     const counts = this.men(st, dt);
     this.smoke(st);
     this.marks(st);
@@ -952,6 +990,68 @@ export class Minimap {
     ctx.stroke();
     ctx.setLineDash([]);
     ctx.restore();
+  }
+
+  /** 5.2: a flag on each gun hill in the colour of whoever has it, and its gun's stud when it is served. */
+  private hills(st: MinimapState) {
+    if (!st.hills) return;
+    const ctx = this.ctx!, sg = getSigns();
+    st.hills.forEach((h, c) => {
+      const [x, y] = hillPx(st.me, c);
+      if (h.served) {
+        ctx.fillStyle = "#16140f";
+        circle(ctx, x, y + 1, 4);
+        ctx.fillStyle = BRASS;
+        circle(ctx, x, y + 1, 2.8);
+      }
+      if (h.holder < 0) return;
+      ctx.save();
+      ctx.translate(x + 7, y - 6);
+      ctx.strokeStyle = PAPER;
+      ctx.lineWidth = 1.3;
+      ctx.beginPath();
+      ctx.moveTo(-6.2, -8);
+      ctx.lineTo(-6.2, 5);
+      ctx.stroke();
+      ctx.fillStyle = TEAM_CSS[h.holder];
+      ctx.fill(sg.flag);
+      ctx.restore();
+    });
+  }
+
+  /** 5.2: the wagons that have something on them: a small cart in the colour of whoever has it, its load gold or red; one that is held is ringed. */
+  private wagons(st: MinimapState) {
+    if (!st.wagons) return;
+    const ctx = this.ctx!, tmp = [0, 0];
+    for (let i = 0; i < st.wagons.count; i++) {
+      const o = i * WAGON_STRIDE, w = st.wagons.data;
+      if (w[o + 3] === Load.None) continue;
+      Minimap.px(st.me, w[o + 5], w[o + 7], tmp);
+      const x = clampi(tmp[0], 9, VW - 9), y = tmp[1], far = Math.abs(tmp[0] - x) > 1;
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.globalAlpha = far ? 0.45 : 1;
+      if (w[o + 4] === CartState.Held || w[o + 4] === CartState.Turn) {
+        ctx.strokeStyle = RED;
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.arc(0, 0, 10, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.fillStyle = TEAM_INK[w[o + 2]];
+      rrect(ctx, -7, -5, 14, 8.4, 2);
+      ctx.fill();
+      ctx.fillStyle = TEAM_CSS[w[o + 2]];
+      rrect(ctx, -6, -1, 12, 3.4, 1);
+      ctx.fill();
+      ctx.fillStyle = w[o + 3] === Load.Powder ? RED : "#f0c56a";
+      rrect(ctx, -4.4, -4, 8.8, 3.4, 1.4);
+      ctx.fill();
+      ctx.fillStyle = PAPER;
+      circle(ctx, -3.6, 4, 2.1);
+      circle(ctx, 3.6, 4, 2.1);
+      ctx.restore();
+    }
   }
 
   /** Guns: brass studs where they stand; a white ring round the one you ride, a struck red ring when one is out, a hollow dot for an empty slot. */

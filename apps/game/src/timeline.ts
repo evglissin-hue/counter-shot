@@ -11,7 +11,7 @@
 // frame and the next one. Slow motion stays smooth for the same reason.
 
 import type { CastleLayout } from "@keepfall/content";
-import { CHAIN_STRIDE, ENGINE_STRIDE, EnginePhase, PROJECTILE_STRIDE, ProjectileKind, STONE_STRIDE, type FrameData } from "@keepfall/sim";
+import { BIT_STRIDE, CHAIN_STRIDE, ENGINE_STRIDE, EnginePhase, OX_STRIDE, PROJECTILE_STRIDE, ProjectileKind, STONE_STRIDE, WAGON_STRIDE, type FrameData } from "@keepfall/sim";
 
 /** How far the render clock runs behind the newest frame, in ticks. */
 export const RENDER_DELAY = 2;
@@ -21,6 +21,72 @@ const MAX_CHAINS = 64;
 const SNAP = 8;
 /** Without a next frame, moving things are carried on along their velocity for at most this many ticks. */
 const MAX_EXTRAPOLATE = 3;
+
+/**
+ * 5.2: rows of numbers that move from frame to frame, each with its id in front: drawn between the last frame and the next.
+ * `lin` are the columns that run straight, `quat` the first of four that turn a body (-1: none), `yaw` one that is an angle
+ * (-1: none). A row is found again in the next frame by its id (and the column `also`, if any): rows leave the list, or join
+ * it at its end, and never change places.
+ */
+export class Moving {
+  readonly data: Float32Array;
+  count = 0;
+  private prev: Float32Array;
+
+  constructor(
+    private most: number,
+    private stride: number,
+    private lin: readonly number[],
+    private quat: number,
+    private yaw: number,
+    private also = -1,
+  ) {
+    this.data = new Float32Array(most * stride);
+    this.prev = new Float32Array(most * stride);
+  }
+
+  clear() {
+    this.count = 0;
+  }
+
+  note(rows: Float32Array, count: number) {
+    this.count = Math.min(this.most, count);
+    this.prev.set(rows.subarray(0, this.count * this.stride));
+  }
+
+  between(next: Float32Array | null, count: number, a: number) {
+    const S = this.stride, p = this.prev, d = this.data;
+    d.set(p.subarray(0, this.count * S));
+    if (!next || a <= 0) return;
+    let j = 0;
+    for (let i = 0; i < this.count; i++) {
+      const o = i * S;
+      let k = j;
+      while (k < count && (next[k * S] !== p[o] || (this.also >= 0 && next[k * S + this.also] !== p[o + this.also]))) k++;
+      if (k >= count) continue;
+      j = k + 1;
+      const q = k * S;
+      for (const c of this.lin) d[o + c] = p[o + c] + (next[q + c] - p[o + c]) * a;
+      if (this.yaw >= 0) {
+        let t = next[q + this.yaw] - p[o + this.yaw];
+        if (t > Math.PI) t -= 2 * Math.PI;
+        else if (t < -Math.PI) t += 2 * Math.PI;
+        d[o + this.yaw] = p[o + this.yaw] + t * a;
+      }
+      if (this.quat < 0) continue;
+      const w = this.quat;
+      const dot = p[o + w] * next[q + w] + p[o + w + 1] * next[q + w + 1] + p[o + w + 2] * next[q + w + 2] + p[o + w + 3] * next[q + w + 3], s = dot < 0 ? -1 : 1;
+      let len = 0;
+      for (let c = 0; c < 4; c++) {
+        const v = p[o + w + c] + (s * next[q + w + c] - p[o + w + c]) * a;
+        d[o + w + c] = v;
+        len += v * v;
+      }
+      len = Math.sqrt(len) || 1;
+      for (let c = 0; c < 4; c++) d[o + w + c] /= len;
+    }
+  }
+}
 
 export class Timeline {
   /** The tick being drawn (continuous). */
@@ -50,6 +116,10 @@ export class Timeline {
   engineCount = 0;
   private prevEngines = new Float32Array(8 * ENGINE_STRIDE);
   private prevEngineCount = 0;
+  /** 5.2: the wagons, the pieces of broken ones and the oxen on the run, to draw now (their strides each), between two frames like the engines. */
+  readonly wagons = new Moving(12, WAGON_STRIDE, [5, 6, 7, 12, 14, 16, 17, 18], 8, 19);
+  readonly wagonBits = new Moving(96, BIT_STRIDE, [2, 3, 4], 5, -1, 1);
+  readonly oxen = new Moving(24, OX_STRIDE, [1, 2, 3, 5], -1, 4);
   /** Loose stones to draw between frames now (STONE_STRIDE each). */
   readonly stones: Float32Array;
   stoneCount = 0;
@@ -70,6 +140,9 @@ export class Timeline {
     this.prevCount = 0;
     this.projCount = this.chainCount = this.stoneCount = 0;
     this.engineCount = this.prevEngineCount = 0;
+    this.wagons.clear();
+    this.wagonBits.clear();
+    this.oxen.clear();
     this.resetStones();
   }
 
@@ -126,6 +199,9 @@ export class Timeline {
     this.prevCount = n;
     this.prevEngineCount = Math.min(8, f.engineCount);
     this.prevEngines.set(f.engines.subarray(0, this.prevEngineCount * ENGINE_STRIDE));
+    this.wagons.note(f.wagons, f.wagonCount);
+    this.wagonBits.note(f.wagonBits, f.wagonBitCount);
+    this.oxen.note(f.oxen, f.oxCount);
     this.noteStones(f.stones, f.stoneCount);
   }
 
@@ -241,6 +317,10 @@ export class Timeline {
       if (!n || a <= 0 || n[o] !== p[o] || n[o + 1] !== p[o + 1] || p[o + 1] === EnginePhase.Rest || n[o + 9] !== p[o + 9]) continue;
       for (let k = 5; k < 12 + 3 * p[o + 9]; k++) if (k !== 9) e[o + k] = p[o + k] + (n[o + k] - p[o + k]) * a;
     }
+
+    this.wagons.between(next ? next.wagons : null, next ? next.wagonCount : 0, a);
+    this.wagonBits.between(next ? next.wagonBits : null, next ? next.wagonBitCount : 0, a);
+    this.oxen.between(next ? next.oxen : null, next ? next.oxCount : 0, a);
 
     // Stones moving in the next frame: from where they are now towards where they will be.
     let ns = 0;

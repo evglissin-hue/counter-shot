@@ -1,6 +1,7 @@
-// A castle's guns in a match (phase 2 M3), as data: its nine emplacements
-// (the four armed ones, four empty slots to buy guns for, and the ground an
-// engine stands on in battles that have one), what a gun
+// A castle's guns in a match (phase 2 M3), as data: its ten emplacements
+// (the four armed ones, four empty slots to buy guns for, the ground an
+// engine stands on in battles that have one, and the gun on its hill in
+// battles where pay comes by road), what a gun
 // costs, and the Foundry's upgrades, each a trade-off. armedWeapon() gives
 // the weapon a gun fires as, with its upgrade worked in: the sim fires it and
 // the page aims with it, so the aim help knows every upgrade.
@@ -8,6 +9,8 @@
 
 import { DPI } from "@keepfall/core";
 import { DIST } from "./field";
+import { HILL, hillAt } from "./map";
+import { HILL_MEN, hillYaw } from "./road";
 import { ASHWRIGHT_EMPLACEMENTS, isEngine, WEAPONS, type Emplacement, type UpgradeKind, type WeaponDef, type WeaponKind } from "./weapons";
 
 /** Gold for a gun in an empty slot. */
@@ -62,15 +65,17 @@ export const BARREL: Record<WeaponKind, number> = { longGun: 1.8, mortar: 0.9, c
 
 const WALL_GUNS: WeaponKind[] = ["longGun", "chainShot", "swivel"];
 
-/** The slot an engine stands in (phase 5). */
+/** The slot an engine stands in (phase 5), and the one for the gun on the castle's hill (5.2). */
 export const ENGINE_SLOT = 8;
+export const HILL_SLOT = 9;
 
 /**
- * The player's castle's nine emplacements (castle 1, facing +z): the Practice
+ * The player's castle's ten emplacements (castle 1, facing +z): the Practice
  * range's four guns as they are, then four empty slots: the front wall either
  * side of the gate (in a crenel), the back left tower, and a second mortar pit
- * beside the first, in front of the keep; then the ground for an engine.
- * Ids 0 to 8.
+ * beside the first, in front of the keep; then the ground for an engine, and
+ * the gun on the hill.
+ * Ids 0 to 9.
  */
 export const ASHWRIGHT_SLOTS: Emplacement[] = [
   { ...ASHWRIGHT_EMPLACEMENTS[0], allowed: ["longGun"], place: "the gate wall" },
@@ -84,6 +89,8 @@ export const ASHWRIGHT_SLOTS: Emplacement[] = [
   { id: 7, weapon: "mortar", empty: true, allowed: ["mortar"], place: "the second mortar pit", x: 3.2, y: 0.9, z: -147.2, baseYaw: 0, yawLimit: 0.9, barrel: BARREL.mortar },
   // Phase 5: the engine's ground, on the meadow before the gate, on its owner's right and clear of the roads. Nothing can be bought for it: a battle has an engine there or it has not (engines.ts).
   { id: ENGINE_SLOT, weapon: "trebuchet", empty: true, allowed: [], place: "the meadow before the gate", x: -15, y: 1, z: -106, baseYaw: 0, yawLimit: 0.56, barrel: BARREL.trebuchet },
+  // Phase 5: a long gun dug in on top of the hill on its owner's right. Nobody buys it: it is there where pay comes by road (Hills), and soldiers serve it.
+  { id: HILL_SLOT, weapon: "longGun", empty: true, allowed: [], place: "the gun hill", x: hillAt(1).x, y: HILL.h + HILL_MEN.y, z: hillAt(1).z, baseYaw: hillYaw(1), yawLimit: HILL_MEN.yawLimit, barrel: BARREL.longGun },
 ];
 
 /**

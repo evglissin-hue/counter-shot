@@ -53,18 +53,36 @@ export class Pennants {
   private strength = uniform(0.4);
   private phase = uniform(0);
   private windAt = 0;
+  /** 5.2: staffs planted in the ground instead (the gun hills'), and whose colour each flies (-1: none). */
+  private planted: ReadonlyArray<{ x: number; y: number; z: number }> | null = null;
+  private flown: readonly number[] = [];
 
   constructor() {
     this.root.name = "pennants";
   }
 
   build(layout: CastleLayout, taken: ReadonlySet<number>) {
+    const spots = pickPennants(layout, taken);
+    this.tops = spots.map((s) => layout.stones[s.stone].hy);
+    this.laid = spots.map((s) => layout.stones[s.stone].q);
+    this.make(spots);
+  }
+
+  /** 5.2: staffs that stand on the ground, at these places. */
+  plant(at: ReadonlyArray<{ x: number; y: number; z: number }>) {
+    this.planted = at;
+    this.make(at.map(() => ({ stone: -1, castle: 0 as const })));
+  }
+  /** The colour each planted staff flies: a team's, or none (-1: it stands bare, its cloth taken in). */
+  fly(teams: readonly number[]) {
+    this.flown = teams;
+  }
+
+  private make(spots: PennantSpot[]) {
     this.dispose();
-    this.spots = pickPennants(layout, taken);
-    const n = this.spots.length;
+    this.spots = spots;
+    const n = spots.length;
     if (!n) return;
-    this.tops = this.spots.map((s) => layout.stones[s.stone].hy);
-    this.laid = this.spots.map((s) => layout.stones[s.stone].q);
     const pole = new THREE.CylinderGeometry(0.035, 0.05, POLE, 6, 1);
     pole.translate(0, POLE / 2, 0);
     pole.deleteAttribute("uv");
@@ -168,6 +186,12 @@ export class Pennants {
     this.strength.value += (s - this.strength.value) * (1 - Math.exp(-dt * 2));
     this.phase.value += dt * (0.6 + this.strength.value * 1.5);
     this.spots.forEach((p, i) => {
+      if (this.planted) {
+        const at = this.planted[i], team = this.flown[i] ?? -1;
+        // (Nobody's: under the ground, staff and all.)
+        this.arr.set([at.x, team < 0 ? -1000 : at.y, at.z, Math.max(0, team), 0, 0, 0, 1], i * 8);
+        return;
+      }
       stones.getTransform(p.stone, this.tmp);
       const o = i * 8, [x, y, z, qx, qy, qz, qw] = this.tmp;
       // The top of the merlon, turned with it.

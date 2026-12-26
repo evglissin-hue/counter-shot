@@ -191,6 +191,10 @@ export const enum EventKind {
   Pin = 44,
   /** Phase 5: [kind, the engine whose heap has a stone more (-1: the stream has it), how many lie there now, x, z where it lay (dug up: 0, 0)], where great stones are counted. */
   Heap = 45,
+  /** 5.2: [kind, whose hill (castle), hills.ts HillNews, the team whose men took it or lost it, 0]. */
+  Hill = 46,
+  /** 5.2: [kind, wagon id, wagons.ts CartNews, x, z]. */
+  Wagon = 47,
 }
 /** In a Torn event's joints: the man was of team 1. */
 export const TORN_TEAM = 1 << 10;
@@ -256,6 +260,13 @@ export interface FrameData {
   /** Phase 5: the engines (ENGINE_STRIDE each; empty without any). */
   engines: Float32Array;
   engineCount: number;
+  /** 5.2: the wagons on the pay roads (wagons.ts WAGON_STRIDE each), the pieces of broken ones (BIT_STRIDE), and oxen on the run (OX_STRIDE); empty where pay does not come by road. */
+  wagons: Float32Array;
+  wagonCount: number;
+  wagonBits: Float32Array;
+  wagonBitCount: number;
+  oxen: Float32Array;
+  oxCount: number;
   /** 3.7: the smoke, when it changed (null: as it was): two bytes for each cell of SMOKE_GRID, row by row (x inner): how thick it is, and how much of that is soot (0 to 255 each). */
   smoke: Uint8Array | null;
 }

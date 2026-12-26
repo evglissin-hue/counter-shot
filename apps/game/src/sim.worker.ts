@@ -17,7 +17,7 @@ import { NET_VERSION } from "./net";
 import { LANE_COUNT, laneSummary } from "./threat";
 import { FOOT_COURSES, SECTION_COUNT, sectionOf } from "./minimap";
 import { placeName } from "./marks";
-import { BOX_STRIDE, BOY_STRIDE, EARN_STRIDE, HOUSEHOLD_REPORT, type FromWorker, type MarkInfo, type MatchInfo, type OrganInfo, type StructureInfo, type MatchSetup, type Mode, type NavInfo, type RegisterInfo, type ToWorker } from "./protocol";
+import { BOX_STRIDE, BOY_STRIDE, EARN_STRIDE, HOUSEHOLD_REPORT, type FromWorker, type MarkInfo, type MatchInfo, type OrganInfo, type StructureInfo, type MatchSetup, type Mode, type NavInfo, type RegisterInfo, type RoadInfo, type ToWorker } from "./protocol";
 
 /** The page's number for the world being run (init and reset carry it): every message says which world it is from. */
 let gen = 0;
@@ -269,9 +269,26 @@ function matchInfo(): MatchInfo | null {
     household: householdRoster(match, ended),
     stationKinds: stationKinds(match),
     siege: match.siege ? match.siege.status() : null,
+    road: roadInfo(match),
   };
   if (info.masonry) endSent = true;
   return info;
+}
+
+/** 5.2: the pay roads and the gun hills. */
+function roadInfo(match: Match): RoadInfo | null {
+  const w = match.world.wagons, h = match.world.hills;
+  if (!w && !h) return null;
+  const n = w?.count;
+  return {
+    pay: !!w,
+    next: match.pay ? match.pay.nextIn(match.tick) : 0,
+    waiting: match.pay ? [match.pay.waiting[0], match.pay.waiting[1]] : [0, 0],
+    home: n ? [n.home[0], n.home[1]] : [0, 0],
+    robbed: n ? [n.robbed[0], n.robbed[1]] : [0, 0],
+    lost: n ? [n.lost[0], n.lost[1]] : [0, 0],
+    hills: h ? [h.status(0), h.status(1)] : null,
+  };
 }
 
 /** 3.6: the crews' report (CREW_STRIDE numbers per emplacement), null without a household. */
@@ -456,7 +473,8 @@ function estateInfo(m: Match): Pick<MatchInfo, "income" | "earned" | "goldEarned
   });
   const arms = new Int8Array(m.emplacements.length * 2);
   m.emplacements.forEach((e, i) => {
-    arms[i * 2] = e.empty ? -1 : WEAPON_KINDS.indexOf(e.weapon);
+    // (5.2: the gun on a hill is nobody's to use until its castle's men stand by it: an empty place, to the page.)
+    arms[i * 2] = e.empty || m.world.hills?.ready(e.id) === false ? -1 : WEAPON_KINDS.indexOf(e.weapon);
     arms[i * 2 + 1] = e.upgrade ? UPGRADE_KINDS.indexOf(e.upgrade) : -1;
   });
   const tricks = (t: number) => ec.tricks[t].slice(Earn.Ricochet, Earn.KeepHit + 1);
@@ -551,7 +569,7 @@ function tick(advanceMs = -1) {
   // After M5: which guns are knocked out, and for how long yet.
   const out = new Int16Array(sim.emplacements.length * 2);
   sim.mounts.report(sim.tick, out);
-  const transfer: Transferable[] = [out.buffer, frame.stones.buffer, frame.projectiles.buffer, frame.chains.buffer, frame.minions.buffer, frame.parts.buffer, frame.settled.buffer, frame.gone.buffer, frame.events.buffer, frame.ladders.buffer, frame.works.buffer, frame.plots.buffer, frame.kegs.buffer, frame.fires.buffer, frame.engines.buffer];
+  const transfer: Transferable[] = [out.buffer, frame.stones.buffer, frame.projectiles.buffer, frame.chains.buffer, frame.minions.buffer, frame.parts.buffer, frame.settled.buffer, frame.gone.buffer, frame.events.buffer, frame.ladders.buffer, frame.works.buffer, frame.plots.buffer, frame.kegs.buffer, frame.fires.buffer, frame.engines.buffer, frame.wagons.buffer, frame.wagonBits.buffer, frame.oxen.buffer];
   if (frame.smoke) transfer.push(frame.smoke.buffer);
   const info = matchInfo();
   if (info) transfer.push(info.guns.buffer, info.earned.buffer, info.barracks.buffer, info.arms.buffer);

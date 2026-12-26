@@ -6,7 +6,7 @@
 //
 // No DOM, no worker here: Node tests use this module as the page does.
 
-import { AI_LEVELS, buildLayout, BODY_CAP, BUILDING_WORKS, BUILDINGS, GAME_LAYOUT, GOLD, GUN_HITS, KEG, LADDER, marchSiege, MATCH, MATCH_EMPLACEMENTS, MUSKET, PLOTS, REMOUNT, REPAIR, START_BUILDINGS, STORM, UNITS, UNMANNED, UPGRADES, WAVES, WEAPONS, type CastleLayout, type Difficulty } from "@keepfall/content";
+import { AI_LEVELS, buildLayout, BODY_CAP, BUILDING_WORKS, BUILDINGS, GAME_LAYOUT, GOLD, GUN_HITS, HILL_MEN, KEG, LADDER, marchSiege, MATCH, MATCH_EMPLACEMENTS, MUSKET, PAY, PLOTS, REMOUNT, REPAIR, START_BUILDINGS, STORM, UNITS, UNMANNED, UPGRADES, WAGON, WAGON_HITS, WAVES, WEAPONS, type CastleLayout, type Difficulty } from "@keepfall/content";
 import { hashString } from "@keepfall/core";
 import { MATCH_RULES_VERSION, type MatchInput, type MatchOptions } from "@keepfall/rules";
 import { RULES_VERSION } from "@keepfall/sim";
@@ -49,12 +49,12 @@ export interface ReplayFile {
 }
 
 /** What the content hash covers: the layout's stones, and the tables the rules and the sim read from @keepfall/content (CONTENT_TABLES). */
-export const CONTENT_TABLES = ["WEAPONS", "BUILDINGS", "BUILDING_WORKS", "MATCH", "GOLD", "WAVES", "STORM", "REPAIR", "PLOTS", "START_BUILDINGS", "UNITS", "UNMANNED", "UPGRADES", "KEG", "MUSKET", "LADDER", "GUN_HITS", "REMOUNT", "BODY_CAP", "MATCH_EMPLACEMENTS"] as const;
+export const CONTENT_TABLES = ["WEAPONS", "BUILDINGS", "BUILDING_WORKS", "MATCH", "GOLD", "WAVES", "STORM", "REPAIR", "PLOTS", "START_BUILDINGS", "UNITS", "UNMANNED", "UPGRADES", "KEG", "MUSKET", "LADDER", "GUN_HITS", "REMOUNT", "BODY_CAP", "MATCH_EMPLACEMENTS", "PAY", "WAGON", "WAGON_HITS", "HILL_MEN"] as const;
 
 /** A hash of the game's content as the rules read it, to tell a file saved on other content. */
 export function contentHash(layout: CastleLayout): string {
   const stones = layout.stones.map((s) => [s.id, s.castle, s.x, s.y, s.z, s.hx, s.hy, s.hz, s.material]);
-  const tables = { WEAPONS, BUILDINGS, BUILDING_WORKS, MATCH, GOLD, WAVES, STORM, REPAIR, PLOTS, START_BUILDINGS, UNITS, UNMANNED, UPGRADES, KEG, MUSKET, LADDER, GUN_HITS, REMOUNT, BODY_CAP, MATCH_EMPLACEMENTS };
+  const tables = { WEAPONS, BUILDINGS, BUILDING_WORKS, MATCH, GOLD, WAVES, STORM, REPAIR, PLOTS, START_BUILDINGS, UNITS, UNMANNED, UPGRADES, KEG, MUSKET, LADDER, GUN_HITS, REMOUNT, BODY_CAP, MATCH_EMPLACEMENTS, PAY, WAGON, WAGON_HITS, HILL_MEN };
   return hashString(JSON.stringify({ stones, tables })).toString(16).padStart(8, "0");
 }
 

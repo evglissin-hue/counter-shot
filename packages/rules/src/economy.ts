@@ -11,7 +11,7 @@
 // exactly representable steps), records read in the order the world wrote
 // them, shot tallies closed in id order.
 
-import { Earn, GOLD, HOUSEHOLD, isKeepPiece, MATCH, POWDER, type CastleLayout } from "@keepfall/content";
+import { Earn, GOLD, HOUSEHOLD, isKeepPiece, MATCH, PAY, POWDER, type CastleLayout } from "@keepfall/content";
 import { Cause, isWorker, type SandboxSim } from "@keepfall/sim";
 
 export interface Earning {
@@ -63,15 +63,17 @@ export class Economy {
     private teamOfEmp: (emp: number) => number,
     /** Phase 5: there is no gold in this match (MatchOptions.gold): trick shots are still counted. */
     private none = false,
+    /** 5.2: pay comes by road: the keep earns the little it earns by itself. */
+    private roads = false,
   ) {
     this.layout = world.castle.layout;
     world.minions.recordDowns = true;
     world.castle.recordFalls = true;
   }
 
-  /** Gold a second a team earns as income now: its keep's alone (3.3: mills make powder, not gold). The one place income is worked out. */
+  /** Gold a second a team earns as income now: its keep's alone (3.3: mills make powder, not gold; 5.2: what comes by road is not income, it is paid as it is unloaded). The one place income is worked out. */
   incomeRate(): number {
-    return MATCH.keepIncome;
+    return this.roads ? PAY.keep : MATCH.keepIncome;
   }
 
   /** Charges of powder a second a team makes: its keep's cellar, and each Powder Mill of its that works (before sudden death). */

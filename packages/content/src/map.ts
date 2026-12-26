@@ -12,7 +12,12 @@
 // - The centre road from gate to gate with a gentle S-bend, and two flank
 //   paths that leave each gate, sweep out along the valley at x = +-48 and
 //   come back in to the other gate.
+// - Two pay roads (phase 5, 5.2), one for each castle on its own bank: out of
+//   the hills on its owner's left, along the stream to the end of the left
+//   bridge, and from there by the flank path to its gate.
 // - Two low ridges between the road and the flank paths, with rocky crests.
+// - Two gun hills (5.2), each on its owner's right and across the stream from
+//   the other side's pay road, with a way up from the flank path.
 // - A stream across the middle that meanders but crosses each route square
 //   on, under a timber bridge (BRIDGES); it cuts through the ridges and the
 //   valley sides in gorges.
@@ -211,8 +216,153 @@ export function routes(): Route[] {
   return [make("left", (u) => flankX(u)), make("centre", roadX), make("right", (u) => -flankX(u))];
 }
 
-/** How much a point lies on a route (1 on it, 0 off it), from the distance to the nearest route's centreline. */
+// ---------------------------------------------------------------------------
+// The pay roads (5.2). Written for the player's castle, on +x and at u < 0; the
+// enemy's is the same road turned about the middle of the field.
+
+/** Half the width of a pay road, and where it begins (x): out in the hills, past the edge of the physics' ground. */
+export const PAY_HALF = 1.9;
+export const PAY_FROM = 112;
+/** The quarter turn by which it joins the flank path: its middle and radius. */
+const PAY_TURN = { x: FLANK_X + 6, u: -20, r: 6 } as const;
+/** It bears away from the stream as it climbs into the hills: how far (m), and over which stretch of x. */
+const PAY_BEAR = { by: 8, from: 58, over: 36 } as const;
+/** It climbs so far (m) over this stretch of x, in a cutting. */
+const PAY_CLIMB = { by: 9, from: 62, over: 46 } as const;
+
+/** u of the player's pay road at x, from the turn outwards. */
+export function payU(x: number): number {
+  return PAY_TURN.u + PAY_TURN.r - PAY_BEAR.by * smooth((x - PAY_BEAR.from) / PAY_BEAR.over);
+}
+
+/** How far the player's pay road is from (x, u) (m, across it): Infinity where it does not run. */
+function payDistance(x: number, u: number): number {
+  if (x >= PAY_TURN.x) {
+    const t = (x - PAY_BEAR.from) / PAY_BEAR.over;
+    const slope = t <= 0 || t >= 1 ? 0 : (-PAY_BEAR.by * 6 * t * (1 - t)) / PAY_BEAR.over;
+    return Math.abs(u - payU(x)) / dsqrt(1 + slope * slope);
+  }
+  if (x < FLANK_X - 6 || u < PAY_TURN.u) return Infinity;
+  const dx = PAY_TURN.x - x, du = u - PAY_TURN.u;
+  return Math.abs(dsqrt(dx * dx + du * du) - PAY_TURN.r);
+}
+
+/** The height of the player's pay road at x: level by the stream, up into the hills. */
+function payRise(x: number): number {
+  return PAY_CLIMB.by * smooth((x - PAY_CLIMB.from) / PAY_CLIMB.over);
+}
+
+/** Points about a metre apart along a line given by its corners (x, z pairs). */
+function spaced(corners: number[]): Float64Array {
+  const out: number[] = [corners[0], corners[1]];
+  for (let k = 2; k + 1 < corners.length; k += 2) {
+    const ax = corners[k - 2], az = corners[k - 1], bx = corners[k], bz = corners[k + 1];
+    const n = Math.max(1, Math.round(dsqrt((bx - ax) * (bx - ax) + (bz - az) * (bz - az))));
+    for (let i = 1; i <= n; i++) out.push(ax + ((bx - ax) * i) / n, az + ((bz - az) * i) / n);
+  }
+  return new Float64Array(out);
+}
+
+/** Where a wagon stands to be unloaded: beside the gate, under the wall, clear of the companies forming up before it (x on the side it comes from, u from the player's castle). */
+const PAY_STOP = { x: 7, u: -55.5 } as const;
+
+/** The ways a wagon can go: home along its own road; from the bridge's end over to the other side, to their gate; and, empty, from where it was unloaded (at its own gate, at theirs) round the castle and out of sight. */
+export interface PayLines {
+  home: Float64Array;
+  over: Float64Array;
+  away: Float64Array;
+  gone: Float64Array;
+  /** Metres from the start of `home` to the bridge's end, where `over` begins. */
+  fork: number;
+}
+
+const payCache: Array<PayLines | undefined> = [];
+
+/** A castle's pay road as lines (x, z pairs about a metre apart). */
+export function payLines(castle: 0 | 1): PayLines {
+  const hit = payCache[castle];
+  if (hit) return hit;
+  const s = castle === 1 ? 1 : -1;
+  const put = (c: number[]): Float64Array => spaced(c.map((v, i) => (i % 2 ? s * v + MID_Z : s * v)));
+  // From the hills to the turn, round it, and down the flank path to the gate.
+  const home: number[] = [];
+  for (let x: number = PAY_FROM; x > PAY_TURN.x; x -= 2) home.push(x, payU(x));
+  for (let k = 0; k <= 6; k++) {
+    const a = (DPI / 2) * (k / 6);
+    home.push(PAY_TURN.x - PAY_TURN.r * dsin(a), PAY_TURN.u + PAY_TURN.r * dcos(a));
+  }
+  for (let u = -22; u >= -47; u -= 1) home.push(flankX(u), u);
+  home.push(10.6, -50, 8.2, -53, PAY_STOP.x, PAY_STOP.u);
+  // Over the bridge and up the other side's half of the same path (its gate is reached from this side of it).
+  const over: number[] = [];
+  for (let u = PAY_TURN.u + PAY_TURN.r; u <= 47; u += 1) over.push(flankX(u), u);
+  over.push(10.6, 50, 8.2, 53, PAY_STOP.x, -PAY_STOP.u);
+  const away = [PAY_STOP.x, PAY_STOP.u, 9, -53.6, 13, -53, 18, -54, 23, -57.5, 26, -63, 27, -70, 27, -90, 25, -104, 21, -112];
+  const lines = put(home);
+  let fork = 0, far = Infinity, at = 0;
+  const fx = s * FLANK_X, fz = s * (PAY_TURN.u + PAY_TURN.r) + MID_Z;
+  for (let k = 0; k + 1 < lines.length; k += 2) {
+    if (k) at += dsqrt((lines[k] - lines[k - 2]) * (lines[k] - lines[k - 2]) + (lines[k + 1] - lines[k - 1]) * (lines[k + 1] - lines[k - 1]));
+    const d = (lines[k] - fx) * (lines[k] - fx) + (lines[k + 1] - fz) * (lines[k + 1] - fz);
+    if (d < far) {
+      far = d;
+      fork = at;
+    }
+  }
+  return (payCache[castle] = { home: lines, over: put(over), away: put(away), gone: put(away.map((v, i) => (i % 2 ? -v : v))), fork });
+}
+
+// ---------------------------------------------------------------------------
+// The gun hills (5.2): the player's stands on -x at u < 0, on his right, straight
+// across the stream from the enemy's pay road; the enemy's is its mirror.
+
+/** The hill's middle, its height over the valley floor, how far its flat top and its foot reach (m); and the way up it: from the flank path to the top. */
+export const HILL = { x: -63, u: -23, h: 6, top: 3.6, foot: 15, way: { x: -50, u: -35, half: 1.9, blend: 3 } } as const;
+
+/** A castle's gun hill: the middle of its top. */
+export function hillAt(castle: number): { x: number; z: number } {
+  return castle === 1 ? { x: HILL.x, z: HILL.u + MID_Z } : { x: -HILL.x, z: -HILL.u + MID_Z };
+}
+
+/** The foot of the way up a castle's gun hill, on the flank path. */
+export function hillFoot(castle: number): { x: number; z: number } {
+  return castle === 1 ? { x: HILL.way.x, z: HILL.way.u + MID_Z } : { x: -HILL.way.x, z: -HILL.way.u + MID_Z };
+}
+
+/** The player's hill at (x, u): how high it stands there over the land (`h`), how much of the ground is its level top (`top`), and how much is the way up it (`w`) and how high that is (`way`). */
+function hillShape(x: number, u: number): { h: number; top: number; w: number; way: number } {
+  const dx = x - HILL.x, du = u - HILL.u, d2 = dx * dx + du * du;
+  const out = { h: 0, top: 0, w: 0, way: 0 };
+  const reach = 27;
+  if (d2 > reach * reach) return out;
+  const d = dsqrt(d2);
+  // Steepest towards the stream and the enemy's road; a rough face.
+  if (d < HILL.foot) out.h = HILL.h * (1 - smooth((d - HILL.top) / (HILL.foot - HILL.top)));
+  if (d < HILL.top + 1) out.top = 1 - smooth((d - HILL.top + 1) / 2);
+  // The way up: straight from the flank path to the edge of the top, at one slope all along.
+  const W = HILL.way, wx = HILL.x - W.x, wu = HILL.u - W.u, len = dsqrt(wx * wx + wu * wu);
+  const along = ((x - W.x) * wx + (u - W.u) * wu) / len, off = Math.abs((x - W.x) * wu - (u - W.u) * wx) / len;
+  if (along > -2 && along < len && off < W.half + W.blend) {
+    const run = len - HILL.top + 1, t = along / run;
+    out.way = HILL.h * (t < 0 ? 0 : t > 1 ? 1 : t);
+    out.w = (1 - smooth((off - W.half) / W.blend)) * smooth((along + 2) / 3);
+  }
+  return out;
+}
+
+/** How much a point lies on a way that is worn into the ground (1 on it, 0 off it): the three routes, the pay roads and the way up the gun hills. */
 export function routeWeight(x: number, z: number): number {
+  const u = z - MID_Z;
+  const r = marchWeight(x, z);
+  if (r >= 1) return 1;
+  const pay = Math.min(payDistance(x, u), payDistance(-x, -u)) - PAY_HALF;
+  const p = 1 - smooth((pay + 0.4) / 2.2);
+  const w = Math.max(hillShape(x, u).w, hillShape(-x, -u).w) * 0.8;
+  return Math.max(r, p, w);
+}
+
+/** The same for the three routes alone, from the distance to the nearest one's centreline. */
+function marchWeight(x: number, z: number): number {
   const u = z - MID_Z;
   const a = Math.abs(u);
   if (a > 62) return 0;
@@ -281,7 +431,7 @@ const KNOLLS: Array<[number, number, number, number]> = [
   [63, -24, 9, 4.6],
   [-70, -50, 12, 6.2],
   [37, 64, 7, 3.2],
-  [-84, 12, 14, 7.5],
+  [-88, 38, 14, 7.5],
 ];
 
 /** How far the valley floor reaches on the +x side at u (the -x side mirrors it: valleyEdge(-u)). */
@@ -341,6 +491,20 @@ function landHeight(x: number, z: number): number {
   h += floor * (1 - 0.75 * onRoute);
   // Routes are worn a little into the ground.
   h -= 0.14 * onRoute;
+  // The gun hills, and the way up each.
+  for (const s of [1, -1]) {
+    const k = hillShape(x * s, u * s);
+    if (k.h > 0) h += k.h * (1 + (symRidged(x, u, 5.5, 110, 3) - 0.45) * 0.3);
+    if (k.top > 0) h += (HILL.h - h) * k.top;
+    if (k.w > 0) h += (k.way - h) * k.w;
+  }
+  // The pay roads: level across, in a cutting where they climb out of the valley.
+  for (const s of [1, -1]) {
+    const d = payDistance(x * s, u * s);
+    if (d >= PAY_HALF + 4.5) continue;
+    const k = 1 - smooth((d - PAY_HALF - 0.4) / 4);
+    h += (payRise(x * s) - 0.1 - h) * k;
+  }
   // Level ground under the castles and the bridge ends.
   const pad = padWeight(x, u);
   if (pad > 0) h *= 1 - pad;

@@ -1,0 +1,61 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { Load } from "@keepfall/content";
+import { CartNews, EVENT_STRIDE, EventKind, HillNews, WAGON_STRIDE, type FrameData } from "@keepfall/sim";
+import { RoadWatch } from "../src/march/roadWatch.ts";
+
+const ME = 1 as const;
+
+/** A frame with these wagons ([id, castle, team, load]) and these events. */
+function frame(wagons: Array<[number, number, number, number]>, events: Array<[number, number, number, number?]>): FrameData {
+  const w = new Float32Array(wagons.length * WAGON_STRIDE), e = new Float32Array(events.length * EVENT_STRIDE);
+  wagons.forEach((c, i) => w.set(c, i * WAGON_STRIDE));
+  events.forEach((v, i) => e.set([v[0], v[1], v[2], v[3] ?? 0], i * EVENT_STRIDE));
+  return { wagons: w, wagonCount: wagons.length, events: e, eventCount: events.length } as unknown as FrameData;
+}
+const W = EventKind.Wagon, H = EventKind.Hill;
+
+test("each wagon is told of as it comes: ours with a bell, theirs with a hint, and no line twice running", () => {
+  const w = new RoadWatch();
+  const say = (f: FrameData) => (w.frame(f, ME), w.look(null, ME, 0));
+  const a = say(frame([[1, 1, 1, Load.Gold]], [[W, 1, CartNews.Out]]));
+  assert.equal(a.length, 1);
+  assert.ok(a[0].bell && /pay/.test(a[0].text));
+  const b = say(frame([[2, 0, 0, Load.Gold]], [[W, 2, CartNews.Out]]));
+  assert.ok(!b[0].bell && b[0].tone === "info");
+  const c = say(frame([[3, 1, 1, Load.Gold]], [[W, 3, CartNews.Out]]));
+  assert.notEqual(c[0].text, a[0].text);
+  // Home: said the first time, and after that the gold says it.
+  assert.equal(say(frame([[1, 1, 1, Load.None]], [[W, 1, CartNews.Home]])).length, 1);
+  assert.equal(say(frame([[3, 1, 1, Load.None]], [[W, 3, CartNews.Home]])).length, 0);
+});
+
+test("a wagon seized, driven off, got back; and theirs broken on the road: once, whatever becomes of the pieces", () => {
+  const w = new RoadWatch();
+  const say = (f: FrameData) => (w.frame(f, ME), w.look(null, ME, 0));
+  say(frame([[1, 1, 1, Load.Gold]], []));
+  assert.deepEqual(say(frame([[1, 1, 1, Load.Gold]], [[W, 1, CartNews.Held]])).map((n) => [n.key, n.tone, n.prio]), [["road-held", "bad", 3]]);
+  assert.equal(say(frame([[1, 1, 0, Load.Gold]], [[W, 1, CartNews.Taken]]))[0].key, "road-taken");
+  assert.equal(say(frame([[1, 1, 1, Load.Gold]], [[W, 1, CartNews.Back]]))[0].key, "road-back");
+  say(frame([[4, 0, 0, Load.Gold]], []));
+  const s = say(frame([[4, 0, 0, Load.None]], [[W, 4, CartNews.Over], [W, 4, CartNews.Smashed]]));
+  assert.deepEqual(s.map((n) => [n.key, n.tone]), [["road-smashedTheirs", "good"]]);
+  assert.equal(w.count.stopped, 1);
+});
+
+test("the hills: whose men are up there, and what they did with the gun", () => {
+  const w = new RoadWatch();
+  const say = (castle: number, news: number, by: number) => (w.frame(frame([], [[H, castle, news, by]]), ME), w.look(null, ME, 0).map((n) => [n.key, n.tone]));
+  assert.deepEqual(say(1, HillNews.Taken, 1), [["road-hill", "good"]]);
+  assert.deepEqual(say(1, HillNews.Lost, 1), [["road-hillLost", "bad"]]);
+  assert.deepEqual(say(1, HillNews.Taken, 0), [["road-spiked", "bad"]]);
+  assert.deepEqual(say(0, HillNews.Taken, 0), [["road-theirHill", "bad"]]);
+  assert.deepEqual(say(0, HillNews.Taken, 1), [["road-spikedTheirs", "good"]]);
+});
+
+test("a wagon that cannot set out is spoken of after a while, once", () => {
+  const w = new RoadWatch(), info = { pay: true, next: 0, waiting: [0, 1], home: [0, 0], robbed: [0, 0], lost: [0, 0], hills: null } as never;
+  const said: string[] = [];
+  for (let t = 0; t < 30 * 60; t += 30) said.push(...w.look(info, ME, t).map((n) => n.key));
+  assert.deepEqual(said, ["road-waiting"]);
+});

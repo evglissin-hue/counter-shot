@@ -78,6 +78,7 @@ function rig(opts: { failRender?: number; failPlan?: boolean } = {}) {
       log.applied.push(f.tick);
     },
     setProjectiles: () => {},
+    setMoving: () => {},
     setStones: () => {},
     setCamera: (p) => log.cams.push(p.x),
     render: () => {

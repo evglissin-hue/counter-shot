@@ -42,13 +42,14 @@ export class LocalFields {
   builds = 0;
   private own: [number, number] = [0, 0];
 
-  /** One box per castle, centred on x = 0 and on its z; `halfX` and `halfZ` (m) size the boxes (the army's hold lines use wider, shallower ones). */
-  constructor(private nav: NavGrid, castleZ: readonly number[], halfX = HALF, halfZ = HALF) {
+  /** One box per castle, centred on x = 0 (or on its x in `middleX`) and on its z; `halfX` and `halfZ` (m) size the boxes (the army's hold lines use wider, shallower ones). */
+  constructor(private nav: NavGrid, castleZ: readonly number[], halfX = HALF, halfZ = HALF, middleX?: readonly number[]) {
     const G = NAV_GRID;
-    this.boxes = castleZ.map((cz) => {
-      const i0 = Math.max(1, Math.floor((-halfX - G.x0) / G.cell));
+    this.boxes = castleZ.map((cz, k) => {
+      const cx = middleX ? middleX[k] : 0;
+      const i0 = Math.max(1, Math.floor((cx - halfX - G.x0) / G.cell));
       const j0 = Math.max(1, Math.floor((cz - halfZ - G.z0) / G.cell));
-      const i1 = Math.min(G.nx - 2, Math.floor((halfX - G.x0) / G.cell));
+      const i1 = Math.min(G.nx - 2, Math.floor((cx + halfX - G.x0) / G.cell));
       const j1 = Math.min(G.nz - 2, Math.floor((cz + halfZ - G.z0) / G.cell));
       return { i0, j0, ni: i1 - i0 + 1, nj: j1 - j0 + 1 };
     });
