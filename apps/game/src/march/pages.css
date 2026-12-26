@@ -37,6 +37,7 @@ body.unlit #scene, body.turning #scene { opacity: 0; }
 .fp-sheet > :nth-child(5) { --n: 4; }
 .fp-sheet > :nth-child(6) { --n: 5; }
 .fp-sheet > :nth-child(n + 7) { --n: 6; }
+.front.still .fp-sheet > *, .front.still .fp-map > header { animation: none; }
 @keyframes dry { from { opacity: 0; filter: blur(2.5px); transform: translateY(calc(5 * var(--u))); } 45% { opacity: 1; } }
 /* The paint comes in where you pressed, and the words are under it. */
 .front.soaked { pointer-events: none; animation: soak 0.5s ease-in both; }

@@ -2156,34 +2156,35 @@ function describeHit(h: PathHit | null): string {
   return `${what}, ${Math.round(dist)} m`;
 }
 
-/** A camera before a castle, set to the right of the page's words on a wide screen: from `a` radians off its front, r metres out. */
-function plate(castle: 0 | 1, a: number, r: number, h: number): CameraPose {
+/** Paper taken by the words of the page that is up (Front.room). */
+let words: [number, number] = [0, 0];
+/** A camera that has a point in the middle of what the page's words leave free: beside them on a wide screen, above them on one held upright. */
+function beside(x: number, y: number, z: number, px: number, py: number, pz: number): CameraPose {
+  const [left, foot] = words, w = Math.max(1, canvas.clientWidth), h = Math.max(1, canvas.clientHeight), fov = foot > 0 ? 58 : h < 520 ? 35 : 45, t = Math.tan((fov * Math.PI) / 360);
+  const r = Math.hypot(px - x, pz - z) || 1, dx = (px - x) / r, dz = (pz - z) / r, off = left * t * (w / h) * r;
+  const down = foot > 0 ? r * Math.tan(Math.atan((y - py) / r) + Math.atan(foot * t)) : y - py;
+  return { mode: "free", x, y, z, tx: px + dz * off, ty: y - down, tz: pz - dx * off, fov };
+}
+/** ... before a castle: from `a` radians off its front, r metres out and h up, looking at so many metres up it. */
+function plate(castle: 0 | 1, a: number, r: number, h: number, look = 7.5): CameraPose {
   const cz = castle === 0 ? 0 : -DIST, dir = castle === 0 ? -1 : 1;
-  const x = Math.sin(a) * r, z = cz + dir * Math.cos(a) * r;
-  // Look to the left of it, so the castle stands clear of the words.
-  const wide = canvas.clientWidth / Math.max(1, canvas.clientHeight) > 1.15 && canvas.clientWidth > 640;
-  const dx = -x / r, dz = (cz - z) / r, off = wide ? r * 0.24 : 0;
-  // Upright, the words are below: look lower, and the castle stands above them.
-  return { mode: "free", x, y: h, z, tx: dz * off, ty: wide ? 7.5 : canvas.clientHeight > canvas.clientWidth ? -9 : 7.5, tz: cz - dx * off, fov: canvas.clientHeight < 520 && wide ? 35 : 45 };
+  return beside(Math.sin(a) * r, h, cz + dir * Math.cos(a) * r, 0, look, cz);
 }
 
 /**
- * The title's pictures: a few slow plates of a living battle, turned like the pages of a book (turnPlates),
- * each a castle or the bridge between them, never closer than the walls.
+ * The title's pictures: a few slow plates of a living battle, turned like the pages of a book (turnPlates), each in a
+ * light of its own: a castle from the ground against the night, from the air, or the bridge between them.
  */
-const PLATES: Array<(t: number) => CameraPose> = [
-  (t) => plate(0, 0.62 - t * 0.004, 73, 15),
-  (t) => plate(1, -0.58 + t * 0.004, 76, 21),
+const PLATES: Array<{ light: MoodId; at: (t: number) => CameraPose }> = [
+  { light: "night", at: (t) => plate(0, 0.6 - t * 0.004, 66, 6, 10) },
+  { light: "gold", at: (t) => plate(1, -0.72 + t * 0.004, 74, 28, 5) },
   // The middle bridge from the bank, where the two sides meet, and the brick castle beyond it.
-  (t) => {
-    const wide = canvas.clientWidth > canvas.clientHeight;
-    return { mode: "free", x: -14 - t * 0.08, y: 4.2, z: -48, tx: wide ? -11.9 : -7.5, ty: wide ? 1.5 : -6.5, tz: -88, fov: 45 };
-  },
-  (t) => plate(0, -0.95 + t * 0.004, 82, 26),
+  { light: "noon", at: (t) => beside(-14 - t * 0.08, 4.2, -48, -4, 2.5, -90) },
+  { light: "winter", at: (t) => plate(0, -0.62 + t * 0.004, 68, 9, 9) },
 ];
 function titlePose(now: number): CameraPose {
   if (!plateSince) plateSince = now;
-  return PLATES[plateNo % PLATES.length]((now - plateSince) / 1000);
+  return PLATES[plateNo % PLATES.length].at((now - plateSince) / 1000);
 }
 /** Every so often the picture fades into the paper and the next comes up. */
 function turnPlates(now: number) {
@@ -2195,6 +2196,7 @@ function turnPlates(now: number) {
     plateTurning = 0;
     plateNo++;
     plateSince = now;
+    renderer.setMood(PLATES[plateNo % PLATES.length].light);
     document.body.classList.remove("turning");
   }
 }
@@ -4781,7 +4783,7 @@ function filmLoop(dt: number, p: { skip: boolean; mute: boolean }) {
  * Photo mode: a free camera over a paused replay, a waiting match or the field after one. The page it was asked for from
  * comes back after it, and so does the way the picture was drawn.
  */
-let photo: { cam: PhotoCam; kind: "replay" | "match"; tick: number; page: "pause" | "end" | null; ink: { amount: number; wash: number; rule: number; map: number } } | null = null;
+let photo: { cam: PhotoCam; kind: "replay" | "match"; tick: number; page: "pause" | "end" | null; ink: GameRenderer["inkSet"] } | null = null;
 let photoSaved = 0;
 
 function photoKind(): "replay" | "match" | null {
@@ -5493,7 +5495,7 @@ function dress(m: Mode, replay?: ReplayFile) {
   talks = talkOf(s);
   renderer.setColours(s ? { stone: [s.lord.stone, undefined], cloth: [s.lord.cloth, undefined], arms: [armsOf(s.lord.name), undefined] } : {});
   document.documentElement.style.setProperty("--foe", setFoeColour(s?.lord.cloth));
-  renderer.setMood((s ? s.mood : m === "versus" && light !== "day" ? light : "gold") as MoodId, 0);
+  renderer.setMood((s ? s.mood : m === "show" ? PLATES[plateNo % PLATES.length].light : m === "versus" && light !== "day" ? light : "gold") as MoodId, 0);
   moodTurned = false;
   dayAtTick = -1e9;
   needsOf();
@@ -5533,6 +5535,7 @@ function titlePage() {
 
 function openTitle() {
   if (mode !== "show") startMode("show");
+  else renderer.setMood(PLATES[plateNo % PLATES.length].light, 0.8);
   cover();
   titlePage();
   engrave(0.7);
@@ -5540,7 +5543,8 @@ function openTitle() {
 
 /** The picture behind a page, engraved: all of it, or with some of its colour left about a point; its paper is bare where the page has its words. */
 function engrave(seconds: number, amount = 1, from?: [number, number]) {
-  renderer.setInk(amount, seconds, { wash: 0, rule: 1, map: 0, from, margin: front.page ? front.room() : front.room(document.querySelector("#menu .card")) });
+  words = front.page ? front.room() : front.room(document.querySelector("#menu .card"));
+  renderer.setInk(amount, seconds, { wash: 0, rule: 1, map: 0, from, margin: words });
 }
 window.addEventListener("resize", () => {
   if (front.page && front.page !== "pause") engrave(0, renderer.inkSet.amount);
@@ -5631,6 +5635,9 @@ function onFront(a: FrontAct) {
       return openBrief(a.id);
     case "today":
       return openBrief(dailyId(today()));
+    case "light":
+      // The picture behind the page is seen in the light that is being chosen.
+      return renderer.setMood(a.light === "day" ? "gold" : (a.light as MoodId), 0.8);
     case "copy":
       return copyShare();
     case "field":

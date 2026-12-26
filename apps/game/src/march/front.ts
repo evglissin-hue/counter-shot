@@ -27,6 +27,7 @@ export interface TodayPage {
 export type FrontAct =
   | { do: "road" | "title" | "skirmish" | "duel" | "online" | "practice" | "replay" | "feats" | "settings" | "field" | "resume" | "again" | "leave" | "save" | "surrender" | "numbers" | "sound" | "last" | "film" | "next" | "today" | "copy" | "photo" }
   | { do: "siege"; id: string }
+  | { do: "light"; light: string }
   | { do: "fight"; level: Difficulty; light: string; duel: boolean };
 
 export interface EndPage {
@@ -59,6 +60,7 @@ export interface EndPage {
 }
 
 const hex = (n: number) => `#${n.toString(16).padStart(6, "0")}`;
+
 export class Front {
   readonly root = document.createElement("div");
   page: Page | null = null;
@@ -97,6 +99,7 @@ export class Front {
       this.root.querySelectorAll<HTMLElement>(`[data-do="${act}"]`).forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
       const blurb = this.root.querySelector(".fp-blurb");
       if (act === "level" && blurb) blurb.textContent = this.blurb();
+      if (act === "light") this.on({ do: "light", light: this.light });
       return;
     }
     if (act === "sheet") return this.road(this.known, Number(b.dataset.v));
@@ -106,9 +109,10 @@ export class Front {
   }
 
   private open(page: Page, html: string) {
+    // (The same page over again, for a word that changed on it, is not turned to a second time.)
+    this.root.className = `front fp-${page}${this.page === page ? " still" : ""}`;
     this.page = page;
     this.drawMap = null;
-    this.root.className = `front fp-${page}`;
     this.root.innerHTML = html;
     this.root.hidden = false;
     document.body.classList.add("front-up");
@@ -192,7 +196,7 @@ export class Front {
       const [x, y] = S.stops[i];
       // (The upper ones have their names over them, where the road does not go.)
       const cls = `stop${open ? "" : " shut"}${here ? " here" : ""}${won[i] ? " won" : ""}${y < 56 ? " over" : ""}${won[i] && seen && !was[s.id]?.won ? " fresh" : ""}`;
-      return `<button class="${cls}" style="left:${x}%;top:${y}%;--cloth:${hex(s.lord.cloth)}" data-do="siege" data-v="${s.id}" ${open ? "" : "disabled"} ${here || (all && i === road.length - 1) ? "data-first" : ""}>
+      return `<button class="${cls}" style="left:${x}%;top:${y}%;--cloth:${hex(s.lord.cloth)}" data-do="siege" data-v="${s.id}" title="${s.lord.name}" ${open ? "" : "disabled"} ${here || (all && i === road.length - 1) ? "data-first" : ""}>
         <span class="stop-art">${vignette(s)}${here ? CAMP : ""}</span>
         <span class="stop-name"><i>${numeral(s.n)}</i> ${s.name}</span>
         <span class="stop-seals">${won[i] || here ? s.rules.honours.map((h, q) => sealArt(!!r?.seals[q], h.kind, q)).join("") : ""}</span>
@@ -266,7 +270,7 @@ export class Front {
         ${s ? this.seals(s, (k) => e.won && e.honours[k] === 1, { label: "Seals", cls: "stamped", item: (k) => (e.news?.fresh[k] ? " fresh" : "") }) : ""}
         <p class="fp-tally">${figure(e.time, e.best)}${figure(e.shots, e.shots === 1 ? "shot" : "shots")}${down + lost > 0 ? figure(down, `of theirs down, ${lost} of ours`) : ""}</p>
         ${e.bill ? `<p class="fp-note">The butcher's bill: ${e.bill}.</p>` : ""}
-        ${e.feats.length ? `<p class="fp-note"><button data-do="feats">Book of feats</button>: ${e.feats.map((f) => `<b>${f}</b>`).join(", ")}</p>` : ""}
+        ${e.feats.length ? `<p class="fp-note fp-new"><button data-do="feats">Book of feats</button>: ${e.feats.map((f) => `<b>${f}</b>`).join(", ")}</p>` : ""}
         ${e.last ? `<p class="fp-tip">${e.last}</p>` : ""}
         ${e.today?.share ? `<p class="fp-share"><span>${e.today.share}</span><button data-do="copy">Copy</button></p>` : ""}
         ${e.tip ? `<p class="fp-tip">${e.tip}</p>` : ""}
