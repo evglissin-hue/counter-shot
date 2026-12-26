@@ -33,7 +33,7 @@ const G = 9.81;
 const BEATS = 2.3;
 
 /** Ropes and drops in the air: thick, dark, never pink. */
-const ROPE = new THREE.Color(0x6a0805);
+const ROPE = new THREE.Color(0x420403);
 
 /** A small generator, seeded by the event (render only). */
 export class Dice {
@@ -208,7 +208,7 @@ export class Blood {
     for (let i = 0; i < ropes; i++) {
       out(0.4);
       const g = this.ground(x, z);
-      this.strokes?.lay(now, x + _w.x * 0.1, y + _w.y * 0.1, z + _w.z * 0.1, { kind: "rope", way: [_w.x, _w.y, _w.z], reach: (0.8 + dice.next() * 2.1) * (0.45 + 0.75 * s), wide: 0.34 + dice.next() * 0.42 * s, life: 0.34 + dice.next() * 0.3, drag: 7, fall: 9, foot: 0.45, colour: ROPE, wet: 0.7, floor: g }, dice.next());
+      this.strokes?.lay(now, x + _w.x * 0.1, y + _w.y * 0.1, z + _w.z * 0.1, { kind: "rope", way: [_w.x, _w.y, _w.z], reach: (0.8 + dice.next() * 2.1) * (0.45 + 0.75 * s), wide: 0.34 + dice.next() * 0.42 * s, life: 0.34 + dice.next() * 0.3, drag: 7, fall: 9, foot: 0.45, colour: ROPE, wet: 0.4, floor: g }, dice.next());
     }
     // Strings of drops along the same ways: one direction each, the first of a string the fastest.
     const n = Math.round((16 + 74 * s) * much * (more ? 0.6 : 1));
