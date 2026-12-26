@@ -25,7 +25,7 @@ const EDGE = 48;
 /** A giant walks with the men of his side who are within this many metres: one mark for them all. */
 const GIANT_REACH = 14;
 /** A giant, small: a head low between two shoulders. */
-const GLYPH_GIANT = '<svg viewBox="0 0 12 12" aria-hidden="true" fill="currentColor"><circle cx="6" cy="3.6" r="2.9"/><path d="M1 11.6V9.4c0-2 1.5-3.4 3.4-3.4h3.200c1.900 0 3.4 1.4 3.4 3.4v2.200z"/></svg>';
+const GLYPH_GIANT = '<svg viewBox="0 0 12 12" aria-hidden="true" fill="currentColor"><circle cx="6" cy="2.4" r="2.1"/><path d="M2.4 4.4h7.2c1.2 0 2 .8 2 2V11H9.7V7.6h-.4v4H6.6V9.2H5.4v2.4H2.7v-4h-.4V11H.4V6.4c0-1.2.8-2 2-2z"/></svg>';
 /** A mark's box on screen (px), for keeping marks off each other. */
 const BOX_W = 46, BOX_H = 38;
 

@@ -1,5 +1,5 @@
 // The pages in front of the battle: the title, the roads with their sieges
-// (the march, the dry year and the lean year after it), a siege's order before you take the field, how it ended, the
+// (the march and the three years after it), a siege's order before you take the field, how it ended, the
 // skirmish, and the pause card. They lie as printed text over the live valley,
 // which the renderer draws as an engraving behind them (render/ink.ts). This
 // file only draws pages and says which button was pressed; main.ts does it.
