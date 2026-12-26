@@ -771,7 +771,7 @@ export class Giant {
       if (most < hips) hips = most;
     }
     // (He lets himself down and pushes himself up no faster than so: sprung up, he would leave the ground, and off it he has no hold on anything.)
-    const climb = clamp(5 * (hips - pel.y), -B.down, B.up), av = clamp(11 * (climb - pv.y), -6, 9);
+    const drops = kneels >= 0 && this.grip[kneels] <= 0, climb = clamp(5 * (hips - pel.y), drops ? -2 * B.down : -B.down, B.up), av = clamp(11 * (climb - pv.y), drops ? -8.5 : -6, 9);
     P.y = share[0] * ground[0] + share[1] * ground[1];
     const h = clamp(c.y - P.y, 1.6, 5), wh = (G + av) / h, F = vec(M * wh * (c.x - P.x), M * (G + av) - BORNE * G, M * wh * (c.z - P.z));
 
@@ -845,7 +845,7 @@ export class Giant {
       const foot = this.p[FEET[i]], numb = this.numb[i] > 0 ? 0.03 : 1;
       if (i === this.knee) {
         // Down on this knee: put down where he is falling to, the shin along the ground behind it; then the thigh a little back from under him.
-        const f = front(this.heading), X = left(f), go = sub(this.xi, this.hipAt(i)), out = i ? -1 : 1, t = unit(this.planted[i] ? mad(vec(0, -1, 0), f, -0.22) : add(vec(0, -1, 0), add(mul(f, clamp(dot(go, f) * 0.6, -0.8, 0.5)), mul(X, out * clamp(dot(go, X) * out * 0.6, -0.1, 0.5))))), Y = mul(t, -1), Xt = unit(mad(X, t, -dot(X, t))), thigh = fromAxes(Xt, Y, cross(Xt, Y)), Ys = unit(mad(f, UP, 0.02));
+        const f = front(this.heading), X = left(f), go = sub(this.xi, this.hipAt(i)), out = i ? -1 : 1, t = unit(this.planted[i] ? mad(vec(0, -1, 0), f, -0.22) : add(vec(0, -1, 0), add(mul(f, clamp(dot(go, f) * 0.8, -0.9, 0.9)), mul(X, out * clamp(dot(go, X) * out * 0.8, -0.2, 0.7))))), Y = mul(t, -1), Xt = unit(mad(X, t, -dot(X, t))), thigh = fromAxes(Xt, Y, cross(Xt, Y)), Ys = unit(mad(f, UP, 0.02));
         this.limb(i, thigh, fromAxes(X, Ys, cross(X, Ys)), fromAxes(X, mad(mul(f, 0.5), UP, 0.86), mad(mul(f, 0.86), UP, -0.5)), 0.6 * numb, 0.3 * numb);
         continue;
       }
@@ -992,7 +992,7 @@ export class Giant {
     }
     let worst = 0;
     for (const b of blows) if (b[3] > worst) worst = b[3];
-    for (const [i, J, at, m] of blows) this.strike(i, J, at, undefined, m === worst);
+    for (const [i, J, at, m] of blows) this.strike(i, J, at, mul(J, 1 - B.push), m === worst);
   }
 
   // ---- After the world's step ----
