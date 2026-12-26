@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import RD from "@dimforge/rapier3d-deterministic-compat";
-import { buildLayout, GAME_LAYOUT, GARRISON, holdMarker, MATCH, ROUTE_NAMES, Unit, WAVES } from "@keepfall/content";
+import { buildLayout, GAME_LAYOUT, GARRISON, holdMarker, MATCH, PAY, ROUTE_NAMES, Unit, WAVES } from "@keepfall/content";
 import { MinionState, Order, Role, Spin, type Rapier } from "@keepfall/sim";
 import { Match, MATCH_HASH, runMatchSession, runWaveMatch, Team, WAVE_MATCH_HASH } from "@keepfall/rules";
 
@@ -10,13 +10,15 @@ const R = RD as unknown as Rapier;
 
 const layout = buildLayout(1, GAME_LAYOUT);
 
-test("both keeps earn gold on the match clock", () => {
-  const m = new Match(R, layout, { seed: 3 });
-  for (let i = 0; i < 10 * 60; i++) m.step();
-  const want = MATCH.startGold + 10 * MATCH.keepIncome;
-  assert.deepEqual(m.gold, [want, want]);
-  assert.equal(m.result, null);
-  m.free();
+test("both keeps earn gold on the match clock: all a castle gets, or the lesser part of it where the rest comes by road", () => {
+  for (const pay of [false, true]) {
+    const m = new Match(R, layout, { seed: 3, pay });
+    for (let i = 0; i < 10 * 60; i++) m.step();
+    const want = MATCH.startGold + 10 * (pay ? PAY.keep : MATCH.keepIncome);
+    assert.deepEqual(m.gold, [want, want]);
+    assert.equal(m.result, null);
+    m.free();
+  }
 });
 
 test("a team fires only its own emplacements, and only after they reload", () => {
@@ -44,11 +46,13 @@ test("the scripted match: long gun hits and shells down the sturdy enemy keep wi
   // 3.7: written again on fire's tree (the galleries' pieces moved castle 1's stones along the list, and with them who falls on whom): four shots fewer.
   // Phase 5: written again for round shot that falls (it comes down on the floors as well as against them): seven shots fewer.
   // 5.1: and for a banner that stands up on the next floor when its own goes (it used to fall over, and could roll out through the breach): seven shots more.
-  assert.ok(a.result.tick > 3885 && a.result.tick < 4125, `won at tick ${a.result.tick}, after the last shot`);
-  assert.deepEqual(a.shots, [0, 23], "the shell and the shot after the end and the enemy's borrowed gun were refused");
+  // 5.2: and on the new ground, with another wind: eight more for the last floor.
+  assert.ok(a.result.tick > 5325 && a.result.tick < 5565, `won at tick ${a.result.tick}, after the last shot`);
+  assert.deepEqual(a.shots, [0, 31], "the shell and the shot after the end and the enemy's borrowed gun were refused");
   const incomeTicks = Math.floor((a.result.tick + 1) / MATCH.incomeEvery);
-  const income = incomeTicks * MATCH.keepIncome;
-  assert.equal(a.earned[0], income, "the enemy earned its keep's income and nothing more, and income stops at the end");
+  // (5.2: and one wagon has come home on each side.)
+  const income = incomeTicks * PAY.keep + PAY.gold;
+  assert.equal(a.earned[0], income, "the enemy earned its keep's income and its pay and nothing more, and income stops at the end");
   // M3: the player's shots brought enemy keep masonry down and struck the keep itself: both pay.
   assert.ok(a.earned[1] > income + 30, `the player earned ${a.earned[1] - income} gold besides income`);
   assert.deepEqual([a.gold[0] + a.spent[0], a.gold[1] + a.spent[1]], [MATCH.startGold + a.earned[0], MATCH.startGold + a.earned[1]], "what was not earned was not spent");
