@@ -269,6 +269,8 @@ export class Giant {
   /** Ticks he has yet to stay on his knee; and until the foot he draws in is down again. */
   private down = 0;
   private draw = 0;
+  /** The knee he got up from last (-1: he has not been down). */
+  private rose: -1 | 0 | 1 = -1;
   readonly numb: number[] = [0, 0];
   /** The knee he is down on (-1: neither). */
   knee: -1 | 0 | 1 = -1;
@@ -751,6 +753,7 @@ export class Giant {
     this.pull(i);
     this.mode = GiantMode.Up;
     this.since = 0;
+    this.rose = i;
     this.knee = -1;
     this.stance = i ? 0 : 1;
     this.footYaw[i] = this.heading;
@@ -771,8 +774,8 @@ export class Giant {
     const st = this.stance, sw = st ? 0 : 1, sg = st ? -1 : 1, S = on[st];
     const W = A.width, ahead = (1 - J) / (E - 1), inside = (W * (1 + J)) / (E + 1), mid = mix(on[0], on[1], 0.5);
     let P = vec(0, 0, 0), share: number[] = [0, 0], fright = 0;
-    // (At a wall he has a hand on it, and braces himself; and so he does for a throw.)
-    const air = this.walking && this.phase >= A.both, braced = !this.walking && (this.slim > 0 || this.hands[0].at >= Busy.Wind || this.hands[1].at >= Busy.Wind) ? GIANT_HANDS.brace : 1;
+    // (At a wall he has a hand on it, and braces himself; so he does for a throw, and down on a knee he has a fist on the ground.)
+    const air = this.walking && this.phase >= A.both, braced = !this.walking && (this.slim > 0 || this.mode === GiantMode.Kneel || this.hands[0].at >= Busy.Wind || this.hands[1].at >= Busy.Wind) ? GIANT_HANDS.brace : 1;
     if (this.walking) {
       const nf = this.heading + this.veer, ff = front(nf), ll = left(ff), speed = dot(cv, ff) * A.step, go = clamp(this.stride, speed - 1, speed + 1);
       // The step after this one as it should be: so far on, so far out, and falling the right way from it; and where this foot would go if all were well.
@@ -1544,7 +1547,11 @@ export class Giant {
       return;
     }
     const down = GIANT_HURT.kneel[this.gave[i]++];
-    if (this.mode === GiantMode.Kneel) return;
+    if (this.mode !== GiantMode.Kneel) this.kneel(i, down);
+  }
+
+  /** Down on this knee, for so long. */
+  private kneel(i: 0 | 1, down: number) {
     this.down = down;
     this.mode = GiantMode.Kneel;
     this.since = 0;
@@ -1593,6 +1600,11 @@ export class Giant {
         if (leg >= 0) this.die();
       }
     } else if (leg >= 0 && gives && m >= H.buckle) this.buckle(leg ? 1 : 0, part);
+    else if (this.mode === GiantMode.Up && this.rose >= 0 && this.since < H.rises && m >= H.buckle) {
+      // Caught as he gets up: he sinks back onto that knee.
+      for (const k of [0, 1]) this.letGo(k);
+      this.kneel(this.rose as 0 | 1, H.longer);
+    }
   }
 
   /** A ball has struck a part of him: its speed before the step and after it. What it goes on with: half, through what it takes off; next to nothing from stone that holds. */
@@ -1821,7 +1833,7 @@ export class Giant {
   hashInto(out: number[]) {
     const yes = (b: boolean) => (b ? 1 : 0);
     out.push(this.mode, this.since, this.heading, this.stance, this.phase, this.rate, yes(this.walking), yes(this.there), this.steps, this.stride, this.veer, this.drive, this.care, this.base, this.lift, this.rough, this.fright, this.torn, this.mass, this.knee, this.lost, this.rest, this.bent, this.slim, this.pulled, this.broke);
-    out.push(...this.grip, ...this.numb, ...this.footYaw, ...this.gave, this.down, this.draw, ...this.firm.map(yes), ...this.spent.map(yes), ...this.cracks, ...this.worn, this.foes, this.foe.x, this.foe.z, this.temper, yes(this.stamped), yes(this.stamps), this.twist, this.lean, this.flown, this.asked.x, this.asked.y, this.asked.z);
+    out.push(...this.grip, ...this.numb, ...this.footYaw, ...this.gave, this.down, this.draw, this.rose, ...this.firm.map(yes), ...this.spent.map(yes), ...this.cracks, ...this.worn, this.foes, this.foe.x, this.foe.z, this.temper, yes(this.stamped), yes(this.stamps), this.twist, this.lean, this.flown, this.asked.x, this.asked.y, this.asked.z);
     for (const h of [this.from, this.to]) out.push(h.x, h.y, h.z, h.yaw, h.up.x, h.up.z);
     for (const s of this.planted) out.push(s ? s.t : -1);
     for (const h of this.hands) out.push(h.at, h.t, h.id, h.to.x, h.to.y, h.to.z);

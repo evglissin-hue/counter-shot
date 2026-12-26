@@ -178,6 +178,8 @@ export const GIANT_HURT = {
   kneel: [9 * 60, 6 * 60],
   /** A blow on the knee he is down on keeps him there at least so long yet (ticks). */
   longer: 3 * 60,
+  /** So long after he has begun to get up a blow throws him back onto that knee (ticks). */
+  rises: 80,
   /** What a limping leg is still good for, and how much shorter his steps are. */
   limp: 0.6,
   /** A burst at his feet or against him: the blow (N s) on a part right beside it, falling to nothing at so many metres, and the share of it that pushes him (the rest only cracks him). */
