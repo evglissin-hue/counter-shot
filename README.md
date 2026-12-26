@@ -1,6 +1,6 @@
 # Keepfall (working title)
 
-A physics-heavy 3D castle game for the browser. You aim siege guns in first person at castles of real masonry: down three roads of short sieges, at a new castle every day, or in a full match against an AI or a friend with gold, buildings, repairs and three roads full of men.
+A physics-heavy 3D castle game for the browser. You aim siege guns in first person at castles of real masonry: down four roads of short sieges, at a new castle every day, or in a full match against an AI or a friend with gold, buildings, repairs, three roads full of men and now and then a giant.
 
 ![The title page: the valley drawn as an engraving behind the words](docs/img/title.jpg)
 
@@ -16,7 +16,7 @@ Keepfall is a working title; the repo keeps the name counter-shot until the fina
 
 ## What is in it
 
-- **The march:** eighteen sieges down three roads, each with its own lord, light, order and three seals to earn. Each teaches one thing, so the first road is also the way in.
+- **The march:** twenty-three sieges down four roads, each with its own lord, light, order and three seals to earn. Each teaches one thing, so the first road is also the way in.
 - **Fire:** hot shot and fire shells light timber, the wind carries it along a wall and across a yard, gates burn open, floors char and fall, masons run with buckets. And a cannonball laid low skips along the road through a file of men.
 - **Smoke:** it hangs over the field, drifts with the wind and hides men from the guns, yours and theirs. The mortar has a shell that makes a wall of it, and the enemy covers his own waves with it.
 - **Today's siege:** one a day, drawn from the date and the same for everybody; the fewest shots win.
@@ -27,6 +27,9 @@ Keepfall is a working title; the repo keeps the name counter-shot until the fina
 - **Pictures and films:** stop a battle and take a picture from anywhere in the valley, painted, engraved or hand coloured, saved as a plate from the game's own book; a battle's best moments come as a film, and any battle saves as a replay.
 - **Siege guns you lay by eye:** long gun, mortar, chain shot and swivel gun. No line in the air: round shot falls, the wind pushes it, the sight has a mark for each distance, and how far off the thing is you judge. Miss, look where it fell, correct. (The line is in the settings for whoever wants it.)
 - **Engines that throw:** a trebuchet and a catapult made of an arm, a rope and a box of stones in the physics engine, not of numbers. Fill the box, pull the pin, and let go of the sling yourself as the stone comes over. What the other side throws at you lands in your yard, and you may throw it back.
+- **Two nations:** the Ashwright have the guns, good crews and a great engine; the Graniteborn come in crowds, half as many men again for less gold, and they bring giants. Pick yours and theirs for a skirmish; against a friend each picks his own.
+- **Giants:** eight metres of old mossy stone, fifteen bodies and fourteen joints with muscles in the physics engine, not an animation. A ball in the leg puts him on his knee, the third time that leg is gone, and he comes down like a tower on whoever is under him. Left alone he takes your wall apart by hand, walks in and throws your own yard at your keep. One of yours will carry you on his shoulder: he picks up a boulder, and you say where and how hard.
+- **Three castles that fall three ways:** brick, where any ball makes a hole and holes add up; great rough stones, where one blow only cracks and the next in the same place brings down as much as a house; whole trees, which a ball goes straight through and which burn.
 - **Pay wagons and a hill with a gun on it:** gold comes by road now, on ox carts you can see, hit and rob. Your own come in on your left, theirs go home on your right, and over there stands a hill with a gun that looks straight down on them, for whoever's men are on it. So left is what you protect, right is what you attack from, and the centre is his gate.
 - **Blood:** a cannonball takes off what it goes through, by physics, and the painted valley keeps the stains for the rest of the battle. A setting turns it down or off.
 - **A castle that runs on three words:** men, guns or walls. You say which, and Sergeant Tallow spends the gold on it: barracks, guns, mills, masons, repairs. Orders for the waves (advance, hold or push, down the left, centre or right road) stay with you, and whoever would rather buy everything by hand can, in the settings.
@@ -40,7 +43,7 @@ npm install
 npm run game:dev   # then open the address it prints
 ```
 
-The game is made for laptops (keyboard and mouse); it can be played on a phone too (drag to aim). Add `#siege=toll` (or `ford`, `powder`, `gate`, `brothers`, `winter`, `quoin`, `keepfall`, `timber`, `ninepins`, `chandler`, `meadow`, `ember`, `patience`, `bucket`, `stones`, `pay`, `seat`), `#practice`, `#duel`, `#versus` or `#versus=warlord` to the address to skip the menu; `#net=local` plays a friend between two tabs, `#touch` shows a phone's controls, `#webgl` and `#low` force the renderer and the quality.
+The game is made for laptops (keyboard and mouse); it can be played on a phone too (drag to aim). Add `#siege=toll` (or `ford`, `powder`, `gate`, `brothers`, `winter`, `quoin`, `keepfall`, `timber`, `ninepins`, `chandler`, `meadow`, `ember`, `patience`, `bucket`, `stones`, `pay`, `seat`, `logs`, `cairn`, `knock`, `boulder`, `tall`), `#practice`, `#duel`, `#versus` or `#versus=warlord` to the address to skip the menu; `#net=local` plays a friend between two tabs, `#touch` shows a phone's controls, `#webgl` and `#low` force the renderer and the quality.
 
 ## How it is built
 
@@ -48,7 +51,7 @@ The code is written by AI coding agents working from the owner's spec and playte
 
 ## Where things are
 
-- `SPEC.md`: the game spec (draft 0.17). `docs/phase-3/07-elements.md`: fire and smoke, the newest work. `docs/phase-4.md`: the march, the painted world and the dry year: what they are, why, what was measured and what to ask the owner. `docs/plan.md`: decisions and findings. `docs/phase-1.md`: the Sandbox plan and its status. `docs/phase-2.md`: the plan for a full match versus the AI, its decisions and status. `docs/handoff.md`: a brief for the next session.
+- `SPEC.md`: the game spec (draft 0.19). `docs/phase-5.md`: engines that throw, pay by road, castles, nations and giants, the newest work. `docs/phase-3/07-elements.md`: fire and smoke. `docs/phase-4.md`: the march, the painted world and the dry year: what they are, why, what was measured and what to ask the owner. `docs/plan.md`: decisions and findings. `docs/phase-1.md`: the Sandbox plan and its status. `docs/phase-2.md`: the plan for a full match versus the AI, its decisions and status. `docs/handoff.md`: a brief for the next session.
 - `docs/phase-3.md`: the plan for what is built next (the parts of a match made to depend on each other): the targets, the order, the rules for every milestone. `docs/phase-3/`: a spec for each milestone (`01-observatory.md` to `13-two-seats.md`) and each track on the page (`show.md`: the kill cam, replays and the film; `steward.md`: orders typed and spoken; `look.md`: the visual rounds, with `minimap-mock.svg` as the minimap's target). `docs/future.md`: ideas kept for later and what was dropped.
 - `packages/`: DOM-free, deterministic code. `core` (maths, Rng, hashing), `content` (castles with the sturdy match keep, the valley map, weapons, the economy, buildings and guns, pikemen, sappers, musketeers and waves, repairs, the garrison, storming and ladders, the AI's levels and build plans, as data), `sim` (the Rapier simulation: masonry, bridges, buildings, projectiles, wind, terrain, minions, the nav grid, flow fields, the army, masons and repairs, ladders, gunnery, guns on their masonry, the chain shot's whirling chain), `rules` (the match: teams, gold, the clock, plots and buildings, guns and upgrades, barracks, orders, guns nobody rides, the garrison, repairs, storming, sudden death, surrender, who has won), `ai` (the AI castle: a player in the sim that sends the same inputs you do).
 - `apps/game`: the game page. `src/march/`: the pages (title, road, a siege's order, how it ended), all that shows at the guns, the sergeant's words, the hints, today's siege. `src/render/`: the renderer (eight lights, weather, the painted sheets and what is made of them, the engraver, the minions' procedural rig). `src/sim.worker.ts` runs the match, the AI or the lockstep. The war table, the build menu, the household, replays, the film, sound and music are beside them. Parts of the old HUD and the guided match's coach still run unseen.
