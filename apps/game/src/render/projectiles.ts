@@ -74,10 +74,11 @@ export class Projectiles {
     // (1 / tan of half the view's height: with it a distance gives what a share of the picture's height is there.)
     const focal: N = (cameraProjectionMatrix as N).element(1).y, off: N = b.xyz.sub(cameraPosition).length();
     const size: N = max(b.w, off.mul(2.0).div(focal).mul(select(pellet, float(LEAST_PELLET), float(LEAST))));
-    // It turns as it flies: round shot over and over, the way it goes; a shell about its own fuse, which trails behind it.
-    const shell: N = step(0.5, kind).mul(step(kind, 1.5)).add(step(4.5, kind)), UP: N = vec3(0, 1, 0);
-    const flat: N = cross(UP, way).add(vec3(1e-4, 0, 0)).normalize(), over: N = cross(way, flat), a: N = time.mul(9.0).add(b.w.mul(40.0)), ca: N = cos(a), sa: N = sin(a);
-    const tail: N = way.mul(-0.9).add(vec3(0, 0.4, 0)).normalize(), sx: N = cross(UP, tail).add(vec3(1e-4, 0, 0)).normalize(), sz: N = cross(sx, tail), k: N = time.mul(1.8), ck: N = cos(k), sk: N = sin(k);
+    // It turns as it flies: round shot over and over, the way it goes; a shell about its own fuse, which trails behind it. By the
+    // way it has come and not by the clock, so what lies still does not spin.
+    const shell: N = step(0.5, kind).mul(step(kind, 1.5)).add(step(4.5, kind)), UP: N = vec3(0, 1, 0), come: N = b.z.add(b.x.mul(0.3));
+    const flat: N = cross(UP, way).add(vec3(1e-4, 0, 0)).normalize(), over: N = cross(way, flat), a: N = come.mul(0.16).add(b.w.mul(40.0)), ca: N = cos(a), sa: N = sin(a);
+    const tail: N = way.mul(-0.9).add(vec3(0, 0.4, 0)).normalize(), sx: N = cross(UP, tail).add(vec3(1e-4, 0, 0)).normalize(), sz: N = cross(sx, tail), k: N = come.mul(0.07), ck: N = cos(k), sk: N = sin(k);
     const e1: N = mix(flat, sx.mul(ck).add(sz.mul(sk)), shell), e2: N = mix(over.mul(ca).add(way.mul(sa)), tail, shell), e3: N = mix(way.mul(ca).sub(over.mul(sa)), sz.mul(ck).sub(sx.mul(sk)), shell);
     const turned = (v: N): N => e1.mul(v.x).add(e2.mul(v.y)).add(e3.mul(v.z));
     const at: N = turned(positionGeometry), drawn: N = at.add(way.mul(at.dot(way)).mul(select(pellet, float(STREAK - 1), float(0))));
