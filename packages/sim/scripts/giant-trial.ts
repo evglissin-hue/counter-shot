@@ -1,5 +1,5 @@
 // The giant's trial (phase 5, 5.4): how he walks, what brings him down, what he falls on, how long a wall holds him, whom he
-// treads on and what he costs. Prints a table of each; name the ones you want (road hits gunner throw fall wall keep men pikes cost twice), or none for all.
+// treads on and what he costs. Prints a table of each; name the ones you want (road hits gunner throw fall wall keep men pikes cost twice), or none for all; after keep, the keep of one castle (square cairn hold).
 // npx rolldown packages/sim/scripts/giant-trial.ts --format esm --platform node -o node_modules/.scratch/giant-trial.mjs && node node_modules/.scratch/giant-trial.mjs road
 import RD from "@dimforge/rapier3d-deterministic-compat";
 import { BRIDGES, buildLayout, GAME_LAYOUT, GIANT_PARTS, layoutFor, Limb, MID_Z, routeAt, WEAPONS } from "@keepfall/content";
@@ -228,7 +228,8 @@ if (wants("wall")) {
 
 if (wants("keep")) {
   console.log("\nHe takes the foot of a keep away from the yard, in three bites side by side");
-  for (const [fort, face, aside] of [["square", -1, 3.3], ["cairn", -0.6, 3], ["hold", -1, 3.3]] as const) {
+  const forts = [["square", -1, 3.3], ["cairn", -0.6, 3], ["hold", -1, 3.3]] as const, one = forts.filter(([name]) => asked.includes(name));
+  for (const [fort, face, aside] of one.length ? one : forts) {
     const castle = layoutFor([fort, "square"]), sim = new SandboxSim(R, castle, { seed: 3, minions: 0 }), g = stand(sim, 0, -9, 0), keep = castle.stones.filter((s) => s.castle === 0 && (s.part === "keep" || s.part === "storey")), bites = [0, -aside, aside], said: string[] = [];
     const stands = () => keep.reduce((n, s) => n + (sim.castle.dynamic[s.id] ? 0 : 1), 0), banner = () => sim.castle.bodies[castle.bannerIds[0]].translation().y;
     let t = 0, down = -1;
