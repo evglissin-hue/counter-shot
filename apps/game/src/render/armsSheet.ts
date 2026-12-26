@@ -60,10 +60,11 @@ const LORDS: Record<string, number> = {
   // And two for the roads round the castles: a cart's wheel, and a hill with somebody else's flag on it.
   "Sir Crispin Pence": ARMS.wheel,
   "Lady Maud Overley": ARMS.hill,
-  // The tall year: the wood he cut down, three stones nobody remembers putting there, a hand as large as a door, and whose it is.
+  // The tall year: the wood he cut down, three stones nobody remembers putting there, a hand as large as a door, the key to a gate that will not need one, and whose hand it was.
   "Reeve Alder Twigg": ARMS.tree,
   "Old Mother Skerry": ARMS.stones,
   "Rolf Underhill": ARMS.hand,
+  "Captain Corbel": ARMS.key,
   "Hollin of the High Cairn": ARMS.giant,
   // The nations: what each of them believes in.
   "The Ashwright": ARMS.gun,

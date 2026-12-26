@@ -6,6 +6,7 @@
 // the third is walked.
 
 import type { MarchSiege, SiegeShows } from "./march";
+import { GIANT_SLOT } from "./arsenal";
 import { NATIONS } from "./nations";
 
 const NONE = null;
@@ -116,8 +117,42 @@ export const TALL: MarchSiege[] = [
     ride: 0,
   },
   {
-    id: "tall",
+    id: "boulder",
     n: 22,
+    name: "The Shoulder",
+    lord: { name: "Captain Corbel", style: "who never looks up", cloth: 0x3f78b5, stone: 0xe9cfae },
+    mood: "noon",
+    brief: "One of the tall ones has come over to us. Rolf Underhill says he does not care for being told what to do, but he does not mind being asked. So get up on his shoulder, point at something, and say how hard. He will see to the rest.",
+    order: "Bring down two of his towers",
+    toy: "A giant to ride",
+    won: "Captain Corbel has looked up. He says he had been told there was a hill there.",
+    honours: ["Twelve throws or fewer", "Our giant still on his feet", "Break his gate as well"],
+    ai: null,
+    rules: {
+      goal: { kind: "towers", count: 2 },
+      honours: [{ kind: "shots", max: 12 }, { kind: "spared" }, { kind: "gateOpen" }],
+      guns: [["longGun", NONE, NONE, NONE, NONE, NONE, NONE, NONE], [...bare]],
+      buildings: [[{ plot: 0, kind: "barracks" }, { plot: 5, kind: "magazine" }], [{ plot: 0, kind: "barracks" }]],
+      gold: [0, 0],
+      income: [0, 0],
+      garrison: [6, 4],
+      masons: [false, false],
+      barracks: [false, false],
+      gunnery: [true, false],
+      hold: [false, false],
+      powder: false,
+      waves: [],
+      giants: [{ at: 0, team: 1, route: "centre", on: 6 }, { at: 100, team: 1, route: "centre", on: 2 }, { at: 220, team: 1, route: "centre", on: 2 }],
+      ruins: [],
+      breeze: 2,
+      forts: ["square", "cairn"],
+    },
+    shows: { ...nothing, rack: true },
+    ride: GIANT_SLOT,
+  },
+  {
+    id: "tall",
+    n: 23,
     name: "The High Cairn",
     lord: { name: "Hollin of the High Cairn", style: "who looks down on everybody, and is sorry about it", cloth: 0x8a5a9c, stone: 0xffffff },
     mood: "harvest",

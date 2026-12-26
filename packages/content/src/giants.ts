@@ -324,3 +324,16 @@ export const GIANT_GAZE = {
   about: 0.5,
   slow: 0.017,
 } as const;
+
+/** Riding one: his captain sits on his shoulder, says which way and how hard, and he throws. */
+export const GIANT_RIDE = {
+  /** Where his captain looks out from, over the ground he stands on (m), and how far he turns either way (rad: all the way). */
+  up: 8.7,
+  turn: 3.2,
+  /** How steeply a boulder goes up (rad): as he throws it, always. */
+  loft: 0.66,
+  /** He turns when his captain looks this far past his nose (rad). */
+  nudge: 0.12,
+  /** Ticks he stands with a stone in his hand, waiting to be told where, before he walks on. */
+  stands: 5 * 60,
+} as const;

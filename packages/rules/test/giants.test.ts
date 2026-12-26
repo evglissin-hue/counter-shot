@@ -1,0 +1,104 @@
+// Phase 5, 5.4: giants in a match: their way to the enemy's wall, and riding one.
+
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import RD from "@dimforge/rapier3d-deterministic-compat";
+import { GIANT_SLOT, giantWay, layoutFor, marchSiege, MID_Z, ROUTE_NAMES, SLOTS_PER_CASTLE, type SiegeRules } from "@keepfall/content";
+import { Match, siegeOptions, Team } from "@keepfall/rules";
+import { EVENT_STRIDE, EventKind, giantAsk, giantThrows, GiantMode, GiantPhase, type Rapier } from "@keepfall/sim";
+
+await RD.init();
+const R = RD as unknown as Rapier;
+const siege = (id: string, over: Partial<SiegeRules> = {}) => {
+  const s = marchSiege(id)!, rules = { ...s.rules, ...over }, L = layoutFor(rules.forts);
+  return new Match(R, L, siegeOptions(rules, 1, L));
+};
+
+test("a giant's way: round his own castle, through the stream beside the bridge, to the wall; each side's is the other's turned round", () => {
+  for (const route of ROUTE_NAMES) {
+    const [a, b] = [giantWay(0, route), giantWay(1, route)];
+    assert.equal(a.way.length, b.way.length);
+    a.way.forEach((p, i) => {
+      assert.ok(Math.abs(p.x + b.way[i].x) < 1.5, `${route} ${i}: ${p.x} and ${b.way[i].x}`);
+      assert.ok(Math.abs(p.z - MID_Z + (b.way[i].z - MID_Z)) < 1e-6, `${route} ${i}`);
+    });
+    // (Never farther apart than he is seen to walk straight.)
+    for (let i = 1; i < b.way.length; i++) assert.ok(Math.hypot(b.way[i].x - b.way[i - 1].x, b.way[i].z - b.way[i - 1].z) < 32, `${route}: from ${i - 1} to ${i}`);
+  }
+});
+
+test("how far he throws rises with how hard he is asked, and asking for a distance gives it", () => {
+  let last = 0;
+  for (let c = 0; c <= 1.001; c += 0.1) {
+    const d = giantThrows(c);
+    assert.ok(d > last, `${c}: ${d}`);
+    last = d;
+  }
+  for (const d of [15, 30, 45, 60]) assert.ok(Math.abs(giantThrows(giantAsk(d)) - d) < 0.05, `${d} m`);
+});
+
+test("he carries his captain, stops for a stone when he is asked, throws it where he is told, and walks on by himself", () => {
+  const m = siege("boulder", { giants: [{ at: 0, team: 1, route: "centre", on: 6 }], guns: [[], []] }), G = m.world.giants!;
+  m.queue(0, Team.Player, { kind: "man", emplacement: GIANT_SLOT });
+  const run = (ticks: number, until?: () => boolean) => {
+    for (let i = 0; i < ticks && !until?.(); i++) m.step();
+  };
+  run(4 * 60);
+  const t = G.carrier(1)!, at = { ...t.g.middle };
+  assert.ok(G.ready(1));
+  assert.equal(m.manned[1], GIANT_SLOT);
+  assert.ok(Math.hypot(m.emplacements[GIANT_SLOT].x - at.x, m.emplacements[GIANT_SLOT].z - at.z) < 0.6, "the place goes with him");
+  assert.ok(at.z > -92, "he goes on walking with somebody up there");
+  m.queue(m.tick, Team.Player, { kind: "loose", emplacement: GIANT_SLOT, at: 0.1 });
+  run(12 * 60, () => t.g.loaded);
+  assert.ok(t.g.loaded, "a stone on his shoulder");
+  const p = { ...t.g.middle }, range = 40;
+  m.queue(m.tick, Team.Player, { kind: "fire", emplacement: GIANT_SLOT, yaw: 0.1, pitch: 0, charge: giantAsk(range), fuse: 0, spin: 0 });
+  let left = -1, down: [number, number] | null = null;
+  for (let i = 0; i < 10 * 60 && !down; i++) {
+    m.step();
+    if (m.tick % 2) continue;
+    const f = m.world.collect();
+    for (let k = 0; k < f.eventCount; k++) {
+      const o = k * EVENT_STRIDE;
+      if (f.events[o] === EventKind.Muzzle && f.events[o + 1] === GIANT_SLOT) left = m.tick;
+      if (f.events[o] === EventKind.Landed && f.events[o + 1] === GIANT_SLOT) down = [f.events[o + 2], f.events[o + 4]];
+    }
+  }
+  assert.ok(left > 0, "it left his hand");
+  assert.ok(down, "and came down");
+  const far = Math.hypot(down![0] - p.x, down![1] - p.z), way = Math.atan2(down![0] - p.x, down![1] - p.z);
+  assert.ok(Math.abs(far - range) < 7, `${far.toFixed(1)} m for ${range}`);
+  assert.ok(Math.abs(way - 0.1) < 0.15, `to ${way.toFixed(2)}`);
+  assert.equal(m.shots[1], 1);
+  // Nobody asks for anything more.
+  run(12 * 60, () => t.halted === null);
+  assert.equal(t.halted, null);
+  const z = t.g.middle.z;
+  run(6 * 60);
+  assert.ok(t.g.middle.z > z + 4, "on his way again");
+  m.free();
+});
+
+test("nobody rides a giant who is at work on a wall, or one who has fallen, or one of the other side's", () => {
+  const m = siege("knock"), G = m.world.giants!;
+  for (let i = 0; i < 5 * 60; i++) m.step();
+  assert.ok(G.ready(0) && !G.ready(1), "theirs is on his way; we have none");
+  m.queue(m.tick, Team.Player, { kind: "man", emplacement: GIANT_SLOT });
+  m.queue(m.tick, Team.Player, { kind: "fire", emplacement: GIANT_SLOT, yaw: 0, pitch: 0, charge: 1, fuse: 0, spin: 0 });
+  m.queue(m.tick, Team.Player, { kind: "man", emplacement: SLOTS_PER_CASTLE + GIANT_SLOT });
+  m.step();
+  assert.equal(m.manned[1], -1);
+  assert.equal(m.shots[1], 0);
+  const t = G.list[0];
+  t.g.die();
+  m.step();
+  assert.equal(t.phase, GiantPhase.Dead);
+  assert.ok(!G.ready(0));
+  assert.ok(t.g.mode >= GiantMode.Dead);
+  assert.deepEqual(G.fallen, [1, 0]);
+  assert.equal(m.siege!.status().done, 0, "(the siege counts after the world's step)");
+  m.step();
+  assert.equal(m.siege!.status().done, 1);
+  m.free();
+});

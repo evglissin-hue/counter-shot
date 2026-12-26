@@ -11,10 +11,11 @@ import { DPI } from "@keepfall/core";
 import { DIST } from "./field";
 import { HILL, hillAt } from "./map";
 import { HILL_MEN, hillYaw } from "./road";
+import { GIANT_RIDE } from "./giants";
 import { ASHWRIGHT_EMPLACEMENTS, isEngine, WEAPONS, type Emplacement, type UpgradeKind, type WeaponDef, type WeaponKind } from "./weapons";
 
 /** Gold for a gun in an empty slot. */
-export const WEAPON_COST: Record<WeaponKind, number> = { longGun: 220, mortar: 300, chainShot: 160, swivel: 120, trebuchet: 360, catapult: 180 };
+export const WEAPON_COST: Record<WeaponKind, number> = { longGun: 220, mortar: 300, chainShot: 160, swivel: 120, trebuchet: 360, catapult: 180, giant: 0 };
 
 /**
  * Guns stand on real masonry and can be knocked out (the owner's request
@@ -26,7 +27,7 @@ export const WEAPON_COST: Record<WeaponKind, number> = { longGun: 220, mortar: 3
  */
 export const GUN_HITS = {
   /** A single ball must strike the gun itself, square: the radius of its barrel and carriage (m), by kind (an engine: of its frame). */
-  body: { longGun: 0.45, mortar: 0.5, chainShot: 0.45, swivel: 0.3, trebuchet: 2.6, catapult: 1.1 } as Record<WeaponKind, number>,
+  body: { longGun: 0.45, mortar: 0.5, chainShot: 0.45, swivel: 0.3, trebuchet: 2.6, catapult: 1.1, giant: 0 } as Record<WeaponKind, number>,
   /** Where that is on an engine, over the ground it stands on (m): the middle of its frame, not its axle. */
   engine: { trebuchet: 3.4, catapult: 0.9 },
   /** A shell bursting within this share of its burst's radius of a gun blows it off its bed. */
@@ -61,21 +62,23 @@ export function remountCost(kind: WeaponKind): number {
 }
 
 /** A gun's muzzle distance from its pivot (m): what a slot takes when a gun is bought for it. */
-export const BARREL: Record<WeaponKind, number> = { longGun: 1.8, mortar: 0.9, chainShot: 1.6, swivel: 1.1, trebuchet: 0, catapult: 0 };
+export const BARREL: Record<WeaponKind, number> = { longGun: 1.8, mortar: 0.9, chainShot: 1.6, swivel: 1.1, trebuchet: 0, catapult: 0, giant: 0 };
 
 const WALL_GUNS: WeaponKind[] = ["longGun", "chainShot", "swivel"];
 
 /** The slot an engine stands in (phase 5), and the one for the gun on the castle's hill (5.2). */
 export const ENGINE_SLOT = 8;
 export const HILL_SLOT = 9;
+/** 5.4: and the one on a giant's shoulder: it goes where he goes, and is nowhere while there is none to ride. */
+export const GIANT_SLOT = 10;
 
 /**
- * The player's castle's ten emplacements (castle 1, facing +z): the Practice
+ * The player's castle's eleven emplacements (castle 1, facing +z): the Practice
  * range's four guns as they are, then four empty slots: the front wall either
  * side of the gate (in a crenel), the back left tower, and a second mortar pit
- * beside the first, in front of the keep; then the ground for an engine, and
- * the gun on the hill.
- * Ids 0 to 9.
+ * beside the first, in front of the keep; then the ground for an engine, the
+ * gun on the hill, and a giant's shoulder.
+ * Ids 0 to 10.
  */
 export const ASHWRIGHT_SLOTS: Emplacement[] = [
   { ...ASHWRIGHT_EMPLACEMENTS[0], allowed: ["longGun"], place: "the gate wall" },
@@ -91,6 +94,8 @@ export const ASHWRIGHT_SLOTS: Emplacement[] = [
   { id: ENGINE_SLOT, weapon: "trebuchet", empty: true, allowed: [], place: "the meadow before the gate", x: -15, y: 1, z: -106, baseYaw: 0, yawLimit: 0.56, barrel: BARREL.trebuchet },
   // Phase 5: a long gun dug in on top of the hill on its owner's right. Nobody buys it: it is there where pay comes by road (Hills), and soldiers serve it.
   { id: HILL_SLOT, weapon: "longGun", empty: true, allowed: [], place: "the gun hill", x: hillAt(1).x, y: HILL.h + HILL_MEN.y, z: hillAt(1).z, baseYaw: hillYaw(1), yawLimit: HILL_MEN.yawLimit, barrel: BARREL.longGun },
+  // 5.4: a giant's shoulder (Giants.ride moves it about; he turns all the way round).
+  { id: GIANT_SLOT, weapon: "giant", empty: true, allowed: [], place: "a giant's shoulder", x: 0, y: GIANT_RIDE.up, z: -170, baseYaw: 0, yawLimit: GIANT_RIDE.turn, barrel: BARREL.giant },
 ];
 
 /**
@@ -160,7 +165,7 @@ export const UPGRADES: Record<UpgradeKind, UpgradeDef> = {
 };
 
 /** Weapon and upgrade kinds in a fixed order, wherever they are numbered (the page's messages, hashes). */
-export const WEAPON_KINDS: WeaponKind[] = ["longGun", "mortar", "chainShot", "swivel", "trebuchet", "catapult"];
+export const WEAPON_KINDS: WeaponKind[] = ["longGun", "mortar", "chainShot", "swivel", "trebuchet", "catapult", "giant"];
 export const UPGRADE_KINDS: UpgradeKind[] = ["heavyShot", "rifled", "heavyShell", "quickLoader", "longChain", "heavyBalls", "canister", "longBarrel"];
 
 /** The two upgrades a weapon kind can take. */

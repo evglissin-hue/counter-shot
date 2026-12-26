@@ -5,7 +5,7 @@
 // page sends inputs; the worker tags each with a tick, steps the sim and posts
 // what changed.
 
-import { boxSize, CASTLE_SHAPE, Earn, UNMANNED, KEEP_STOREYS, MID_Z, MIX_NAMES, PLOTS, RANGE_EMPLACEMENTS, RANGE_GUNS, REGISTER, ROUTE_NAMES, shotCost, UPGRADE_KINDS, WEAPON_KINDS, layoutFor, type CastleLayout, type Emplacement } from "@keepfall/content";
+import { boxSize, CASTLE_SHAPE, isGiant, SLOTS_PER_CASTLE, Earn, UNMANNED, KEEP_STOREYS, MID_Z, MIX_NAMES, PLOTS, RANGE_EMPLACEMENTS, RANGE_GUNS, REGISTER, ROUTE_NAMES, shotCost, UPGRADE_KINDS, WEAPON_KINDS, layoutFor, type CastleLayout, type Emplacement } from "@keepfall/content";
 import { marchSiege } from "@keepfall/content";
 import { AiPlayer } from "@keepfall/ai";
 import { duelOptions, GUIDED_OPTIONS, Match, nationOptions, Register, siegeOptions, Team, teamOf, TUTOR_TEAM, type MatchInput, type MatchOptions, type RegisterHost } from "@keepfall/rules";
@@ -475,7 +475,9 @@ function estateInfo(m: Match): Pick<MatchInfo, "income" | "earned" | "goldEarned
   const arms = new Int8Array(m.emplacements.length * 2);
   m.emplacements.forEach((e, i) => {
     // (5.2: the gun on a hill is nobody's to use until its castle's men stand by it: an empty place, to the page.)
-    arms[i * 2] = e.empty || m.world.hills?.ready(e.id) === false ? -1 : WEAPON_KINDS.indexOf(e.weapon);
+    // (5.4: nor is a giant's shoulder, while there is none on his way.)
+    if (isGiant(e.weapon)) arms[i * 2] = m.world.giants?.ready(i < SLOTS_PER_CASTLE ? 1 : 0) ? WEAPON_KINDS.indexOf(e.weapon) : -1;
+    else arms[i * 2] = e.empty || m.world.hills?.ready(e.id) === false ? -1 : WEAPON_KINDS.indexOf(e.weapon);
     arms[i * 2 + 1] = e.upgrade ? UPGRADE_KINDS.indexOf(e.upgrade) : -1;
   });
   const tricks = (t: number) => ec.tricks[t].slice(Earn.Ricochet, Earn.KeepHit + 1);

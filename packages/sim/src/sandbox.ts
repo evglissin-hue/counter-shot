@@ -4,11 +4,11 @@
 // world enters as an input tagged with its tick, so a session is just its
 // inputs and replays the same on every machine.
 
-import { BUDGET, BUILDING_KINDS, castleOfEmp, FIRE, HEAP, HILL_SLOT, isEngine, MID_Z, PLOTS, roundDef, SLOTS_PER_CASTLE, sectionOf, GUN_HITS, HOUSEHOLD, isKeepPiece, MATCH_EMPLACEMENTS, PRACTICE_BUILDINGS, SKIP, SMOKE, STREAM, TURF, WAGON_HITS, WEAPONS, weaponOf, type BuildingKind, type BurstDef, type CastleLayout, type Emplacement, type Round, type WeaponDef } from "@keepfall/content";
+import { BUDGET, BUILDING_KINDS, castleOfEmp, FIRE, HEAP, HILL_SLOT, isEngine, isGiant, MID_Z, PLOTS, roundDef, SLOTS_PER_CASTLE, sectionOf, GUN_HITS, HOUSEHOLD, isKeepPiece, MATCH_EMPLACEMENTS, PRACTICE_BUILDINGS, SKIP, SMOKE, STREAM, TURF, WAGON_HITS, WEAPONS, weaponOf, type BuildingKind, type BurstDef, type CastleLayout, type Emplacement, type Round, type WeaponDef } from "@keepfall/content";
 import { dsqrt, hashBytes, hashString, hex8, Rng } from "@keepfall/core";
 import { aimDir, clampAim, muzzle } from "./aim";
 import { Army } from "./army";
-import { CastleSim, DEFAULT_SIM, type Rapier } from "./castleSim";
+import { CastleSim, DEFAULT_SIM, RUBBLE_GROUPS, type Rapier } from "./castleSim";
 import { flightCoef, flightDv, type FlightCoef } from "./flight";
 import {
   CHAIN_STRIDE,
@@ -119,6 +119,11 @@ interface Shot {
   /** Phase 5: ticks a great stone has lain still. */
   still: number;
 }
+
+/** 5.4: ticks from one throw of a giant's to the next at the soonest. */
+const SHOULDER_RELOAD = WEAPONS.giant.reload;
+/** Whose a giant's shoulder is: by its number, for it goes all over the field. */
+const riderOf = (e: Emplacement): 0 | 1 => (e.id < SLOTS_PER_CASTLE ? 1 : 0);
 
 export interface SandboxOptions {
   seed: number;
@@ -417,7 +422,10 @@ export class SandboxSim {
     }
     this.terrain.rebuild();
     this.notePositions();
-    this.giants?.before();
+    if (this.giants) {
+      this.giants.before();
+      for (const t of this.giants.flung()) this.thrown(t);
+    }
     this.castle.step();
     this.afterStep();
     this.giants?.after(tick);
@@ -448,10 +456,19 @@ export class SandboxSim {
       return;
     }
     if (input.kind === "loose") {
-      this.engines?.loose(input.emplacement, input.at);
+      // (5.4: said to a giant, it means: stand, we want something thrown that way.)
+      const g = this.emplacements[input.emplacement];
+      if (g && isGiant(g.weapon)) this.giants?.halt(riderOf(g), input.at);
+      else this.engines?.loose(input.emplacement, input.at);
       return;
     }
     const e = this.emplacements[input.emplacement];
+    if (e && isGiant(e.weapon)) {
+      // 5.4: he throws when he can: he turns first, and has his own way of doing it.
+      if (this.reload[e.id] > 0 || !this.giants?.ask(riderOf(e), input.yaw, input.charge < 0 ? 0 : input.charge > 1 ? 1 : input.charge)) return;
+      this.reload[e.id] = SHOULDER_RELOAD;
+      return;
+    }
     if (!e || e.empty || this.reload[e.id] > 0) return;
     // After M5: a knocked-out gun cannot fire until its crew has it back on its mount.
     if (!this.mounts.up(e.id)) return;
@@ -525,12 +542,12 @@ export class SandboxSim {
     this.firingRound = 0;
     this.shotInfo.set(id, { emplacement: e.id, auto: t.auto, glanced: false, skips: 0, ended: -1 });
     this.event(EventKind.Muzzle, e.id, id, t.auto ? 1 : 0, 0);
-    const one = e.weapon === "trebuchet";
+    const one = e.weapon !== "catapult";
     const slots: number[] = [];
     for (const b of t.bits) {
       // (A catapult's stones do not leave the cup in step.)
       const side = one ? 0 : w.spread * (this.pelletRng.next() * 2 - 1);
-      const slot = this.castle.fire(b.x, b.y, b.z, b.vx + b.vz * side, b.vy, b.vz - b.vx * side, { radius: p.radius, density: p.density, restitution: p.restitution, blast: p.blast, ricochet: true, gravity: p.gravity, power: p.power, life: one ? 60 * 40 : 60 * 8, groups: one ? undefined : PELLET_GROUPS, heavy: one });
+      const slot = this.castle.fire(b.x, b.y, b.z, b.vx + b.vz * side, b.vy, b.vz - b.vx * side, { radius: p.radius, density: p.density, restitution: p.restitution, blast: p.blast, ricochet: true, gravity: p.gravity, power: p.power, life: one ? 60 * 40 : 60 * 8, groups: !one ? PELLET_GROUPS : t.past ? ((this.castle.layout.keepFloors ? RUBBLE_GROUPS : 0xffffffff) & ~t.past) >>> 0 : undefined, heavy: one });
       if (slot >= 0) slots.push(slot);
     }
     if (slots.length) this.addShot({ id, emplacement: e.id, kind: one ? ProjectileKind.Boulder : ProjectileKind.Stones, slots, coef: flightCoef(p), spin: false, fuseAt: -1, landed: false, joint: null, auto: t.auto, ...this.fresh() });

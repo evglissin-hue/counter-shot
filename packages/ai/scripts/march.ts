@@ -5,9 +5,9 @@
 //   who=knight  the AI's own Knight in your place (the later sieges)
 // npx rolldown packages/ai/scripts/march.ts --format esm --platform node -o node_modules/.scratch/march.mjs && node node_modules/.scratch/march.mjs [siege=toll] [who=hand] [seeds=1-3] [err=0.005] [wait=1.5] [secs=900] [log=1]
 import RD from "@dimforge/rapier3d-deterministic-compat";
-import { dailyId, ENGINE_SLOT, EVERY_SIEGE, HILL_SLOT, isEngine, GALLERY, layoutFor, Load, marchSiege, plotCentre, SLOTS_PER_CASTLE, structureList, tinder, type MarchSiege, type Round } from "@keepfall/content";
+import { dailyId, ENGINE_SLOT, EVERY_SIEGE, GIANT_SLOT, HILL_SLOT, isEngine, GALLERY, layoutFor, Load, marchSiege, plotCentre, SLOTS_PER_CASTLE, structureList, tinder, type MarchSiege, type Round } from "@keepfall/content";
 import { Rng } from "@keepfall/core";
-import { CartState, GiantMode, MinionState, Order, solveAim, Spin, throwAt, type Rapier } from "@keepfall/sim";
+import { CartState, giantAsk, GiantMode, MinionState, Order, solveAim, Spin, throwAt, type Rapier } from "@keepfall/sim";
 import { Match, siegeOptions, Team } from "@keepfall/rules";
 import { AiPlayer, crowdNear } from "@keepfall/ai";
 
@@ -71,7 +71,24 @@ function hand(m: Match, s: MarchSiege, rng: Rng, err: number, wait: number) {
     if (t < next) return;
     const g = s.rules.goal;
     let shot = false;
-    if (g.kind === "towers") {
+    if (g.kind === "towers" && s.ride === GIANT_SLOT) {
+      // From a giant's shoulder: as soon as he is near enough, at the nearest tower's face, low.
+      const G = m.world.giants!.carrier(1);
+      m.queue(t, Team.Player, { kind: "man", emplacement: GIANT_SLOT });
+      if (G) {
+        const p = G.g.middle, up = [1, 2, 3, 4].map((i) => list[i]).filter((d) => d.stones.filter((id) => !m.world.castle.dynamic[id]).length > d.stones.length * 0.45).sort((q, r) => Math.hypot(q.cx - p.x, q.cz - p.z) - Math.hypot(r.cx - p.x, r.cz - p.z))[0];
+        if (up) {
+          const far = Math.hypot(up.cx - p.x, up.cz - p.z) - 1.5, gauss = () => (rng.next() + rng.next() + rng.next() - 1.5) * 1.1;
+          if (far < 60 && far > 14) {
+            m.queue(t, Team.Player, { kind: "loose", emplacement: GIANT_SLOT, at: Math.atan2(up.cx - p.x, up.cz - p.z) });
+            if (m.world.reload[GIANT_SLOT] === 0) {
+              m.queue(t, Team.Player, { kind: "fire", emplacement: GIANT_SLOT, yaw: Math.atan2(up.cx - p.x, up.cz - p.z) + gauss() * err * 2, pitch: 0, charge: Math.min(1, Math.max(0, giantAsk(far) + gauss() * err * 6)), fuse: 0, spin: Spin.None });
+              shot = true;
+            }
+          }
+        }
+      }
+    } else if (g.kind === "towers") {
       const ruined = s.rules.ruins.flatMap((r) => ("tower" in r ? [r.tower as number] : []));
       const up = [1, 2, 3, 4].filter((i) => !ruined.includes(i)).map((i) => list[i]).filter((d) => d.stones.filter((id) => !m.world.castle.dynamic[id]).length > d.stones.length * 0.45);
       const front = up.find((d) => d.index <= 2), back = up.find((d) => d.index > 2);

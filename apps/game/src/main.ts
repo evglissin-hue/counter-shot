@@ -15,6 +15,9 @@ import {
   DUEL,
   ENGINE_SLOT,
   HILL_SLOT,
+  GIANT_RIDE,
+  GIANT_SLOT,
+  Limb,
   type Difficulty,
   BUILDING_KINDS,
   layoutFor,
@@ -173,6 +176,7 @@ import { giantPart, TallWatch } from "./march/tallWatch";
 import { Purse, type PurseView } from "./march/purse";
 import { ChargeArc } from "./march/charge";
 import { besideEngine, engineRow, FILL_SECONDS, isEngine, layOf, scaleOf, swingNow } from "./engineSeat";
+import { askFor, isGiant, mountOf, overShoulder, partOf, THROWS, WIND_SECONDS } from "./giantSeat";
 import { SwingDial } from "./ui/swingDial";
 import { inWords, browserStore, loadMarch, nextSiege, record as recordSiege, roadOf, saveMarch, sealsWon, siegeAfter, walked, type News as MarchNews } from "./march/progress";
 import type { MoodId } from "./render/moods";
@@ -828,7 +832,7 @@ function onFrame(f: FrameData) {
       // Your own gun slot (the match id less your first one), or out of range for the other side's.
       const slot = emp - BASE;
       const yours = slot >= 0 && slot < EMP.length;
-      if (e) sound.fire(e.weapon, e.x, e.y, e.z, yours && slot === current && !auto && !isEngine(e.weapon));
+      if (e) sound.fire(e.weapon, e.x, e.y, e.z, yours && slot === current && !auto && !throws(e.weapon));
       // A salvo: each gun's tab flashes as its gun fires.
       if (auto && yours && now < salvoWatch) flashTab(slot);
       if (!auto && yours && e) {
@@ -836,12 +840,12 @@ function onFrame(f: FrameData) {
         guide.mark(e.weapon === "longGun" ? "fire" : e.weapon === "mortar" ? "mortar" : "others");
         recording.set(id, { emp: slot, pts: [] });
         if (e.weapon === "mortar") myShells.set(id, { emp, x: e.x, y: e.y, z: e.z });
-        else openTally(id, emp, e.x, e.y, e.z, false, isEngine(e.weapon) ? 9000 : 6000, 9);
-        const camOnShot = shotCam[slot] && slot === current && e.weapon !== "catapult";
+        else openTally(id, emp, e.x, e.y, e.z, false, throws(e.weapon) ? 9000 : 6000, 9);
+        const camOnShot = shotCam[slot] && slot === current && e.weapon !== "catapult" && e.weapon !== "giant";
         if (camOnShot) {
           if (e.weapon === "mortar" || e.weapon === "trebuchet") startRide(id, slot, now);
           else follow = { id, lastX: 0, lastY: 0, lastZ: 0, vx: 0, vy: 0, vz: 0, until: 0 };
-        } else if (e.weapon !== "swivel" && e.weapon !== "catapult") {
+        } else if (e.weapon !== "swivel" && e.weapon !== "catapult" && e.weapon !== "giant") {
           // The impact cam: a shot you fired by hand, when the main view is not already on it (the ride, the shot camera).
           const w = weaponOf(e);
           shotFired(id, emp, { x: e.x, z: e.z }, flightCoef(w.projectile), e.weapon === "longGun" ? spinVector(aims[slot].yaw, spin, w.spinRate) : null);
@@ -1275,7 +1279,7 @@ function aimTick() {
   // Positive yaw turns left on screen (towards +X while facing +Z), so "right" is negative.
   const keyYaw = one(input.axis("KeyD", "KeyA") + input.axis("ArrowRight", "ArrowLeft"));
   let keyPitch = one(input.axis("KeyS", "KeyW") + input.axis("ArrowDown", "ArrowUp"));
-  const lob = e.weapon === "mortar" || isEngine(e.weapon);
+  const lob = e.weapon === "mortar" || throws(e.weapon);
   if (lob) keyPitch = -keyPitch; // forward means farther
   const K = w.keys;
   const top = K.rate * (fine ? w.fine : 1);
@@ -1301,7 +1305,7 @@ function aimTick() {
   }
   const ks = fine || padFine ? w.fine : 1;
   const dYaw = ((keyVel.yaw + one(stickYaw) * ks) * w.yawRate) / 60;
-  let dPitch = ((keyVel.pitch + one(stickPitch) * ks) * (isEngine(e.weapon) ? WEAPONS.mortar.pitchRate : w.pitchRate)) / 60;
+  let dPitch = ((keyVel.pitch + one(stickPitch) * ks) * (throws(e.weapon) ? WEAPONS.mortar.pitchRate : w.pitchRate)) / 60;
   if (lob && !e.empty) {
     // After M5: up and down look farther or nearer along the bearing; the charge sets the elevation.
     lookD[current] = Math.min(LOOK_FAR, Math.max(LOOK_NEAR, lookD[current] * (1 - dPitch * 12)));
@@ -1332,7 +1336,7 @@ function applyMouse() {
   const k = MOUSE_RAD_PER_PX * mouseSpeed * zoomK * (fine ? 0.35 : 1);
   const t = wanted[current];
   // Mouse right turns the aim right (towards -X when facing +Z), i.e. lower yaw.
-  if (e.weapon === "mortar" || isEngine(e.weapon)) {
+  if (e.weapon === "mortar" || throws(e.weapon)) {
     // After M5: the mortar's spotter looks farther (mouse up) or nearer along the bearing; the charge sets the range.
     lookD[current] = Math.min(LOOK_FAR, Math.max(LOOK_NEAR, lookD[current] * (1 - input.mouseY * k * 2.5)));
     wanted[current] = clampAim({ yaw: t.yaw - input.mouseX * k, pitch: t.pitch }, e, w);
@@ -1450,7 +1454,7 @@ const knockShots: number[] = ASHWRIGHT_SLOTS.map(() => 0);
 const knocks: ({ at: number; yaw: number; pitch: number; done: number } | null)[] = ASHWRIGHT_SLOTS.map(() => null);
 function startKnock(slot: number, now: number) {
   const e = EMP[slot];
-  if (!e || e.empty || isEngine(e.weapon)) return;
+  if (!e || e.empty || throws(e.weapon)) return;
   // A replay of a moment or the film shows your shot again: the gun itself is not fired, so it does not jump or count.
   if (player.playing || film.active) return;
   const shot = knockShots[slot]++;
@@ -1495,10 +1499,14 @@ let charging: { start: number; slot: number; ticks: number } | null = null;
 let needle = -1;
 const lastNeedle: number[] = ASHWRIGHT_SLOTS.map(() => -1);
 let firedAt = { needle: -1, range: 0, until: 0 };
+/** The guns the picture has to draw: a giant is no gun, he is drawn as himself. */
+const armsDrawn = (): Emplacement[] => ALL_EMP.map((e) => (isGiant(e.weapon) ? { ...e, empty: true } : e));
+/** An engine, or a giant: what throws, and is told how hard. */
+const throws = (k: WeaponKind): boolean => isEngine(k) || isGiant(k);
 function needleAt(now: number): number {
   if (!charging) return -1;
   if (testHold) return testLevel;
-  const kind = EMP[charging.slot]?.weapon, u = (now - charging.start) / 1000 / (kind && isEngine(kind) ? FILL_SECONDS[kind] : CHARGE_SWEEP);
+  const kind = EMP[charging.slot]?.weapon, u = (now - charging.start) / 1000 / (kind && isEngine(kind) ? FILL_SECONDS[kind] : kind === "giant" ? WIND_SECONDS : CHARGE_SWEEP);
   const k = u - 2 * Math.floor(u / 2);
   return k <= 1 ? k : 2 - k;
 }
@@ -1517,6 +1525,14 @@ function releaseCharge(now: number) {
     lastNeedle[current] = n;
     firedAt = { needle: n, range: lay.range, until: now + 1400 };
     fire(lay.charge, 0);
+    return;
+  }
+  if (n >= 0 && canFire() && isGiant(e.weapon)) {
+    // 5.4: he has heard how far; he throws as soon as he has a stone in his hand and has turned that way.
+    const ask = askFor(n);
+    lastNeedle[current] = n;
+    firedAt = { needle: n, range: ask.range, until: now + 1400 };
+    fire(ask.charge, 0);
     return;
   }
   if (n < 0 || !canFire() || e.weapon !== "mortar") return;
@@ -1616,10 +1632,10 @@ function updateCharge(now: number) {
   const engine = !e.empty && isEngine(e.weapon), at = mode !== null && view === "sight" && !ride && !follow && !e.empty;
   const swing = engine ? swingOf(current) : null;
   if (engine || !dial.root.hidden) updateDial(now, at && !!swing && e.weapon === "trebuchet" && (swing.on || now < letGo.until), swing);
-  const show = at && (e.weapon === "mortar" || (engine && !swing!.on && !!dial.root.hidden));
+  const giant = !e.empty && isGiant(e.weapon), show = at && (e.weapon === "mortar" || giant || (engine && !swing!.on && !!dial.root.hidden));
   if (!show && charge.root.hidden) return;
   const fired = now < firedAt.until;
-  charge.update({ show, n: needle >= 0 ? needle : fired ? firedAt.needle : -1, last: lastNeedle[current], text: needle >= 0 ? (helpNow() === "eye" ? "" : `${Math.round(chargeRange)} m`) : fired ? `${Math.round(firedAt.range)} m` : engine ? stonesText(stonesLeft(current)) : "", ready: !isOut(current) && rl(current) === 0 && !(engine && stonesLeft(current) === 0), ...(!show ? { near: 0, far: 1 } : engine ? scaleOf(e, engineFloor(current)) : { near: nearestClear(e, aims[current].yaw), far: rangeTable(e).range[rangeTable(e).range.length - 1] }) });
+  charge.update({ show, n: needle >= 0 ? needle : fired ? firedAt.needle : -1, last: lastNeedle[current], text: needle >= 0 ? (helpNow() === "eye" ? "" : `${Math.round(chargeRange)} m`) : fired ? `${Math.round(firedAt.range)} m` : engine ? stonesText(stonesLeft(current)) : "", ready: !isOut(current) && rl(current) === 0 && !(engine && stonesLeft(current) === 0), ...(!show ? { near: 0, far: 1 } : giant ? THROWS : engine ? scaleOf(e, engineFloor(current)) : { near: nearestClear(e, aims[current].yaw), far: rangeTable(e).range[rangeTable(e).range.length - 1] }) });
 }
 
 /**
@@ -1637,7 +1653,7 @@ function updateDial(now: number, show: boolean, swing: ReturnType<typeof swingOf
   dial.update({ show, way, let: mine ? letGo.way : NaN, last: lastWay[current], text: !mine && swing?.on && hints.fresh("sling") ? `${touch ? "Tap" : "Press"} again as the stone comes over` : "" });
 }
 /** Which hint each gun's shot wears out. */
-const HINT_OF: Partial<Record<WeaponKind, string>> = { mortar: "charge", trebuchet: "fill", catapult: "wind" };
+const HINT_OF: Partial<Record<WeaponKind, string>> = { mortar: "charge", trebuchet: "fill", catapult: "wind", giant: "heave" };
 /** The second press: let go of the sling now, the way the stone is seen to go. */
 function letGoNow(now: number) {
   const s = swingOf(current);
@@ -1667,6 +1683,7 @@ function drawMap() {
     // 5.2: the gun on a hill is part of the hill's sign, unless it is the one you ride.
     const slot = i - BASE;
     if (i % SLOTS === HILL_SLOT && slot !== current) continue;
+    if (i % SLOTS === GIANT_SLOT) continue;
     const out = (gunOut[e.id * 2] ?? 0) > 0;
     // 3.6: a gun that is up with nobody at it (either castle's: crews are seen) is a hollow ring, apart from a dismounted gun's mark.
     const bare = uncrewed(crewOf(matchInfo?.crews, e.id)?.men ?? null, out, !e.empty);
@@ -1858,7 +1875,8 @@ function setRoute(view: RouteName) {
 /** Online (M5): where the gun you ride points, a few times a second while it turns, so your friend sees it move. */
 const aimSent = { yaw: NaN, pitch: NaN, at: 0, slot: -1 };
 function sendAim(now: number) {
-  if (mode !== "online" || view !== "sight" || ride || EMP[current].empty || matchInfo?.result) return;
+  // (A giant turns to where his captain looks, whoever is watching.)
+  if ((mode !== "online" && !isGiant(EMP[current].weapon)) || view !== "sight" || ride || EMP[current].empty || matchInfo?.result) return;
   const a = aims[current];
   const moved = aimSent.slot !== current || Math.abs(a.yaw - aimSent.yaw) > 0.003 || Math.abs(a.pitch - aimSent.pitch) > 0.003;
   if (!moved || now - aimSent.at < 250) return;
@@ -1891,6 +1909,7 @@ function cameraPose(now: number, dt: number): CameraPose {
   const e = EMP[current], a = aims[current];
   if (e.weapon === "mortar") return mortarPose(dt);
   if (isEngine(e.weapon) && !e.empty) return enginePose(dt);
+  if (isGiant(e.weapon) && !e.empty) return giantPose(dt);
   const [dx, dy, dz] = aimDir(a.yaw, a.pitch);
   return { mode: "sight" as const, x: e.x - dx * EYE.back, y: e.y + EYE.up - dy * EYE.back, z: e.z - dz * EYE.back, yaw: a.yaw, pitch: a.pitch - sightOf(weaponOf(e), e.barrel).down, fov: fov[current] };
 }
@@ -1951,6 +1970,30 @@ function enginePose(dt: number): CameraPose {
   return { mode: "free", x: spot.x, y: spot.y, z: spot.z, tx: spot.tx, ty: spot.ty, tz: spot.tz, fov: fov[current] + (62 - fov[current]) * lookUp, seat: true };
 }
 
+/** 5.4: over a giant's shoulder, going where he goes: his head, his hand and what he is to hit in one picture. */
+function giantPose(dt: number): CameraPose {
+  const e = EMP[current], a = aims[current], [fx, , fz] = aimDir(a.yaw, 0), D = lookD[current];
+  const o = mountOf(timeline.giants.data, timeline.giants.count, ME), at = o < 0 ? ([e.x, e.y - 3, e.z] as [number, number, number]) : partOf(timeline.giants.data, o, Limb.Chest);
+  const p = overShoulder(at, a.yaw, D, renderer.groundAt(at[0] + fx * D, at[2] + fz * D));
+  // (Never in the ground: he stoops, and the field is not flat.)
+  p.y = Math.max(p.y, renderer.groundAt(p.x, p.z) + 1.6);
+  if (!spot.primed) Object.assign(spot, p, { primed: true });
+  // He sways as he walks: enough of it comes through to feel it.
+  const k = 1 - Math.exp(-dt * 5);
+  for (const c of ["x", "y", "z", "tx", "ty", "tz"] as const) spot[c] += (p[c] - spot[c]) * k;
+  return { mode: "free", x: spot.x, y: spot.y, z: spot.z, tx: spot.tx, ty: spot.ty, tz: spot.tz, fov: fov[current], seat: true };
+}
+
+/** 5.4: his shoulder goes where he goes: the place of it, for the marks on the ground and the plan. */
+function seatGiant() {
+  const o = mountOf(timeline.giants.data, timeline.giants.count, ME), e = EMP[GIANT_SLOT];
+  if (o < 0 || !e) return;
+  const [x, , z] = partOf(timeline.giants.data, o, Limb.Pelvis);
+  e.x = x;
+  e.z = z;
+  e.y = renderer.groundAt(x, z) + GIANT_RIDE.up;
+}
+
 /** Seconds of flight to a hit on a path sampled every 2 ticks. */
 function pathTime(path: Float32Array, hit: PathHit): number {
   const i = hit.index;
@@ -1995,6 +2038,8 @@ function updateAimHelp() {
     renderer.setReach(null);
   } else if (isEngine(e.weapon)) {
     engineHelp(e, w, a);
+  } else if (isGiant(e.weapon)) {
+    giantHelp(e, a);
   } else if (e.weapon === "mortar") {
     renderer.setReach(null);
     // After M5: the mortar's own marks (the bearing, the charge ring); the last landing below as for any gun.
@@ -2076,6 +2121,17 @@ function engineHelp(e: Emplacement, w: ReturnType<typeof weaponOf>, a: AimState)
   flightSeconds = hit ? pathTime(path, hit) : 5;
   if (easy) aimHit = hit;
   renderer.setAimArc(easy && (live || swinging) ? path : null);
+}
+
+/** 5.4: a giant's marks: the bearing along the ground, and across it a line where he throws to, running out as you hold on. */
+function giantHelp(e: Emplacement, a: AimState) {
+  const [fx, , fz] = aimDir(a.yaw, 0), live = !!charging && charging.slot === current && needle >= 0;
+  renderer.setMortarAim({ x: e.x, z: e.z, dx: fx, dz: fz, near: THROWS.near, far: THROWS.far }, null, 0, true);
+  const range = askFor(live ? needle : lastNeedle[current] >= 0 ? lastNeedle[current] : 0.5).range;
+  if (live) chargeRange = range;
+  renderer.setReach(live ? { x: e.x, z: e.z, dx: fx, dz: fz, far: range } : null);
+  predicted = { x: e.x + fx * range, y: renderer.groundAt(e.x + fx * range, e.z + fz * range), z: e.z + fz * range };
+  renderer.setAimArc(null);
 }
 
 /**
@@ -2845,7 +2901,7 @@ function updateHud(force = false) {
   hud.minions.textContent = isMatch() ? "" : `${stats.down} down, ${stats.standing} standing`;
   hud.perf.textContent = `step ${stats.stepMs.toFixed(1)} ms (peak ${stats.stepPeak.toFixed(1)}), ${stats.awake} moving, tick ${lastFrameTick}, frame ${pacer.frameMs.toFixed(1)} ms, resolution ${Math.round(SCALES[pacer.scaleIdx] * 100)}%`;
   // (The mortar has no cross: its marks are the meter's and the bearing's. What the spotter reads off stands in the same place.)
-  hud.reticle.hidden = view !== "sight" || !!ride || !!follow || ((e.weapon === "mortar" || isEngine(e.weapon)) && !spotterReads);
+  hud.reticle.hidden = view !== "sight" || !!ride || !!follow || ((e.weapon === "mortar" || throws(e.weapon)) && !spotterReads);
   setReticleClass(e.weapon);
 }
 
@@ -2861,7 +2917,7 @@ function updateSight(shownFov: number) {
   else if (now - spotterAt > 220) {
     spotterAt = now;
     let d = 0;
-    if (e.weapon === "mortar" || isEngine(e.weapon)) d = lookD[current];
+    if (e.weapon === "mortar" || throws(e.weapon)) d = lookD[current];
     else {
       const r = canvas.getBoundingClientRect(), p = renderer.pick(r.left + r.width / 2, r.top + r.height / 2);
       if (p) d = Math.hypot(p.x - e.x, p.z - e.z);
@@ -2874,7 +2930,7 @@ function updateSight(shownFov: number) {
 /** Where the wanted aim is on screen, relative to the barrel, for the lead marker. */
 function placeWanted() {
   const a = aims[current], t = wanted[current];
-  if (view !== "sight" || follow || ride || EMP[current].weapon === "mortar" || isEngine(EMP[current].weapon) || (Math.abs(a.yaw - t.yaw) < 0.002 && Math.abs(a.pitch - t.pitch) < 0.002)) {
+  if (view !== "sight" || follow || ride || EMP[current].weapon === "mortar" || throws(EMP[current].weapon) || (Math.abs(a.yaw - t.yaw) < 0.002 && Math.abs(a.pitch - t.pitch) < 0.002)) {
     hud.want.hidden = true;
     return;
   }
@@ -3072,7 +3128,7 @@ function startMode(m: Mode, net?: OnlineStart, replay?: ReplayFile, siegeId?: st
     aims[i] = restAim(EMP[i], weaponOf(EMP[i]));
     wanted[i] = { ...aims[i] };
   });
-  renderer.setArms(ALL_EMP);
+  renderer.setArms(armsDrawn());
   renderer.setSide(ME);
   buildTabs();
   estate.reset(m, ME);
@@ -3164,7 +3220,8 @@ function syncArms(arms: Int8Array) {
     changed = true;
     const slot = i - BASE;
     // 5.2: the gun on the hill comes and goes with the men up there: nobody has bought it, or lost it.
-    if (slot === HILL_SLOT) {
+    // 5.4: and a giant's shoulder with the giant.
+    if (slot === HILL_SLOT || slot === GIANT_SLOT) {
       if (bought) {
         const wd = weaponOf(e);
         aims[slot] = restAim(e, wd);
@@ -3187,7 +3244,7 @@ function syncArms(arms: Int8Array) {
     }
   }
   if (!changed) return;
-  renderer.setArms(ALL_EMP);
+  renderer.setArms(armsDrawn());
   buildTabs();
   updateHud(true);
   // The hill was taken from under you: back to the wall.
@@ -5330,11 +5387,13 @@ function frame(wall: number) {
   } else if (p.fire && swingOf(current).on) {
     // Phase 5: the arm is coming over: this press is for the sling.
     letGoNow(now);
-  } else if ((EMP[current].weapon === "mortar" || isEngine(EMP[current].weapon)) && !EMP[current].empty) {
+  } else if ((EMP[current].weapon === "mortar" || throws(EMP[current].weapon)) && !EMP[current].empty) {
     // The mortar: the press starts the charge, letting go fires it (a knocked-out one says when it is back). An engine's box fills the same way.
     if (p.fire && !charging) {
       if (canFire()) {
         if (!powderRefused()) charging = { start: now, slot: current, ticks: 0 };
+        // 5.4: a giant stops for it, and picks up a stone.
+        if (isGiant(EMP[current].weapon)) send({ t: "input", input: { kind: "loose", emplacement: gid(current), at: aims[current].yaw } });
       }
       else if (isOut(current)) fire();
     }
@@ -5343,6 +5402,7 @@ function frame(wall: number) {
       const k = Math.floor(((now - charging.start) / 1000) * 9);
       if (k > charging.ticks) {
         charging.ticks = k;
+        if (isGiant(EMP[current].weapon) && k % 18 === 0) send({ t: "input", input: { kind: "loose", emplacement: gid(current), at: aims[current].yaw } });
         if (isEngine(EMP[current].weapon)) sound.load(EMP[current].weapon as EngineKind, needle);
         else sound.chargeTick(needle);
       }
@@ -5370,6 +5430,7 @@ function frame(wall: number) {
   if (timeline.stoneCount) renderer.setStones(timeline.stones, timeline.stoneCount);
   renderer.setWagons(timeline.wagons.data, timeline.wagons.count, timeline.wagonBits.data, timeline.wagonBits.count, timeline.oxen.data, timeline.oxen.count);
   renderer.setGiants(timeline.giants.data, timeline.giants.count);
+  seatGiant();
   if (timeline.engineCount) renderer.setEngines(timeline.engines, timeline.engineCount, gid(current), charging && isEngine(EMP[current].weapon) ? needle : -1);
   if (follow) {
     const i = timeline.find(follow.id);
@@ -5388,7 +5449,7 @@ function frame(wall: number) {
   applyShake(pose, now);
   renderer.setCamera(pose);
   // L1.6: the sight, and the mortar's spotter, are a telescope when zoomed well in (not in a test camera; replays and photo mode never reach here).
-  renderer.setGlass(!testCamera && (pose.mode === "sight" || (pose.mode === "free" && !ride && (EMP[current].weapon === "mortar" || (isEngine(EMP[current].weapon) && lookUp < 0.2)))) ? glassFromFov(shownFov, w.fov[0], w.fov[1]) : 0);
+  renderer.setGlass(!testCamera && (pose.mode === "sight" || (pose.mode === "free" && !ride && (EMP[current].weapon === "mortar" || isGiant(EMP[current].weapon) || (isEngine(EMP[current].weapon) && lookUp < 0.2)))) ? glassFromFov(shownFov, w.fov[0], w.fov[1]) : 0);
   {
     // Nobody's shot is yours on a page: no inset over the plate.
     if (mode === "show" || front.page) closeImpactCam();
@@ -5872,6 +5933,7 @@ const LOST_TIPS: Record<string, string> = {
   logs: "Hot iron, low down, on the side the wind comes from. Then leave it alone.",
   cairn: "The first ball only cracks one. Do not touch the gun, and send another after it.",
   knock: "Both guns for the same leg. The first puts him on his knee, and the second has to be there before he is up.",
+  boulder: "Their long gun is what brings him down. Let him throw at that first, and he can take his time over the towers.",
   tall: "Send your companies behind your own giant, not before him. What he opens, they can walk through.",
 };
 /** What the sergeant has to say at the end of each road, once it is walked. */
@@ -6195,7 +6257,7 @@ function triggerWord(): { word: string; ready: boolean } {
   if (swingOf(current).on) return { word: letGo.slot === current && performance.now() < letGo.until ? "" : "Let go!", ready: true };
   const left = rl(current);
   if (left > 0) return { word: String(Math.ceil(left / 60)), ready: false };
-  return { word: e.weapon === "mortar" || isEngine(e.weapon) ? (charging ? "Let go" : "Hold") : "Fire", ready: true };
+  return { word: e.weapon === "mortar" || throws(e.weapon) ? (charging ? "Let go" : "Hold") : "Fire", ready: true };
 }
 
 const TOKEN_STATE: Record<TabClass, GunToken["state"]> = { emptyslot: "empty", out: "out", nocrew: "nocrew", dry: "dry", loading: "loading", loaded: "ready" };

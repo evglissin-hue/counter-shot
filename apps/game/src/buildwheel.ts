@@ -45,7 +45,7 @@ const EMPTY = 0, RISING = 1, STANDING = 2, RUINED = 3;
 const SHORT_NAME: Record<BuildingKind, string> = { mill: "Mill", barracks: "Barracks", foundry: "Foundry", magazine: "Magazine", spotter: "Spotter" };
 /** The sign of each kind of building (on its row and on its plot), and of each gun. */
 const BUILD_ICON: Record<BuildingKind, IconName> = { mill: "wheel", barracks: "pikes", foundry: "flame", magazine: "magazine", spotter: "tower" };
-const WEAPON_ICON: Record<WeaponKind, IconName> = { longGun: "gun", mortar: "mortar", chainShot: "chain", swivel: "swivel", trebuchet: "trebuchet", catapult: "catapult" };
+const WEAPON_ICON: Record<WeaponKind, IconName> = { longGun: "gun", mortar: "mortar", chainShot: "chain", swivel: "swivel", trebuchet: "trebuchet", catapult: "catapult", giant: "tower" };
 /** The headers of the menu's first page, in order. */
 type Section = "Buildings" | "Supplies" | "Guns" | "Works";
 const esc = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");

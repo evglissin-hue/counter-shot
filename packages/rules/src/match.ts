@@ -19,6 +19,8 @@ import {
   ENEMY_ROUTES,
   GARRISON,
   GIANT_AIM,
+  GIANT_SLOT,
+  isGiant,
   KEEP_STOREYS,
   HILL_MEN,
   HILL_SLOT,
@@ -599,6 +601,13 @@ export class Match {
       if (this.autoFire[0] || this.autoFire[1]) this.gunnery(tick);
       this.register.beforeStep(tick);
     }
+    const G = this.world.giants;
+    if (G) for (const t of [0, 1] as const) {
+      // 5.4: who sits on a giant's shoulder, and where he looks; nobody once he has gone to work, or down.
+      const e = this.emplacements[firstSlot(t) + GIANT_SLOT];
+      G.ride(t, !this.result && this.manned[t] === e.id, this.guns[e.id].yaw, e);
+      if (this.manned[t] === e.id && !G.ready(t)) this.manned[t] = -1;
+    }
     this.world.step();
     this.register.afterStep(tick);
     // 3.5: a mast that works again reaches the waves in the field with the team's standing order (roads are not replayed).
@@ -668,6 +677,15 @@ export class Match {
       case "fire": {
         // Only from the team's own emplacements, armed, and only when loaded (and with a real aim: online it is another page's).
         const e = this.emplacements[input.emplacement];
+        if (e && isGiant(e.weapon) && this.owner[e.id] === team) {
+          // 5.4: whoever rides a giant says throw.
+          if (this.manned[team] !== e.id || this.world.reload[e.id] > 0 || !this.world.giants?.ready(team) || !Number.isFinite(input.yaw) || !Number.isFinite(input.charge)) return;
+          this.shots[team]++;
+          if (team === Team.Player) this.siege?.shot(e.weapon);
+          this.world.queue(tick, { ...input, auto: false });
+          this.setGun(e.id, input.yaw, 0);
+          return;
+        }
         if (!e || e.empty || this.owner[e.id] !== team || this.world.reload[e.id] > 0) return;
         // After M5: a knocked-out gun does not fire until its crew has it back.
         if (!this.world.mounts.up(e.id)) return;
@@ -736,7 +754,7 @@ export class Match {
       case "aim": {
         // Only the gun the team rides: the others are laid by their crews.
         const e = this.emplacements[input.emplacement];
-        if (!e || e.empty || this.owner[e.id] !== team || this.manned[team] !== e.id) return;
+        if (!e || (e.empty && !isGiant(e.weapon)) || this.owner[e.id] !== team || this.manned[team] !== e.id) return;
         if (!Number.isFinite(input.yaw) || !Number.isFinite(input.pitch)) return;
         this.setGun(e.id, input.yaw, input.pitch);
         return;

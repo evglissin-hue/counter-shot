@@ -174,6 +174,12 @@ export const BEATS: Record<string, Beat[]> = {
     { id: "g-pair", when: (c) => c.t > 32 && done(c) === 0, prio: 1, say: "Two guns, captain. One to put him on his knee, and the other while he is there." },
     { id: "one", when: (c) => done(c) === 1, prio: 2, tone: "good", say: "That is one of them sitting down for good. I am told they come in pairs." },
   ],
+  boulder: [
+    { id: "hello", when: (c) => c.t > 0.6, prio: 2, say: "Mind your hat up there, captain. He does not always notice branches." },
+    { id: "g-throw", when: (c) => c.t > 18 && c.shots === 0, prio: 1, ms: 6500, say: "Hold on until he has it over his head, and then let go. He likes to be sure you mean it." },
+    { id: "g-near", when: (c) => c.t > 50 && done(c) === 0, prio: 1, say: "He walks while you think about it, and the nearer he is, the harder it lands." },
+    { id: "one", when: (c) => done(c) === 1, prio: 2, tone: "good", say: "A tower, by hand! Our masons have asked me not to tell theirs." },
+  ],
   tall: [
     { id: "hello", when: (c) => c.t > 0.6, prio: 2, ms: 6500, say: "All of them at once. It is the same job as ever, captain, only some of it is taller." },
     { id: "g-swivel", when: (c) => c.t > 42, prio: 1, say: "The small ones you may leave to the swivel. Keep the long guns for the tall ones." },
