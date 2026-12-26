@@ -199,17 +199,22 @@ export const GIANT_CRASH = {
 /** His hands at a wall: he takes it apart from the top, a piece in each hand by turns, until he can step through. */
 export const GIANT_HANDS = {
   /** How far from the wall's face he stands (his middle, m), how wide a way he makes (to each side of him, m), and how much of it he leaves standing: he steps over that. */
-  stand: 2.1,
+  stand: 1.8,
   half: 2.1,
   sill: 1.3,
-  /** Ticks to reach for a piece, to lift it out and to swing it round behind him; where in that swing he lets go; and how long the other hand waits. */
-  reach: 34,
-  lift: 16,
-  swing: 34,
-  away: 0.62,
-  turn: 42,
+  /** Ticks to reach for a piece, to lift it out and to swing it round behind him; how far behind his shoulder he lets it go (m); and how long the other hand waits. */
+  reach: 44,
+  lift: 24,
+  swing: 44,
+  away: 1.2,
+  turn: 60,
+  /** How long after that his arms still push against nothing (ticks): until he is through. */
+  slim: 480,
   /** How low he bends for the lowest pieces: his hips (m), and his back at the hips and at the waist (rad). */
   crouch: 0.7,
   bow: 0.4,
   stoop: 0.5,
+  /** How hard a shoulder at work turns the arm to where it should be (its turn, squared; rad a second), and the most it can (N m). */
+  stiff: 45,
+  strength: 4.5e5,
 } as const;
