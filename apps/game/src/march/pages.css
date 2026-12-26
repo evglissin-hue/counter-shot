@@ -298,6 +298,7 @@ body.unlit .fp-proof { opacity: 0.8; }
   .fp-sheet h3 { margin: 8px 0 2px !important; }
   .fp-blurb { margin-top: 4px !important; min-height: 0; }
   .fp-map h2 { font-size: 36px; }
+  .fp-map header p { flex-basis: 150px; }
   .fp-map { padding-top: calc(20px + var(--safe-t)); padding-bottom: calc(19px + var(--safe-b)); }
   .fp-map::before { inset: calc(7px + var(--safe-t)) calc(7px + var(--safe-r)) calc(7px + var(--safe-b)) calc(7px + var(--safe-l)); border-width: 2px; }
   .map-road { --edge: 11px; }
@@ -359,7 +360,7 @@ body.unlit .fp-proof { opacity: 0.8; }
   .fp-map::before { display: none; }
   .fp-map h2 { font-size: calc(48 * var(--u)); }
   .fp-map header p { font-size: calc(17 * var(--u)); flex-basis: 100%; max-width: none; }
-  .fp-sheets { width: 100%; margin-left: 0; gap: 6px 0; justify-content: space-between; }
+  .fp-sheets { width: 100%; margin-left: 0; gap: 4px 20px; flex-wrap: wrap; }
   .front .fp-sheets button { font-size: clamp(16px, 4.9vw, 21px); }
   .map-sheet { display: grid; margin: calc(8 * var(--u)) 0 calc(4 * var(--u)); }
   .map-road { display: none; }
