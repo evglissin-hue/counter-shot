@@ -71,7 +71,7 @@ const summary = () =>
       stonesMoved: p("stones").moved.length / 8,
       craters: p("terrain").idx.length,
       frozen: p("minions").frozen.size,
-      limbs: p("minions").limbs.length,
+      torn: p("minions").torn.size,
       drops: p("minions").drops.length,
       decals: p("decals").age.length,
       lays: p("works") ? p("works").lays.length / 18 : 0,
