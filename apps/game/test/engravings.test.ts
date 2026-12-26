@@ -67,7 +67,11 @@ test("the country beside a road is the same whoever holds it, and keeps clear of
         assert.equal(/<g class="washes">(.*?)<\/g>/.exec(bare)![1], "", "no colour before a castle is taken");
         assert.equal((/<g class="washes">(.*?)<\/g>/.exec(ours)![1].match(/z/g) ?? []).length, count);
         for (const [x, y] of starts(country(bare)))
-          for (const [a, b] of stops) assert.ok(Math.abs(x - (a / 100) * w) > size * 0.3 || Math.abs(y - (b / 100) * h) > size * 0.2, `${S.name}: ${x} ${y}`);
+          for (const [a, b] of stops) {
+            // (An engraving reaches a little below the point its castle stands on, and most of its height above.)
+            const down = y - (b / 100) * h;
+            assert.ok(Math.abs(x - (a / 100) * w) > size * 0.3 || down < size * -0.62 || down > size * 0.13, `${S.name}, ${count} castles: ${x} ${y}`);
+          }
       }
   });
 });
