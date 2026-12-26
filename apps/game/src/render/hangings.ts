@@ -1,16 +1,19 @@
 // The lords' hangings: long banners down the front wall, the front towers and
-// the four faces of the keep, and a carved and painted shield over the gate.
-// Each hangs from one stone (riders.ts): when the stone goes the banner goes
-// with it, still hanging down, until the rubble has it.
+// the four faces of the keep, one in each of its rooms, and a carved and
+// painted shield over the gate. Each hangs from one stone (riders.ts): when
+// the stone goes the banner goes with it, still hanging down, until the rubble
+// has it. When only the stone at one end of its rod goes, it swings down and
+// hangs by the other.
 
 import * as THREE from "three/webgpu";
-import { Fn, abs, attribute, cameraViewMatrix, color, cos, float, max, mix, normalize, positionGeometry, select, sin, smoothstep, step, texture, transformDirection, uv, varying, vec2, vec3 } from "three/tsl";
+import { Fn, abs, attribute, cameraViewMatrix, color, cos, float, max, mix, normalize, positionGeometry, select, sign, sin, smoothstep, step, texture, transformDirection, uv, varying, vec2, vec3 } from "three/tsl";
 import type { CastleLayout } from "@keepfall/content";
 import { applyCloudShadow } from "./clouds";
 import { mergeGeometries } from "./geometry";
 import { blazon } from "./heraldry";
 import { placeHangings, type Hanging } from "./hangingPlaces";
 import { Riders } from "./riders";
+import type { StoneSet } from "./stones";
 import { qrot, type N } from "./tslUtils";
 import { WEATHER } from "./weather";
 import { WIND_MAX, type WindField } from "./windField";
@@ -78,10 +81,15 @@ function shieldGeometry(): THREE.BufferGeometry {
 export class Hangings {
   readonly root = new THREE.Group();
   readonly riders: Riders<Hanging>[] = [];
+  /** Per banner: how far it has swung down, below 0 about its end at -x, above 0 about the one at +x. */
+  private swung: THREE.InstancedBufferAttribute;
+  private readonly place = new Float32Array(7);
 
-  constructor(layout: CastleLayout, wind: WindField, time: N, noise: THREE.Texture) {
+  constructor(private readonly layout: CastleLayout, wind: WindField, time: N, noise: THREE.Texture) {
     this.root.name = "hangings";
     const all = placeHangings(layout);
+    this.swung = new THREE.InstancedBufferAttribute(new Float32Array(Math.max(1, all.length)), 1);
+    this.swung.setUsage(THREE.DynamicDrawUsage);
     for (const shield of [false, true]) {
       const riders = new Riders(layout, all.filter((h) => h.shield === shield), (h) => h.castle);
       const list = riders.list, n = Math.max(1, list.length);
@@ -92,6 +100,7 @@ export class Hangings {
       const size = new Float32Array(n * 4);
       list.forEach((h, i) => size.set([h.w, h.h, h.off, i * 1.7], i * 4));
       g.setAttribute("iHang", new THREE.InstancedBufferAttribute(size, 4));
+      if (!shield) g.setAttribute("iSwung", this.swung);
       riders.attach(g);
       const mesh = new THREE.Mesh(g, shield ? this.carved(noise) : this.cloth(wind, time, noise));
       mesh.name = shield ? "shields" : "hangings";
@@ -101,6 +110,22 @@ export class Hangings {
       this.root.add(mesh);
       this.riders.push(riders);
     }
+  }
+
+  /** Once a frame: whose rod has lost the stone at one end. */
+  update(stones: StoneSet, dt: number) {
+    const list = this.riders[0].list, a = this.swung.array as Float32Array, k = 1 - Math.exp(-dt * 5);
+    const gone = (id: number): boolean => {
+      const s = this.layout.stones[id];
+      stones.getTransform(id, this.place);
+      return Math.hypot(this.place[0] - s.x, this.place[1] - s.y, this.place[2] - s.z) > 0.25;
+    };
+    list.forEach((h, i) => {
+      const [l, r] = h.ends, to = l === r ? 0 : (gone(l) ? 1 : 0) - (gone(r) ? 1 : 0);
+      if (Math.abs(to - a[i]) < 0.002) return;
+      a[i] += (to - a[i]) * k;
+      this.swung.needsUpdate = true;
+    });
   }
 
   private cloth(wind: WindField, time: N, noise: THREE.Texture): THREE.MeshStandardNodeMaterial {
@@ -124,10 +149,14 @@ export class Hangings {
     // Its slope across and down, for the light.
     const dx: N = cos(a2).mul(k2).mul(13.0).add(cos(a1).mul(k1).mul(t).mul(3.0)).div(H.x);
     const dy: N = fill.add(cos(a1).mul(k1).mul(t).mul(-8.0)).div(H.y);
-    const top: N = qrot(q, vec3(x.mul(H.x).add(side), 0, stand)).add(at.xyz);
+    // Swung down: the rod about the end that still holds, the cloth straight down from wherever its rod is now.
+    const swung: N = attribute("iSwung", "float"), hinge: N = H.x.mul(0.5).mul(sign(swung)), angle: N = swung.mul(1.08), ca: N = cos(angle), sa: N = sin(angle);
+    const swing = (u: N, v: N): N => vec2(hinge.add(u.sub(hinge).mul(ca)).sub(v.mul(sa)), u.sub(hinge).mul(sa).add(v.mul(ca)));
+    const held: N = swing(x.mul(H.x), float(0));
+    const top: N = qrot(q, vec3(held.x.add(side), held.y, stand)).add(at.xyz);
     // A fallen stone's banner lies on the ground, not under it.
     const drop: N = vec3(top.x, max(top.y.sub(t.mul(H.y)), 0.06).min(top.y), top.z);
-    const rod: N = qrot(q, vec3(p.x.mul(H.x.add(0.12)), p.y, p.z.add(H.z).add(0.05))).add(at.xyz);
+    const rod: N = qrot(q, vec3(swing(p.x.mul(H.x.add(0.12)), p.y), p.z.add(H.z).add(0.05))).add(at.xyz);
     m.positionNode = select(isCloth, drop, rod);
     const vN: N = varying(qrot(q, select(isCloth, vec3(dx.negate(), dy, 1.0), attribute("normal", "vec3") as N)), "vHangN");
     m.normalNode = Fn(() => transformDirection(normalize(vN) as N, cameraViewMatrix))();

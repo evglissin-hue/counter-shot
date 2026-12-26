@@ -3,7 +3,7 @@
 //
 //  faces  bits 0..5: fresh (newly bared) faces in the stone's LOCAL frame, in
 //         the order +X, -X, +Y, -Y, +Z, -Z; bit 6 (64): "new stone", laid back
-//         by the masons.
+//         by the masons; bit 7 (128): it has left its place.
 //  soot   0..1, scorch from shells, guns, kegs and the smoke of a fire below;
 //         on timber 1 + how far it is charred (3.7: 1..2).
 //  crack  0..1, hairlines (blows held for now; milestone 3.4's crushing
@@ -32,6 +32,7 @@ export interface RestStone {
 }
 
 export const FACE_NEW = 64;
+export const FACE_LOOSE = 128;
 export const WEAR_STRIDE = 4;
 /** A stone more than this far (m) from its rest position has left its place. */
 export const GONE_DIST = 0.04;
@@ -40,11 +41,13 @@ const TOUCH_GAP = 0.03;
 const TOUCH_OVERLAP = 0.05;
 export const DUST_HALF_LIFE = 90;
 export const SOOT_MUZZLE_CAP = 0.8;
-/** How long (s) a laid stone's flight home is ignored by the gone check (the hoist takes about a second). */
-const HOLD_SECONDS = 6;
+/** How long (s) a laid stone's flight home is ignored by the gone check (the hoist takes about a second), and a building piece's way up. */
+const HOLD_SECONDS = 6, RISE_SECONDS = 1.5;
+/** The dust (0..1) a stone leaves on those it was laid against when it goes. */
+const DUST_LEFT = 0.3;
 const CELL = 2;
-/** Two wedges of adjacent courses stack when their centres are this close (m) in plan: about half a wedge's width. */
-const WEDGE_STACK = 0.6;
+/** Two wedges of adjacent courses stack when their centres are this close (m) in plan: about half a wedge's width; two of one course stand side by side when theirs are this close. */
+const WEDGE_STACK = 0.6, WEDGE_BESIDE = 1.1;
 
 function rotMat(q: readonly number[], out: Float64Array) {
   const x = q[0], y = q[1], z = q[2], w = q[3];
@@ -182,12 +185,13 @@ export class WearModel {
               if (b.castle !== a.castle) continue;
               let face = -1;
               if (a.shape === "wedge" || b.shape === "wedge") {
-                // Tower wedges: only courses stacked on each other, which overlap by at least half a wedge
-                // (the courses are staggered); a wedge's radial faces meet at angles a box test cannot see.
+                // Tower wedges: courses stacked on each other, which overlap by at least half a wedge (the courses are
+                // staggered), and neighbours in one ring, whose sides meet at angles a box test cannot see.
                 // Wedge against box: no contact.
                 if (a.shape === "wedge" && b.shape === "wedge") {
-                  const dy = b.y - a.y;
-                  if (Math.hypot(b.x - a.x, b.z - a.z) < WEDGE_STACK && Math.abs(Math.abs(dy) - (a.hy + b.hy)) <= TOUCH_GAP) face = dy > 0 ? 2 : 3;
+                  const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z, apart = Math.hypot(dx, dz);
+                  if (apart < WEDGE_STACK && Math.abs(Math.abs(dy) - (a.hy + b.hy)) <= TOUCH_GAP) face = dy > 0 ? 2 : 3;
+                  else if (apart < WEDGE_BESIDE && Math.abs(dy) <= TOUCH_GAP) face = dx * A[0] + dz * A[6] > 0 ? 0 : 1;
                 }
               } else {
                 rotMat(b.q, B);
@@ -264,8 +268,9 @@ export class WearModel {
     this.touch(id);
   }
 
+  /** Its bared faces, and whether the masons laid it. */
   facesOf(id: number): number {
-    return this.wear[id * WEAR_STRIDE] | 0;
+    return (this.wear[id * WEAR_STRIDE] | 0) & (FACE_LOOSE - 1);
   }
 
   isGone(id: number): boolean {
@@ -292,9 +297,11 @@ export class WearModel {
     if (away === (this.gone[id] === 1)) return;
     if (!away) {
       this.gone[id] = 0;
+      this.clearBit(id, 7);
       return;
     }
     this.gone[id] = 1;
+    this.setBit(id, 7);
     // It has left its place: the faces it touched are bared rubble, and so are those of the standing stones facing it.
     for (let k = this.cStart[id]; k < this.cStart[id + 1]; k++) {
       this.setBit(id, this.cFace[k]);
@@ -302,6 +309,7 @@ export class WearModel {
       if (this.gone[nb]) continue;
       const f = this.faceToward(nb, id);
       if (f >= 0) this.setBit(nb, f);
+      this.addDust(nb, DUST_LEFT);
     }
   }
 
@@ -324,9 +332,10 @@ export class WearModel {
     }
   }
 
-  /** A plot building piece rose (EventKind.Raised): a new building, not a repair. */
+  /** A plot building piece rose (EventKind.Raised): a new building, not a repair; nor is its way up a falling apart. */
   raised(id: number) {
     if (id < 0 || id >= this.n) return;
+    this.hold[id] = this.now + RISE_SECONDS;
     const o = id * WEAR_STRIDE;
     if (this.wear[o] !== 0 || this.wear[o + 1] !== 0 || this.wear[o + 2] !== 0) {
       this.wear[o] = this.wear[o + 1] = this.wear[o + 2] = 0;
@@ -433,13 +442,17 @@ export class WearModel {
     this.near(x, y, z, radius, (id) => {
       const d = Math.hypot(c[id * 3] - x, c[id * 3 + 1] - y, c[id * 3 + 2] - z);
       if (d >= radius) return;
-      const o = id * WEAR_STRIDE + 3;
-      const v = Math.min(1, this.wear[o] + amount * (1 - d / radius));
-      if (v === this.wear[o]) return;
-      this.wear[o] = v;
-      this.dusty.add(id);
-      this.touch(id);
+      this.addDust(id, amount * (1 - d / radius));
     });
+  }
+
+  private addDust(id: number, amount: number) {
+    const o = id * WEAR_STRIDE + 3;
+    const v = Math.min(1, this.wear[o] + amount);
+    if (v === this.wear[o]) return;
+    this.wear[o] = v;
+    this.dusty.add(id);
+    this.touch(id);
   }
 
   /** Once a frame: burning kegs blacken the stones near them; dust halves every 90 s (worked once a second, over the dusty list only). */

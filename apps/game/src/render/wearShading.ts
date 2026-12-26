@@ -57,7 +57,7 @@ export function faceBits(wear: N, localN: N): { fresh: N; isNew: N } {
   const axis: N = select(xDom, float(0), select(yDom, float(2), float(4)));
   const idx: N = axis.add(select(comp.lessThan(0), float(1), float(0)));
   const fresh: N = mod(floor(wear.x.add(0.5).div(exp2(idx))), 2);
-  const isNew: N = step(63.5, wear.x);
+  const isNew: N = mod(floor(wear.x.add(0.5).div(64)), 2);
   return { fresh, isNew };
 }
 

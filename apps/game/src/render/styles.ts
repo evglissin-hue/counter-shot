@@ -19,34 +19,20 @@ export interface StylePreset {
   /** Glow round what is brighter than white (its strength is the mood's). */
   bloom: { radius: number; threshold: number };
   ao: { radius: number; thickness: number; power: number; strength: number };
-  geometry: {
-  /** 0 = sharp boxes, 1 = single chamfer, 2 = rounded. */
-  bevelSegments: number;
-  bevelRadius: number;
-  flat: boolean;
-};
   stone: {
   colors: number[];
   mortar: number;
-  mortarWidth: number;
   hueJitter: number;
   valueJitter: number;
-  /** Brightness at the bottom of each block (1 = none). */
-  bottomShade: number;
-  /** Random inset per block (metres), for a hand-laid look. */
-  sizeJitter: number;
-  detail: number;
-  grime: number;
+  /** How much moss there is where it is damp. */
   moss: number;
   mossColor: number;
   roughness: number;
-  bump: number;
 };
-  /** Ashwright brick (castle 1): base colours, mortar and the soot near the top. */
+  /** Ashwright brick (castle 1): its colour on the whole, and its mortar. */
   brick: {
-  colors: number[];
+  color: number;
   mortar: number;
-  soot: number;
 };
   wood: number;
   woodDark: number;
@@ -116,39 +102,32 @@ export const PAINTED: StylePreset = {
   toneMapping: THREE.AgXToneMapping,
   bloom: { radius: 0.5, threshold: 1.0 },
   ao: { radius: 1.3, thickness: 1.3, power: 1.35, strength: 0.72 },
-  geometry: { bevelSegments: 0, bevelRadius: 0, flat: false },
   // The target castle: pale limestone that takes the light, so it stands off the woods behind it.
   stone: {
-    colors: [0xa99f8a, 0x9c927e, 0xb4aa94, 0xa29884, 0xada38f],
-    mortar: 0x57503f,
-    mortarWidth: 0.03,
-    hueJitter: 0.022,
-    valueJitter: 0.13,
-    bottomShade: 0.84,
-    sizeJitter: 0.03,
-    detail: 0.34,
-    grime: 0.5,
-    moss: 0.42,
+    colors: [0xaba596, 0x9f9989, 0xb5af9f, 0xa39e92, 0xaea694],
+    mortar: 0xb3a88f,
+    hueJitter: 0.018,
+    valueJitter: 0.07,
+    moss: 0.6,
     mossColor: 0x5f7040,
     roughness: 0.92,
-    bump: 1.0,
   },
   // Yours: warm red brick with pale stone dressings.
   brick: {
-    colors: [0x8b4a36, 0x7d4332, 0x97533d, 0x74402f, 0x88503c],
-    mortar: 0x6a5a48,
-    soot: 0x2a201b,
+    color: 0x9b6550,
+    mortar: 0xa39682,
   },
   wood: 0x7a6750,
   woodDark: 0x43362a,
   plaster: 0xc6b797,
   timber: 0x4a3a2c,
   roof: [0x5a4a52, 0x4f424c, 0x64525a],
-  // Weathered oak shingles on a barracks, a light boarded roof on a Powder Mill (built to lift off in a blast), blue slate on a Foundry.
+  // Weathered oak shingles on a barracks, a light boarded roof on a Powder Mill (built to lift off in a blast), slate on a Foundry (grey
+  // with a little brown in it: the sky makes it blue enough).
   buildingRoofs: [
     [0x86573a, 0x7a4f34, 0x906043],
     [0xb09a68, 0xa38d5e, 0xbba574],
-    [0x4a5666, 0x434e5d, 0x536070],
+    [0x5c5a55, 0x53514d, 0x66625b],
   ],
   pole: 0x5a4836,
   finial: 0xb08a4a,

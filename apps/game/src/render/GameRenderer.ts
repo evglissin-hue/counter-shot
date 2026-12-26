@@ -63,6 +63,8 @@ import { setTeamArms, setTeamColours } from "./teams";
 import { Pennants } from "./pennants";
 import { Ivy } from "./ivy";
 import { Hangings } from "./hangings";
+import { Rooms } from "./rooms";
+import { Yard } from "./yard";
 import { Fall } from "./fall";
 import { Terrain } from "./terrain";
 import { Views } from "./views";
@@ -162,6 +164,9 @@ export class GameRenderer implements GameRendererApi {
   private seated = false;
   private ivy: Ivy | null = null;
   private hangings: Hangings | null = null;
+  private rooms: Rooms | null = null;
+  /** What stands about in the yards. */
+  private yard!: Yard;
   private raising = new Map<number, number>();
   private raiseBuf = new Float32Array(8);
   private shock: Shock;
@@ -378,7 +383,8 @@ export class GameRenderer implements GameRendererApi {
       this.onHazeSettle?.(x, y, z, r, a);
     };
     this.scene.add(this.haze.mesh);
-    this.scene.add(this.estate.root, this.powderView.root);
+    this.yard = new Yard(this.time);
+    this.scene.add(this.estate.root, this.powderView.root, this.yard.mesh);
     this.grass = new GrassTufts(this.windField, this.noise, { drawn: (x, z) => this.terrain.heightAt(x, z), left: (x, z) => this.terrain.grassLeft(x, z) });
     this.meadow = new Meadow(this.windField, this.noise, this.terrain);
     this.birds = new Birds(this.time, this.clear);
@@ -518,6 +524,7 @@ export class GameRenderer implements GameRendererApi {
         bytes: (st) => roughBytes(st),
       }),
     );
+    this.registerKeyframePart("yard", part<Float32Array>({ capture: () => this.yard.state.capture(), apply: (st) => this.yard.state.apply(st), bytes: (st) => st.byteLength }));
     this.registerKeyframePart(
       "estate",
       part<EstateState>({
@@ -938,6 +945,7 @@ export class GameRenderer implements GameRendererApi {
       this.stones.dispose();
       this.ivy?.dispose();
       this.hangings?.dispose();
+      this.rooms?.dispose();
     }
     if (this.flags) {
       this.scene.remove(this.flags.mesh);
@@ -946,12 +954,16 @@ export class GameRenderer implements GameRendererApi {
     this.layout = layout;
     this.wear?.dispose();
     this.stones = new StoneSet(layout, this.noise);
+    this.stones.rubble.groundAt = this.groundHeight;
     this.ivy = new Ivy(layout, this.windField, this.time);
     this.stones.ride(this.ivy.riders);
     this.stones.root.add(this.ivy.mesh);
     this.hangings = new Hangings(layout, this.windField, this.time, this.noise);
     for (const r of this.hangings.riders) this.stones.ride(r);
     this.stones.root.add(this.hangings.root);
+    this.rooms = new Rooms(layout);
+    this.stones.ride(this.rooms.riders);
+    this.stones.root.add(this.rooms.mesh);
     this.fineShadows();
     this.wear = new StoneWear(layout, this.stones);
     this.fire.build(layout, this.stones, this.wear);
@@ -1025,6 +1037,7 @@ export class GameRenderer implements GameRendererApi {
     if (this.stones && frame.stoneCount > 0) {
       this.stones.updateBodies(frame.stones, frame.stoneCount);
       this.braziers.bodies(frame.stones, frame.stoneCount);
+      this.yard.state.stones(frame.stones, frame.stoneCount);
       this.trickleDust(frame.stones, frame.stoneCount, frame.tick);
     }
     this.minions.update(frame);
@@ -1052,6 +1065,7 @@ export class GameRenderer implements GameRendererApi {
       const kind = ev[o];
       const x = ev[o + 1], y = ev[o + 2], z = ev[o + 3], v = ev[o + 4];
       this.wear?.event(kind, x, y, z, v);
+      if (kind === EventKind.Explosion) this.yard.state.blast(x, y, z, v);
       if (kind === EventKind.Impact) this.spawnImpact(x, y, z, v);
       else if (kind === EventKind.Explosion) this.spawnExplosion(x, y, z, v);
       else if (kind === EventKind.Muzzle) this.spawnMuzzle(x | 0);
@@ -1223,6 +1237,7 @@ export class GameRenderer implements GameRendererApi {
 
   resetWorld(): void {
     this.estate.clear();
+    this.yard.state.clear();
     this.powderView.clear();
     this.braziers.reset();
     this.fire.reset();
@@ -2018,6 +2033,7 @@ export class GameRenderer implements GameRendererApi {
     this.smoke.update(dt, this.now, this.windField.now.value.x, this.windField.now.value.y, this.groundHeight);
     this.pots.update(this.now, (p, s) => this.bursts.pot.spawn(this.now, p.x, p.y + 0.3, p.z, 0.55 + 0.4 * s, 0, 0.9, 0));
     this.powderView.update(dt);
+    this.yard.update(dt);
     this.collapse.update(this.now, dt, this.structures, this.groundHeight);
     this.estate.update(dt, this.now, (kind, x, y, z, s) => this.bursts[kind === "smoke" ? "chimney" : kind === "spark" ? "spark" : "dust"].spawn(this.now, x, y, z, s, 0, 0.6, 0));
     if (this.raising.size && this.stones && this.layout) {
@@ -2042,6 +2058,7 @@ export class GameRenderer implements GameRendererApi {
       this.stones.flush();
       this.organs?.update(dt, this.now);
       this.flags?.update(this.stones, dt);
+      this.hangings?.update(this.stones, dt);
       this.pennants.update(this.stones, this.windField, dt, this.seated ? this.views.camera.position : null);
     }
     this.storm.update(real, this.now);
@@ -2219,6 +2236,8 @@ export class GameRenderer implements GameRendererApi {
     this.stones?.dispose();
     this.ivy?.dispose();
     this.hangings?.dispose();
+    this.rooms?.dispose();
+    this.yard.dispose();
     this.flags?.dispose();
     this.terrain.dispose();
     this.haze.dispose();
@@ -2312,6 +2331,7 @@ export class GameRenderer implements GameRendererApi {
     const on = TIERS[this.tier].fineShadows;
     this.stones?.fineShadows(on);
     if (this.ivy) this.ivy.mesh.castShadow = on;
+    this.yard.mesh.castShadow = on;
     for (const m of this.hangings?.root.children ?? []) m.castShadow = on;
   }
 
