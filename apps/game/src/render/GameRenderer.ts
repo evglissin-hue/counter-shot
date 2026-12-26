@@ -321,7 +321,7 @@ export class GameRenderer implements GameRendererApi {
     this.scene.add(this.trails.root);
     this.blink = new Blink(this.time);
     this.scene.add(this.blink.mesh);
-    this.minions = new Minions();
+    this.minions = new Minions(this.time);
     this.minions.onSettled = this.settledBody;
     this.scene.add(this.minions.root);
     this.guns = new Guns(this.noise, this.sky);
@@ -329,7 +329,7 @@ export class GameRenderer implements GameRendererApi {
     this.scene.add(this.guns.root);
     this.engines = new EngineModels(this.noise, this.guns.mats);
     this.scene.add(this.engines.root);
-    this.crews = new Crews();
+    this.crews = new Crews(this.minions.figures, this.minions.rig);
     this.scene.add(this.crews.root);
     this.decals = new Decals(this.time, this.noise);
     this.scene.add(this.decals.mesh);
@@ -684,6 +684,10 @@ export class GameRenderer implements GameRendererApi {
   /** How far a courtyard's storm has gone (0..1, castle 0 the enemy's) and whether its attackers outnumber its defenders now. */
   setStorm(castle: number, progress: number, holding: boolean): void {
     this.storm.set(castle, progress, holding);
+  }
+
+  cheer(team: number): void {
+    this.minions.cheer(team);
   }
 
   /** Show the first n emplacements' guns (a match has the enemy's too). */
@@ -2023,7 +2027,7 @@ export class GameRenderer implements GameRendererApi {
     this.clear.update(cam);
     this.mortarAim.update(cam);
     this.chalk.face(cam);
-    this.minions.step(dt, (x, z) => this.terrain.heightAt(x, z), cam);
+    this.minions.step(dt, (x, z) => this.terrain.heightAt(x, z), cam, this.insetPose);
     this.blood.step(this.now, this.stumpOf);
     this.decals.follow(this.stones, this.now);
     this.sky.follow(cam);
@@ -2329,6 +2333,7 @@ export class GameRenderer implements GameRendererApi {
       this.scene.add(l);
       this.scene.add(l.target);
     }
+    this.minions.setTier(this.tier);
     this.scatter.setHalfDensity(t.halfTrees);
     this.grass.setEnabled(t.tufts);
     this.meadow.setShare(t.meadow);

@@ -201,6 +201,8 @@ export interface GameRendererApi {
   updateNav(kind: Uint8Array, floor: Float32Array): void;
   /** How far a courtyard's storm has gone (0..1; castle 0 is the enemy's) and whether its attackers outnumber its defenders now. */
   setStorm(castle: number, progress: number, holding: boolean): void;
+  /** The match is this team's: its men throw up their arms. */
+  cheer(team: number): void;
   /** 3.5: a castle's bell ringing: seconds since it began (the page's organ watch), or -1 while it hangs still. The bell swings while it rings. */
   setBellRinging(castle: number, seconds: number): void;
   /** Quality pass: brightness and the colour variant (exposure, grade, fog density) at once, to the main view and the impact cam's inset; no pipeline rebuild. */
