@@ -85,7 +85,7 @@ const HOTTEST = 3.2;
  */
 export function held(scene: N): N {
   return Fn(() => {
-    const c: N = max(vec3(scene.rgb), 0.0).mul(toneMappingExposure).toVar();
+    const c: N = max(vec3(scene.rgb), 0.0).mul(toneMappingExposure as N).toVar();
     const peak: N = max(max(c.r, c.g), max(c.b, 1e-4));
     const over: N = max(peak.sub(1.0), 0.0);
     const top: N = over.div(over.div(HOTTEST - 1).add(1.0)).add(1.0);
