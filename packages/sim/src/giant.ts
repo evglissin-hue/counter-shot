@@ -120,6 +120,8 @@ const EXTRA = 4;
 const STURDY = 4;
 /** How stiffly a leg follows its pose while it swings, as it comes down, and while it stands (the push carries him then, not the motors); and its ankle as it comes down. */
 const SWINGS = 1, LANDS = 0.2, STANDS = 0.15, GIVES = 0.3;
+/** What a giant walks through as if it were hay. */
+const FRAIL: ReadonlySet<string> = new Set(["house", "roof"]);
 /** Ground rougher than this (m) is a heap of loose stones. */
 const LOOSE = 0.3;
 /** How fast a foot in the air may be driven on (m/s2): sooner than its leg can swing it is no use. */
@@ -299,13 +301,14 @@ export class Giant {
   private pass: number[] = [];
   private ray: InstanceType<Rapier["Ray"]>;
 
-  /** `bit`: a collision group of his own, so that his parts pass through each other but not through another giant's. */
+  /** `bit`: a collision group of his own, so that his parts pass through each other but not through another giant's; his legs take the one four places on (`bit << 4`). */
   constructor(private R: Rapier, private world: World, private ground: Ground, x: number, z: number, yaw: number, private castle: CastleSim | null = null, private readonly bit = 0x0020) {
     this.heading = yaw;
     this.footYaw = [yaw, yaw];
     const y0 = ground.heightAt(x, z) + 0.02, q = qy(yaw);
     this.base = y0;
-    const groups = ((bit << 16) | (0xffff & ~bit)) >>> 0;
+    // (His legs have a bit of their own: what they wade through his trunk still feels.)
+    const both = this.both, groups = [bit, bit << 4].map((b) => ((b << 16) | (0xffff & ~both)) >>> 0);
     for (const d of GIANT_PARTS) {
       const at = add(vec(x, y0, z), turned(q, vec(d.at[0], d.at[1], d.at[2])));
       const b = world.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(at.x, at.y, at.z).setRotation(q).setCanSleep(false).setLinearDamping(0.02).setAngularDamping(0.1).setAdditionalSolverIterations(EXTRA));
@@ -314,7 +317,7 @@ export class Giant {
         const [hx, hy, hz] = d.box!, m = (d.mass / 3) * STURDY;
         cd.setMassProperties(d.mass, vec(0, 0, 0), vec(m * (hy * hy + hz * hz), m * (hx * hx + hz * hz), m * (hx * hx + hy * hy)), ONE);
       } else cd.setMass(d.mass);
-      const c = world.createCollider(cd.setFriction(d.grip ?? 0.8).setRestitution(0).setCollisionGroups(groups), b);
+      const c = world.createCollider(cd.setFriction(d.grip ?? 0.8).setRestitution(0).setCollisionGroups(groups[legOf(this.bodies.length) >= 0 ? 1 : 0]), b);
       this.own.set(c.handle, this.bodies.length);
       this.bodies.push(b);
       this.colliders.push(c);
@@ -412,6 +415,10 @@ export class Giant {
     }
   }
 
+  private get both(): number {
+    return this.bit | (this.bit << 4);
+  }
+
   private hipAt(i: number): V {
     return add(this.p[Limb.Pelvis], turned(this.q[Limb.Pelvis], vec(i ? -HIP.x : HIP.x, HIP.y, HIP.z)));
   }
@@ -441,7 +448,7 @@ export class Giant {
     ray.origin.x = x;
     ray.origin.y = top;
     ray.origin.z = z;
-    const hit = this.world.castRay(ray, 12, true, this.R.QueryFilterFlags.EXCLUDE_KINEMATIC, ((this.bit << 16) | (0xffff & ~this.bit)) >>> 0);
+    const hit = this.world.castRay(ray, 12, true, this.R.QueryFilterFlags.EXCLUDE_KINEMATIC, ((this.bit << 20) | (0xffff & ~this.both)) >>> 0);
     return hit ? top - hit.timeOfImpact : this.ground.heightAt(x, z);
   }
 
@@ -796,6 +803,7 @@ export class Giant {
         this.lies[sw] = this.to.up;
         this.firm[sw] = this.rough < LOOSE;
         this.lifted(st);
+        if (this.castle) this.tread(this.castle);
         this.choose(c);
         this.rate = 1 + (this.rate - 1) * 0.6;
         if (!restless && len(sub(xi, mid)) < 0.45 && abs(dot(sub(on[0], on[1]), front(this.heading))) < 0.7) this.walking = false;
@@ -1043,7 +1051,7 @@ export class Giant {
   private inWay(k: number, castle: CastleSim): { across: number; deep: number; high: number } | null {
     const W = this.job!, H = GIANT_HANDS, f = front(W.yaw), l = left(f), s = castle.layout.stones[k], p = this.place(k, castle), dx = p.x - W.x, dz = p.z - W.z;
     const across = dx * l.x + dz * l.z, deep = dx * f.x + dz * f.z, high = p.y + s.hy - this.ground.heightAt(W.x, W.z);
-    return castle.shattered[k] || abs(across) > H.half + 0.3 || deep < -0.8 || deep > 2.6 || high < H.sill || s.part === "banner" ? null : { across, deep, high };
+    return castle.shattered[k] || abs(across) > H.half + 0.3 || deep < -0.8 || deep > 2.6 || high < H.sill || high > H.top || s.part === "banner" ? null : { across, deep, high };
   }
 
   /** The highest piece in the way he makes, on this hand's side of him (-1: none that he would not step over). */
@@ -1067,6 +1075,46 @@ export class Giant {
     return best;
   }
 
+  /** This does not touch him any more (or, `legs`, only not his legs: he wades through it). */
+  private passes(c: Collider, legs = false) {
+    const g = c.collisionGroups(), to = (g & ~(legs ? this.bit << 4 : this.both)) >>> 0;
+    if (to !== g) c.setCollisionGroups(to);
+  }
+
+  /** At every step: rubble does not hold his feet up, he is too heavy for it; nor does a house, standing or not. */
+  private tread(castle: CastleSim) {
+    const c = this.middle, near: number[] = [], S = GIANT_CRASH.wades;
+    for (const k of castle.dynList) {
+      if (castle.shattered[k]) continue;
+      const p = castle.bodies[k].translation();
+      if (abs(p.x - c.x) < S && abs(p.z - c.z) < S) this.passes(castle.bodies[k].collider(0), true);
+    }
+    for (let y = 1; y < 9; y += 4) castle.standingNear(c.x, this.base + y, c.z, S, near);
+    for (const k of near) if (FRAIL.has(castle.layout.stones[k].part)) this.passes(castle.bodies[k].collider(0), true);
+  }
+
+  /** A house in his way: he goes through it, and takes along what he meets. */
+  private barge(castle: CastleSim) {
+    const c = this.middle, C = GIANT_CRASH, near: number[] = [], fast = len(flat(this.way));
+    for (let y = 1; y < 9; y += 2) castle.standingNear(c.x, this.base + y, c.z, C.wide + 1, near);
+    let any = false;
+    for (const k of near.sort((a, b) => a - b)) {
+      const s = castle.layout.stones[k];
+      if (castle.dynamic[k] || !FRAIL.has(s.part)) continue;
+      const dx = s.x - c.x, dz = s.z - c.z, d = dsqrt(dx * dx + dz * dz) + 1e-6, wide = C.wide + (s.hx < s.hz ? s.hx : s.hz);
+      if (d > wide) continue;
+      castle.looseNow(k);
+      this.broke++;
+      any = true;
+      if (castle.shattered[k]) continue;
+      this.passes(castle.bodies[k].collider(0));
+      castle.bodies[k].setLinvel(vec(this.way.x * 1.3 + (dx / d) * (1 + fast), 1, this.way.z * 1.3 + (dz / d) * (1 + fast)), true);
+    }
+    if (!any) return;
+    castle.supportNow();
+    castle.impacts.push({ x: c.x, y: this.base + 3, z: c.z, strength: 0.4 });
+  }
+
   /** What has come down in the way he made does not hold him up when he goes through it: he wades. */
   private wade(castle: CastleSim) {
     const W = this.job!, f = front(W.yaw), l = left(f);
@@ -1074,7 +1122,7 @@ export class Giant {
       const p = castle.bodies[k].translation(), across = (p.x - W.x) * l.x + (p.z - W.z) * l.z, deep = (p.x - W.x) * f.x + (p.z - W.z) * f.z;
       if (castle.shattered[k] || abs(across) > GIANT_HANDS.half + 3 || deep < -4 || deep > 10) continue;
       const c = castle.bodies[k].collider(0);
-      c.setCollisionGroups((c.collisionGroups() & ~this.bit) >>> 0);
+      this.passes(c);
     }
   }
 
@@ -1320,7 +1368,7 @@ export class Giant {
       this.pulled++;
       if (castle.shattered[k]) continue;
       const c = castle.bodies[k].collider(0);
-      c.setCollisionGroups((c.collisionGroups() & ~this.bit) >>> 0);
+      this.passes(c);
       castle.bodies[k].setLinvel(vec(inward.x, GIANT_HANDS.shove * 0.4, inward.z), true);
     }
     castle.supportNow();
@@ -1349,7 +1397,7 @@ export class Giant {
       h.stone = null;
     }
     // (What he has pulled out passes him by from then on: it would fly off his fist, and he would stumble over it.)
-    if (h.stone) h.stone.collider(0).setCollisionGroups((h.groups & ~this.bit) >>> 0);
+    if (h.stone) h.stone.collider(0).setCollisionGroups((h.groups & ~this.both) >>> 0);
     h.joint = null;
     h.stone = null;
     h.spin = h.drive = vec(0, 0, 0);
@@ -1472,7 +1520,10 @@ export class Giant {
 
   after() {
     if (this.mode === GiantMode.Still) return;
-    if (this.castle && (this.slim <= 0 || this.mode === GiantMode.Dead)) this.crash(this.castle);
+    if (this.castle) {
+      if (this.slim <= 0 || this.mode === GiantMode.Dead) this.crash(this.castle);
+      if (this.mode < GiantMode.Dead && this.steps && this.since % 5 === 0) this.barge(this.castle);
+    }
     if (this.mode === GiantMode.Dead) this.lie();
     else for (const i of [0, 1]) this.feel(i);
   }
@@ -1579,14 +1630,14 @@ export class Giant {
         });
       });
       let work = (n * speed) / 2;
-      if (work < C.work) continue;
+      if (work < C.work * 0.05) continue;
       const w = mul(at, 1 / n), near: number[] = [], loose: number[] = [];
       castle.standingNear(w.x, w.y, w.z, C.reach, near);
       const far = (k: number) => { const s = castle.layout.stones[k], d = vec(past(abs(s.x - w.x) - s.hx), past(abs(s.y - w.y) - s.hy), past(abs(s.z - w.z) - s.hz)); return dot(d, d) + 0.05 * ((s.x - w.x) * (s.x - w.x) + (s.y - w.y) * (s.y - w.y) + (s.z - w.z) * (s.z - w.z)); };
       let mass = 0;
       for (const [, k] of near.map((k) => [far(k), k] as const).sort((x, y) => x[0] - y[0] || x[1] - y[1])) {
         const s = castle.layout.stones[k];
-        work -= C.work * (s.hard ?? 1);
+        work -= C.work * (s.hard ?? 1) * (s.shape === "wedge" ? 1 : clamp((8 * s.hx * s.hy * s.hz) / C.block, 0.05, 1));
         if (work < 0) break;
         if (castle.dynamic[k] || s.part === "banner") continue;
         castle.looseNow(k);
@@ -1633,7 +1684,7 @@ export class Giant {
       const v = this.bodies[by].linvel(), p = this.bodies[by].translation(), trodden = v.y < -S.speed && p.y > y0;
       men.knock({ minion: m.id, vx: v.x * S.share, vy: trodden ? v.y : v.y * S.share + S.lift, vz: v.z * S.share, px: p.x, py: p.y, pz: p.z, extra: 0.6, cause: Cause.Masonry, wound: trodden ? { by: "burst", near: S.crush } : undefined }, tick);
       // (And over what lies under his feet afterwards.)
-      for (const b of m.parts) b.collider(0).setCollisionGroups((b.collider(0).collisionGroups() & ~this.bit) >>> 0);
+      for (const b of m.parts) this.passes(b.collider(0));
       got.push(m.id);
     }
     return got;

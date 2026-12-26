@@ -192,8 +192,13 @@ export const GIANT_CRASH = {
   speed: 1.2,
   /** The work (J) that knocks an ordinary piece out of a wall, by what a long gun's ball does with its own; harder masonry takes as many times more as a ball's blast reaches less into it. */
   work: 9000,
+  /** An ordinary piece is so big (m3); a smaller one costs less. (A wedge of a round tower counts as whole.) */
+  block: 1.1,
   /** How far from where it struck the pieces come out (m). */
   reach: 2.6,
+  /** How far round him rubble and houses do not hold his feet up (m), and how wide a way he makes through a house (m to each side of him). */
+  wades: 9,
+  wide: 1.8,
 } as const;
 
 /** His hands at a wall: he takes it apart from the top, a piece in each hand by turns, until he can step through. */
@@ -202,6 +207,8 @@ export const GIANT_HANDS = {
   stand: 1.8,
   half: 2.1,
   sill: 0.9,
+  /** The highest he takes hold of (its top, m): of a keep he takes the foot away. */
+  top: 9.3,
   /** Ticks to reach for a piece, to lift it out and to swing it round behind him; how far behind his shoulder he lets it go (m); and how long the other hand waits. */
   reach: 52,
   lift: 26,
@@ -258,7 +265,7 @@ export const GIANT_THROW = {
   into: 0.073,
   arm: 3.85,
   /** ... and how long his arm swings on after it, and he braces himself still. */
-  follow: 75,
+  follow: 100,
   /** The most his arm gives a stone (m/s), what the swing above gives, and how far to a side of where he faces he can throw (rad). */
   most: 24,
   full: 22,
