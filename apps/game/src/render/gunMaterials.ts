@@ -114,7 +114,8 @@ export function bronzeMaterial(noise: THREE.Texture, sky: Sky): THREE.MeshStanda
   const size: N = vec2(CAST_W, CAST_H);
   // (The levels are picked from coordinates that run on where the pattern begins again.)
   const on: N = vec2(turns.mul(square.z), v.mul(square.w)).div(size);
-  const within: N = square.xy.add(vec2(fract(turns.mul(0.9999)).mul(square.z.sub(2)).add(1), v.mul(square.w.sub(2)).add(1))).div(size);
+  const again: N = fract(turns.mul(0.9999));
+  const within: N = square.xy.add(vec2(again.mul(square.z.sub(2)).add(1), v.mul(square.w.sub(2)).add(1))).div(size);
   const banded: N = clamp(isLeaf.add(isVine).add(isName), 0, 1);
   const relief: N = texture(castTexture(), within).grad(on.dFdx(), on.dFdy()).r.mul(banded);
   const team: N = step(positionWorld.z, -75.0);
