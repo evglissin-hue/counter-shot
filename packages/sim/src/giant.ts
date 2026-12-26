@@ -152,6 +152,9 @@ export const enum GiantMode {
   Still = 3,
 }
 
+/** A place on his way; at the last of them he may be told which way to face. */
+export interface Point { x: number; z: number; yaw?: number }
+
 /** Where a foot goes down: its middle on the ground, which way it points and how the ground lies there. */
 interface Hold { x: number; y: number; z: number; yaw: number; up: V }
 /** A foot set down (or a knee): on what, how long ago, how it touched and how it comes to lie. */
@@ -168,7 +171,9 @@ export class Giant {
   readonly q: Q[] = [];
   readonly v: V[] = [];
   readonly w: V[] = [];
-  readonly mass: number;
+  /** What is still on him, part by part, and what it weighs. */
+  readonly whole: boolean[] = [];
+  mass = 0;
   /** The angles each joint's motors were last sent to, axis by axis. */
   private last: number[][] = [];
   private ball: Ball;
@@ -177,8 +182,9 @@ export class Giant {
   mode: GiantMode = GiantMode.Up;
   /** Ticks in this mode. */
   since = 0;
-  /** Where he is to go, and which way to face there (null: he stands). */
-  goal: { x: number; z: number; yaw?: number } | null = null;
+  /** Where he is going now, and which way to face there (null: he stands where he is); and the points after that one. */
+  goal: Point | null = null;
+  readonly route: Point[] = [];
 
   // How he goes.
   heading: number;
@@ -251,7 +257,6 @@ export class Giant {
     this.footYaw = [yaw, yaw];
     const y0 = ground.heightAt(x, z) + 0.02, q = qy(yaw);
     this.base = y0;
-    let mass = 0;
     const groups = ((bit << 16) | (0xffff & ~bit)) >>> 0;
     for (const d of GIANT_PARTS) {
       const at = add(vec(x, y0, z), turned(q, vec(d.at[0], d.at[1], d.at[2])));
@@ -269,9 +274,9 @@ export class Giant {
       this.q.push({ ...q });
       this.v.push(vec(0, 0, 0));
       this.w.push(vec(0, 0, 0));
-      mass += d.mass;
+      this.whole.push(true);
+      this.mass += d.mass;
     }
-    this.mass = mass;
     // (This build of the engine hands a ball joint back as a plain one, without its motors' calls: they are borrowed from its class.)
     this.ball = R.SphericalImpulseJoint.prototype;
     this.axes = [R.JointAxis.AngX, R.JointAxis.AngY, R.JointAxis.AngZ];
@@ -464,15 +469,25 @@ export class Giant {
 
   // ---- Where he goes ----
 
+  /** Walk by way of these points, one after the other, and stand at the last. None: he stops where he is. */
+  walk(points: readonly Point[]) {
+    this.route.length = 0;
+    this.route.push(...points);
+    this.goal = this.route.shift() ?? null;
+  }
+
   /** How far he has to go, and how far round he has to turn for it (true: he has reason to take a step). */
   private wish(c: V, to: { far: number; off: number }): boolean {
     to.far = 0;
     to.off = 0;
     if (!this.goal) return false;
-    const dx = this.goal.x - c.x, dz = this.goal.z - c.z, d = dsqrt(dx * dx + dz * dz);
+    const away = (p: Point, x: number, z: number) => dsqrt((p.x - x) * (p.x - x) + (p.z - z) * (p.z - z));
+    // A point on the way is done with when he is near it, or nearer the next one than it is.
+    while (this.route.length && (away(this.goal, c.x, c.z) < 3 || away(this.route[0], c.x, c.z) < away(this.route[0], this.goal.x, this.goal.z))) this.goal = this.route.shift()!;
+    const d = away(this.goal, c.x, c.z);
     if (d > 0.7) {
-      to.far = d;
-      to.off = wrap(yawTo(dx, dz) - this.heading);
+      to.far = d + (this.route.length ? 10 : 0);
+      to.off = wrap(yawTo(this.goal.x - c.x, this.goal.z - c.z) - this.heading);
     } else if (this.goal.yaw !== undefined) to.off = wrap(this.goal.yaw - this.heading);
     return to.far > 0 || abs(to.off) > 0.12;
   }
@@ -513,7 +528,7 @@ export class Giant {
     // Steep ground on his way: he goes low before he gets there.
     if (bad > 0.05) this.care = 1;
     const sore = this.hurt[0] || this.hurt[1] ? GIANT_HURT.limp : 1;
-    const best = clamp((far - 0.3) * 0.5, 0, A.speed * A.step * sore) * clamp(1.4 - abs(to) * 0.9, 0.2, 1) * (1 - 0.5 * clamp((this.rough - 0.12) * 3, 0, 1)) * (1 - 0.4 * clamp(step * 2, 0, 1));
+    const round = abs(off) > abs(to) ? abs(off) : abs(to), best = clamp((far - 0.3) * 0.5, 0, A.speed * A.step * sore) * clamp(1.4 - round * 0.9, 0.15, 1) * (1 - 0.5 * clamp((this.rough - 0.12) * 3, 0, 1)) * (1 - 0.4 * clamp(step * 2, 0, 1));
     this.stride = clamp(best, this.stride - 0.7, this.stride + 0.6);
     // (The foot in the air now can be turned out further than in, across the other.)
     const outward = to > 0 === (this.stance === 1), most = outward ? A.turn : A.turn * 0.6;
@@ -599,6 +614,7 @@ export class Giant {
     this.sink();
     let c = vec(0, 0, 0), cv = vec(0, 0, 0);
     for (let i = 0; i < N; i++) {
+      if (!this.whole[i]) continue;
       const m = GIANT_PARTS[i].mass / this.mass;
       c = mad(c, this.p[i], m);
       cv = mad(cv, this.v[i], m);
@@ -742,7 +758,8 @@ export class Giant {
     const under = this.walking || kneels >= 0 ? gs + (this.walking && this.to.y < gs && this.phase >= A.both ? (this.to.y - gs) * smooth((s + 0.1) / 0.95) : 0) : (ground[0] + ground[1]) / 2;
     this.base += clamp(under - this.base, -2.2 * DT * this.rate, 1.3 * DT * this.rate);
     const rise = this.walking ? A.bob * (this.phase >= A.both ? 2 * dsin(DPI * s) - 1 : -1) - (this.hurt[this.stance] ? 0.14 : 0) : 0;
-    let hips = kneels >= 0 ? ground[kneels] + 0.42 + 1.5 - HIP.y : this.base + ANKLE + A.hips - HIP.y + rise - this.fright * 0.18;
+    // (Going down on a knee he lets himself drop on it: held up at just that height it would hang over the ground.)
+    let hips = kneels >= 0 ? ground[kneels] + 0.42 + 1.5 - HIP.y - (this.grip[kneels] > 0 ? 0 : 0.5) : this.base + ANKLE + A.hips - HIP.y + rise - this.fright * 0.18;
     for (const i of [0, 1]) {
       if (i === kneels) continue;
       const up = this.walking && i !== this.stance && this.phase >= A.both;
@@ -827,8 +844,8 @@ export class Giant {
     for (const i of [0, 1]) {
       const foot = this.p[FEET[i]], numb = this.numb[i] > 0 ? 0.03 : 1;
       if (i === this.knee) {
-        // Down on this knee: the thigh a little back from under him, the shin along the ground.
-        const f = front(this.heading), X = left(f), t = unit(mad(vec(0, -1, 0), f, -0.22)), Y = mul(t, -1), thigh = fromAxes(X, Y, cross(X, Y)), Ys = unit(mad(f, UP, 0.02));
+        // Down on this knee: put down where he is falling to, the shin along the ground behind it; then the thigh a little back from under him.
+        const f = front(this.heading), X = left(f), go = sub(this.xi, this.hipAt(i)), out = i ? -1 : 1, t = unit(this.planted[i] ? mad(vec(0, -1, 0), f, -0.22) : add(vec(0, -1, 0), add(mul(f, clamp(dot(go, f) * 0.6, -0.8, 0.5)), mul(X, out * clamp(dot(go, X) * out * 0.6, -0.1, 0.5))))), Y = mul(t, -1), Xt = unit(mad(X, t, -dot(X, t))), thigh = fromAxes(Xt, Y, cross(Xt, Y)), Ys = unit(mad(f, UP, 0.02));
         this.limb(i, thigh, fromAxes(X, Ys, cross(X, Ys)), fromAxes(X, mad(mul(f, 0.5), UP, 0.86), mad(mul(f, 0.86), UP, -0.5)), 0.6 * numb, 0.3 * numb);
         continue;
       }
@@ -917,6 +934,8 @@ export class Giant {
     if (joint) this.world.removeImpulseJoint(joint, true);
     this.joints[j] = null;
     const child = GIANT_JOINTS[j].child;
+    if (this.whole[child]) this.mass -= GIANT_PARTS[child].mass;
+    this.whole[child] = false;
     for (let k = 0; k < GIANT_JOINTS.length; k++) if (GIANT_JOINTS[k].parent === child) this.breakOff(k);
   }
 
@@ -924,11 +943,11 @@ export class Giant {
    * A blow on a part of him: what it brought (N s) and where. `felt` of it the engine has given him already (a ball that met him
    * in this step). The stone cracks by all of it; when it has taken what it holds it comes off.
    */
-  strike(part: number, J: V, at: V, felt: V = vec(0, 0, 0)) {
+  strike(part: number, J: V, at: V, felt: V = vec(0, 0, 0), gives = true) {
     const H = GIANT_HURT, m = len(J), leg = legOf(part);
     if (this.mode === GiantMode.Still) return;
     if (leg >= 0 && m >= H.least) this.pull(leg);
-    const more = sub(J, felt), joined = !(this.torn & (1 << (HANGS[part] < 0 ? 31 : HANGS[part])));
+    const more = sub(J, felt), joined = this.whole[part];
     // (A limb is struck as one: the blow goes into all of it, or the joints would be torn by the engine's own correction.)
     const shares: Array<readonly [number, number]> = leg >= 0 && joined ? (part === Limb.ShinL || part === Limb.ShinR ? [[part, 0.5], [part - 1, 0.3], [part + 1, 0.2]] : part === Limb.FootL || part === Limb.FootR ? [[part, 0.6], [part - 1, 0.4]] : [[part, 0.6], [part + 1, 0.2], [Limb.Pelvis, 0.2]]) : part === Limb.Chest ? [[part, 0.8], [Limb.Pelvis, 0.2]] : [[part, 1]];
     for (const [k, s] of shares) this.bodies[k].applyImpulseAtPoint(mul(more, s), k === part ? at : this.bodies[k].translation(), true);
@@ -943,26 +962,37 @@ export class Giant {
         this.breakOff(HANGS[part]);
         if (leg >= 0) this.die();
       }
-    } else if (leg >= 0 && m >= H.buckle) this.buckle(leg ? 1 : 0);
+    } else if (leg >= 0 && gives && m >= H.buckle) this.buckle(leg ? 1 : 0);
   }
 
   /** A ball has struck a part of him: its speed before the step and after it. What it goes on with: half, through what it takes off; next to nothing from stone that holds. */
   struck(part: number, before: V, now: V, mass: number, at: V): V {
-    const m = len(before) * mass, off = this.cracks[part] + m * 0.55 > HOLDS[part], thin = part !== Limb.Chest && part !== Limb.Pelvis, on = mul(before, off && thin ? 0.45 : thin ? 0.12 : 0.02);
+    const m = len(before) * mass, off = this.cracks[part] + m * 0.55 > HOLDS[part], thin = part !== Limb.Chest && part !== Limb.Pelvis, on = mul(before, off && thin ? 0.45 : thin ? 0.12 : 0.02), torn = this.torn;
     this.strike(part, mul(sub(before, on), mass), at, mul(sub(before, now), mass));
+    if (this.torn === torn || !thin) return on;
+    // What comes off takes the blow with it: in this step the engine had passed it on to all of him.
+    for (let i = 0; i < N; i++) {
+      const b = this.bodies[i];
+      if (!this.whole[i] || !b.isDynamic()) continue;
+      b.setLinvel(mix(this.v[i], b.linvel(), 0.35), true);
+      b.setAngvel(mix(this.w[i], b.angvel(), 0.35), true);
+    }
     return on;
   }
 
-  /** A burst near him: a blow on every part in reach, away from it, by how near it is. */
+  /** A burst near him: a blow on every part in reach, away from it, by how near it is. Only the part it strikes hardest gives. */
   burst(x: number, y: number, z: number, strength = 1) {
-    const B = GIANT_HURT.burst;
+    const B = GIANT_HURT.burst, blows: Array<[number, V, V, number]> = [];
     if (this.mode === GiantMode.Still) return;
     for (let i = 0; i < N; i++) {
       const p = this.bodies[i].translation(), d = GIANT_PARTS[i], r = d.box ? (d.box[0] + d.box[1] + d.box[2]) / 3 : d.round![1], e = vec(p.x - x, p.y - y, p.z - z), far = past(len(e) - r);
       if (far >= B.reach) continue;
-      const u = unit(mad(unit(e), UP, 0.35)), m = B.blow * strength * (1 - far / B.reach) * clamp(r / 0.45, 0.6, 1.8);
-      this.strike(i, mul(u, m), mad(p, unit(e), -r));
+      const u = unit(mad(unit(e), UP, 0.35)), near = 1 - far / B.reach, m = B.blow * strength * near * near * clamp(r / 0.45, 0.6, 1.8);
+      blows.push([i, mul(u, m), mad(p, unit(e), -r), m]);
     }
+    let worst = 0;
+    for (const b of blows) if (b[3] > worst) worst = b[3];
+    for (const [i, J, at, m] of blows) this.strike(i, J, at, undefined, m === worst);
   }
 
   // ---- After the world's step ----
@@ -1007,7 +1037,8 @@ export class Giant {
       if (!touch) return;
       hit = true;
       const p = other.parent();
-      if (p && !p.isFixed()) loose = true;
+      // (A ball, a pellet, a man: he treads them into the ground and stands.)
+      if (p && !p.isFixed()) loose = loose || p.mass() > 300;
       else {
         firm = true;
         under = p;

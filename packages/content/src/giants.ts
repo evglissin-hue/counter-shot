@@ -172,7 +172,7 @@ export const GIANT_HURT = {
   /** What a limping leg is still good for, and how much shorter his steps are. */
   limp: 0.6,
   /** A burst at his feet or against him: the blow (N s) on a part right beside it, falling to nothing at so many metres. */
-  burst: { blow: 34000, reach: 5.5 },
+  burst: { blow: 30000, reach: 5.5 },
   /**
    * Dead, or thrown off his feet, which is the same: he is stone again. He seizes as he stands, with so much of his muscles'
    * strength, and comes down like a tower and not like a sack; only his ankles and a leg that gave are slack. After so many ticks
