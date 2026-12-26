@@ -52,7 +52,8 @@ interface Group {
   dynArray: Float32Array;
   statArray: Float32Array;
   initial: Float32Array;
-  geometries: Map<StyleName, THREE.InstancedBufferGeometry>;
+  /** By style, and logs with fewer sides for the lightest setting. */
+  geometries: Map<string, THREE.InstancedBufferGeometry>;
   materials: Map<StyleName, THREE.MeshStandardNodeMaterial>;
   mesh: THREE.Mesh;
   proxy: THREE.Mesh;
@@ -271,11 +272,7 @@ export class StoneSet {
     if (on === this.fine) return;
     this.fine = on;
     // (Logs have fewer sides there.)
-    for (const g of this.groups) if (g.kind === "log" && g.count > 0) {
-      g.geometries.forEach((geo) => geo.dispose());
-      g.geometries.clear();
-      if (this.style) g.mesh.geometry = this.geometryFor(g, this.style);
-    }
+    for (const g of this.groups) if (g.kind === "log" && g.count > 0 && this.style) g.mesh.geometry = this.geometryFor(g, this.style);
   }
 
   /** How a stone is drawn in its wall, for its rubble. */
@@ -314,7 +311,8 @@ export class StoneSet {
   }
 
   private geometryFor(g: Group, style: StylePreset): THREE.InstancedBufferGeometry {
-    let geo = g.geometries.get(style.name);
+    const key = g.kind === "log" && !this.fine ? `${style.name} plain` : style.name;
+    let geo = g.geometries.get(key);
     if (geo) return geo;
     const base = g.kind === "wedge" ? wedgeStoneGeometry(this.layout.wedge, 0, 0) : g.kind === "rock" ? boulderGeometry() : g.kind === "log" ? logGeometry(this.fine) : boxStoneGeometry(0);
     geo = new THREE.InstancedBufferGeometry();
@@ -331,7 +329,7 @@ export class StoneSet {
     }
     geo.instanceCount = g.count;
     geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0, -75), 400);
-    g.geometries.set(style.name, geo);
+    g.geometries.set(key, geo);
     return geo;
   }
 
@@ -343,7 +341,7 @@ export class StoneSet {
     // A wall's blocks are of slightly different depths; they are drawn alike, or each would show a sliver of a side that no shadow
     // finds (between the least and the most of them, so that what is stained on a block still lies on its face).
     const deep = new Map<string, number>();
-    for (const s of this.layout.stones) if (s.part === "wall" || s.part === "keep") deep.set(s.part, Math.max(deep.get(s.part) ?? 0, s.hx, s.hz));
+    for (const s of this.layout.stones) if (!s.look && (s.part === "wall" || s.part === "keep")) deep.set(s.part, Math.max(deep.get(s.part) ?? 0, s.hx, s.hz));
     for (let i = 0; i < g.count; i++) {
       const id = g.ids[i];
       const s = this.layout.stones[id];

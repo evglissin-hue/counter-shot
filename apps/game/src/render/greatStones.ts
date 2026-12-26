@@ -84,7 +84,7 @@ export const POINTED = 2, ROPED = 4;
 export function boulderPaint(s: Stone): [number, number, number, number] {
   // Grey with a warm or a cold cast, now and then one that is nearly brown.
   const k = (s.shade * 7.31) % 1, light = 0.72 + 0.5 * ((s.shade * 13.7) % 1), brown = (s.shade * 23.9) % 1 > 0.84 ? 1 : 0;
-  const c = [0.315 + 0.045 * k, 0.305 + 0.012 * k - 0.03 * brown, 0.285 - 0.05 * k - 0.07 * brown].map((v) => v * light);
+  const c = [0.29 + 0.05 * k + 0.01 * brown, 0.297 + 0.012 * k - 0.035 * brown, 0.297 - 0.045 * k - 0.085 * brown].map((v) => v * light);
   const stands = s.part === "merlon" || s.hy > 1.2, looks = s.part === "merlon" ? LOOKS.all : s.shape === "wedge" || s.hx > s.hz ? LOOKS.z : LOOKS.x;
   return [c[0], c[1], c[2], (s.castle === 1 ? 1 : 0) + (stands ? STANDING : 0) + looks];
 }
@@ -175,7 +175,7 @@ export function rock(style: StylePreset, noise: THREE.Texture): THREE.MeshStanda
   // --- the split ------------------------------------------------------------------------
   // It runs right through the stone, across its length, the same on every face of it.
   const split: N = smoothstep(0.66, 0.74, wear.z), worse: N = smoothstep(0.9, 0.97, wear.z);
-  const long: N = select(size.x.greaterThan(size.z), vec3(1, 0, 0), vec3(0, 0, 1)), lengthways: N = p.dot(long), over: N = p.dot(vec3(1, 1, 1).sub(long));
+  const long: N = select(size.x.greaterThan(size.z), vec3(1, 0, 0), vec3(0, 0, 1)), lengthways: N = p.dot(long), over: N = p.y.add(p.dot(vec3(1, 0, 1).sub(long)).mul(0.25));
   const tilt: N = seed.sub(0.5).mul(0.9), jag: N = texture(noise, vec2(over.mul(0.62).add(seed.mul(5.7)), seed.mul(3.3))).r.sub(0.5).mul(0.75).add(fine.g.sub(0.5).mul(0.13));
   const s1: N = lengthways.sub(over.mul(tilt)).add(jag), px: N = max(fwidth(s1), 1e-4);
   const s2: N = over.add(lengthways.mul(0.55)).add(seed.sub(0.5).mul(0.5)).add(texture(noise, vec2(lengthways.mul(0.7).add(seed.mul(9.3)), 0.37)).g.sub(0.5).mul(0.6)), px2: N = max(fwidth(s2), 1e-4);
