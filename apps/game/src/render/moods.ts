@@ -100,7 +100,7 @@ export interface MoodNumbers {
   cover: number;
   depth: number;
   spare: number;
-  /** The hills' own shade when the sun is almost gone: how high it stands in the valley (m); only what is higher has the sun. (Far below ground: none.) */
+  /** The hills' own shade when the sun is almost gone: how high it stands in the valley (m); only what is higher has the sun. (Far below the ground: there is none.) */
   shade: number;
   /** Snow lying (0..1), wet ground (0..1), rain and snow falling (0..1), stars and firelight (0 by day, 1 at night). */
   snow: number;
@@ -211,7 +211,7 @@ const RAIN = mood(
   { az: 128, el: 26, discAz: -98, discEl: -14, beams: 0.6, sunI: 6.6, shadow: 0.86, hemiI: 1.0, fillI: 0.26, glowPower: 6, glowI: 0.3, clouds: 0.86, cloudScale: 0.75, cloudSharp: 0.35, cloudFade: 0.02, cirrus: 0, bandI: 0.5, bars: 0.2, fogD: 0.0021, fogFrom: 200, mist: 0.3, mistTop: 0.8, exposure: 1.3, sat: 1.04, contrast: 1.06, vignette: 0.24, cover: 0.78, depth: 0.86, spare: 1, wet: 1, rain: 1, gainR: 1, gainB: 1.01, liftB: 0.016, plate: 1.35 },
 );
 
-/** The sun gone behind the ridge, which burns along its edge: the last red light is on the keep and the tops of the hills, and the valley lies in blue shade under it with its first fires. */
+/** The sun gone behind the ridge, which burns along its edge: the last of it is on the castle's front and the tops of the hills, and the field before it lies in blue shade with its first fires. */
 const DUSK = mood(
   "dusk",
   "Red dusk",

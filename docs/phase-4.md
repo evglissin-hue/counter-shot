@@ -116,7 +116,7 @@ Each light is a picture of its own, after the painters of the game's own century
 | High summer | high, from behind | deep blue, white towers of cloud, their shadows sailing over the hills |
 | Harvest | from behind your right shoulder | copper woods and stubble under mares' tails |
 | Rain | from behind, through a gash in the clouds | the far castle in the light and everything else in slate, shafts of light, a road that shines |
-| Red dusk | the last of it, from the left | the keep and the hilltops red, the valley in blue shade, the ridge on fire |
+| Red dusk | the last of it, from the left | the castle and the hilltops red, the field in blue shade, the ridge on fire |
 | Moonlight | from the left | the moon in its ring over the ridge, silver sides, fires on the walls |
 | Deep winter | low, from the right | long blue shadows on the snow, dark woods, snow blowing off the ridges |
 

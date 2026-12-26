@@ -1,7 +1,7 @@
 // What stands between the sun and the valley: the clouds, whose soft patches
 // of shade drift over it with the game's wind (look round L3), and at dusk the
 // hills themselves, whose own shade has filled the valley up to some height so
-// that only the keep and the hilltops still have the last of the sun. The
+// that only the castles and the hilltops still have the last of the sun. The
 // clouds keep off the castle that is aimed at, as a painter would have them:
 // whatever the sky does, the target stands in the light.
 //
