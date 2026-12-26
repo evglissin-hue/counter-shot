@@ -77,16 +77,20 @@ const both = (f: readonly Face[], n: V3, d: number): [Face[], Face[]] => [cutLum
 
 /** The lumps a block breaks into. `fine`: nine of them with a corner knocked off each, or only three (for the lightest setting). */
 export function brokenBlock(fine: boolean): RubbleShape {
-  const [a, rest] = both(cube(), [0.16, 0.12, 1], -0.36), [b, c] = both(rest, [-0.24, 0.2, 1], 0.36);
-  let lumps: Face[][] = [a, b, c];
-  if (fine) {
+  let lumps: Face[][];
+  if (!fine) {
+    // One half, and the other cut in two through the wall.
+    const [a, rest] = both(cube(), [1, 0.3, 0.18], -0.12);
+    lumps = [a, ...both(rest, [0.2, -0.26, 1], 0.06)];
+  } else {
+    const [a, rest] = both(cube(), [0.16, 0.12, 1], -0.36), [b, c] = both(rest, [-0.24, 0.2, 1], 0.36);
     // Each third across, and the bigger half of it once more: along the bed, or through it.
     const across: Array<[V3, number, V3, number]> = [
       [[1, 0.24, 0.34], -0.2, [0.3, 1, -0.26], 0.1],
       [[1, -0.3, -0.2], 0.14, [-0.22, 1, 0.3], -0.08],
       [[1, 0.2, -0.36], -0.02, [0.25, 1, 0.2], 0.06],
     ];
-    lumps = lumps.flatMap((l, k) => {
+    lumps = [a, b, c].flatMap((l, k) => {
       const [n1, d1, n2, d2] = across[k], [p, q] = both(l, n1, d1);
       return k === 1 ? [...both(p, n2, d2), q] : [p, ...both(q, n2, d2)];
     });

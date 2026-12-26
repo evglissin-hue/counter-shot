@@ -106,7 +106,7 @@ interface Drawn {
   face: N;
   /** Where it lies through the wall (m from the middle), and half the wall's thickness. */
   deep: N;
-  /** 1 on a face that was inside the stone until it broke. */
+  /** 1 on a face that was inside the stone until it broke, and up to 0.4 more by chance, lump by lump. */
   torn: N;
 }
 
@@ -170,7 +170,7 @@ function broken(wedge: WedgeSpec): { drawn: Drawn; n: N } {
   const loose: N = max(iSz.w, smoothstep(-0.2, 0.6, toBare).mul(0.4));
   const spin: N = normalize(vec4(vec3(chance(41.3), chance(67.9), chance(29.1)).mul(loose).mul(0.75), 1));
   const local: N = mid.mul(loose.mul(0.05).add(1)).add(qrot(spin, at.sub(mid).mul(loose.mul(-0.07).add(1)).mul(gone.oneMinus()))).add(vec3(chance(13.7), chance(19.3), chance(23.9)).mul(loose).mul(0.24));
-  return { drawn: { local, ...faceOf(at, n, iSz.xyz, W, isWedge), torn: attribute("aTorn", "float") }, n };
+  return { drawn: { local, ...faceOf(at, n, iSz.xyz, W, isWedge), torn: attribute("aTorn", "float").add(chance(61.7).add(0.5).mul(0.4)) }, n };
 }
 
 export function masonry(style: StylePreset, wedge: WedgeSpec, noise: THREE.Texture, kind: MasonryKind): THREE.MeshStandardNodeMaterial {
@@ -193,7 +193,7 @@ export function masonry(style: StylePreset, wedge: WedgeSpec, noise: THREE.Textu
   const wear: N = varying(attribute("iWear", "vec4"), "vWear");
   const spot: N = varying(onFace, "vFace"), wall: N = varying(through, "vThrough");
   // Its own chance number, which of its faces looks indoors, and whether this face was inside it once.
-  const own: N = varying(vec3(iPS.w, kind === "stone" ? iSz.w : float(0), tornAt), "vOwn"), shade: N = own.x, inside: N = own.y, torn: N = own.z;
+  const own: N = varying(vec3(iPS.w, kind === "stone" ? iSz.w : float(0), tornAt), "vOwn"), shade: N = own.x, inside: N = own.y, torn: N = step(0.5, own.z);
 
   // --- the face this pixel is on ------------------------------------------------
   const an: N = abs(n);
@@ -299,7 +299,7 @@ export function masonry(style: StylePreset, wedge: WedgeSpec, noise: THREE.Textu
   const flat: N = normalize(kind === "rubble" ? turned : select(wear.x.greaterThan(0.5), turned, n));
   const alongU: N = select(onX, vec3(0, 0, 1), vec3(1, 0, 0)), alongV: N = select(onY, vec3(0, 0, 1), vec3(0, 1, 0));
   const isCut: N = brick.oneMinus().mul(old);
-  const grain: N = vec2(dabs.g, dabs.b).sub(0.5).mul(mix(mix(float(0.55), float(1.05), rough), float(1.25), max(fresh, scar)));
+  const grain: N = vec2(dabs.g, dabs.b).sub(0.5).mul(mix(mix(float(0.55), float(1.05), rough), float(0.95), max(fresh, scar)));
   const cant: N = mix(vec2(r1.sub(0.5), r3.sub(0.5)).mul(rough), vec2(chanceB.sub(0.5), chanceC.sub(0.5)).mul(0.8), brick).mul(old).mul(0.15);
   const bent: N = grain.mul(brick.mul(old).mul(0.6).oneMinus()).add(cant).add(lean.mul(slope).mul(isCut)).sub(hit.mul(scar).mul(0.8)).mul(hole.oneMinus()).mul(room.mul(-0.7).add(1));
   const lit: N = normalize(flat.add(alongU.mul(bent.x)).add(alongV.mul(bent.y)));
@@ -374,6 +374,7 @@ export function masonry(style: StylePreset, wedge: WedgeSpec, noise: THREE.Textu
     const fill: N = mix(vec3(0.27, 0.235, 0.185), raw.mul(lump.g.sub(0.5).mul(2.2).add(0.92)), lumps);
     const core: N = smoothstep(SKIN - 0.03, SKIN + 0.03, deep.add(crumble.mul(0.12))).mul(yes(max(hu, hv).greaterThan(0.55)));
     c.assign(mix(c, mix(raw, fill, core), fresh));
+    if (kind === "rubble") c.mulAssign(mix(vec3(0.7, 0.73, 0.76), vec3(1.14, 1.08, 0.97), own.z.sub(torn).mul(2.5)));
     c.assign(mix(c, raw.mul(clamp(length(hit).mul(1.6).add(0.75), 0, 1.2)), scar.mul(0.9)));
 
     // Chipped arrises (High and Ultra): raw stone in the light.

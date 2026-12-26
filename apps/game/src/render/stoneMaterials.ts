@@ -27,6 +27,7 @@ import {
   positionWorld,
   cameraPosition,
   select,
+  sign,
   sin,
   smoothstep,
   step,
@@ -54,16 +55,24 @@ export interface InstanceNodes {
   vShade: N;
 }
 
+/** Timber that has left its place was torn from it: how far each corner of a piece is drawn in along its length (m). */
+function tornEnds(iSz: N, iPS: N): N {
+  const s: N = iSz.xyz, at: N = positionGeometry, isX: N = s.x.greaterThan(max(s.y, s.z)), isY: N = s.y.greaterThan(max(s.x, s.z));
+  const back: N = fract(iPS.w.mul(37.7).add(at.dot(vec3(0.37, 0.61, 0.23)))).mul(min(max(s.x, max(s.y, s.z)).mul(0.4), 0.42)).mul(step(127.5, attribute("iWear", "vec4").x));
+  return select(isX, vec3(1, 0, 0), select(isY, vec3(0, 1, 0), vec3(0, 0, 1))).mul(sign(at)).mul(back);
+}
+
 /**
  * Hook the custom instancing into a node material: per-instance position and
- * quaternion (dynamic) plus half extents and colour (static).
+ * quaternion (dynamic) plus half extents and colour (static). `torn`: a piece
+ * of timber, whose ends are torn once it has come down.
  */
-export function applyInstancing(mat: THREE.NodeMaterial, isWedge = false): InstanceNodes {
+export function applyInstancing(mat: THREE.NodeMaterial, isWedge = false, torn = false): InstanceNodes {
   const iPS = attribute("iPosShade", "vec4");
   const iQ = attribute("iQuat", "vec4");
   const iSz = attribute("iSize", "vec4");
   const iCol = attribute("iColor", "vec4");
-  const local: N = isWedge ? positionGeometry : positionGeometry.mul((iSz as N).xyz);
+  const local: N = isWedge ? positionGeometry : positionGeometry.mul((iSz as N).xyz).sub(torn ? tornEnds(iSz, iPS) : 0);
   mat.positionNode = Fn(() => {
     normalLocal.assign(qrot(iQ, normalGeometry));
     return qrot(iQ, local).add((iPS as N).xyz);
@@ -111,7 +120,7 @@ function wood(ctx: Ctx): THREE.MeshStandardNodeMaterial {
   const { style, noise } = ctx;
   const mat = newMaterial(style);
   mat.name = `${style.name}-wood`;
-  const I = applyInstancing(mat);
+  const I = applyInstancing(mat, false, true);
   const p: N = I.vLocal;
   const n: N = I.vN;
   const sz: N = I.vSize.xyz;
@@ -159,6 +168,10 @@ function wood(ctx: Ctx): THREE.MeshStandardNodeMaterial {
     const endGrain = mix(color(0x8a7a62), color(0x5f5141), rings.mul(0.55)).mul(0.9);
     beam.assign(mix(beam, endGrain, select(endFace, 1.0, 0.0)));
     const w: N = mix(c, beam, select(isBeam, 1.0, 0.0)).toVar();
+    // Where it was torn off it is pale, in long splinters.
+    const fibre: N = texture(noise, vec2(beamA.add(beamB).mul(2.9), beamAlong.mul(0.35)).add(I.vShade.mul(7.0)));
+    const raw: N = until(0.02, 0.34, L.sub(abs(beamAlong)).add(fibre.r.sub(0.5).mul(0.9)).add(0.06)).mul(step(127.5, wear.x));
+    w.assign(mix(w, vec3(0.5, 0.36, 0.19).mul(fibre.g.mul(0.9).add(0.5)), raw.mul(0.85)));
     // Weathered grey timber: silvered on top, darker and damp low down (and just above the water).
     w.mulAssign(mix(0.62, 1.0, smoothstep(-0.9, 1.2, positionWorld.y)));
     return wearFinish(w, wear, noise, own(I, boxUV(p, n)));
