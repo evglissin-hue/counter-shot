@@ -303,8 +303,8 @@ export function log(style: StylePreset, noise: THREE.Texture): THREE.MeshStandar
   const smooth: N = normalize(n), round: N = cross(axis, smooth);
   const lit: N = normalize(smooth.add(round.mul(ridges.g.sub(0.5).mul(mix(float(0.55), float(1.5), barked)))).add(axis.mul(strips.g.sub(0.5).mul(0.35))));
   mat.normalNode = normalize(transformDirection(qrot(q, lit), cameraViewMatrix));
-  // Which way its wall looks: a window is cut in the faces that look out along its own z (or x).
-  const alongZ: N = gap.w.lessThan(0), gu: N = select(alongZ, spot.z, spot.x).sub(gap.x), gv: N = spot.y.sub(gap.y), gh: N = abs(gap.w), facing: N = step(0.02, gap.z).mul(step(0.3, abs(select(alongZ, n.x, n.z))));
+  // A window is sawn right through, across the piece's own z (or x).
+  const alongZ: N = gap.w.lessThan(0), gu: N = select(alongZ, spot.z, spot.x).sub(gap.x), gv: N = spot.y.sub(gap.y), gh: N = abs(gap.w), facing: N = step(0.02, gap.z);
   const reach: N = max(abs(gu).sub(gap.z), abs(gv).sub(gh)), hole: N = until(-0.01, 0.01, reach).mul(facing), sill: N = until(0.05, 0.06, reach).mul(facing);
   const see: N = qrot(vec4(q.xyz.negate(), q.w), positionWorld.sub(cameraPosition)), into: N = max(abs(select(alongZ, see.x, see.z)), 0.02);
   const dark: N = until(-0.02, 0.02, max(abs(gu.add(select(alongZ, see.z, see.x).div(into).mul(0.25))).sub(gap.z), abs(gv.add(see.y.div(into).mul(0.25))).sub(gh)));
