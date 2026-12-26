@@ -20,7 +20,7 @@ export class StoneWear {
     layout: CastleLayout,
     private readonly stones: StoneSet,
   ) {
-    this.model = new WearModel(layout.stones);
+    this.model = new WearModel(layout.stones, layout.wedges);
     stones.onBody = (id, x, y, z) => this.model.moved(id, x, y, z);
   }
 
@@ -30,6 +30,7 @@ export class StoneWear {
     else if (kind === EventKind.Explosion) this.model.explosion(x, y, z, v);
     else if (kind === EventKind.Laid) this.model.laid(x | 0);
     else if (kind === EventKind.Raised) this.raised(x | 0);
+    else if (kind === EventKind.Cracked) this.model.split(x | 0);
   }
 
   /** The masons laid stone `id` back (EventKind.Laid). */

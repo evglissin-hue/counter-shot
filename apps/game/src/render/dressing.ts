@@ -6,7 +6,7 @@
 // the layout in, numbers per stone out (stones.ts puts them in its instances,
 // masonry.ts draws them).
 
-import { CASTLE_SHAPE, KEEP_STOREYS, type CastleLayout, type Stone } from "@keepfall/content";
+import { CASTLE_SHAPE, KEEP_STOREYS, wedgeOf, type CastleLayout, type Stone } from "@keepfall/content";
 
 export interface Dressing {
   /** Per stone: the centre of an opening in its face or close over or under it (local, along and up, m), its half width and its half height (below 0: it is in the faces that look along the stone's own x); width 0: none. */
@@ -65,6 +65,52 @@ function openings(castle: 0 | 1, cz: number, dir: 1 | -1): Opening[] {
       const a = base + da;
       add("tower", tx + Math.cos(a) * S.towerOut, y, tz + Math.sin(a) * S.towerOut, Math.cos(a), Math.sin(a), 0.075, 0.56);
     }
+  }
+  return out;
+}
+
+/** The Cairn's: slots left between its stones, and square holes high in its keep. Each is in the middle of a stone, since none is of a size with the next. */
+function gaps(layout: CastleLayout, castle: 0 | 1, cz: number, dir: 1 | -1): Opening[] {
+  const S = CASTLE_SHAPE, out: Opening[] = [], mine = layout.stones.filter((s) => s.castle === castle);
+  const round = (part: "tower" | "keep", ox: number, oz: number, y: number, a: number, w: number, h: number) => {
+    let best: Stone | null = null, far = 1e9;
+    for (const s of mine) {
+      if (s.part !== part || Math.abs(s.y - y) > s.hy || Math.hypot(s.x - ox, s.z - oz) > S.half / 2) continue;
+      const d = Math.hypot(s.x - ox - Math.cos(a) * 4, s.z - oz - Math.sin(a) * 4);
+      if (d < far) far = d, best = s;
+    }
+    if (!best) return;
+    const [nx, nz] = toWorld(best, 0, 0, 1).filter((_, k) => k !== 1) as [number, number], r = wedgeOf(layout, best);
+    const deep = r.rOut * Math.cos(r.halfAngle) - r.rc;
+    out.push({ castle, part, x: best.x + nx * deep, y: best.y, z: best.z + nz * deep, nx, nz, w, h });
+  };
+  const kz = cz - dir * S.keepZ, face = S.half + S.wallThick / 2;
+  for (let k = 0; k < 8; k++) {
+    const a = (k * Math.PI) / 4;
+    round("keep", 0, kz, 10.4, a, 0.24, 0.27);
+    round("keep", 0, kz, 16.4, a, 0.24, 0.27);
+    if (k & 1) round("keep", 0, kz, 4.4, a, 0.09, 0.34);
+  }
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) for (const [da, y] of [[0, 3.4], [1, 6.4], [-1, 6.4], [0.3, 9.4]] as const) round("tower", sx * S.half, cz + sz * S.half, y, Math.atan2(sz, sx) + da, 0.1, 0.34);
+  // In the walls: the stone nearest to where a bowman would stand.
+  for (const [nx, nz] of [[0, dir], [0, -dir], [1, 0], [-1, 0]] as const) for (const u of [-8.8, -4.9, 4.9, 8.8]) {
+    const at = (s: Stone) => Math.abs((nx ? s.z - cz : s.x) - u) + (Math.abs((nx ? s.x * nx + s.hx : (s.z - cz) * nz + s.hz) - face) < 0.12 && s.part === "wall" && Math.abs(s.y - 4.5) < s.hy ? 0 : 99);
+    const s = mine.reduce((a, b) => (at(b) < at(a) ? b : a));
+    if (at(s) < 9) out.push({ castle, part: "wall", x: nx ? nx * face : s.x, y: s.y, z: nx ? s.z : cz + nz * face, nx, nz, w: 0.1, h: 0.33 });
+  }
+  return out;
+}
+
+/** The Hold's: windows sawn through its logs, and slits between the poles. */
+function sawn(castle: 0 | 1, cz: number, dir: 1 | -1): Opening[] {
+  const S = CASTLE_SHAPE, out: Opening[] = [], kz = cz - dir * S.keepZ, half = S.towerOut - 0.14, face = S.half + S.wallThick / 2 - 0.05;
+  for (const [nx, nz] of [[0, dir], [0, -dir], [1, 0], [-1, 0]] as const) {
+    const add = (part: Stone["part"], ox: number, oz: number, plane: number, u: number, y: number, w: number, h: number) => out.push({ castle, part, x: ox + nx * plane + (nx ? 0 : u), y, z: oz + nz * plane + (nx ? u : 0), nx, nz, w, h });
+    for (const u of [-1.9, 1.9]) add("keep", 0, kz, S.keepHalf, u, 10, 0.33, 0.42);
+    for (const u of [-2.6, 2.6]) add("keep", 0, kz, S.keepHalf, u, 16.5, 0.33, 0.42);
+    for (const u of [-2.6, 2.6]) add("keep", 0, kz, S.keepHalf, u, 4.5, 0.3, 0.2);
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) for (const [u, y] of [[-1.6, 9.5], [1.6, 9.5], [0, 5]] as const) add("tower", sx * S.half, cz + sz * S.half, half, u, y, 0.3, 0.3);
+    for (const u of [-8.8, -5.1, 5.1, 8.8]) add("wall", 0, cz, face, u, 4.3, 0.09, 0.5);
   }
   return out;
 }
@@ -139,7 +185,10 @@ export function dressCastles(layout: CastleLayout): Dressing {
   const n = layout.stones.length;
   const open = new Float32Array(n * 4), pale = new Uint8Array(n), tone = new Float32Array(n).fill(1), indoors = new Int8Array(n), home = homes(layout);
   const S = CASTLE_SHAPE;
-  const list = ([0, 1] as const).flatMap((c) => openings(c, layout.castleZ[c], c === 0 ? -1 : 1));
+  const list = ([0, 1] as const).flatMap((c) => {
+    const cz = layout.castleZ[c], dir = c === 0 ? -1 : 1, fort = layout.forts[c];
+    return fort === "cairn" ? gaps(layout, c, cz, dir) : fort === "hold" ? sawn(c, cz, dir) : openings(c, cz, dir);
+  });
   const floors = new Set<number>(KEEP_STOREYS.map((c) => c - 1));
   for (const s of layout.stones) {
     if (s.castle > 1 || (s.part !== "wall" && s.part !== "tower" && s.part !== "keep" && s.part !== "merlon")) continue;
@@ -197,7 +246,7 @@ export function dressCastles(layout: CastleLayout): Dressing {
       let u: number, half: number, off: number, onZ = true;
       if (s.shape === "wedge") {
         u = lx;
-        half = 0.56;
+        half = s.ring === undefined ? 0.56 : wedgeOf(layout, s).rOut * Math.sin(wedgeOf(layout, s).halfAngle);
         off = lz > 0 ? 0 : 9;
       } else {
         // Which of the stone's own faces looks the opening's way.

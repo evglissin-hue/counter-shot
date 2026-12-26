@@ -44,11 +44,13 @@ export function furnish(layout: CastleLayout): RoomPiece[] {
     // (Into the room from the gate's side.)
     const inwards = castle === 0 ? 1 : -1, kz = layout.castleZ[castle] + inwards * S.keepZ;
     const mine = layout.stones.filter((s) => s.castle === castle);
-    const boards = mine.filter((s) => s.part === "storey"), walls = mine.filter((s) => s.part === "keep" && s.hx > s.hz);
+    const fort = layout.forts[castle], boards = mine.filter((s) => s.part === "storey"), walls = fort === "square" ? mine.filter((s) => s.part === "keep" && s.hx > s.hz) : [];
+    // (Everything stands a little closer in a round room.)
+    const near = fort === "cairn" ? 0.8 : 1;
     KEEP_STOREYS.forEach((storey, level) => {
       const floor = boards.filter((b) => b.course === storey - 1);
       floor.forEach((b, k) => {
-        for (const x of [-2, 0, 2]) out.push({ stone: b.id, x, y: -b.hy - 0.13, z: 0, q: STRAIGHT, hx: 0.1, hy: 0.13, hz: b.hz + 0.004, color: BEAM });
+        for (const x of [-2, 0, 2]) if (Math.abs(x) < b.hx - 0.1) out.push({ stone: b.id, x, y: -b.hy - 0.13, z: 0, q: STRAIGHT, hx: 0.1, hy: 0.13, hz: b.hz + 0.004, color: BEAM });
         // Where its ends are let into the walls: slats of all lengths, inside the board while it is whole.
         for (const side of [-1, 1]) {
           const w = walls.find((s) => s.x * side > 0 && s.course === b.course && Math.abs(s.z - b.z) <= s.hz + 0.01);
@@ -60,8 +62,8 @@ export function furnish(layout: CastleLayout): RoomPiece[] {
         }
       });
       for (const [x, z, foot, hx, hy, hz, color, yaw = 0] of ROOMS[level] ?? []) {
-        const wz = kz + inwards * z, b = floor.find((s) => Math.abs(s.z - wz) <= s.hz + 0.01);
-        if (b) out.push({ stone: b.id, x: x - b.x, y: b.hy + foot + hy, z: wz - b.z, q: [0, Math.sin((yaw * inwards) / 2), 0, Math.cos(yaw / 2)], hx, hy, hz, color });
+        const wz = kz + inwards * z * near, b = floor.find((s) => Math.abs(s.z - wz) <= s.hz + 0.01);
+        if (b) out.push({ stone: b.id, x: x * near - b.x, y: b.hy + foot + hy, z: wz - b.z, q: [0, Math.sin((yaw * inwards) / 2), 0, Math.cos(yaw / 2)], hx, hy, hz, color });
       }
     });
   }
