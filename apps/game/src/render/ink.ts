@@ -189,7 +189,7 @@ export class Ink {
         const g1: N = texture(noise, at.div(scale).div(310.0)).r;
         const g2: N = texture(noise, at.div(scale).div(61.0)).a;
         const edge: N = length(uv.sub(0.5).mul(vec2(1.15, 1.0)));
-        const paper: N = u.paper.mul(g1.sub(0.5).mul(0.16).add(g2.sub(0.5).mul(0.06)).add(1.0)).mul(float(1).sub(smoothstep(0.42, 0.86, edge).mul(0.2)));
+        const paper: N = u.paper.mul(g1.sub(0.5).mul(0.085).add(g2.sub(0.5).mul(0.075)).add(1.0)).mul(float(1).sub(smoothstep(0.42, 0.86, edge).mul(0.2)));
         // The colourist: the picture's hue, thin and light, a little uneven.
         const peak: N = max(max(out.r, out.g), max(out.b, 0.05));
         const hue: N = mix(vec3(1, 1, 1), out.div(peak), 0.85).mul(mix(mix(float(0.3), float(0.62), u.rule), float(1.0), smoothstep(0.02, 0.6, l)));

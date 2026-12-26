@@ -5540,7 +5540,7 @@ function openTitle() {
 
 /** The picture behind a page, engraved: all of it, or with some of its colour left about a point; its paper is bare where the page has its words. */
 function engrave(seconds: number, amount = 1, from?: [number, number]) {
-  renderer.setInk(amount, seconds, { wash: 0, rule: 1, map: 0, from, margin: front.room() });
+  renderer.setInk(amount, seconds, { wash: 0, rule: 1, map: 0, from, margin: front.page ? front.room() : front.room(document.querySelector("#menu .card")) });
 }
 window.addEventListener("resize", () => {
   if (front.page && front.page !== "pause") engrave(0, renderer.inkSet.amount);
@@ -5601,10 +5601,10 @@ function again() {
 function lobby() {
   front.hide();
   if (mode !== "show") startMode("show");
-  engrave(0.5);
   cover();
   $("choices").hidden = true;
   void online.open();
+  engrave(0.5);
 }
 
 function leaveField() {
@@ -6144,7 +6144,7 @@ function stageFrame(now: number, _dt: number, blocked: boolean) {
     on: on || (looking && !front.page && !blocked) || (mode !== null && mode !== "show" && mode !== "watch" && !front.page && (estate.wheelOpen || endFlow !== null || !!info?.result) && !!$("end").hidden && !!$("menu").hidden),
     view: looking ? "sight" : view,
     order: dressed ? dressed.order : duel ? "The first banner down has lost" : mode === "practice" ? "The range" : "",
-    goal: !st || !goal ? null : goal.kind === "towers" || goal.kind === "guns" ? { kind: "pips", done: st.done, need: st.need } : goal.kind === "hold" ? { kind: "clock", left: Math.max(0, st.need - tick / 60), share: Math.min(1, tick / 60 / st.need) } : goal.kind === "burn" || goal.kind === "kills" ? { kind: "share", done: Math.min(st.done, st.need), need: st.need, of: goal.kind === "burn" ? "fire" : "men", going: goal.kind === "burn" ? fires.burning[FOE] : 0 } : null,
+    goal: !st || !goal ? null : goal.kind === "towers" || goal.kind === "guns" ? { kind: "pips", of: goal.kind, done: st.done, need: st.need } : goal.kind === "hold" ? { kind: "clock", left: Math.max(0, st.need - tick / 60), share: Math.min(1, tick / 60 / st.need) } : goal.kind === "burn" || goal.kind === "kills" ? { kind: "share", done: Math.min(st.done, st.need), need: st.need, of: goal.kind === "burn" ? "fire" : "men", going: goal.kind === "burn" ? fires.burning[FOE] : 0 } : null,
     keeps: keepsOn ? [{ floors: keepsShown[ME], sound: floorShown[ME], name: "Ours" }, { floors: keepsShown[FOE], sound: floorShown[FOE], name: "Theirs" }] : null,
     // (A duel's runs down to the bell.)
     clock: duel ? clockText(Math.ceil(bellIn(info?.result ? info.result.tick : tick)) * 60) : clockText(info?.result ? info.result.tick : tick),

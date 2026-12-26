@@ -38,12 +38,12 @@ export function layPaper() {
   tile(
     "--grain",
     (x, y) => {
-      const v = (broad(x, y) - 0.5) * 0.9 + (fine(x, y) - 0.5) * 0.75 + (speck(x, y) - 0.5) * 0.5;
-      return v < 0 ? [92, 68, 30, -v * 74] : [255, 252, 240, v * 120];
+      const v = (fine(x, y) - 0.5) * 0.8 + (speck(x, y) - 0.5) * 0.7 + (broad(x, y) - 0.5) * 0.12;
+      return v < 0 ? [92, 68, 30, -v * 40] : [255, 252, 240, v * 70];
     },
     (g) => {
       // Fibres: short, bent, hardly there.
-      g.strokeStyle = "rgba(92, 68, 30, 0.1)";
+      g.strokeStyle = "rgba(92, 68, 30, 0.11)";
       g.lineWidth = 0.7;
       for (let k = 0; k < 46; k++) {
         const x = rnd() * SIZE, y = rnd() * SIZE, a = rnd() * Math.PI * 2, l = 5 + rnd() * 12;

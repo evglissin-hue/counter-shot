@@ -139,8 +139,7 @@ export class Front {
   }
 
   /** The paper the words of this page take: a share of the screen's width on the left, or of its height at the foot (a phone held upright). */
-  room(): [number, number] {
-    const e = this.root.querySelector<HTMLElement>(".fp-sheet");
+  room(e: Element | null = this.root.querySelector(".fp-sheet")): [number, number] {
     if (!e) return [0, 0];
     const b = e.getBoundingClientRect(), w = Math.max(1, innerWidth), h = Math.max(1, innerHeight);
     if (b.width > w * 0.9) return [0, Math.min(0.86, Math.max(0, (h - b.top - parseFloat(getComputedStyle(e).paddingTop)) / h))];
@@ -204,18 +203,20 @@ export class Front {
       `<div class="fp-map">
         <header><h2>${S.name}</h2><p>${all ? S.over : sealsWon(m, k) > 0 ? `${sealsWon(m, k)} of ${road.length * 3} seals so far` : S.begin}</p>
           <nav class="fp-sheets" aria-label="Roads">${SHEETS.map((q, i) => `<button data-do="sheet" data-v="${i}" aria-pressed="${i === k}">${q.name}</button>`).join("")}</nav></header>
-        <div class="map-sheet"><svg class="map-road" aria-hidden="true"></svg>${stops}</div>
+        <svg class="map-road" aria-hidden="true"></svg>
+        <div class="map-sheet">${stops}</div>
         <footer><button class="quiet" data-do="title">Back</button>${roadOpen(m, k) ? "" : `<p class="fp-ahead"><span>This road begins where the one before it ends.</span> <button class="quiet" data-do="siege" data-v="${road[0].id}">Ride ahead all the same</button></p>`}</footer>
       </div>`,
     );
-    const svg = this.root.querySelector<SVGSVGElement>(".map-road")!, art = this.root.querySelector<HTMLElement>(".stop-art")!;
+    // (The river and the road run on to the edge of the sheet, past the part of it the castles stand in.)
+    const svg = this.root.querySelector<SVGSVGElement>(".map-road")!, field = this.root.querySelector<HTMLElement>(".map-sheet")!, art = this.root.querySelector<HTMLElement>(".stop-art")!;
     let size = "";
     this.drawMap = () => {
-      const { clientWidth: w, clientHeight: h } = svg.parentElement!, wide = art.clientWidth;
-      if (size === `${w} ${h}` || !w || !h) return;
-      size = `${w} ${h}`;
-      svg.setAttribute("viewBox", `0 0 ${w} ${h}`);
-      svg.innerHTML = roadMap(S, w, h, wide, won, road.filter((s) => unlocked(m, s.id)).length);
+      const a = svg.getBoundingClientRect(), b = field.getBoundingClientRect(), key = [a.width, a.height, b.width, b.height].join(" ");
+      if (key === size || !a.width || !b.height) return;
+      size = key;
+      svg.setAttribute("viewBox", `0 0 ${a.width} ${a.height}`);
+      svg.innerHTML = `<g transform="translate(${(b.left - a.left).toFixed(1)} ${(b.top - a.top).toFixed(1)})">${roadMap(S, b.width, b.height, art.clientWidth, won, road.filter((s) => unlocked(m, s.id)).length)}</g>`;
     };
     this.drawMap();
   }

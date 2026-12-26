@@ -29,7 +29,7 @@ export const SHEETS: readonly Sheet[] = [
     over: "Every castle on the road is down. Fight any of them again for the seals you missed.",
     stops: [[7.5, 77], [19.6, 38], [32, 77], [44, 38], [57, 77], [69, 38], [81, 77], [93, 38]],
     seed: 41,
-    river: [[54, -6], [50, 14], [52.5, 34], [48.6, 55], [50.6, 78], [46.5, 106]],
+    river: [[57, -24], [53, -4], [54.6, 20], [52, 42], [47.4, 60], [45.6, 82], [48, 118]],
     near: 4,
     woods: 0.55,
     dry: false,
@@ -40,7 +40,7 @@ export const SHEETS: readonly Sheet[] = [
     over: "Every castle on this road is ash, or damp. Fight any of them again for the seals you missed.",
     stops: [[10, 45], [29.5, 76], [49, 40], [69, 74], [89, 42]],
     seed: 977,
-    river: [[21, -6], [17.5, 14], [21, 36], [18, 60], [20.5, 82], [17, 106]],
+    river: [[22, -24], [18.5, -2], [21, 30], [18, 58], [20.5, 82], [17, 118]],
     near: 1,
     woods: 0.2,
     dry: true,
@@ -51,7 +51,7 @@ export const SHEETS: readonly Sheet[] = [
     over: "Every castle on this road has been knocked down by its own grandmother's engine, or ours. Fight any of them again for the seals you missed.",
     stops: [[19, 70], [50, 44], [81, 72]],
     seed: 311,
-    river: [[70, -6], [65, 16], [68, 38], [63.5, 60], [66.5, 82], [62, 106]],
+    river: [[68, -24], [64, -2], [67.5, 30], [63.5, 58], [66.5, 82], [62, 118]],
     near: 2,
     woods: 0.45,
     dry: false,
@@ -63,7 +63,7 @@ const path = (p: readonly Pt[]) => `M${p.map(([x, y]) => `${r(x)} ${r(y)}`).join
 
 /** The road from off the left edge as far as a castle (`to`: how many of them): level where it passes each. */
 export function wayTo(stops: readonly Pt[], to: number): Pt[] {
-  const all: Pt[] = [[-stops[0][0] * 0.4, stops[0][1] + 14], ...stops.slice(0, to)], out: Pt[] = [all[0]];
+  const all: Pt[] = [[-stops[0][0] * 0.9, stops[0][1] + 22], ...stops.slice(0, to)], out: Pt[] = [all[0]];
   for (let k = 1; k < all.length; k++) {
     const [ax, ay] = all[k - 1], [bx, by] = all[k];
     for (let j = 1; j <= 24; j++) {
