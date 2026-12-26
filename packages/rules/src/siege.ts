@@ -43,6 +43,7 @@ export function siegeOptions(rules: SiegeRules, seed: number, layout: CastleLayo
     keen: rules.keen ?? [1, 1],
     stones: rules.stones,
     ...(rules.forts ? { forts: rules.forts } : {}),
+    ...(rules.nations ? { nations: rules.nations } : {}),
     siege: rules,
   };
 }
@@ -296,6 +297,10 @@ export class Siege {
         case "headless":
           needs = true;
           reached = this.headless;
+          break;
+        case "felled":
+          needs = true;
+          reached = (m.world.giants?.fallen[0] ?? 0) >= h.min;
           break;
         case "bucket":
           needs = true;

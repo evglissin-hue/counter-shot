@@ -6,6 +6,7 @@
 // the third is walked.
 
 import type { MarchSiege, SiegeShows } from "./march";
+import { NATIONS } from "./nations";
 
 const NONE = null;
 const nothing: SiegeShows = { rack: false, army: false, build: false, powder: false, volley: false, eye: false, works: false, rounds: false };
@@ -112,6 +113,41 @@ export const TALL: MarchSiege[] = [
       forts: ["cairn", "square"],
     },
     shows: { ...nothing, rack: true },
+    ride: 0,
+  },
+  {
+    id: "tall",
+    n: 22,
+    name: "The High Cairn",
+    lord: { name: "Hollin of the High Cairn", style: "who looks down on everybody, and is sorry about it", cloth: 0x8a5a9c, stone: 0xffffff },
+    mood: "harvest",
+    moodTo: { mood: "dusk", from: 200, over: 260 },
+    brief: "All of them at once, this time. Hollin's people are as many as the stones of his house, and the tall ones walk among them, where they are hard to see until you see them. One of ours has asked to come along. We did not know we had any.",
+    order: "Topple his keep or storm his courtyard",
+    toy: "Their army, and a giant of our own",
+    won: "Hollin sat down on what was left of his house and laughed until the birds went up. The tall ones have gone home over the hill, ours among them. He waved, once.",
+    honours: ["Bring down three giants", "Done in ten minutes", "Keep them out of your courtyard"],
+    ai: { name: "knight", plan: NATIONS.graniteborn.plans!.knight },
+    rules: {
+      goal: { kind: "match" },
+      honours: [{ kind: "felled", min: 3 }, { kind: "time", max: 600 }, { kind: "court" }],
+      guns: [["swivel", "mortar", "catapult", "catapult", NONE, NONE, NONE, NONE, NONE, "longGun"], ["longGun", "mortar", "chainShot", "swivel", "longGun", NONE, NONE, NONE, "trebuchet", "longGun"]],
+      buildings: [[{ plot: 0, kind: "barracks" }, { plot: 5, kind: "magazine" }], [{ plot: 0, kind: "barracks" }, { plot: 5, kind: "magazine" }, { plot: 1, kind: "mill" }]],
+      gold: [200, 300],
+      income: [1, 1],
+      garrison: [4, 4],
+      masons: [true, true],
+      barracks: [true, true],
+      gunnery: [true, true],
+      hold: [false, false],
+      powder: true,
+      waves: [],
+      giants: [{ at: 20, team: 0, route: "centre" }, { at: 95, team: 1, route: "right" }, { at: 330, team: 1, route: "left" }],
+      ruins: [],
+      forts: ["cairn", "square"],
+      nations: ["graniteborn", "ashwright"],
+    },
+    shows: { rack: true, army: true, build: true, powder: true, volley: true, eye: true, works: true, rounds: true },
     ride: 0,
   },
 ];

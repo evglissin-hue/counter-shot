@@ -4072,6 +4072,7 @@ function showEnd() {
     ["Pay wagons home", st ? st[a].wagonsHome : "", st ? st[b].wagonsHome : ""],
     ["Pay wagons taken", st ? st[b].wagonsRobbed : "", st ? st[a].wagonsRobbed : ""],
     ["Pay wagons wrecked", st ? st[b].wagonsLost : "", st ? st[a].wagonsLost : ""],
+    ["Giants brought down", st ? st[b].giantsLost : "", st ? st[a].giantsLost : ""],
     ["Ladders raised", st ? st[a].laddersRaised : "", st ? st[b].laddersRaised : ""],
     ["Storms begun", st ? st[a].stormsBegun : "", st ? st[b].stormsBegun : ""],
     ["Shots fired", info.shots[a], info.shots[b]],

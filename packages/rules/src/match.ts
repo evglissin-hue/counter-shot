@@ -225,6 +225,8 @@ export interface TeamStats {
   wagonsHome: number;
   wagonsRobbed: number;
   wagonsLost: number;
+  /** 5.4: giants of its own that fell. */
+  giantsLost: number;
 }
 
 /** An emplacement's barrel and, when nobody mans it, what it is laying on. */
@@ -1079,6 +1081,7 @@ export class Match {
       wagonsHome: this.world.wagons?.count.home[team] ?? 0,
       wagonsRobbed: this.world.wagons?.count.robbed[team] ?? 0,
       wagonsLost: this.world.wagons?.count.lost[team] ?? 0,
+      giantsLost: this.world.giants?.fallen[team] ?? 0,
     };
   }
 

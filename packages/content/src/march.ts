@@ -17,6 +17,7 @@ import { DRY } from "./dry";
 import { LEAN } from "./lean";
 import { TALL } from "./tall";
 import type { FortName } from "./forts";
+import type { NationName } from "./nations";
 import type { RouteName } from "./map";
 import type { OrganKind } from "./organs";
 import { structureList } from "./structure";
@@ -98,7 +99,9 @@ export type SiegeHonour =
   /** 5.4: no giant of theirs lays a hand on your wall. */
   | { kind: "untouched" }
   /** 5.4: take the head off one of them. */
-  | { kind: "headless" };
+  | { kind: "headless" }
+  /** 5.4: bring down so many of them. */
+  | { kind: "felled"; min: number };
 
 /** Yours from the start until you break it (a limit to keep), rather than something still to be done. */
 export const honourHeld = (h: SiegeHonour): boolean =>
@@ -174,6 +177,8 @@ export interface SiegeRules {
   forts?: [FortName, FortName];
   /** 5.4: giants, each with the time he comes (seconds), whose he is and the road he takes. */
   giants?: Array<{ at: number; team: 0 | 1; route: RouteName }>;
+  /** 5.4: which nation each castle is of (its companies, its prices, its giants). Left out: neither is of any. */
+  nations?: [NationName, NationName];
 }
 
 /** What the page shows of the castle's machinery in this siege: nothing appears before the siege that teaches it. */

@@ -67,6 +67,7 @@ const HONOUR_DEVICE: Record<SiegeHonour["kind"], keyof typeof DEVICE> = {
   hill: "flag",
   untouched: "gate",
   headless: "helm",
+  felled: "star",
 };
 
 const n = (v: number) => String(Math.round(v * 10) / 10);
