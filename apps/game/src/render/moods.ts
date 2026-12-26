@@ -232,7 +232,7 @@ const NIGHT = mood(
     sun: 0xb2ccff, hemiSky: 0x3a559c, hemiGround: 0x182036, fill: 0x3a559c, zenith: 0x030818, mid: 0x0b1938, horizon: 0x30487a, away: 0x14244a, ground: 0x18223e, glow: 0x9ab8f4, disc: 0xf4f7ff,
     haze: 0x34507e, cloudLit: 0x7c94c8, cloudShade: 0x121c38, band: 0x4a68a8, fog: 0x1e2f58, fogSun: 0x4c669c, mist: 0x5e78a6, grass: 0xbccfe6, leaf: 0xb0c2e0,
   },
-  { az: 118, el: 30, discAz: -90, discEl: -14, sunI: 2.9, shadow: 0.94, hemiI: 0.7, fillI: 0.16, glowPower: 20, glowI: 0.14, discSize: 0.99955, discI: 0.12, clouds: 0.3, cirrus: 0.22, bandI: 0.1, bars: 0.25, halo: 1, fogD: 0.0017, fogFrom: 190, mist: 0.4, mistTop: 0.8, exposure: 1.34, bloom: 0.26, sat: 0.98, contrast: 1.04, vignette: 0.34, grain: 0.016, cover: 0.3, depth: 0.5, night: 1, liftB: 0.03, liftG: 0.01, gainR: 0.98, gainB: 1.03, plate: 2.15 },
+  { az: 118, el: 30, discAz: -97, discEl: -14, sunI: 2.9, shadow: 0.94, hemiI: 0.7, fillI: 0.16, glowPower: 20, glowI: 0.14, discSize: 0.99955, discI: 0.12, clouds: 0.3, cirrus: 0.22, bandI: 0.1, bars: 0.25, halo: 1, fogD: 0.0017, fogFrom: 190, mist: 0.4, mistTop: 0.8, exposure: 1.34, bloom: 0.26, sat: 0.98, contrast: 1.04, vignette: 0.34, grain: 0.016, cover: 0.3, depth: 0.5, night: 1, liftB: 0.03, liftG: 0.01, gainR: 0.98, gainB: 1.03, plate: 2.15 },
 );
 
 /** Deep winter as Avercamp saw it: an ivory sky, a low sun, and every shadow on the snow long and blue. */
