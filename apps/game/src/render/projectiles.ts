@@ -76,6 +76,8 @@ export class Projectiles {
     const size: N = max(b.w, off.mul(2.0).div(focal).mul(select(pellet, float(LEAST_PELLET), float(LEAST))));
     const drawn: N = positionGeometry.add(way.mul(positionGeometry.dot(way)).mul(select(pellet, float(STREAK - 1), float(0))));
     bm.positionNode = drawn.mul(size).add(b.xyz);
+    // (Its shadow is the ball's own size: the sun's view is no eye.)
+    (bm as THREE.MeshStandardNodeMaterial & { castShadowPositionNode: N }).castShadowPositionNode = drawn.mul(b.w).add(b.xyz);
     const vKind: N = varying(kind, "vProjKind");
     const rust: N = texture(noise, positionGeometry.xy.mul(0.8).add(b.xz.mul(0.01))).r;
     const iron: N = mix(color(style.iron), color(0x5a3d2a), smoothstep(0.5, 0.75, rust).mul(0.6));

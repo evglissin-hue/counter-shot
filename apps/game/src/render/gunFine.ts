@@ -55,7 +55,7 @@ function body(s: BarrelSpec, A: Along, seg: number): Geo {
   const marks = [...A.rings.map(([z, half, high]) => ({ z, to: z + half * 1.25, put: () => void p.ring(z, R(z), half, r0 * high) })), ...A.bands.map(([kind, a, b]) => ({ z: a, to: b, put: () => void p.at(R(a), a - 0.0005).band(kind, R(a), a, R(b), b, 4).at(R(b), b + 0.0005) }))].sort((a, b) => a.z - b.z);
   let at = z0 + 0.145 * k;
   const plain = (to: number) => {
-    for (let z = at; z < to - 0.02; z += 0.055) p.at(R(z), z);
+    for (let z = at; z < to - 0.02; z += 0.08) p.at(R(z), z);
   };
   for (const m of marks) {
     plain(m.z - 0.012);
@@ -101,7 +101,7 @@ function dolphin(span: number, lift: number): Geo[] {
   g.setIndex(idx);
   const out = [g];
   const lump = (rx: number, ry: number, rz: number, x: number, y: number, z: number, tilt: number, tone: number) => {
-    const e = new THREE.SphereGeometry(1, 8, 6);
+    const e = new THREE.SphereGeometry(1, 7, 5);
     e.scale(rx, ry, rz);
     e.rotateX(tilt);
     e.translate(x, y, z);
@@ -220,11 +220,6 @@ export function fineCarriage(ch: number, chain: boolean, r0: number, z0: number)
   // The quoin's bed has a rail either side for it to slide between.
   for (const sx of [-1, 1]) wood.push(block(0.03, 0.035, 0.46, sx * 0.175, C.bedTop + 0.012, zWR + 0.02, 0.005));
   return { wood, iron, bolts: ropeBolts(C, iron), bedTop: C.bedTop, quoinS: C.quoinS };
-}
-
-/** The quoin's handle: a turned knob on the thick end's back, for whoever kneels behind the breech to shift it. */
-export function quoinHandle(): Geo[] {
-  return [paint(rod(V(0, 0.4, -0.21), V(0, 0.4, -0.31), 0.014, 7), 1.2, 1.2, 1.2), paint(rod(V(0, 0.4, -0.3), V(0, 0.4, -0.35), 0.026, 8), 1.3, 1.3, 1.3)];
 }
 
 /**

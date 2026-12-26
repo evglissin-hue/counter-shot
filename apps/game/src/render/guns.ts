@@ -15,7 +15,7 @@ import type { CastleLayout, Emplacement, WeaponKind } from "@keepfall/content";
 import { WEAPONS, isEngine, stoneBounds } from "@keepfall/content";
 import { Breeching, barrelGeos, batteryGeos, carriageGeos, cyl, glowGeometry, glowMaterial, kegGeometry, merge, mortarBedGeos, platformGeos, propsFor, quoinGeo, towerDeck, yokeGeos, type BarrelSpec } from "./gunModel";
 import { GUN_NAMES } from "./castSheet";
-import { fineBarrel, fineCarriage, fineSwivel, quoinHandle } from "./gunFine";
+import { fineBarrel, fineCarriage, fineSwivel } from "./gunFine";
 import { bronzeMaterial, ironMaterial, kegMaterial, ropeMaterial, woodMaterial, type GunLook } from "./gunMaterials";
 import type { Sky } from "./sky";
 import { markInstances, sharedCapacity } from "./instancing";
@@ -177,7 +177,7 @@ export class Guns {
   private glowMesh: THREE.InstancedMesh | null = null;
   private k: Kick = { back: 0, down: 0, pitch: 0 };
   /** How many sides the barrel you sit behind is turned with (the renderer's tier says). */
-  fineSides = 40;
+  fineSides = 36;
 
   constructor(noise: THREE.Texture, sky: Sky) {
     this.root.name = "guns";
@@ -381,6 +381,7 @@ export class Guns {
     g.root.updateWorldMatrix(true, false);
     if (g.matchPos) g.matchWorld.copy(g.matchPos).applyMatrix4(g.root.matrixWorld);
     this.applyKick(g, true);
+    this.dress(g);
   }
 
   /** How far in front of a gun's middle the masonry under it ends (m), or null if it goes on past the gun's platform (a tower's top). */
@@ -484,7 +485,7 @@ export class Guns {
       g.fine = [this.mesh(g.pitch, F.iron, this.iron, true, g)!, this.mesh(g.pitch, F.wood, this.wood)!, this.mesh(g.yaw, F.yoke, this.iron, true, g)!];
     } else if (yours && !g.fine) {
       const chain = kind === "chainShot", spec = barrelSpec(kind as "longGun" | "chainShot", g.em.barrel), car = fineCarriage(Math.min(g.em.y - g.floorY!, CARRIAGE_DROP), chain, spec.r0, spec.z0);
-      g.fine = [this.mesh(g.pitch, fineBarrel(spec, chain, g.em.id % GUN_NAMES.length, this.fineSides), this.bronze, true, g)!, this.mesh(g.slide, car.wood, this.wood)!, this.mesh(g.slide, car.iron, this.iron, true, g)!, this.mesh(g.quoin!, quoinHandle(), this.wood)!];
+      g.fine = [this.mesh(g.pitch, fineBarrel(spec, chain, g.em.id % GUN_NAMES.length, this.fineSides), this.bronze, true, g)!, this.mesh(g.slide, car.wood, this.wood)!, this.mesh(g.slide, car.iron, this.iron, true, g)!];
     }
     for (const o of g.plain) o.visible = !yours;
     for (const o of g.fine ?? []) o.visible = yours;

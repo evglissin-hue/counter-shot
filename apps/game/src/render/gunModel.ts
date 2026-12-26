@@ -270,8 +270,9 @@ export class Profile {
   /** A rounded ring of half width w and height h on a surface of radius r, a dark groove cut at each side of it. */
   ring(z: number, r: number, w: number, h: number): this {
     this.at(r * 0.985, z - w * 1.25, 0.5);
-    for (let k = 0; k <= 6; k++) {
-      const a = (Math.PI * k) / 6;
+    const n = w < 0.0125 ? 4 : 6;
+    for (let k = 0; k <= n; k++) {
+      const a = (Math.PI * k) / n;
       this.at(r + h * Math.sin(a), z - w * Math.cos(a), 0.72 + 0.62 * Math.sin(a));
     }
     return this.at(r * 0.985, z + w * 1.25, 0.5);
