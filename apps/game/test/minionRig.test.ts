@@ -154,6 +154,38 @@ test("their keep comes down: whoever stands about throws up his arms", () => {
   assert.ok(up > 1.6, `his hand goes up to ${up.toFixed(2)} m`);
 });
 
+test("a jump in a replay finds men ducking and cheering just as they were, whoever's men they are", () => {
+  for (const people of [[null, null], ["graniteborn", "ashwright"]] as const) {
+    const frame = (rig: Rig, k: number) => {
+      rig.begin(k);
+      rig.take(1, 0, 0, 0, 0, 0, 1, 1, 600, 0);
+      rig.take(2, 4, 0, 0, 0.3, 0, 0, 1, 600, 0);
+      rig.end();
+      rig.sweep();
+    };
+    const a = new Rig(), b = new Rig(), A = new Keep(), B = new Keep();
+    a.people = b.people = people;
+    for (let k = 0; k < 90; k++) {
+      frame(a, k);
+      if (k === 50) a.cheerAt[1] = a.time;
+      if (k === 66) a.burst(5, 0, 5);
+      a.animate(1 / 60, flat, 0, 2, -5, 0.577, A);
+    }
+    // What a keyframe holds of them (minions.ts), put back into a world that knows nothing of them.
+    const at = a.time, ducks = a.ducking(), cheers = [...a.cheerAt] as [number, number];
+    assert.equal(ducks.size, 1);
+    b.time = at;
+    b.recall(ducks, cheers);
+    for (let k = 90; k < 130; k++) {
+      for (const [rig, sink] of [[a, A], [b, B]] as const) {
+        frame(rig, k);
+        rig.animate(1 / 60, flat, 0, 2, -5, 0.577, sink);
+      }
+      for (const id of [1, 2]) assert.ok(A.seen.get(id)!.every((v, i) => Math.abs(v - B.seen.get(id)![i]) < 1e-5), `man ${id} at tick ${k}`);
+    }
+  }
+});
+
 test("every action and unit poses without NaN, kit where it belongs, blends and a sweep", () => {
   const rig = new Rig();
   const sink = new Keep();
