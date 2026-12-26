@@ -139,7 +139,7 @@ export class Ink {
         const cut: N = select(
           paged,
           select(u.margin.x.greaterThan(0.001), clearOf(uv.x, u.margin.x, 0.2), smoothstep(-0.03, 0.05, uv.x.add(stain.mul(0.1))))
-            .mul(select(u.margin.y.greaterThan(0.001), clearOf(float(1).sub(uv.y), u.margin.y, 0.14), float(1)))
+            .mul(select(u.margin.y.greaterThan(0.001), clearOf(float(1).sub(uv.y), u.margin.y, 0.11), float(1)))
             .mul(smoothstep(-0.035, 0.075, rim.add(stain.mul(0.16)))),
           float(1),
         ).toVar();
