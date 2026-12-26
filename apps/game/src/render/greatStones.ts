@@ -289,7 +289,7 @@ export function log(style: StylePreset, noise: THREE.Texture): THREE.MeshStandar
   const n: N = varying(n0, "vLogN"), q: N = varying(iQ, "vLogQ"), run: N = varying(vec4(more.x, b.y, L, R.x.add(R.y).div(2)), "vLogR"), axis: N = varying(lay(vec3(0, 1, 0)), "vLogA");
   const gap: N = varying(attribute("iOpen", "vec4"), "vLogO"), spot: N = varying(lay(b), "vLogP");
   // (An end that butts on the next log is in the dark: only one that sticks out, or was torn off, shows its cut.)
-  const shows: N = step(0.001, abs(past)).max(step(127.5, iWear.x)).max(pointed);
+  const shows: N = max(max(step(0.001, abs(past)), step(127.5, iWear.x)), pointed);
   const cut: N = varying(vec4(b.x, b.z, abs(normalGeometry.y).mul(shows.mul(0.3).add(0.7)), (attribute("iHome", "vec4") as N).z.add(lay(b).y)), "vLogE"), base: N = varying(iCol, "vLogC"), wear: N = varying(iWear, "vLogW");
 
   // --- bark and wood -------------------------------------------------------------------------
