@@ -166,6 +166,13 @@ export const GIANT_HURT = {
   least: 2500,
   /** A blow like this on a leg and it gives: he goes down on that knee. */
   buckle: 12000,
+  /**
+   * Men with pikes at a foot he stands on: what each of them chips off that leg in a tick (N s, into its cracks), from how near its
+   * middle (m), and after how much of it the leg gives as from a blow. Four at each foot: some twelve seconds.
+   */
+  hack: 9,
+  pikes: 2.1,
+  wears: 26000,
   /** Ticks a struck leg has no strength at all, and how long he stays on his knee before he gets up again, limping. */
   numb: 24,
   kneel: 9 * 60,
@@ -278,4 +285,18 @@ export const GIANT_THROW = {
   /** How hard his shoulder drives the arm in a throw, and the most it can (as GIANT_HANDS). */
   stiff: 140,
   strength: 7.0e5,
+} as const;
+
+/** What he does about men at his feet when he stands: by turns he stamps on one of them and bends down to sweep them away. */
+export const GIANT_TEMPER = {
+  /** So many of them, so near (m), are enough; and how long he bears it between two blows (ticks). */
+  men: 2,
+  near: 4,
+  bears: 130,
+  /** How far aside he puts his foot to tread on one (m). */
+  aside: 0.8,
+  /** Ticks for the sweep of an arm: back, and round before him; how high over the ground the hand goes (m). */
+  back: 34,
+  round: 40,
+  low: 1,
 } as const;

@@ -17,7 +17,7 @@
 // Deterministic: Rapier's own arithmetic, and + - * / with core's sine and
 // square root. What the engine reports is used in the engine's own order.
 
-import { GIANT_CRASH, GIANT_GAIT, GIANT_HANDS, GIANT_HURT, GIANT_JOINTS, GIANT_PARTS, GIANT_POISE, GIANT_SWEEP, GIANT_THROW, Joints, Limb } from "@keepfall/content";
+import { GIANT_CRASH, GIANT_GAIT, GIANT_HANDS, GIANT_HURT, GIANT_JOINTS, GIANT_PARTS, GIANT_POISE, GIANT_SWEEP, GIANT_TEMPER, GIANT_THROW, Joints, Limb } from "@keepfall/content";
 import { DPI, dcos, dsin, dsqrt } from "@keepfall/core";
 import type { CastleSim, Rapier } from "./castleSim";
 import { Cause, MinionState, type Minions } from "./minions";
@@ -167,8 +167,8 @@ interface Hold { x: number; y: number; z: number; yaw: number; up: V }
 /** A foot set down (or a knee): on what, how long ago, how it touched and how it comes to lie. */
 interface Planted { on: Body | null; part: number; t: number; p: V; q: Q; p1: V; q1: Q }
 
-/** What a hand is about: nothing; at a wall reaching for a piece, lifting it out, swinging it away; with a boulder bending for it, heaving it up, holding it, winding up and throwing, swinging on. */
-const enum Busy { Free = 0, Reach = 1, Lift = 2, Swing = 3, Stoop = 4, Heave = 5, Hold = 6, Wind = 7, Follow = 8 }
+/** What a hand is about: nothing; at a wall reaching for a piece, lifting it out, swinging it away; with a boulder bending for it, heaving it up, holding it, winding up and throwing, swinging on; or sweeping men away. */
+const enum Busy { Free = 0, Reach = 1, Lift = 2, Swing = 3, Stoop = 4, Heave = 5, Hold = 6, Wind = 7, Follow = 8, Sweep = 9 }
 interface Hand {
   at: Busy;
   t: number;
@@ -269,6 +269,14 @@ export class Giant {
   knee: -1 | 0 | 1 = -1;
   private lost = 0;
   private rest = 0;
+  /** How much men have hacked at each leg since it last gave (N s). */
+  readonly worn: number[] = [0, 0];
+  /** How many of the other side are at his feet, where the nearest is, how long he bears it yet, and what he did last. */
+  private foes = 0;
+  private foe = vec(0, 0, 0);
+  private temper = 0;
+  private stamped = false;
+  private stamps = false;
   /** For the page and the tests: every blow since the last look, as [part, N s, x, y, z], and every piece of masonry he has knocked loose by himself. */
   readonly blows: number[] = [];
   broke = 0;
@@ -708,8 +716,8 @@ export class Giant {
       return;
     }
     if (this.mode === GiantMode.Kneel && this.since > GIANT_HURT.kneel && this.planted[this.stance]) this.rise();
-    const low = this.work(), down = this.lob();
-    this.stoop(low < down ? low : down);
+    const low = this.work(), down = this.lob(), rage = this.strikeOut(c);
+    this.stoop(low < down && low < rage ? low : down < rage ? down : rage);
     this.balance(c, cv);
   }
 
@@ -784,7 +792,12 @@ export class Giant {
         share[sw] = 1 - k;
       }
       if (this.phase < 0.9) {
-        const u = add(S, add(mul(ff, clamp(pl.f, -A.reach * 0.7, A.reach)), mul(ll, -sg * clamp(pl.l, -A.cross, A.wide))));
+        let u = add(S, add(mul(ff, clamp(pl.f, -A.reach * 0.7, A.reach)), mul(ll, -sg * clamp(pl.l, -A.cross, A.wide))));
+        if (this.stamps && this.foes) {
+          // On one of them, if he is not too far from where the foot must go.
+          const e = flat(sub(this.foe, u)), d = len(e);
+          u = mad(u, e, (d < GIANT_TEMPER.aside ? d : GIANT_TEMPER.aside) / (d + 1e-9));
+        }
         this.look(u.x, u.z, nf);
       }
       this.phase += (this.rate * DT) / A.step;
@@ -1013,7 +1026,7 @@ export class Giant {
    * make, with what arm and stone weigh borne besides, and his chest bears the opposite of it.)
    */
   private arm(i: number, to: V) {
-    const chest = this.q[Limb.Chest], S = this.shoulder(i), d = sub(to, S), D = clamp(len(d), 0.9, UPPER + FORE - 0.03), u = unit(d), hands = this.hands[i], swings = hands.at >= Busy.Wind;
+    const chest = this.q[Limb.Chest], S = this.shoulder(i), d = sub(to, S), D = clamp(len(d), 0.9, UPPER + FORE - 0.03), u = unit(d), hands = this.hands[i], swings = hands.at === Busy.Wind || hands.at === Busy.Follow;
     // (In a throw the arm goes straight round over the shoulder: the elbow then only out.)
     const out = turned(chest, swings ? vec(i ? -1 : 1, -0.2, 0) : vec(i ? -0.8 : 0.8, -0.6, -0.35)), b = unit(mad(out, u, -dot(out, u)));
     const ca = clamp((UPPER * UPPER + D * D - FORE * FORE) / (2 * UPPER * D), -1, 1), t = add(mul(u, ca), mul(b, dsqrt(1 - ca * ca))), X = unit(cross(u, b)), Y = mul(t, -1), upper = fromAxes(X, Y, cross(X, Y));
@@ -1266,7 +1279,7 @@ export class Giant {
     this.thrown = null;
     if (this.flown > 0) this.flown--;
     let twist = 0, lean = 0, low = 9;
-    if (h && h.at >= Busy.Stoop && (b || h.at === Busy.Follow)) {
+    if (h && h.at >= Busy.Stoop && h.at < Busy.Sweep && (b || h.at === Busy.Follow)) {
       h.t++;
       const f = front(this.heading), l = mul(left(f), i ? -1 : 1), sh = this.shoulder(i), hand = this.p[i ? Limb.HandR : Limb.HandL], g = i ? -1 : 1;
       const put = (out: number, up: number, on: number) => add(sh, add(mul(l, out), add(mul(f, on), vec(0, up, 0))));
@@ -1316,6 +1329,57 @@ export class Giant {
     }
     this.twist += clamp(twist - this.twist, -0.09, 0.09);
     this.lean += clamp(lean - this.lean, -0.05, 0.05);
+    return low;
+  }
+
+  // ---- Men at his feet ----
+
+  /** Pikes at a leg he stands on: so many men, for a tick. It wears like stone under blows, without a push; and gives. */
+  hacked(leg: 0 | 1, men: number) {
+    const H = GIANT_HURT, part = SHINS[leg], J = men * H.hack;
+    if (this.mode >= GiantMode.Dead || !this.whole[part]) return;
+    this.cracks[part] += J;
+    this.worn[leg] += J;
+    if (this.cracks[part] > HOLDS[part]) {
+      this.breakOff(HANGS[part]);
+      this.die();
+    } else if (this.worn[leg] > H.wears) {
+      this.worn[leg] = 0;
+      this.pull(leg);
+      this.buckle(leg);
+    }
+  }
+
+  /** They are at his feet and he only stands there: by turns he treads on the nearest, and sweeps an arm round before him. How low he bends for that (9: not at all). */
+  private strikeOut(c: V): number {
+    const M = GIANT_TEMPER, f = front(this.heading), free = this.hands[0].at === Busy.Free && this.hands[1].at === Busy.Free;
+    if (this.temper > 0) this.temper--;
+    if (!this.walking) this.stamps = false;
+    if (this.mode === GiantMode.Up && this.foes >= M.men && !this.temper && !this.walking && !this.job && free) {
+      const aside = dot(sub(this.foe, c), left(f)), i = aside > 0 ? 0 : 1;
+      this.temper = M.bears;
+      this.stamped = !this.stamped;
+      if (this.stamped || !this.whole[i ? Limb.HandR : Limb.HandL]) {
+        // (The foot on that side goes up.)
+        this.step(i ? 0 : 1, null, GIANT_GAIT.both * 0.6);
+        this.stamps = true;
+      } else {
+        const h = this.hands[i];
+        h.at = Busy.Sweep;
+        h.t = 0;
+        h.from = { ...this.p[i ? Limb.HandR : Limb.HandL] };
+      }
+    }
+    let low = 9;
+    for (const i of [0, 1]) {
+      const h = this.hands[i];
+      if (h.at !== Busy.Sweep) continue;
+      h.t++;
+      const l = mul(left(f), i ? -1 : 1), sh = this.shoulder(i), at = (out: number, on: number) => add(vec(sh.x, this.base + M.low, sh.z), add(mul(l, out), mul(f, on))), k = smooth(h.t / M.back), s = smooth((h.t - M.back) / M.round);
+      h.to = s <= 0 ? mix(h.from, at(1.9, -0.9), k) : mix(mix(at(1.9, -0.9), at(1.6, 2.6), s), mix(at(1.6, 2.6), at(-2, 1.5), s), s);
+      low = this.base + M.low + 0.4;
+      if (h.t >= M.back + M.round) this.letGo(i);
+    }
     return low;
   }
 
@@ -1659,10 +1723,12 @@ export class Giant {
 
   /**
    * Men too near him, after the step: what moves of him sweeps them off their feet, and what comes down on them treads on them. He
-   * does not so much as notice. Which men he got.
+   * does not so much as notice. Those of the other side who are still on their feet hack at his (`team`: his own side; -1: nobody
+   * does). Which men he got.
    */
-  sweep(men: Minions, tick: number): number[] {
-    const S = GIANT_SWEEP, got: number[] = [], c = this.middle, reach = this.mode === GiantMode.Dead ? S.far : S.near;
+  sweep(men: Minions, tick: number, team = -1): number[] {
+    const S = GIANT_SWEEP, got: number[] = [], c = this.middle, reach = this.mode === GiantMode.Dead ? S.far : S.near, at = [0, 0];
+    let foes = 0, nearest: number = GIANT_TEMPER.near;
     if (this.mode === GiantMode.Still) return got;
     for (const m of men.list) {
       if (m.state !== MinionState.Upright || (m.x - c.x) * (m.x - c.x) + (m.z - c.z) * (m.z - c.z) > reach * reach) continue;
@@ -1680,13 +1746,27 @@ export class Giant {
         by = i;
         most = fast;
       }
-      if (by < 0) continue;
+      if (by < 0) {
+        if (team < 0 || m.team === team || this.mode === GiantMode.Dead) continue;
+        // One of the other side, on his feet: he hacks at the nearer foot, if it stands on the ground in his reach.
+        const away = [0, 1].map((k) => { const F = this.bodies[this.knee === k ? SHINS[k] : FEET[k]].translation(); return dsqrt((F.x - m.x) * (F.x - m.x) + (F.z - m.z) * (F.z - m.z)); }), leg = away[0] < away[1] ? 0 : 1;
+        if (away[leg] < GIANT_HURT.pikes && this.grip[leg] > 0) at[leg]++;
+        if (away[leg] < GIANT_TEMPER.near) foes++;
+        if (away[leg] < nearest) {
+          nearest = away[leg];
+          this.foe = vec(m.x, y0, m.z);
+        }
+        continue;
+      }
       const v = this.bodies[by].linvel(), p = this.bodies[by].translation(), trodden = v.y < -S.speed && p.y > y0;
       men.knock({ minion: m.id, vx: v.x * S.share, vy: trodden ? v.y : v.y * S.share + S.lift, vz: v.z * S.share, px: p.x, py: p.y, pz: p.z, extra: 0.6, cause: Cause.Masonry, wound: trodden ? { by: "burst", near: S.crush } : undefined }, tick);
       // (And over what lies under his feet afterwards.)
       for (const b of m.parts) this.passes(b.collider(0));
       got.push(m.id);
     }
+    this.foes = foes;
+    if (at[0]) this.hacked(0, at[0]);
+    if (at[1]) this.hacked(1, at[1]);
     return got;
   }
 
@@ -1695,7 +1775,7 @@ export class Giant {
   hashInto(out: number[]) {
     const yes = (b: boolean) => (b ? 1 : 0);
     out.push(this.mode, this.since, this.heading, this.stance, this.phase, this.rate, yes(this.walking), yes(this.there), this.steps, this.stride, this.veer, this.drive, this.care, this.base, this.lift, this.rough, this.fright, this.torn, this.mass, this.knee, this.lost, this.rest, this.bent, this.slim, this.pulled, this.broke);
-    out.push(...this.grip, ...this.numb, ...this.footYaw, ...this.hurt.map(yes), ...this.firm.map(yes), ...this.spent.map(yes), ...this.cracks);
+    out.push(...this.grip, ...this.numb, ...this.footYaw, ...this.hurt.map(yes), ...this.firm.map(yes), ...this.spent.map(yes), ...this.cracks, ...this.worn, this.foes, this.foe.x, this.foe.z, this.temper, yes(this.stamped), yes(this.stamps), this.twist, this.lean, this.flown, this.asked.x, this.asked.y, this.asked.z);
     for (const h of [this.from, this.to]) out.push(h.x, h.y, h.z, h.yaw, h.up.x, h.up.z);
     for (const s of this.planted) out.push(s ? s.t : -1);
     for (const h of this.hands) out.push(h.at, h.t, h.id, h.to.x, h.to.y, h.to.z);
