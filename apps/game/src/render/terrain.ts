@@ -545,8 +545,8 @@ export function makeTerrainMaterial({ style, noise, sky, wind }: TerrainCtx): TH
     {
       const mud = bladeEdge(mudA.mul(0.72).add(road.mul(0.42)).add(path.mul(0.3)).add(band.mul(0.5)), blade, 0.16);
       c.assign(mix(c, soil(color(G.mud)), mud.mul(0.85)));
-      // Puddles in the mud reflect the sky.
-      const puddle = smoothstep(0.6, 0.625, mid.g.mul(0.7).add(fine.r.mul(0.3)).sub(turf.earth.sub(0.5).mul(0.03))).mul(smoothstep(0.6, 0.85, mud));
+      // Puddles in the mud reflect the sky; on a slope none would stay.
+      const puddle = smoothstep(0.6, 0.625, mid.g.mul(0.7).add(fine.r.mul(0.3)).sub(turf.earth.sub(0.5).mul(0.03))).mul(smoothstep(0.6, 0.85, mud)).mul(float(1).sub(smoothstep(0.006, 0.02, steep)));
       const v: N = toEye.div(dist).negate();
       const open: N = sky.skyColor(normalize(vec3(v.x, abs(v.y), v.z)), false);
       // Muddy water: the sky in it is dulled.
