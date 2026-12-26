@@ -181,6 +181,8 @@ export interface SiegeRules {
   giants?: Array<{ at: number; team: 0 | 1; route: RouteName; on?: number }>;
   /** 5.4: which nation each castle is of (its companies, its prices, its giants). Left out: neither is of any. */
   nations?: [NationName, NationName];
+  /** 5.4: so many seconds before the guns of each castle are loaded for the first time. Left out: they stand loaded. */
+  late?: [number, number];
 }
 
 /** What the page shows of the castle's machinery in this siege: nothing appears before the siege that teaches it. */

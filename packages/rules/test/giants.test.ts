@@ -104,3 +104,25 @@ test("nobody rides a giant who is at work on a wall, or one who has fallen, or o
   assert.equal(m.siege!.status().done, 1);
   m.free();
 });
+
+test("The Knock is lost when one of them is through the wall; a brother waits before the gate while another has his hands in it", () => {
+  const n = (r: "centre" | "left") => giantWay(0, r).way.length;
+  const m = siege("knock", { giants: [{ at: 0, team: 0, route: "centre", on: n("centre") }, { at: 0, team: 0, route: "left", on: n("left") - 3 }] }), G = m.world.giants!;
+  for (let i = 0; i < 40 * 60 && !G.list[1]?.waits; i++) m.step();
+  const [a, b] = G.list;
+  assert.equal(a.phase, GiantPhase.Wall);
+  assert.ok(b.waits, "the second one stands and waits");
+  assert.equal(b.phase, GiantPhase.Way);
+  assert.equal(m.result, null);
+  // (Hours of masonry in a moment.)
+  a.phase = GiantPhase.Yard;
+  m.step();
+  assert.deepEqual({ winner: m.result?.winner, reason: m.result?.reason }, { winner: 0, reason: "goal" });
+});
+
+test("The Shoulder: the gunners opposite are late for work, and ours are not", () => {
+  const m = siege("boulder"), late = m.emplacements.findIndex((e) => e.id >= SLOTS_PER_CASTLE && !e.empty);
+  assert.ok(late > 0 && m.world.reload[late] === 28 * 60, `${m.world.reload[late]}`);
+  const n = siege("logs");
+  assert.ok(n.emplacements.every((e) => e.empty || n.world.reload[e.id] === 0));
+});

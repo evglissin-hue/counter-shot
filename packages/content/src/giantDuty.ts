@@ -24,9 +24,15 @@ export const GIANT_DUTY = {
   inside: 12.5,
   /** Men of the other side this near him take to their heels or turn on him (m). */
   near: 9,
-  /** Where in the enemy's yard he stands to throw stones at the keep: this far aside of its middle, and so far from the castle's. */
-  keepAt: 2.6,
-  yard: 8.8,
+  /**
+   * Where in the enemy's yard he stands to throw stones at the keep: so far aside of its middle, and so far from the castle's.
+   * On the middle line his arms have the most room (a building either side, the wall behind him) and what falls off the keep
+   * comes down at his feet: from there the keep falls before he does in half the trials, from anywhere else hardly ever.
+   */
+  keepAt: 0,
+  yard: 9,
+  /** So long he tries to get there from the hole (ticks); then he throws from where he has got to. */
+  patience: 18 * 60,
   /** What he throws at there, one after the other and round again: how far aside of the middle of the keep's front, and how high (m); and how fast a stone goes on (m/s). */
   marks: [[-2.4, 5.2], [2.4, 5.2], [0, 4.6], [-3.8, 5.6], [3.8, 5.6], [0, 6]],
   pelts: 21,
@@ -56,26 +62,27 @@ export function giantWay(castle: 0 | 1, route: RouteName): GiantWay {
   const s = castle === 1 ? 1 : -1, put = (a: number, u: number) => ({ x: s * a, z: s * u + MID_Z });
   const bridge = BRIDGES.find((b) => b.name === route)!;
   const side = route === "left" ? 1 : route === "right" ? -1 : -s;
-  // Along the road at u (forward), in the world.
-  const on = (u: number) => ({ x: routeAt(route, s * u)[0], z: s * u + MID_Z });
-  const x = bridge.x + side * (bridge.width / 2 + GIANT_DUTY.ford);
-  const way = [put(-27, -84), put(-27, -66), put(-21, -56)];
-  if (route === "centre") way.push(put(-9, -47), on(-38), on(-26));
+  // Along the road at u (forward), in the world. On the flanks he keeps to the grass on the inner side of it: the foot of a gun
+  // hill comes down to the other side, and a slope across his way has him over as often as not.
+  const beside = route === "centre" ? side : -side, x = bridge.x + beside * (bridge.width / 2 + GIANT_DUTY.ford);
+  const on = (u: number) => ({ x: route === "centre" ? routeAt(route, s * u)[0] : x, z: s * u + MID_Z });
+  // Well clear of his own front tower: a hand that brushes it can throw him.
+  const way = [put(-28, -84), put(-28, -66), put(-26, -55), put(-18, -47)];
+  if (route === "centre") way.push(put(-8, -43), on(-36), on(-26), on(-16));
   else {
     // The flank paths leave the road before the gate: the one on his own side at once, the other past the gate.
-    const own = x * s < 0;
-    if (own) way.push(put(-30, -46));
-    else way.push(put(0, -45), put(24, -43));
-    way.push(on(-34), on(-26));
+    if (x * s < 0) way.splice(2, 2, put(-30, -50));
+    else way.push(put(0, -43), put(24, -42));
+    way.push(on(-32), on(-24), on(-16));
   }
-  way.push(on(-16), { x, z: s * -8.5 + bridge.z }, { x, z: s * 8.5 + bridge.z }, on(16), on(26));
+  way.push({ x, z: s * -8.5 + bridge.z }, { x, z: s * 8.5 + bridge.z }, on(16), on(26));
   const wx = side * GIANT_DUTY.at, goal = castle === 1 ? 0 : -150, wz = goal + (castle === 1 ? -GIANT_DUTY.face : GIANT_DUTY.face);
   if (route === "centre") way.push(on(38));
-  else way.push(on(36), { x: side * 24, z: s * 45 + MID_Z });
+  else way.push(on(34), { x: side * 24, z: s * 45 + MID_Z });
   way.push({ x: wx + side * 1.5, z: s * 50 + MID_Z });
   const yaw = castle === 1 ? 0 : PI, inz = goal - s * GIANT_DUTY.inside, kx = side * GIANT_DUTY.keepAt;
   return {
-    from: { ...put(-27, -100), yaw },
+    from: { ...put(-28, -100), yaw },
     way,
     wall: { x: wx, z: wz, yaw },
     yard: [{ x: wx, z: inz }, { x: kx, z: goal - s * GIANT_DUTY.yard }],

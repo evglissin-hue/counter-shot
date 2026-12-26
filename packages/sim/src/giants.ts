@@ -14,7 +14,7 @@ import { dcos, dsin, dsqrt } from "@keepfall/core";
 import type { CastleSim, Rapier } from "./castleSim";
 import type { Thrown } from "./engines";
 import { EventKind } from "./frame";
-import { Giant, GiantMode, type Ground } from "./giant";
+import { Giant, GiantMode, yawTo, type Ground } from "./giant";
 import { MinionState, type Minions } from "./minions";
 
 /** What a Giant event tells (its second number, with the part struck times 32 where there is one). */
@@ -66,6 +66,10 @@ export interface Tall {
   fell: number;
   /** Stones he has thrown at the keep. */
   pelted: number;
+  /** He stands before the gate until his brother is through with the wall. */
+  waits: boolean;
+  /** For how long he has been on his way from the hole to his place in the yard (ticks). */
+  slow: number;
 }
 
 /** Whoever sits on a giant's shoulder (one to a side): which giant that is, or would be; is he up there; where he looks; the throw he has asked for; and for how many ticks yet the giant stands for him. */
@@ -146,7 +150,7 @@ export class Giants {
     const at = on > 0 ? road.way[on - 1] : road.from;
     const g = new Giant(this.R, this.castle.world, this.ground, at.x, at.z, road.from.yaw, this.castle, bit);
     g.walk(road.way.slice(on));
-    const t: Tall = { id: this.next++, team, g, road, phase: GiantPhase.Way, bit, steps: 0, mode: GiantMode.Up, halted: null, came: tick, fell: -1, pelted: 0 };
+    const t: Tall = { id: this.next++, team, g, road, phase: GiantPhase.Way, bit, steps: 0, mode: GiantMode.Up, halted: null, came: tick, fell: -1, pelted: 0, waits: false, slow: 0 };
     this.list.push(t);
     this.sent[team]++;
     this.emit(EventKind.Giant, t.id, GiantNews.Comes, at.x, at.z);
@@ -261,8 +265,20 @@ export class Giants {
     const g = t.g, R = t.road;
     if (g.mode !== GiantMode.Up) return;
     if (t.phase === GiantPhase.Way) {
+      const e = R.way[R.way.length - 1];
+      // One at a time: what a giant pulls out of a wall comes down on whoever is beside him. The next one stands before the gate until that is over.
+      if (g.ahead.length <= 2 && this.list.some((o) => o !== t && o.team === t.team && o.phase === GiantPhase.Wall && o.g.mode < GiantMode.Dead)) {
+        if (!t.waits) g.walk([{ x: t.id % 2 ? 5 : -5, z: e.z + (e.z - R.wall.z) }]);
+        t.waits = true;
+        return;
+      }
+      if (t.waits) {
+        t.waits = false;
+        g.walk([e]);
+        return;
+      }
       // Near the last of his points already: he goes on to the wall without a stop.
-      const e = R.way[R.way.length - 1], dx = e.x - g.middle.x, dz = e.z - g.middle.z;
+      const dx = e.x - g.middle.x, dz = e.z - g.middle.z;
       if (g.route.length || dx * dx + dz * dz > 16) return;
       g.breach(R.wall.x, R.wall.z, R.wall.yaw, R.yard);
       t.phase = GiantPhase.Wall;
@@ -270,10 +286,19 @@ export class Giants {
     } else if (t.phase === GiantPhase.Wall) {
       if (g.job) return;
       t.phase = GiantPhase.Yard;
+      if (this.list.some((o) => o !== t && o.team === t.team && (o.phase === GiantPhase.Yard || o.phase === GiantPhase.Keep) && o.g.mode < GiantMode.Dead)) {
+        // There is only room for one of them in the yard: the other throws from the hole he has made.
+        t.road = { ...R, yard: R.yard.slice(0, 1) };
+        g.walk(t.road.yard);
+      }
       this.emit(EventKind.Giant, t.id, GiantNews.Through, R.wall.x, R.wall.z);
     } else if (t.phase === GiantPhase.Yard) {
       const e = R.yard[R.yard.length - 1], dx = e.x - g.middle.x, dz = e.z - g.middle.z;
-      if (g.route.length || dx * dx + dz * dz > 4) return;
+      if (g.route.length || dx * dx + dz * dz > 4) {
+        // He cannot get over what lies in the hole: then he throws from where he stands.
+        if (++t.slow < GIANT_DUTY.patience) return;
+        g.walk([]);
+      }
       t.phase = GiantPhase.Keep;
       this.emit(EventKind.Giant, t.id, GiantNews.Keep, R.keep.x, R.keep.z);
     } else if (t.phase === GiantPhase.Keep) this.pelt(t);
@@ -283,13 +308,14 @@ export class Giants {
   private pelt(t: Tall) {
     const g = t.g, K = t.road.keep, D = GIANT_DUTY;
     if (g.engaged) return;
+    const [a, up] = D.marks[t.pelted % D.marks.length], y = this.ground.heightAt(K.x, K.z) + up, x = K.x + a, want = yawTo(K.x - g.middle.x, K.z - g.middle.z);
     if (!g.loaded) {
-      if (!g.load()) g.face(K.yaw);
+      if (!g.load()) g.face(want);
       return;
     }
-    const [a, up] = D.marks[t.pelted % D.marks.length], y = this.ground.heightAt(K.x, K.z) + up, x = K.x + a, from = g.leaves(), dx = x - from.x, dz = K.z - from.z, d = dsqrt(dx * dx + dz * dz), T = d / D.pelts;
+    const from = g.leaves(), dx = x - from.x, dz = K.z - from.z, d = dsqrt(dx * dx + dz * dz), T = d / D.pelts;
     if (g.hurl((dx / d) * D.pelts, (y - from.y) / T + 4.905 * T, (dz / d) * D.pelts)) t.pelted++;
-    else g.face(K.yaw);
+    else g.face(want);
   }
 
   /** A ball has met this collider in the step: true if it was a giant's (the ball goes on as he lets it). */
@@ -368,7 +394,7 @@ export class Giants {
     out.push(this.next, this.sent[0], this.sent[1], this.fallen[0], this.fallen[1], this.list.length);
     for (const s of this.seats) out.push(s.t ? s.t.id : -1, s.on ? 1 : 0, s.asked ? 1 : 0, s.asked?.yaw ?? 0, s.asked?.charge ?? 0, s.stands);
     for (const t of this.list) {
-      out.push(t.id, t.team, t.phase, t.bit, t.came, t.fell, t.halted ? t.halted.length : -1, t.pelted);
+      out.push(t.id, t.team, t.phase, t.bit, t.came, t.fell, t.halted ? t.halted.length : -1, t.pelted, t.waits ? 1 : 0, t.slow, t.road.yard.length);
       t.g.hashInto(out);
     }
   }

@@ -4050,6 +4050,14 @@ function trickText(t: number[]): string {
   return parts.length ? parts.join(", ") : "none";
 }
 
+/** A siege lost by its own order: what went wrong, by what was asked for. */
+const TOO_LATE: Partial<Record<MarchSiege["rules"]["goal"]["kind"], string>> = {
+  wagons: "Too many of them got home. What is still on the road would not be enough.",
+  hill: "The hill is theirs, and the gun with it.",
+  giants: "He is through the wall, and everybody else is coming in after him.",
+  towers: "They have brought down all of ours. There is nobody left who throws.",
+};
+
 /** How a match ended, in a few words and in a sentence. */
 function endLine(r: NonNullable<MatchInfo["result"]>): { short: string; long: string } {
   if (r.winner === -1) {
@@ -4063,7 +4071,7 @@ function endLine(r: NonNullable<MatchInfo["result"]>): { short: string; long: st
     return { short: won ? "The bell: your castle is the better one" : "The bell: theirs is the better castle", long: `The bell went at ${clockText(DUEL.seconds * 60)}: ${how}.` };
   }
   if (r.reason === "time") return won ? { short: "Time: you held out better", long: "Time was called at 25:00: your keep stood taller (or less battered) than theirs." } : { short: "Time: they held out better", long: "Time was called at 25:00: their keep stood taller (or less battered) than yours." };
-  if (r.reason === "goal") return { short: "The order is carried out", long: siege?.won ?? "The order is carried out." };
+  if (r.reason === "goal") return won ? { short: "The order is carried out", long: siege?.won ?? "The order is carried out." } : { short: "The order came to nothing", long: (siege && TOO_LATE[siege.rules.goal.kind]) ?? "There is no carrying out that order any more." };
   if (r.reason === "surrender") return won ? { short: "The enemy surrendered", long: mode === "online" ? `${friendName} surrendered.` : "The enemy surrendered." } : { short: "You surrendered", long: "You gave up the match." };
   if (r.reason === "storm") return won ? { short: "The enemy courtyard is yours", long: "Your men held the enemy courtyard." } : { short: "Your courtyard has fallen", long: "The enemy held your courtyard." };
   return won ? { short: "The enemy keep has fallen", long: "The enemy keep's banner is on the ground." } : { short: "Your keep has fallen", long: "Your keep's banner is on the ground." };

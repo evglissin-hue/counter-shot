@@ -226,6 +226,8 @@ export class Siege {
       case "giants":
         this.done = Math.min(g.count, w.giants?.fallen[0] ?? 0);
         won = this.done >= g.count;
+        // One of them is through the wall: after him comes everybody else.
+        spent = w.giants?.list.some((t) => t.team === 0 && t.phase >= GiantPhase.Yard && t.phase < GiantPhase.Dead) ?? false;
         break;
       case "hill": {
         const holder = w.hills?.status(1).holder ?? -1;

@@ -81,7 +81,7 @@ export const enum Team {
 }
 
 /** Bump whenever the same match inputs would play out differently because of the match rules (the sim has its own RULES_VERSION). */
-export const MATCH_RULES_VERSION = 18;
+export const MATCH_RULES_VERSION = 19;
 
 /** A shot from one of a team's emplacements. */
 export type FireInput = Extract<SandboxInput, { kind: "fire" }>;
@@ -425,8 +425,8 @@ export class Match {
     this.pay = pay ? new PayRoads(this.world, this.economy, !opts.siege, opts.powder !== false) : null;
     if (opts.gold === false) this.gold[0] = this.gold[1] = 0;
     this.nations = opts.nations ? [NATIONS[opts.nations[0]], NATIONS[opts.nations[1]]] : [null, null];
-    // 5.4: some of what a nation begins with takes its time: a great engine is put together where it stands.
-    for (const e of this.emplacements) if (!e.empty) this.world.reload[e.id] = this.nations[this.owner[e.id]]?.rigs[e.weapon] ?? 0;
+    // 5.4: some of what a nation begins with takes its time: a great engine is put together where it stands. And a siege may find a castle's gunners still at breakfast.
+    for (const e of this.emplacements) if (!e.empty) this.world.reload[e.id] = Math.max(this.nations[this.owner[e.id]]?.rigs[e.weapon] ?? 0, (opts.siege?.late?.[this.owner[e.id]] ?? 0) * 60);
     this.estate = new Estate(this.world, this.economy, this.emplacements, (emp) => this.owner[emp] ?? -1, this.nations);
     this.plan = opts.plan !== false;
     this.rotate = opts.rotate !== false;

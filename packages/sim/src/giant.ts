@@ -93,7 +93,7 @@ function dexp(x: number): number {
 }
 const wrap = (a: number): number => { while (a > DPI) a -= 2 * DPI; while (a < -DPI) a += 2 * DPI; return a; };
 /** The way a point lies, as a yaw (0 along +z). */
-function yawTo(dx: number, dz: number): number {
+export function yawTo(dx: number, dz: number): number {
   const d = dsqrt(dx * dx + dz * dz) + 1e-9, a = angleOf(dx / d) / 2;
   if (dz >= 0) return a;
   return dx >= 0 ? DPI - a : -DPI - a;
