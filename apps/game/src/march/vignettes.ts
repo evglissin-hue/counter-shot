@@ -332,14 +332,19 @@ const DAILY: Record<string, string> = { magazine: "powder", towers: "toll", guns
 
 const drawn = new Map<string, string>();
 
-/** The engraving of a siege, as an <svg>: coloured where it stands in something that is `won` (pages.css). */
-export function vignette(s: MarchSiege): string {
-  const id = SCENES[s.id] ? s.id : (DAILY[s.rules.goal.kind] ?? "toll");
+/** An engraving cut to order, as an <svg>: coloured where it stands in something that is `won` (pages.css). `id` is its name: it is cut once, and the same way each time. */
+export function cut(id: string, draw: (b: Burin) => void, air = AIR.gold): string {
   let body = drawn.get(id);
   if (body === undefined) {
     const b = new Burin(id.length * 977 + id.charCodeAt(0) * 31 + id.charCodeAt(1));
-    SCENES[id](b);
+    draw(b);
     drawn.set(id, (body = b.done()));
   }
-  return `<svg class="vig" viewBox="0 0 ${PLATE_W} ${PLATE_H}" aria-hidden="true" style="--air:${AIR[s.mood] ?? AIR.gold}">${body}</svg>`;
+  return `<svg class="vig" viewBox="0 0 ${PLATE_W} ${PLATE_H}" aria-hidden="true" style="--air:${air}">${body}</svg>`;
+}
+
+/** The engraving of a siege. */
+export function vignette(s: MarchSiege): string {
+  const id = SCENES[s.id] ? s.id : (DAILY[s.rules.goal.kind] ?? "toll");
+  return cut(id, SCENES[id], AIR[s.mood]);
 }
