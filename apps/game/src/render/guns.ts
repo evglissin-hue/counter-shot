@@ -16,7 +16,7 @@ import { WEAPONS, isEngine, stoneBounds } from "@keepfall/content";
 import { Breeching, barrelGeos, batteryGeos, carriageGeos, cyl, glowGeometry, glowMaterial, kegGeometry, merge, mortarBedGeos, platformGeos, propsFor, quoinGeo, towerDeck, yokeGeos, type BarrelSpec } from "./gunModel";
 import { GUN_NAMES } from "./castSheet";
 import { fineBarrel, fineCarriage, fineSwivel } from "./gunFine";
-import { bronzeMaterial, ironMaterial, kegMaterial, ropeMaterial, woodMaterial, type GunLook } from "./gunMaterials";
+import { bronzeMaterial, ironMaterial, ropeMaterial, woodMaterial, type GunLook } from "./gunMaterials";
 import type { Sky } from "./sky";
 import { markInstances, sharedCapacity } from "./instancing";
 import { CARRIAGE_DROP, crewSizeFor } from "./crewLogic";
@@ -163,7 +163,6 @@ export class Guns {
   private guns: Gun[] = [];
   private wood: THREE.MeshStandardNodeMaterial;
   private rope: THREE.MeshStandardNodeMaterial;
-  private kegMat: THREE.MeshStandardNodeMaterial;
   private glowMat: THREE.MeshBasicNodeMaterial;
   /**
    * One iron and one bronze for every gun (a material per gun compiled its own
@@ -183,7 +182,6 @@ export class Guns {
     this.root.name = "guns";
     this.wood = woodMaterial(noise);
     this.rope = ropeMaterial(noise);
-    this.kegMat = kegMaterial();
     this.glowMat = glowMaterial();
     this.iron = ironMaterial(noise, sky);
     this.bronze = bronzeMaterial(noise, sky);
@@ -254,7 +252,7 @@ export class Guns {
       this.root.add(root);
     }
     const n = Math.max(1, this.guns.length);
-    this.kegMesh = new THREE.InstancedMesh(kegGeometry(), this.kegMat, n * BOX_KEGS);
+    this.kegMesh = new THREE.InstancedMesh(kegGeometry(), this.wood, n * BOX_KEGS);
     this.kegMesh.name = "gun-kegs";
     this.kegMesh.frustumCulled = false;
     // Thumb-high kegs packed in a box: their shadows would never be seen.
@@ -798,7 +796,7 @@ export class Guns {
       im?.geometry.dispose();
       im?.dispose();
     }
-    for (const m of [this.wood, this.rope, this.kegMat, this.glowMat, this.iron, this.bronze]) m.dispose();
+    for (const m of [this.wood, this.rope, this.glowMat, this.iron, this.bronze]) m.dispose();
   }
 }
 

@@ -214,14 +214,3 @@ export function ropeMaterial(noise: THREE.Texture): THREE.MeshStandardNodeMateri
   applyCloudShadow(m, { snow: false, fire: 0.1 });
   return m;
 }
-
-/** The kegs' staves and hoops (the vertex colour darkens the hoops). */
-export function kegMaterial(): THREE.MeshStandardNodeMaterial {
-  const m = new THREE.MeshStandardNodeMaterial();
-  m.name = "gun-keg";
-  m.colorNode = color(0x4d3b27).mul(vc().rgb);
-  m.roughness = 0.85;
-  m.metalness = 0;
-  applyCloudShadow(m, { snow: false, fire: 0.1 });
-  return m;
-}

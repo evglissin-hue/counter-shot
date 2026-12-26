@@ -939,6 +939,7 @@ export function kegGeometry(): Geo {
     pts.map(([r, y]) => new THREE.Vector2(Math.max(1e-4, r), y)),
     10,
   );
+  grainRound(g, 0.36, 0.1, 0.3);
   const n = g.attributes.position.count;
   const a = new Float32Array(n * 3);
   for (let i = 0; i < n; i++) a.set(cols[i % pts.length], i * 3);
