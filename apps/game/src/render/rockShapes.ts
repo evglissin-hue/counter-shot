@@ -27,7 +27,7 @@ const norm = (a: V3): V3 => {
   return [a[0] / l, a[1] / l, a[2] / l];
 };
 
-interface Plane {
+export interface Plane {
   n: V3;
   d: number;
 }
@@ -83,6 +83,46 @@ export function rockShape(spec: RockSpec): RockShape {
     const n = norm([Math.cos(a) * r + (rng.next() - 0.5) * 0.55, y + (rng.next() - 0.5) * 0.4, Math.sin(a) * r + (rng.next() - 0.5) * 0.55]);
     planes.push({ n, d: 0.72 + rng.next() * 0.26 });
   }
+  const s = wornSolid(planes, spec.wear);
+  const ty = spec.tall ?? 0.8, tz = spec.deep ?? 0.86;
+  for (let i = 0; i < s.pos.length; i += 3) {
+    s.pos[i + 1] *= ty;
+    s.pos[i + 2] *= tz;
+    const n = norm([s.nor[i], s.nor[i + 1] / ty, s.nor[i + 2] / tz]);
+    s.nor[i] = n[0];
+    s.nor[i + 1] = n[1];
+    s.nor[i + 2] = n[2];
+  }
+  return s;
+}
+
+/**
+ * A stone of about this size (half extents), roughed out by so many cuts: between a ball (`square` 0) and a block (1), no two
+ * cuts quite as deep. Its middle is at 0.
+ */
+export function fittedStone(seed: number, hx: number, hy: number, hz: number, cuts: number, wear: number, square = 0.5): RockShape {
+  const rng = new Rng(seed), planes: Plane[] = [];
+  const reach = (n: V3) => {
+    const a = Math.abs(n[0]) * hx, b = Math.abs(n[1]) * hy, c = Math.abs(n[2]) * hz;
+    return (a + b + c) * square * 0.86 + Math.hypot(a, b, c) * (1 - square * 0.86);
+  };
+  // The six sides first, each a little askew, then cuts over the rest of it.
+  for (const n of [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]] as V3[]) {
+    const m = norm([n[0] + (rng.next() - 0.5) * 0.2, n[1] + (rng.next() - 0.5) * 0.2, n[2] + (rng.next() - 0.5) * 0.2]);
+    planes.push({ n: m, d: reach(m) * (0.95 + rng.next() * 0.07) });
+  }
+  const turn = rng.next() * 6.28;
+  for (let i = 0; i < cuts; i++) {
+    const y = 1 - ((i + 0.5) / cuts) * 2, r = Math.sqrt(Math.max(0, 1 - y * y)), a = turn + i * 2.399963;
+    const n = norm([Math.cos(a) * r + (rng.next() - 0.5) * 0.4, y + (rng.next() - 0.5) * 0.35, Math.sin(a) * r + (rng.next() - 0.5) * 0.4]);
+    planes.push({ n, d: reach(n) * (0.86 + rng.next() * 0.12) });
+  }
+  return wornSolid(planes, wear);
+}
+
+/** The solid inside these planes, its edges and corners worn. */
+export function wornSolid(planes: Plane[], wear: number): RockShape {
+  const spec = { wear };
   const faces = solidFaces(planes);
   const s: RockShape = { pos: [], nor: [], idx: [] };
   const key = (p: V3) => `${Math.round(p[0] * 2000)},${Math.round(p[1] * 2000)},${Math.round(p[2] * 2000)}`;
@@ -135,15 +175,6 @@ export function rockShape(spec: RockSpec): RockShape {
       })
       .sort((a, b) => a.a - b.a);
     for (let k = 1; k < order.length - 1; k++) tri(order[0].i, order[k].i, order[k + 1].i, out);
-  }
-  const ty = spec.tall ?? 0.8, tz = spec.deep ?? 0.86;
-  for (let i = 0; i < s.pos.length; i += 3) {
-    s.pos[i + 1] *= ty;
-    s.pos[i + 2] *= tz;
-    const n = norm([s.nor[i], s.nor[i + 1] / ty, s.nor[i + 2] / tz]);
-    s.nor[i] = n[0];
-    s.nor[i + 1] = n[1];
-    s.nor[i + 2] = n[2];
   }
   return s;
 }
