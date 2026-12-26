@@ -8,7 +8,7 @@ import { PROJECTILE_STRIDE, ProjectileKind } from "@keepfall/sim";
 import { GroundMarksData, MARK_STRIDE, SCORCH, TRODDEN } from "../src/render/groundMarksLogic";
 import { CELL_H, CELL_W, STROKES, STROKE_H, STROKE_W, strokeSheet } from "../src/render/strokeSheet";
 import { FALLS, Touches, type Touch } from "../src/render/touches";
-import { VOICES, blowSize, struckPiece } from "../src/render/voices";
+import { VOICES, bigness, blowSize, struckPiece } from "../src/render/voices";
 
 test("every stroke stands inside its cell, and is there", () => {
   const s = strokeSheet();
@@ -45,6 +45,8 @@ test("each material has a voice of its own, and every piece of a castle one of t
   // A pellet is a fleck beside a round shot, and nothing is larger than a full blow.
   assert.ok(blowSize(0.15) < blowSize(1) * 0.35 && blowSize(5) === blowSize(1) && blowSize(-1) === blowSize(0));
   for (let s = 0; s < 1; s += 0.05) assert.ok(blowSize(s + 0.05) >= blowSize(s));
+  // A pellet's is told small already; the trebuchet's stone (0.56 m) shows for what it weighs.
+  assert.ok(bigness(0.05) === 1 && Math.abs(bigness(0.22) - 1) < 1e-9 && bigness(0.56) > 1.5 && bigness(0.56) < 1.8);
 });
 
 const shot = (list: Array<[number, number, number, number, number, number, number]>) => {

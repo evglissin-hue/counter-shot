@@ -43,6 +43,8 @@ export interface Hit {
   face: THREE.Vector3;
   /** The castle's own tint of its stone. */
   tint?: THREE.Color;
+  /** How much bigger than a round shot's the whole of it is (an engine's great stone: 1.6). */
+  big?: number;
 }
 
 const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _d = new THREE.Vector3(), _v = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), WATER = new THREE.Color(0xc4d2d4), SMOKE = new THREE.Color(0xc8c4ba), _c = new THREE.Color(), _t = new THREE.Color();
@@ -111,30 +113,30 @@ export class Blows {
 
   /** Something struck something: a ball a wall, a ball the turf, a stone the ground. */
   strike(now: number, h: Hit, chance: number) {
-    const v = VOICES[h.of], T = this.t, s = blowSize(h.strength), dice = new Dice(chance), { x, y, z } = h;
+    const v = VOICES[h.of], T = this.t, s = blowSize(h.strength), k = h.big ?? 1, dice = new Dice(chance), { x, y, z } = h;
     // It sprays back out of the face, leaning a little to the side the shot came to it from.
     const axis = _v.copy(h.face).multiplyScalar(1.25).addScaledVector(h.way, -0.45);
     if (h.of === "earth") axis.set(-h.way.x * 0.1, 1, -h.way.z * 0.1).addScaledVector(h.way, 0.38);
     const ax = axis.normalize().clone();
     const g = T.ground(x, z), px = x + h.face.x * 0.12, py = y + h.face.y * 0.12, pz = z + h.face.z * 0.12;
     // (Turf gives no more than a fleck of light.)
-    T.blink.spawn(now, px, py, pz, (s < 0.4 ? s * 0.8 : 0.4 + 0.52 * s) * (h.of === "earth" ? 0.6 : 1), _c.setHex(v.star), 0, dice.next());
+    T.blink.spawn(now, px, py, pz, (s < 0.4 ? s * 0.8 : 0.4 + 0.52 * s) * (h.of === "earth" ? 0.6 : 1) * k, _c.setHex(v.star), 0, dice.next());
     _t.setHex(v.dust);
     if (h.tint) _t.multiply(h.tint);
-    T.bursts.puff.spawn(now, px, py, pz, (0.25 + 1.05 * s) * v.puff, ax.x * 0.9, ax.y * 0.9, ax.z * 0.9, _t);
+    T.bursts.puff.spawn(now, px, py, pz, (0.25 + 1.05 * s) * v.puff * k, ax.x * 0.9, ax.y * 0.9, ax.z * 0.9, _t);
     _t.setHex(v.stroke);
     if (h.tint) _t.multiply(h.tint);
     const stroke = { kind: v.as, drag: 9 - 1.5 * s, fall: v.fall, foot: 0.3, colour: _t, wind: 0.2, floor: g - 0.05 };
-    this.fan(now, dice, px, py, pz, ax, Math.max(2, Math.round(v.strokes * (0.25 + 0.75 * s))), h.of === "earth" ? 0.1 : 0.3, h.of === "earth" ? 0.62 : 0.95, stroke, v.reach * (0.2 + 0.9 * s), (0.35 + 1.35 * s) * (v.as === "jet" ? 1 : 0.8), v.as === "jet" ? 0.5 + 0.75 * s : 0.4 + 0.45 * s);
-    this.bits(now, dice, v, px, py, pz, ax, Math.round(v.many * (s < 0.4 ? s * 0.35 : s)), 4 + 8.5 * s, 0.55 + 0.5 * s, 0.85, h.tint);
+    this.fan(now, dice, px, py, pz, ax, Math.max(2, Math.round(v.strokes * (0.25 + 0.75 * s))), h.of === "earth" ? 0.1 : 0.3, h.of === "earth" ? 0.62 : 0.95, stroke, v.reach * (0.2 + 0.9 * s) * k, (0.35 + 1.35 * s) * (v.as === "jet" ? 1 : 0.8) * k, v.as === "jet" ? 0.5 + 0.75 * s : 0.4 + 0.45 * s);
+    this.bits(now, dice, v, px, py, pz, ax, Math.round(v.many * (s < 0.4 ? s * 0.35 : s) * k), 4 + 8.5 * s, (0.55 + 0.5 * s) * k, 0.85, h.tint);
     if (v.sparks) this.sparks(now, dice, px, py, pz, ax, Math.round(v.sparks * (0.3 + 0.7 * s)), 6 + 9 * s);
     if (!v.veil || s < 0.45 || Math.abs(h.face.y) > 0.6 || y - g < 1.6) return;
     // Dust shaken loose hangs down the face under it, in a few veils one after another.
     _t.setHex(v.dust);
     if (h.tint) _t.multiply(h.tint);
-    const sx = h.face.z, sz = -h.face.x, deep = Math.min(y - g, 2.6 + 3.4 * s), n = 3 + Math.round(2 * s);
+    const sx = h.face.z, sz = -h.face.x, deep = Math.min(y - g, (2.6 + 3.4 * s) * k), n = 3 + Math.round(2 * s * k);
     for (let i = 0; i < n; i++) {
-      const at = ((i + 0.5) / n - 0.5) * (1.6 + 1.5 * s) + dice.bell() * 0.25, out = 0.16 + dice.next() * 0.3;
+      const at = ((i + 0.5) / n - 0.5) * (1.6 + 1.5 * s) * k + dice.bell() * 0.25, out = 0.16 + dice.next() * 0.3;
       T.strokes.lay(now, x + sx * at + h.face.x * out, y + 0.2 - Math.abs(at) * 0.3, z + sz * at + h.face.z * out, {
         kind: "veil", way: [h.face.x * 0.05, -1, h.face.z * 0.05], reach: deep * (0.55 + dice.next() * 0.5), wide: 0.9 + dice.next() * 0.7 + 0.4 * s, life: 1.5 + dice.next() * 1.1, drag: 1.5, fall: 0.7, foot: 0.24, colour: _t, wind: 0.12, floor: g, after: 0.05 + i * 0.05 + dice.next() * 0.12,
       }, dice.next());

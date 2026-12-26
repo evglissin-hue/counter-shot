@@ -19,7 +19,7 @@ import { Debris } from "./debris";
 import { Sparks } from "./sparks";
 import { Strokes } from "./strokes";
 import { Touches, type Touch } from "./touches";
-import { struckPiece, type Struck } from "./voices";
+import { bigness, struckPiece, type Struck } from "./voices";
 import { Haze } from "./haze";
 import { SmokeField } from "./smokeField";
 import { SmokePots } from "./smokeLogic";
@@ -154,6 +154,8 @@ export class GameRenderer implements GameRendererApi {
   private blows: Blows;
   /** Where shots meet the turf. */
   private touches = new Touches();
+  /** How big a blow the shot wayOf found gives. */
+  private big = 1;
   /** M3: the plots' stakes, scaffolds and trades, set kegs; pieces rising into place (stone id -> when it started). */
   private estate = new EstateView();
   private powderView = new PowderView();
@@ -1318,8 +1320,8 @@ export class GameRenderer implements GameRendererApi {
     // (Nothing flew there: something fell on it.)
     if (_way.lengthSq() < 0.1) _way.set(0, -1, 0);
     const of = this.struck(x, y, z);
-    this.blows.strike(this.now, { x, y, z, of, strength, way: _way, face: _face, tint: this.tintOf(of) }, eventChance(this.frameTick, x, y, z));
-    if (of === "earth") this.groundMarks.dig(x, z, 0.8 + strength * 0.5, 0.4 + strength * 0.5);
+    this.blows.strike(this.now, { x, y, z, of, strength, way: _way, face: _face, tint: this.tintOf(of), big: this.big }, eventChance(this.frameTick, x, y, z));
+    if (of === "earth") this.groundMarks.dig(x, z, (0.8 + strength * 0.5) * this.big, 0.4 + strength * 0.5);
     else if (of === "stone" || of === "brick") this.scarStone(x, y, z, strength, of === "brick");
   }
 
@@ -1327,10 +1329,10 @@ export class GameRenderer implements GameRendererApi {
   private scarStone(x: number, y: number, z: number, strength: number, brick: boolean) {
     const stones = this.stones;
     if (!stones || Math.abs(_face.y) > 0.6) return;
-    const heavy = strength > 0.35, dice = new Dice(eventChance(this.frameTick, x, y, z) * 0.77 + 0.11), near = stones.near(x, y, z, 2.6);
+    const heavy = strength > 0.35, dice = new Dice(eventChance(this.frameTick, x, y, z) * 0.77 + 0.11), near = stones.near(x, y, z, 2.6 * this.big);
     const ux = _face.z, uz = -_face.x, [fx, fy, fz] = [_face.x, _face.y, _face.z];
     for (let i = 0; i < (heavy ? 6 : 1); i++) {
-      const a = dice.next() * 6.283, r = heavy ? 0.9 + dice.next() * 1.4 : 0, side = Math.cos(a) * r, up = Math.sin(a) * r;
+      const a = dice.next() * 6.283, r = heavy ? (0.9 + dice.next() * 1.4) * this.big : 0, side = Math.cos(a) * r, up = Math.sin(a) * r;
       const px = x + ux * side + fx * 0.7, py = y + up, pz = z + uz * side + fz * 0.7, t = stones.raycastAmong(near, px, py, pz, -fx, -fy, -fz, 1.6);
       if (t < 0.03) continue;
       const id = stones.lastHitId, hx = px - fx * t, hz = pz - fz * t;
@@ -1353,7 +1355,7 @@ export class GameRenderer implements GameRendererApi {
     }
     const v = Math.hypot(t.vx, t.vy, t.vz), strength = Math.min(1, (v / 95) * Math.min(1.6, t.r / 0.2));
     if (strength < 0.03) return;
-    this.blows.strike(this.now, { x: t.x, y: t.y + 0.05, z: t.z, of: "earth", strength, way: _way.set(t.vx, t.vy, t.vz).multiplyScalar(1 / v), face: _face.set(0, 1, 0) }, eventChance(this.frameTick, t.x, t.y, t.z));
+    this.blows.strike(this.now, { x: t.x, y: t.y + 0.05, z: t.z, of: "earth", strength, way: _way.set(t.vx, t.vy, t.vz).multiplyScalar(1 / v), face: _face.set(0, 1, 0), big: bigness(t.r) }, eventChance(this.frameTick, t.x, t.y, t.z));
     if (t.r > 0.1) this.groundMarks.dig(t.x, t.z, 0.7 + t.r * 1.6, 0.45 + strength * 0.4);
   };
 
@@ -1467,10 +1469,11 @@ export class GameRenderer implements GameRendererApi {
 
   private readonly stumpOf = (id: number, joint: number, side: 0 | 1, out: Float32Array) => this.minions.stumpAt(id, joint, side, out);
 
-  /** The way the shot went that passes nearest (x, y, z) this frame, into _way (zero: none within 3 m). */
+  /** The way the shot went that passes nearest (x, y, z) this frame, into _way (zero: none within 3 m), and how big its blow is. */
   private wayOf(frame: FrameData, x: number, y: number, z: number) {
     let best = 9;
     _way.set(0, 0, 0);
+    this.big = 1;
     for (let i = 0; i < frame.projectileCount; i++) {
       const o = i * PROJECTILE_STRIDE, P = frame.projectiles;
       // (It has gone on since: measured to the line it came along.)
@@ -1484,6 +1487,7 @@ export class GameRenderer implements GameRendererApi {
       if (d < best) {
         best = d;
         _way.copy(_v1);
+        this.big = bigness(P[o + 5]);
       }
     }
   }

@@ -60,3 +60,6 @@ export function blowSize(strength: number): number {
   const s = Math.max(0, Math.min(1, strength));
   return s < 0.2 ? 0.16 + s * 0.9 : 0.34 + (s - 0.2) * 0.825;
 }
+
+/** How much bigger than a round shot's a blow is by the shot's radius (m): an engine's great stone shows for what it weighs. */
+export const bigness = (radius: number): number => Math.max(1, Math.sqrt(radius / 0.22));
