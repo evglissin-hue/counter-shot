@@ -13,7 +13,8 @@ const castleOf = (id: number): 0 | 1 => (id < SLOTS_PER_CASTLE ? 1 : 0);
 export function nationPlaces(nations: readonly [NationName, NationName]): Emplacement[] {
   const armed = armPlaces([NATIONS[nations[0]].guns, NATIONS[nations[1]].guns]);
   return armed.map((e, i) => {
-    const allowed = [...NATIONS[nations[castleOf(e.id)]].places[e.id % SLOTS_PER_CASTLE]];
+    // (What a nation says nothing about, a giant's shoulder say, is not for sale.)
+    const allowed = [...(NATIONS[nations[castleOf(e.id)]].places[e.id % SLOTS_PER_CASTLE] ?? [])];
     // (An empty place is drawn as the first gun it could have.)
     return e.empty && allowed.length ? { ...e, weapon: allowed.includes(MATCH_EMPLACEMENTS[i].weapon) ? MATCH_EMPLACEMENTS[i].weapon : allowed[0], allowed } : { ...e, allowed };
   });

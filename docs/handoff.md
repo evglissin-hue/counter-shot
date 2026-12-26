@@ -6,7 +6,16 @@ Paste the block below into a new Claude Code session on evglissin-hue/counter-sh
 
 You are continuing work on Keepfall (working title), a physics-heavy 3D castle duel for the browser (laptops only), made for Evgeny (the owner) and Kat. Read this whole brief before acting; the newest part is first.
 
-## Newest first: the pay road and the hill (December 26)
+## Newest first: castles, two nations and the giants (December 26)
+- 5.3 and 5.4 of `docs/phase-5.md`, built on `claude/keepfall-castles` on top of the pay road and shipped as game version 40 on the owner's standing word. What was built, what differs from the spec and what was measured: the Status at the end of that file. Rules 25, match rules 19, NET_VERSION 18; every pinned hash taken again but the lab's (35a7603f / 054e5eb0), which holds.
+- **To see it:** a skirmish (the two cards before it), `#siege=logs`, `cairn`, `knock` (giants to stop), `boulder` (one to ride), `tall` (an army of them); `/render-test.html?giants=1` has three of them standing about.
+- **Where it is:** `packages/content/src/forts.ts`, `nations.ts`, `giants.ts`, `giantDuty.ts`, `tall.ts`; `packages/sim/src/giant.ts` (his body) and `giants.ts` (all of them in a match, and whoever rides); `packages/rules/src/nations.ts`; on the page `render/giants.ts`, `giantModel.ts`, `greatStones.ts`, `greatShapes.ts`, `greatRiders.ts`, `giantSeat.ts`, `march/shields.ts` (the cards), `march/tallWatch.ts` (what the sergeant says of giants), `figureDress.ts` (what each nation wears).
+- **One thing to know before touching him:** a giant is balance, not animation. Change a mass, a step or a muscle in `giants.ts` and run `packages/sim/scripts/giant-trial.ts` before anything else: it walks him over the real valley, shoots at him and counts how often he falls.
+- Every castle has eleven places now (`GIANT_SLOT` is the eleventh, whichever giant is on his way), so the enemy's ids are 11 to 21.
+- **Not checked:** a real graphics card, a real phone.
+- Next: the owner asked for a trailer of a minute; after it 5.5, the nation of rope, if he wants a third.
+
+## Before that: the pay road and the hill (December 26)
 - 5.2 of `docs/phase-5.md`, built on `claude/keepfall-pay-road` on top of the visual round and shipped as game version 39 on the owner's standing word. What was built, what differs from the spec and what was measured: the Status at the end of that file. Rules 24, match rules 18, NET_VERSION 17; every pinned hash taken again but the lab's (35a7603f / 054e5eb0), which holds: the ground itself changed.
 - **To see it:** `#versus` (every ordinary match has both), `#siege=pay` (The Pay Wagon) and `#siege=seat` (The High Seat), the last two sieges of the third road.
 - **Where it is:** `packages/content/src/road.ts` (the road's line, times, loads, what each thing pays), `payLines` and `hillAt` in `map.ts` (the ground), `packages/sim/src/wagons.ts` and `hills.ts` (state hashed), `PAY` in the rules; on the page `render/wagons.ts`, `render/wagonModel.ts`, `render/hillTops.ts`, `march/roadWatch.ts` (what the sergeant says of it), the minimap.
