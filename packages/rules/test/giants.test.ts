@@ -113,11 +113,12 @@ test("The Knock is lost when one of them is through the wall; a brother waits be
   assert.equal(a.phase, GiantPhase.Wall);
   assert.ok(b.waits, "the second one stands and waits");
   assert.equal(b.phase, GiantPhase.Way);
-  assert.equal(m.result, null);
+  const end = () => m.result && { winner: m.result.winner, reason: m.result.reason };
+  assert.equal(end(), null);
   // (Hours of masonry in a moment.)
   a.phase = GiantPhase.Yard;
   m.step();
-  assert.deepEqual({ winner: m.result?.winner, reason: m.result?.reason }, { winner: 0, reason: "goal" });
+  assert.deepEqual(end(), { winner: 0, reason: "goal" });
 });
 
 test("The Shoulder: the gunners opposite are late for work, and ours are not", () => {
