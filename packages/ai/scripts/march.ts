@@ -5,7 +5,7 @@
 //   who=knight  the AI's own Knight in your place (the later sieges)
 // npx rolldown packages/ai/scripts/march.ts --format esm --platform node -o node_modules/.scratch/march.mjs && node node_modules/.scratch/march.mjs [siege=toll] [who=hand] [seeds=1-3] [err=0.005] [wait=1.5] [secs=900] [log=1]
 import RD from "@dimforge/rapier3d-deterministic-compat";
-import { buildLayout, dailyId, ENGINE_SLOT, EVERY_SIEGE, isEngine, GAME_LAYOUT, GALLERY, marchSiege, plotCentre, SLOTS_PER_CASTLE, structureList, tinder, type MarchSiege, type Round } from "@keepfall/content";
+import { dailyId, ENGINE_SLOT, EVERY_SIEGE, isEngine, GALLERY, layoutFor, marchSiege, plotCentre, SLOTS_PER_CASTLE, structureList, tinder, type MarchSiege, type Round } from "@keepfall/content";
 import { Rng } from "@keepfall/core";
 import { MinionState, Order, solveAim, Spin, throwAt, type Rapier } from "@keepfall/sim";
 import { Match, siegeOptions, Team } from "@keepfall/rules";
@@ -14,8 +14,9 @@ import { AiPlayer, crowdNear } from "@keepfall/ai";
 await RD.init();
 const R = RD as unknown as Rapier;
 const arg = (k: string, d: string) => process.argv.find((a) => a.startsWith(k + "="))?.split("=")[1] ?? d;
-const layout = buildLayout(1, GAME_LAYOUT);
-const list = structureList(layout);
+/** The castles of the siege being played. */
+let layout = layoutFor();
+let list = structureList(layout);
 const clock = (tick: number) => `${Math.floor(tick / 3600)}:${String(Math.floor(tick / 60) % 60).padStart(2, "0")}`;
 
 /** Someone who can shoot: aims where the siege asks, corrects nothing, thinks between shots. */
@@ -76,12 +77,22 @@ function hand(m: Match, s: MarchSiege, rng: Rng, err: number, wait: number) {
       const front = up.find((d) => d.index <= 2), back = up.find((d) => d.index > 2);
       const tower = front ?? back;
       if (s.rules.guns[1][ENGINE_SLOT]) shot = !!tower && sling(ENGINE_SLOT, tower.cx, 5.5, tower.cz - 2.5);
-      else if (front) shot = fire(0, front.cx, 2, front.cz - 3.4);
+      // And the guns beside it, at the foot of the one nearest them.
+      if (!shot && front && s.rules.guns[1][ENGINE_SLOT]) for (const slot of [0, 4, 5]) if (s.rules.guns[1][slot] === "longGun" && fire(slot, front.cx, 2, front.cz - 3.4)) {
+        shot = true;
+        break;
+      }
+      else if (front && !s.rules.guns[1][ENGINE_SLOT]) shot = fire(0, front.cx, 2, front.cz - 3.4);
       // The back towers: over the wall at what shows of them, or a shell at their foot.
       if (!shot && back && !s.rules.guns[1][ENGINE_SLOT]) shot = (m.shots[1] % 3 !== 2 && fire(0, back.cx, 8.6, back.cz - 3.2)) || fire(1, back.cx, 1.5, back.cz - 4.2);
     } else if (g.kind === "magazine") {
       const p = plotCentre(0, s.rules.buildings[0].find((b) => b.kind === "magazine")!.plot);
       shot = fire(1, p.x, 1.5, p.z);
+    } else if (g.kind === "keep" && s.loaded === 1) {
+      // A keep of timber: hot shot into the face of it, here and there, while little of it burns.
+      const K = list[0], F = m.world.fire!;
+      const hot = K.stones.reduce((n, id) => n + (F.burning(id) > 0 && !m.world.castle.dynamic[id] ? 1 : 0), 0);
+      if (hot < 6) shot = fire(0, K.cx + (rng.next() - 0.5) * 7, 6.5 + rng.next() * 9, K.cz - 4.4, 1);
     } else if (g.kind === "keep") {
       if (s.rules.guns[1][ENGINE_SLOT]) {
         // His engine first, while it stands and has hit nothing yet; then down through his keep's floors.
@@ -208,6 +219,8 @@ const [d0, d1] = arg("days", "0-0").split("-").map(Number);
 const all = d0 ? Array.from({ length: d1 - d0 + 1 }, (_, k) => marchSiege(dailyId(d0 + k))!) : EVERY_SIEGE;
 for (const s of all) {
   if (only && !only.split(",").includes(s.id)) continue;
+  layout = layoutFor(s.rules.forts);
+  list = structureList(layout);
   for (let seed = a; seed <= (b || a); seed++) {
     const m = new Match(R, layout, siegeOptions(s.rules, seed, layout));
     const foe = s.ai ? new AiPlayer(m, Team.Enemy, s.ai.name, seed, { level: s.ai.level, plan: s.ai.plan }) : null;
@@ -221,7 +234,7 @@ for (const s of all) {
       act?.();
       m.step();
       if (i === 120) settled = m.masonryDown(0) - loose0;
-      if (arg("log", "") && i % (15 * 60) === 0) console.log(`   ${clock(i)} goal ${m.siege!.done}/${m.siege!.need} honours ${m.siege!.honours} shots ${m.shots} standing ${m.army.standing(0)}/${m.army.standing(1)} storm ${m.storm} down ${m.masonryDown(0) - loose0}/${m.masonryDown(1)} silenced ${m.economy.silenced} alight ${m.world.fire!.alight} ash ${m.world.fire!.ash} out ${m.world.fire!.doused} ball ${m.economy.ball[1]}`);
+      if (arg("log", "") && i % (15 * 60) === 0) console.log(`   ${clock(i)} goal ${m.siege!.done}/${m.siege!.need} honours ${m.siege!.honours} shots ${m.shots} standing ${m.army.standing(0)}/${m.army.standing(1)} storm ${m.storm} down ${m.masonryDown(0) - loose0}/${m.masonryDown(1)} silenced ${m.economy.silenced} alight ${m.world.fire!.alight} ash ${m.world.fire!.ash} out ${m.world.fire!.doused} ball ${m.economy.ball[1]} stands ${list.slice(0, 5).map((d) => { const q = m.world.statics!.status(d.index); return `${q.state}/${q.holds.toFixed(2)}`; }).join(" ")}`);
     }
     if (arg("ends", "")) {
       // How it ended: where each banner is, and what stands of each keep's floors.

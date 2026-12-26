@@ -15,6 +15,7 @@ import { CASTLE_SHAPE } from "./castle";
 import { dailyDay, dailySiege } from "./daily";
 import { DRY } from "./dry";
 import { LEAN } from "./lean";
+import { TALL } from "./tall";
 import type { FortName } from "./forts";
 import type { RouteName } from "./map";
 import type { OrganKind } from "./organs";
@@ -498,7 +499,7 @@ export const SIEGES: MarchSiege[] = [
 ];
 
 /** The roads, in the order they are walked: the march's eight sieges, the dry year's five, then the lean year's. */
-export const ROADS: readonly MarchSiege[][] = [SIEGES, DRY, LEAN];
+export const ROADS: readonly MarchSiege[][] = [SIEGES, DRY, LEAN, TALL];
 /** Every siege on every road. */
 export const EVERY_SIEGE: readonly MarchSiege[] = ROADS.flat();
 

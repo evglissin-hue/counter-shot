@@ -14,8 +14,9 @@ import type { WeaponKind } from "./weapons";
 export type Tinder = "wood" | "plaster" | "roof" | "storey" | "gate";
 
 /** What a piece is to a fire, or null if it does not burn (stone, iron, a banner). */
-export function tinder(s: Pick<Stone, "part" | "material">): Tinder | null {
-  if (s.part === "storey") return "storey";
+export function tinder(s: Pick<Stone, "part" | "material" | "look">): Tinder | null {
+  // (5.3: in a keep of logs the floors are no safer than the walls.)
+  if (s.part === "storey") return s.look === "log" ? "wood" : "storey";
   if (s.part === "gate") return "gate";
   return s.material === "wood" || s.material === "plaster" || s.material === "roof" ? s.material : null;
 }

@@ -240,7 +240,7 @@ function hold(b: Mason) {
   }
   crib(b, "keep", 0, KEEP_Z, KEEP_HALF, KEEP_TOP, [[-0.4, 0.3], [-0.28, 0.38], [-0.34, 0.2]]);
   const inner = KEEP_HALF - BEAM, bw = (2 * inner) / 6;
-  for (const y of STOREYS) for (let k = 0; k < 6; k++) lay(b, { part: "storey", material: "wood", hx: inner - GAP, hy: 0.15 - GAP, hz: bw / 2 - GAP, x: 0, y: y - 0.15, z: KEEP_Z - inner + bw * (k + 0.5), course: courseAt(y) - 1, tough: 2 });
+  for (const y of STOREYS) for (let k = 0; k < 6; k++) lay(b, { part: "storey", ...LOG, hx: inner - GAP, hy: 0.15 - GAP, hz: bw / 2 - GAP, x: 0, y: y - 0.15, z: KEEP_Z - inner + bw * (k + 0.5), course: courseAt(y) - 1, tough: 2 });
   stakes(b, 0, KEEP_Z, KEEP_HALF, KEEP_TOP, KEEP_COURSE);
 }
 
