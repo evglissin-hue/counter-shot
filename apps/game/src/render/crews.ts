@@ -45,8 +45,8 @@ import { glowGeometry, glowMaterial } from "./gunModel";
 import { markInstances, sharedCapacity } from "./instancing";
 import { newCrewInfo, type CrewInfo, type Guns } from "./guns";
 import { CREW_MEN, HIDE_NEAR, LINSTOCK, LINSTOCK_TOOL, NO_CARRY, NO_TOOL, POLE, SHELL, STAFF, CARTRIDGE, headOf, liftOf, newCrewGun, newFigures, poseCrew, type CrewGun, type Figure } from "./crewLogic";
-import { cheering, hash01, sizeOf, stepAt, type Rig, type Step } from "./minionRig";
-import { TEAM_RGB } from "./teams";
+import { breadthOf, cheering, hash01, sizeOf, stepAt, type Rig, type Step } from "./minionRig";
+import { TEAM_NATION, TEAM_RGB, livery } from "./teams";
 
 /** Figures drawn at most: nine guns a castle, of two men. */
 export const MAX_GUNS = 18;
@@ -210,7 +210,7 @@ export class Crews {
     this.nLin = 0;
     this.nBag = 0;
     this.nShot = 0;
-    const wear = `${TEAM_RGB[0].join()},${TEAM_RGB[1].join()}`;
+    const wear = livery();
     if (wear !== this.dressedIn) this.dresses.clear();
     this.dressedIn = wear;
     const n = Math.min(MAX_GUNS, guns.count());
@@ -264,12 +264,14 @@ export class Crews {
     if (dx * dx + dy * dy + dz * dz < HIDE_NEAR * HIDE_NEAR) return;
     this.men++;
     const look = LOOKS + id;
-    const size = 0.4 + 0.6 * sizeOf(look, 0);
+    // (Nobody at a gun is so tall, or so short, that he cannot reach what he works at.)
+    const people = TEAM_NATION[team & 1], trade = seat ? MATE : GUNNER, size = 0.4 + 0.6 * sizeOf(look, trade, people);
+    this.skeleton.broad = breadthOf(look, trade, people);
     this.pose(f, look, size, cheering(this.rig.time - this.rig.cheerAt[team ? 1 : 0], look) * (1 - f.pace));
     this.P[P_SCALE] = size;
     this.skeleton.solve(this.P, 0, g.x + f.px * cy + f.pz * sy, g.floorY + f.py, g.z - f.px * sy + f.pz * cy, yawC + f.face, this.X, 0);
     let d = this.dresses.get(look + team * 1e6);
-    if (!d) this.dresses.set(look + team * 1e6, (d = dressMan(look, seat ? MATE : GUNNER, TEAM_RGB[team & 1], newDress())));
+    if (!d) this.dresses.set(look + team * 1e6, (d = dressMan(look, trade, TEAM_RGB[team & 1], newDress(), people)));
     this.figures.add(this.X, 0, d, 0, null);
     this.tools(f, g, cy, sy);
   }

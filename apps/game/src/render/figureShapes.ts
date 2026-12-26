@@ -5,7 +5,9 @@
 // is his and in what colours (figureDress.ts), so one drawing makes them all.
 //
 // He is built from numbers (`Build`): where his joints are and how big his
-// head, hands and feet. Another people is another table. Every piece is a few
+// head, hands and feet. Another kind of creature is another table; another
+// nation of men is the same table drawn broader or leaner (figureModel.ts) in
+// other clothes, and a woman is that with her own cut to them (`form`). Every piece is a few
 // rings swept along an axis (`loft`), painted face by face, and tied to the
 // bones it moves with: each corner to one bone or, near a joint, to two, so a
 // knee bends under the cloth and a skirt swings with the thighs. The first
@@ -28,10 +30,11 @@ export interface Shape {
   idx: number[];
 }
 
-/** A shape tied to bones. `bone`: the bone a corner goes with, a second one, that one's share (0 to 1), and the joint between them (-1: none). `more`: what it is a part of (FEATURE; -1: every man has it; `without(f)`: every man without f), how far it swells on a stout man (m), how it shines (0 cloth, 1 steel), how much cloth's folds show on it. */
+/** A shape tied to bones. `bone`: the bone a corner goes with, a second one, that one's share (0 to 1), and the joint between them (-1: none). `more`: what it is a part of (FEATURE; -1: every man has it; `without(f)`: every man without f), how far it swells on a stout man (m), how it shines (0 cloth, 1 steel), how much cloth's folds show on it. `form`: how far a corner is out, or in, on a woman (m). */
 export interface FigureShape extends Shape {
   bone: number[];
   more: number[];
+  form: number[];
 }
 
 /** The figure's own colours, in the order his row holds them. (0: white, for what has a colour of its own.) */
@@ -42,7 +45,7 @@ export const SLOTS = 11;
 export const BONE = { pelvis: 0, torso: 1, head: 2, upperArmL: 3, lowerArmL: 4, upperArmR: 5, lowerArmR: 6, thighL: 7, shinL: 8, thighR: 9, shinR: 10, handL: 11, handR: 12, fingersL: 13, fingersR: 14, footL: 15, footR: 16, hat: 17, skirt: 18, chest: 19 } as const;
 export const BONES = 20;
 
-/** What not every man wears: a bit each in his row. */
+/** What not every man wears: a bit each in his row (24 to a word: that many pass through a float). */
 export const FEATURE = {
   morion: 0,
   hat: 1,
@@ -68,6 +71,17 @@ export const FEATURE = {
   roll: 21,
   pot: 22,
   chisel: 23,
+  fur: 24,
+  tunic: 25,
+  bare: 26,
+  bound: 27,
+  iron: 28,
+  plaits: 29,
+  shield: 30,
+  garter: 31,
+  long: 32,
+  coif: 33,
+  tail: 34,
 } as const;
 
 /** What only a man without `feature` shows, as `more` holds it. */
@@ -153,6 +167,7 @@ const SHOE = lin(0x2b221b);
 const SOLE = lin(0x1b1511);
 const OAK = lin(0x6a4a2e);
 const IRON = lin(0x26272a);
+const BRONZE = lin(0x8d6a38);
 
 type V3 = [number, number, number];
 type Face = { a: V3; b: V3; c: V3; p: Paint };
@@ -380,8 +395,10 @@ const rigid = (bone: number): Tie => () => [bone, bone, 0, -1];
 
 interface Made {
   feature?: number;
-  /** How far a corner swells on a stout man (m). */
+  /** How far a corner swells on a stout man (m). (What does is cut for a woman too: `Maker.cut`.) */
   swell?: (x: number, y: number, z: number) => number;
+  /** How far it is out, or in, on a woman (m), where that is not the cut of a coat. */
+  form?: (x: number, y: number, z: number) => number;
   shine?: number;
   fold?: number;
   /** Shade by where a corner is and which way it looks: what lies in the shadow of an arm, a brim or a skirt is painted darker. */
@@ -396,6 +413,9 @@ class Maker implements FigureShape {
   idx: number[] = [];
   bone: number[] = [];
   more: number[] = [];
+  form: number[] = [];
+  /** A woman's coat against a man's: out over the breast and the hips, in at the waist and the shoulders. */
+  constructor(private readonly cut: (x: number, y: number, z: number) => number) {}
   add(s: Shape, tie: Tie, o: Made = {}) {
     const base = this.pos.length / 3, n = s.pos.length / 3;
     for (let i = 0; i < n; i++) {
@@ -408,6 +428,7 @@ class Maker implements FigureShape {
       const [a, b, w, j] = tie(x, y, z);
       this.bone.push(a, b, w, j);
       this.more.push(o.feature ?? -1, o.swell?.(x, y, z) ?? 0, o.shine ?? 0, o.fold ?? 0);
+      this.form.push(o.form?.(x, y, z) ?? (o.swell ? this.cut(x, y, z) : 0));
     }
     for (const i of s.idx) this.idx.push(i + base);
   }
@@ -465,7 +486,11 @@ function faceZ(x: number, y: number): number {
 
 /** A whole man of a build, with everything any man may wear, for how close he is seen. */
 export function figureShape(b: Build, d: Detail): FigureShape {
-  const m = new Maker();
+  const bell = (v: number, wide: number) => Math.exp(-((v / wide) ** 2));
+  const m = new Maker((x, y, z) => {
+    const front = clamp(z / (0.11 * b.girth)), breast = 0.034 * bell(y - b.ribs - 0.04, 0.062) * front * (0.45 + 0.55 * bell(Math.abs(x) - 0.078 * b.girth, 0.05));
+    return breast + 0.024 * bell(y - b.hip - 0.01, 0.1) - 0.024 * bell(y - b.waist - 0.035, 0.075) - 0.014 * ease((y - b.shoulder + 0.07) / 0.09);
+  });
   const close = d === 2, some = d >= 1;
   const pick = (far: number, field: number, near: number) => (d === 0 ? far : d === 1 ? field : near);
   const W = b.waist, R = b.ribs, S = b.shoulder, N = b.neck, H = b.hip, K = b.knee, G = b.girth, A = b.arms, L = b.legs;
@@ -480,10 +505,10 @@ export function figureShape(b: Build, d: Detail): FigureShape {
     return [BONE.torso, BONE.chest, ease((y - (R - 0.12)) / 0.19), -1];
   };
   const waist: Tie = () => [BONE.torso, BONE.pelvis, 0.5, J.waist];
-  /** Cloth hung from the belt: with the hips at the top, more and more with the thigh of its side towards the hem; behind, half as much (a knee that comes up does not pull the tails under him). */
-  const hung = (full: number, hem: number): Tie => (x, y, z) => {
-    const down = ease((W - 0.05 - y) / Math.min(0.25, W - 0.05 - hem)), wide = clamp(Math.abs(x) / (0.09 * G)), behind = clamp(-z / (0.12 * G));
-    return [BONE.skirt, x >= 0 ? BONE.thighL : BONE.thighR, full * down * (0.55 + 0.45 * wide) * (1 - 0.5 * behind), x >= 0 ? J.hipL : J.hipR];
+  /** Cloth hung from the belt: with the hips at the top, more and more with the thigh of its side towards the hem (`mid`: how much of that in the middle, between the two); behind, half as much (a knee that comes up does not pull the tails under him). */
+  const hung = (full: number, hem: number, mid = 0.55): Tie => (x, y, z) => {
+    const down = ease((W - 0.05 - y) / Math.min(0.25, W - 0.05 - hem)), wide = clamp(Math.abs(x) / (0.09 * G)), behind = clamp(-z / (0.12 * G)), left = x > -1e-4;
+    return [BONE.skirt, left ? BONE.thighL : BONE.thighR, full * down * (mid + (1 - mid) * wide) * (1 - 0.5 * behind), left ? J.hipL : J.hipR];
   };
   /** A limb's upper bone and lower bone at the joint between them (height y0), softened over `half` metres. */
   const upper = (up: number, low: number, joint: number, y0: number, half: number): Tie => (_x, y) => [up, low, clamp(0.5 - (0.5 * (y - y0)) / half, 0, 0.62), joint];
@@ -518,11 +543,12 @@ export function figureShape(b: Build, d: Detail): FigureShape {
       seam.push([0, y, oz + z + 0.0035]);
       w.push([0.0075, 0, 0]);
     }
-    m.add(ribbon(seam, w, of(SLOT.coat, 0.5), false), trunk, { swell: stout, fold: 0.5 });
+    const opens = without(FEATURE.tunic);
+    m.add(ribbon(seam, w, of(SLOT.coat, 0.5), false), trunk, { feature: opens, swell: stout, fold: 0.5 });
     if (close)
       for (let k = 0; k < 8; k++) {
         const y = W + 0.0 + k * 0.046, [, z, oz] = coatAt(rows, y);
-        m.add(shift(box(0.008, 0.008, 0.005, BRASS), 0.017, y, oz + z + 0.004), trunk, { swell: stout, shine: 0.8 });
+        m.add(shift(box(0.008, 0.008, 0.005, BRASS), 0.017, y, oz + z + 0.004), trunk, { feature: opens, swell: stout, shine: 0.8 });
       }
   }
   // The belt, with its buckle.
@@ -543,11 +569,11 @@ export function figureShape(b: Build, d: Detail): FigureShape {
     { swell: stout, fold: 1 },
   );
 
-  // --- skirts: a long coat's, parted in front, in pleats; or a doublet's short ones
-  const skirt = (feature: number, list: Array<[number, number, number]>, gap: number[], trim: Paint) => {
+  // --- skirts: a coat's, parted in front, in pleats (to the knee and lined, on a gentleman); a doublet's short ones; a tunic's, closed all round
+  const skirt = (feature: number, list: Array<[number, number, number]>, gap: number[], trim: Paint, lining = of(SLOT.coat, 0.3)) => {
     const n = pick(6, 10, 20), last = list.length - 1;
     const rings = list.map(([y, x, z], i) => ({ y, x: x * G, z: z * G, sq: 0.94, p: i === last - 1 && some ? trim : of(SLOT.coat, mix(0.98, 0.84, i / last)) }));
-    const s = drape(rings, n, (i) => gap[i], (i) => Math.PI * 2 - gap[i], of(SLOT.coat, 0.3), close ? (band, k) => (band === last - 1 ? null : of(SLOT.coat, (k % 2 ? 0.8 : 1.04) * mix(1, 0.9, band / last))) : undefined);
+    const s = drape(rings, n, (i) => gap[i], (i) => Math.PI * 2 - gap[i], lining, close ? (band, k) => (band === last - 1 ? null : of(SLOT.coat, (k % 2 ? 0.8 : 1.04) * mix(1, 0.9, band / last))) : undefined);
     if (close)
       for (let i = 0; i < s.pos.length; i += 3) {
         // (Every other fold lies deeper.)
@@ -556,13 +582,18 @@ export function figureShape(b: Build, d: Detail): FigureShape {
         s.pos[i] *= k;
         s.pos[i + 2] *= k;
       }
-    m.add(s, hung(0.9, list[last][0]), { feature, swell: stout, fold: 1 });
+    // (Closed all round, it hangs between his knees.)
+    m.add(s, hung(0.9, list[last][0], gap[last] ? 0.55 : 0.36), { feature, swell: stout, fold: 1 });
   };
   const hem = mix(K, H, 0.42);
   const long: Array<[number, number, number]> = [[W - 0.005, 0.156, 0.121], [W - 0.08, 0.182, 0.157], [mix(hem, W, 0.45), 0.223, 0.211], [hem + 0.035, 0.248, 0.236], [hem, 0.254, 0.242]];
   const short: Array<[number, number, number]> = [[W - 0.005, 0.156, 0.121], [W - 0.07, 0.186, 0.163], [H - 0.035, 0.224, 0.212]];
   skirt(FEATURE.coat, d === 0 ? [long[0], long[2], long[4]] : long, d === 0 ? [0.02, 0.1, 0.22] : [0.0, 0.04, 0.1, 0.19, 0.22], of(SLOT.team, 0.62));
   skirt(FEATURE.doublet, short, [0.0, 0.05, 0.12], of(SLOT.coat, 0.9));
+  const knee: Array<[number, number, number]> = [[W - 0.005, 0.156, 0.121], [W - 0.08, 0.186, 0.16], [H - 0.13, 0.23, 0.217], [K + 0.12, 0.266, 0.254], [K + 0.02, 0.28, 0.269]];
+  skirt(FEATURE.long, d === 0 ? [knee[0], knee[2], knee[4]] : knee, d === 0 ? [0.02, 0.14, 0.32] : [0.0, 0.05, 0.15, 0.26, 0.32], of(SLOT.coat, 0.7), of(SLOT.linen, 0.62));
+  const round: Array<[number, number, number]> = [[W - 0.005, 0.156, 0.121], [W - 0.08, 0.186, 0.16], [mix(K, H, 0.64), 0.222, 0.224], [mix(K, H, 0.54), 0.23, 0.232]];
+  skirt(FEATURE.tunic, d === 0 ? [round[0], round[1], round[3]] : round, [0, 0, 0, 0], of(SLOT.team, 1.25));
 
   // --- legs
   for (const side of [1, -1]) {
@@ -611,9 +642,20 @@ export function figureShape(b: Build, d: Detail): FigureShape {
     );
     if (close) {
       // A garter tied outside the knee.
-      const garter = { feature: without(FEATURE.boots) };
+      const garter = { feature: FEATURE.garter };
       m.add(loft(on([[K - 0.03, 0.062, 0.067, 0, 0, of(SLOT.team, 0.75)], [K - 0.052, 0.062, 0.067, 0, 0, of(SLOT.team, 0.75)]]), n, undefined, { low: true, high: true }), rigid(shin), garter);
       for (const q of [-1, 1]) m.add(ribbon([[x0 + 0.064 * side, K - 0.042, 0.004 * q], [x0 + 0.078 * side, K - 0.075, 0.026 * q], [x0 + 0.07 * side, K - 0.108, 0.03 * q]], [[0, 0.004, 0.009], [0, 0.006, 0.013], [0, 0.004, 0.012]], of(SLOT.team, 0.85)), rigid(shin), garter);
+    }
+    if (some) {
+      // Or legs bound in strips of wool, from the ankle to under the knee, each turn over the end of the one below.
+      const leg: Array<[number, number, number, number]> = [[b.ankle + 0.02, 0.043, 0.048, -0.003], [mix(b.ankle, K, 0.4), 0.05, 0.057, -0.012], [mix(b.ankle, K, 0.66), 0.06, 0.069, -0.014], [mix(b.ankle, K, 0.86), 0.055, 0.06, -0.002], [K, 0.057, 0.062, 0.002]];
+      const turns = pick(0, 3, 7), list: Array<[number, number, number, number, number, Paint]> = [];
+      for (let k = 0; k < turns; k++)
+        for (const end of [0, 1]) {
+          const y = mix(b.ankle + 0.025, K - 0.022, (k + end) / turns), [x, z, oz] = coatAt(leg, y);
+          list.push([y - end * 0.001, x + (end ? 0.004 : 0.013), z + (end ? 0.004 : 0.013), 0, oz, of(SLOT.hose, k % 2 ? 0.74 : 1.06)]);
+        }
+      m.add(loft(on(list), n, undefined, { low: true, high: true }), (_x, y) => (y < b.ankle + 0.07 ? [shin, foot, 0.5 * ease((b.ankle + 0.07 - y) / 0.07), kneeJ] : [shin, shin, 0, -1]), { feature: FEATURE.bound, fold: 0.7, shade: inward });
     }
     // Boots to below the knee, their tops turned down.
     const bo = (k: number) => of(SLOT.leather, k);
@@ -656,7 +698,7 @@ export function figureShape(b: Build, d: Detail): FigureShape {
     if (close) {
       m.add(shift(box(0.037 * f, 0.012 * f, 0.028 * f, SOLE), x0, 0.01, -0.052 * f), rigid(foot));
       // The rose on its tongue.
-      m.add(shift(turn(box(0.022, 0.024, 0.006, of(SLOT.team, 0.7)), "x", -0.7), x0, 0.098 * f, 0.052 * f), rigid(foot), { feature: without(FEATURE.boots) });
+      m.add(shift(turn(box(0.022, 0.024, 0.006, of(SLOT.team, 0.7)), "x", -0.7), x0, 0.098 * f, 0.052 * f), rigid(foot), { feature: FEATURE.garter });
     }
   }
 
@@ -729,6 +771,23 @@ export function figureShape(b: Build, d: Detail): FigureShape {
       fore,
       { feature: FEATURE.rolled, shine: 0.12, shade: inward },
     );
+    // Or no sleeves at all, and a band of leather round the wrist.
+    m.add(
+      loft(
+        on([
+          [elbow + 0.034, 0.03, 0.033, sk(0.9)],
+          ...(some ? ([[elbow + 0.002, 0.052, 0.056, sk(0.92)]] as Row[]) : []),
+          [elbow - 0.055, 0.057, 0.063, sk(1)],
+          ...(some ? ([[mix(wrist, elbow, 0.5), 0.048, 0.054, sk(1)], [wrist + 0.078, 0.038, 0.044, of(SLOT.leather, 0.9)], [wrist + 0.076, 0.043, 0.049, of(SLOT.leather, 1)], [wrist + 0.012, 0.038, 0.045, of(SLOT.leather, 0.6)], [wrist + 0.012, 0.03, 0.037, sk(0.92)]] as Row[]) : []),
+          [wrist - 0.004, 0.03, 0.037, sk(0.92)],
+        ]),
+        n,
+        undefined,
+        { low: true, high: !some },
+      ),
+      fore,
+      { feature: FEATURE.bare, shine: 0.12, shade: inward },
+    );
     // The hand hangs with its palm to the thigh and its thumb forward; the fingers fold on the knuckles.
     const palm = wrist - 0.066 * h;
     if (!some) {
@@ -755,6 +814,7 @@ export function figureShape(b: Build, d: Detail): FigureShape {
   }
   headAndHat(m, b, d);
   worn(m, b, d, rows, trunk, waist, hung, stout);
+  hillWear(m, b, d);
   return m;
 }
 
@@ -778,7 +838,7 @@ function headAndHat(m: Maker, b: Build, d: Detail) {
       return y < -0.1 ? sk(0.84) : sk(1);
     }),
     BONE.head,
-    { shine: 0.12 },
+    { shine: 0.12, form: (_x, y) => -0.011 * ease((y0 - 0.03 - y) / 0.07) },
   );
   if (some) {
     const tip = 0.128;
@@ -889,10 +949,33 @@ function headAndHat(m: Maker, b: Build, d: Detail) {
     );
     for (const q of [0, 1]) put(ribbon([[0.02 * q, 0.05, -0.112], [0.03 * q + 0.004, -0.02, -0.13], [0.05 * q, -0.08 - 0.02 * q, -0.125]], [[0.011, 0, 0], [0.013, 0, 0], [0.009, 0, 0]], of(SLOT.linen, 0.85)), BONE.head, { feature: FEATURE.bandage });
   }
+  // A cap of white linen, tied under the chin of a gunner's wife (who is as good a gunner).
+  {
+    const cap = loft([{ y: 0.046, x: 0.1, z: 0.113, p: of(SLOT.linen, 0.94) }, ...(some ? [{ y: 0.092, x: 0.09, z: 0.103, p: of(SLOT.linen) }] : []), { y: 0.128, x: 0.05, z: 0.06, oz: -0.006, p: of(SLOT.linen, 1.04) }], pick(5, 8, 12), undefined, { low: true });
+    const sides = some ? [drape([{ y: 0.05, x: 0.101, z: 0.114, p: of(SLOT.linen, 0.97) }, { y: -0.03, x: 0.104, z: 0.114, oz: -0.004, p: of(SLOT.linen, 0.9) }, { y: -0.1, x: 0.088, z: 0.094, oz: -0.01, p: of(SLOT.linen, 0.8) }], pick(0, 6, 10), (i) => 1.12 + 0.1 * i, (i) => Math.PI * 2 - 1.12 - 0.1 * i, of(SLOT.linen, 0.5))] : [];
+    put(join(cap, ...sides), BONE.head, { feature: FEATURE.coif, fold: 0.5 });
+  }
+  // Plaits: two before the shoulders, or one down the back. (They hang from the head and lie on the chest.)
+  {
+    const S = b.shoulder, R = b.ribs, N = b.neck, H = b.head;
+    const down: Tie = (_x, y) => [BONE.head, BONE.chest, ease((H - 0.05 - y) / (H - 0.05 - S)), J.neck];
+    const plait = (way: V3[], thick: number) => {
+      const n = pick(2, 5, 11), rings: Ring[] = [];
+      for (let k = 0; k <= n; k++) {
+        const t = (k / n) * (way.length - 1), i = Math.min(way.length - 2, Math.floor(t)), f = t - i, a = way[i], c = way[i + 1];
+        const r = thick * (k === n ? 0.45 : 1 - 0.25 * (k / n)) * (some && k % 2 ? 0.76 : 1.1);
+        rings.push({ y: mix(a[1], c[1], f), x: r, z: r, ox: mix(a[0], c[0], f), oz: mix(a[2], c[2], f), p: k === n - 1 && some ? of(SLOT.leather, 0.8) : hair(k % 2 ? 0.76 : 1.06) });
+      }
+      return loft(rings, pick(3, 4, 6), undefined, { low: true, high: !some });
+    };
+    for (const s of [1, -1]) m.add(plait([[0.098 * s, H - 0.03, -0.05], [0.12 * s, H - 0.14, -0.02], [0.126 * s, N + 0.012, 0.09], [0.112 * s, S + 0.02, 0.178], [0.1 * s, S - 0.09, 0.204], [0.098 * s, R + 0.02, 0.204]], 0.027), down, { feature: FEATURE.plaits, fold: 0.5 });
+    m.add(plait([[0, H - 0.07, -0.128], [0, N + 0.03, -0.158], [0.012, S - 0.04, -0.172], [-0.006, R, -0.176], [0.004, R - 0.13, -0.166]], 0.031), down, { feature: FEATURE.tail, fold: 0.5 });
+  }
   // On his head (made with their foot 5 cm over its middle).
   const top = (s: Shape, o: Made) => put(shift(s, 0, 0.05, 0), BONE.hat, o);
   top(morion(d), { feature: FEATURE.morion, shine: 1 });
   top(potHelmet(d), { feature: FEATURE.pot, shine: 0.9 });
+  top(ironCap(d), { feature: FEATURE.iron, shine: 0.9 });
   top(feltHat(d), { feature: FEATURE.hat, fold: 0.4 });
   top(softCap(d), { feature: FEATURE.cap, fold: 0.6 });
   top(join(plume(0.07, 0.015, -0.045, 0.24, 0.05, 1.12, pick(2, 4, 8)), ...(close ? [plume(0.082, 0.015, -0.02, 0.18, 0.08, 0.8, 7)] : [])), { feature: FEATURE.plume, fold: 0.5 });
@@ -979,9 +1062,10 @@ function worn(
   {
     const over = (y: number) => coatAt(rows, y).map((v) => v + (some ? 0.023 : 0.034));
     const bib = (y: number, half: number): [number, number, number, number] => [y, half, over(y)[0] / G, over(y)[1] / G];
-    const list = [bib(R + 0.08, 0.5), bib(R - 0.02, 0.62), bib(W + 0.05, 0.85), [W - 0.08, 1.0, 0.188, 0.166], [mix(K, H, 0.5), 1.02, 0.2, 0.186], [K + 0.03, 0.98, 0.204, 0.19]] as Array<[number, number, number, number]>;
+    const list = [bib(R + 0.08, 0.5), bib(R - 0.02, 0.62), bib(W + 0.05, 0.85), [W - 0.08, 1.0, 0.204, 0.186], [mix(K, H, 0.56), 0.92, 0.244, 0.25], [K + 0.03, 0.9, 0.246, 0.254]] as Array<[number, number, number, number]>;
     const rings = (some ? list : [list[0], list[3], list[5]]).map(([y, , x, z]) => ({ y, x: x * G, z: z * G, oz: 0.01, p: of(SLOT.leather, y < H ? 0.92 : 1.05) })), half = (some ? list : [list[0], list[3], list[5]]).map((r) => r[1]);
-    const below = hung(0.6, K + 0.03);
+    // (Over whatever skirts he has.)
+    const below = hung(0.82, K + 0.03, 0.4);
     m.add(drape(rings, pick(2, 4, 8), (i) => -half[i], (i) => half[i], of(SLOT.leather, 0.5)), (x, y, z) => (y > W ? trunk(x, y, z) : below(x, y, z)), { feature: FEATURE.apron, swell: stout, fold: 0.6, shine: 0.15 });
   }
   // A breastplate with its ridge, a rim of dark steel, and plates over the thighs.
@@ -1028,6 +1112,52 @@ function worn(
       (x, y, z) => trunk(x, y, z),
       { feature: FEATURE.roll, fold: 1 },
     );
+}
+
+/** What the hill people wear besides: fur over their shoulders, and a round shield on their backs. */
+function hillWear(m: Maker, b: Build, d: Detail) {
+  const close = d === 2, some = d >= 1;
+  const pick = (far: number, field: number, near: number) => (d === 0 ? far : d === 1 ? field : near);
+  const R = b.ribs, S = b.shoulder, N = b.neck, G = b.girth;
+  // A mantle of fur, open at the throat (there is a beard to come through), its hem in tufts. It goes up with the arms.
+  {
+    const n = pick(7, 14, 26);
+    const all: Array<[number, number, number, number, number]> = [[N + 0.066, 0.092, 0.094, 0.5, 1.16], [N + 0.046, 0.19, 0.15, 0.46, 1.08], [S + 0.096, 0.285, 0.174, 0.46, 1], [S - 0.008, 0.354, 0.19, 0.5, 0.86], [S - 0.1, 0.352, 0.198, 0.58, 0.7]];
+    const rings = some ? all : [all[0], all[2], all[4]], last = rings.length - 1;
+    const at = (i: number, k: number): V3 => {
+      const [y, x, z, gap] = rings[i], a = gap + ((Math.PI * 2 - gap * 2) * k) / n, tuft = some && i > 0 ? (k % 2 ? 1 : -1) * (i === last ? 1 : 0.4) : 0;
+      return [Math.sin(a) * x * G * (1 + 0.035 * tuft), y - (i === last ? 0.032 : 0.012) * (i === last ? 1 + tuft : tuft), Math.cos(a) * z * G * (1 + 0.05 * tuft) - 0.012];
+    };
+    const faces: Face[] = [];
+    for (let i = 0; i < last; i++)
+      for (let k = 0; k < n; k++) {
+        const p = of(SLOT.felt, rings[i][4] * (some ? (k % 2 ? 0.76 : 1.16) : 1)), a = at(i, k), e = at(i, k + 1), c = at(i + 1, k), f = at(i + 1, k + 1);
+        faces.push({ a, b: c, c: e, p }, { a: e, b: c, c: f, p });
+      }
+    const over = build(faces), under = some ? [build(faces.map((f) => ({ a: f.a, b: f.c, c: f.b, p: of(SLOT.felt, 0.36) })))] : [];
+    m.add(join(over, ...under), (x, y) => [BONE.chest, x >= 0 ? BONE.upperArmL : BONE.upperArmR, 0.78 * ease((Math.abs(x) / G - 0.17) / 0.13) * ease((S + 0.1 - y) / 0.1), x >= 0 ? J.shoulderL : J.shoulderR], { feature: FEATURE.fur, fold: 1.5 });
+    // A bronze pin holds it.
+    if (close) m.add(shift(box(0.021, 0.021, 0.008, BRONZE), -0.115 * G, S - 0.012, 0.176 * G), rigid(BONE.chest), { feature: FEATURE.fur, shine: 1 });
+  }
+  // A round shield slung on his back, quartered in his side's colour, an iron rim and boss. (Narrower than it is high: it is drawn out with the man, who is broader than he is built.)
+  {
+    const n = pick(8, 12, 20), high = 0.385, wide = high / 1.29, y0 = R - 0.035;
+    const rings: Array<[number, number]> = close ? [[0, 0.088], [0.12, 0.074], [0.2, 0.042], [0.88, 0.014], [1, 0]] : some ? [[0, 0.08], [0.2, 0.04], [0.88, 0.014], [1, 0]] : [[0, 0.05], [1, 0]];
+    const at = (q: number, out: number, k: number): V3 => {
+      const a = (k / n) * Math.PI * 2, y = Math.cos(a) * high * q;
+      return [Math.sin(a) * wide * q, y0 + y, -(0.206 + out + 0.05 * y) * G];
+    };
+    const faces: Face[] = [];
+    for (let i = 0; i < rings.length - 1; i++)
+      for (let k = 0; k < n; k++) {
+        const turn = (k + 0.5) / n, first = Math.floor(turn * 4) % 2 === 0;
+        const p = some && i === rings.length - 2 ? IRON : some && i < rings.length - 3 ? STEEL : of(first ? SLOT.team : SLOT.linen, first ? 1 : 0.72);
+        const [q0, o0] = rings[i], [q1, o1] = rings[i + 1], a = at(q0, o0, k), e = at(q0, o0, k + 1), c = at(q1, o1, k), f = at(q1, o1, k + 1);
+        faces.push({ a, b: c, c: e, p }, { a: e, b: c, c: f, p });
+      }
+    for (let k = 0; k < n; k++) faces.push({ a: at(0, -0.012, k), b: at(1, -0.012, k + 1), c: at(1, -0.012, k), p: OAK });
+    m.add(build(faces), rigid(BONE.chest), { feature: FEATURE.shield, shine: 0.2 });
+  }
 }
 
 // --- on their heads: the origin is 5 cm above the head's middle ---------------------------------
@@ -1108,6 +1238,37 @@ function potHelmet(d: Detail): Shape {
     loft([{ y: -0.02, x: 0.112, z: 0.125, p: DARK_STEEL }, { y: 0.03, x: 0.112, z: 0.124, p: DARK_STEEL }, { y: 0.082, x: 0.088, z: 0.099, p: DARK_STEEL }, { y: 0.108, x: 0.03, z: 0.036, p: DARK_STEEL }], n, undefined, { low: true }),
     loft([{ y: -0.026, x: 0.108, z: 0.12, p: IRON }, { y: -0.034, x: 0.15, z: 0.165, p: IRON }, { y: -0.018, x: 0.112, z: 0.125, p: DARK_STEEL }], n, undefined, { low: true, high: true }),
   );
+}
+
+/** The hill people's cap: a round dome of iron plates, a band of bronze about it and one over it each way, a bar before the nose. */
+function ironCap(d: Detail): Shape {
+  const n = d === 0 ? 6 : d === 1 ? 8 : 14;
+  const dome = loft(
+    [
+      { y: -0.032, x: 0.11, z: 0.124, p: BRONZE },
+      { y: 0.006, x: 0.112, z: 0.126, p: d ? BRONZE : DARK_STEEL },
+      ...(d ? [{ y: 0.007, x: 0.107, z: 0.121, p: DARK_STEEL }] : []),
+      { y: 0.058, x: 0.096, z: 0.109, p: DARK_STEEL },
+      ...(d ? [{ y: 0.098, x: 0.064, z: 0.074, p: STEEL }] : []),
+      { y: 0.128, x: 0.012, z: 0.014, p: STEEL },
+    ],
+    n,
+    undefined,
+    { low: true },
+  );
+  if (!d) return dome;
+  const nose = shift(box(0.012, 0.034, 0.006, BRONZE), 0, -0.058, 0.128);
+  if (d === 1) return join(dome, nose);
+  const over = (side: boolean): Shape => {
+    const pts: V3[] = [], w: V3[] = [];
+    for (let k = 0; k <= 8; k++) {
+      const a = -1.42 + (k / 8) * 2.84, r = Math.sin(a), y = 0.006 + Math.cos(a) * 0.126;
+      pts.push(side ? [r * 0.113, y, 0] : [0, y, r * 0.127]);
+      w.push(side ? [0, 0, -0.012] : [0.012, 0, 0]);
+    }
+    return ribbon(pts, w, BRONZE);
+  };
+  return join(dome, nose, over(false), over(true));
 }
 
 /** A broad felt hat, one side of its brim pinned up, a band in the side's colour. */

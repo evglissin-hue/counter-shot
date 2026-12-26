@@ -164,6 +164,8 @@ export class Skeleton implements Quat {
   readonly rest: Float64Array;
   readonly thigh: number;
   readonly shin: number;
+  /** How broad the man to be posed is against the build (1: as built): his hips and shoulders are that much farther out. Set before each. */
+  broad = 1;
   // Scratch: a quaternion, and what rot() gives.
   qx = 0;
   qy = 0;
@@ -207,7 +209,7 @@ export class Skeleton implements Quat {
     this.ribs(P);
     const x = this.rx, y = this.ry, z = this.rz;
     euler(P[P_CHE_A], P[P_CHE_A + 1], P[P_CHE_A + 2], this);
-    this.rot(side * B.shoulderX, B.shoulder - B.ribs + P[side > 0 ? P_SHRUG_L : P_SHRUG_R], 0);
+    this.rot(side * B.shoulderX * this.broad, B.shoulder - B.ribs + P[side > 0 ? P_SHRUG_L : P_SHRUG_R], 0);
     this.rx += x;
     this.ry += y;
     this.rz += z;
@@ -289,7 +291,7 @@ export class Skeleton implements Quat {
     for (let side = 1; side >= -1; side -= 2) {
       const h = side > 0 ? 0 : 9, a = o + (side > 0 ? P_ANK_L : P_ANK_R), f = o + (side > 0 ? P_FOOT_L : P_FOOT_R);
       euler(P[o + P_PEL_A], P[o + P_PEL_A + 1], P[o + P_PEL_A + 2], this);
-      this.rot(side * B.hipX, B.hip - R[1], 0);
+      this.rot(side * B.hipX * this.broad, B.hip - R[1], 0);
       J[h] = cx + this.rx;
       J[h + 1] = cy + this.ry;
       J[h + 2] = cz + this.rz;
@@ -321,7 +323,7 @@ export class Skeleton implements Quat {
     this.put(BONE.chest, bx, by, bz);
     for (let side = 1; side >= -1; side -= 2) {
       const h = side > 0 ? 18 : 27;
-      this.rot(side * B.shoulderX, B.shoulder - B.ribs + P[o + (side > 0 ? P_SHRUG_L : P_SHRUG_R)], 0);
+      this.rot(side * B.shoulderX * this.broad, B.shoulder - B.ribs + P[o + (side > 0 ? P_SHRUG_L : P_SHRUG_R)], 0);
       J[h] = bx + this.rx;
       J[h + 1] = by + this.ry;
       J[h + 2] = bz + this.rz;
@@ -376,7 +378,7 @@ export class Skeleton implements Quat {
       this.qw /= l;
     }
     // The wrist is behind the hollow of the hand.
-    this.rot(-side * 0.034 * s, -0.052 * s, 0);
+    this.rot(-side * 0.034 * s * this.broad, -0.052 * s, 0);
     J[h + 6] = gx - this.rx;
     J[h + 7] = gy - this.ry;
     J[h + 8] = gz - this.rz;

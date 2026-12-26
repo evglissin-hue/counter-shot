@@ -3,7 +3,7 @@
 // the march flies his own cloth), so they are read when drawn, never baked.
 
 import * as THREE from "three/webgpu";
-import { OUR_CLOTH } from "@keepfall/content";
+import { OUR_CLOTH, type NationName } from "@keepfall/content";
 import { ARMS, chargeOn } from "./armsSheet";
 import { WEATHER } from "./weather";
 
@@ -16,6 +16,19 @@ export const TEAM_RGB: [number, number, number][] = TEAM_COLORS.map((h) => {
   const c = new THREE.Color(h);
   return [c.r, c.g, c.b];
 });
+
+/** Which nation each side's men are of (null: of none, as everybody was before there were nations): they are built and dressed by it. The array keeps its identity. */
+export const TEAM_NATION: [NationName | null, NationName | null] = [null, null];
+
+export function setTeamNations(enemy?: NationName | null, player?: NationName | null) {
+  TEAM_NATION[0] = enemy ?? null;
+  TEAM_NATION[1] = player ?? null;
+}
+
+/** All that the dress of both sides goes by, as a word: when it is another, everybody is dressed again. */
+export function livery(): string {
+  return [...TEAM_RGB, ...TEAM_NATION].join();
+}
 
 const _c = new THREE.Color();
 
