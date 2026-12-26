@@ -51,6 +51,10 @@ export const CELLS = {
   ivy: { x: 768, y: 128, w: 256, h: 256 },
   tall: { x: 512, y: 384, w: 128, h: 128 },
   umbel: { x: 640, y: 384, w: 128, h: 128 },
+  /** Bare twigs: what a cluster of leaves is in winter (bareUv). */
+  twigs: { x: 768, y: 384, w: 128, h: 128 },
+  /** A thistle in flower. */
+  thistle: { x: 896, y: 384, w: 128, h: 128 },
 } satisfies Record<string, Cell>;
 
 export type CellName = keyof typeof CELLS;
@@ -59,6 +63,12 @@ export type CellName = keyof typeof CELLS;
 export function cellUv(name: CellName, u: number, v: number): [number, number] {
   const c: Cell = CELLS[name];
   return [(c.x + 1 + u * (c.w - 2)) / ATLAS_W, 1 - (c.y + c.h - 1 - v * (c.h - 2)) / ATLAS_H];
+}
+
+/** Where a leaf's texture coordinates go when its cluster stands bare: the same place in the cell of twigs. `cells`: how many cells of the leaf's size the sheet has across and up. */
+export function bareUv(uv: readonly [number, number], cells: readonly [number, number]): [number, number] {
+  const c = CELLS.twigs, u = uv[0] * cells[0], v = uv[1] * cells[1];
+  return [(c.x + (u - Math.floor(u)) * c.w) / ATLAS_W, 1 - (c.y + c.h - (v - Math.floor(v)) * c.h) / ATLAS_H];
 }
 
 function clamp01(x: number): number {
@@ -355,6 +365,38 @@ function meadow(c: Canvas, seed: number) {
   }
 }
 
+/** Bare twigs: a few boughs from the foot of the cell that fork and fork again into a ragged fan. */
+function twigs(c: Canvas, seed: number) {
+  const rng = new Rng(seed);
+  const grow = (x: number, y: number, a: number, len: number, wide: number, more: number) => {
+    const [ex, ey] = stalk(c, x, y, a, len, wide, (rng.next() - 0.5) * 0.7, 0.34 + rng.next() * 0.12, 0.44 + rng.next() * 0.16, 0.3, 0.55);
+    if (more <= 0) return;
+    const n = 3 + Math.floor(rng.next() * 2);
+    for (let i = 0; i < n; i++) {
+      const t = 0.3 + (i / n) * 0.7, side = i % 2 ? 1 : -1;
+      grow(x + (ex - x) * t, y + (ey - y) * t, a + side * (0.45 + rng.next() * 0.5), len * (0.62 - t * 0.12) * (0.8 + rng.next() * 0.4), wide * 0.62, more - 1);
+    }
+  };
+  for (let i = 0; i < 7; i++) grow(c.w * (0.42 + rng.next() * 0.16), c.h * (0.66 + rng.next() * 0.22), -Math.PI / 2 + (i / 6 - 0.5) * 3.3 + (rng.next() - 0.5) * 0.3, c.h * (0.3 + rng.next() * 0.12), 1.7, 2);
+}
+
+/** A thistle: stout stems with spiny leaves down them, a round bristling head on each. */
+function thistle(c: Canvas, seed: number) {
+  const rng = new Rng(seed);
+  for (let i = 0; i < 9; i++) c.leaf(c.w / 2 + (rng.next() - 0.5) * 46, c.h - 7 - rng.next() * 6, (rng.next() < 0.5 ? 0 : Math.PI) + (rng.next() - 0.5) * 0.9, 15, 3.4, 0.38 + rng.next() * 0.14, 0.4, { sharp: 0.9 });
+  for (let i = 0; i < 5; i++) {
+    const s = (i / 4 - 0.5) * 2, lean = s * 0.4 + (rng.next() - 0.5) * 0.12, h = c.h * (0.74 - Math.abs(s) * 0.26 + rng.next() * 0.1);
+    const a = -Math.PI / 2 + lean * 0.7, x0 = c.w / 2 + s * 7;
+    const [x, y] = stalk(c, x0, c.h - 1, a, h, 1.9, lean * 0.4, 0.32, 0.5, 0.35, 0.35);
+    for (let k = 0; k < 6; k++) {
+      const t = 0.12 + k * 0.13, e = k % 2 ? 1 : -1;
+      c.leaf(x0 + (x - x0) * t + e * 6, c.h - 1 + (y - c.h + 1) * t - 3, a + e * 0.95, 9.5 * (1.1 - t), 2.3, 0.4 + rng.next() * 0.16, 0.45, { sharp: 1, under: 0.2 });
+    }
+    for (let k = 0; k < 9; k++) c.leaf(x + (rng.next() - 0.5) * 5, y + 1 + (rng.next() - 0.5) * 3, -Math.PI / 2 + (k / 8 - 0.5) * 2.4, 5.4, 1.7, 0.36 + rng.next() * 0.12, 0.3, { sharp: 0.8, under: 0.1, rib: 0 });
+    for (let k = 0; k < 13; k++) c.leaf(x + (k / 12 - 0.5) * 9, y - 5.5 + Math.abs(k / 12 - 0.5) * 3, -Math.PI / 2 + (k / 12 - 0.5) * 1.5, 5, 1.1, 0.52 + rng.next() * 0.3, 1, { sharp: 0.6, under: 0.06, bloom: 1, rib: 0 });
+  }
+}
+
 /** Bark: long upright furrows, broken here and there. */
 function bark(c: Canvas, seed: number) {
   const rng = new Rng(seed);
@@ -432,6 +474,8 @@ function paint(): Sheet {
   put(CELLS.ivy, (c) => ivy(c, 7113));
   put(CELLS.tall, (c) => tall(c, 7114));
   put(CELLS.umbel, (c) => umbel(c, 7115));
+  put(CELLS.twigs, (c) => twigs(c, 7116));
+  put(CELLS.thistle, (c) => thistle(c, 7117));
   return { w: W, h: H, rgba };
 }
 

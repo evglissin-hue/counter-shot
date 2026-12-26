@@ -86,14 +86,13 @@ export function saturate3(c: N, s: number | N): N {
 /**
  * Bump mapping from any scalar height expression (Mikkelsen's surface
  * gradient method), using screen-space derivatives of the height.
- * Returns a view-space normal for `normalNode`.
+ * Returns a view-space normal for `normalNode`. `n`: the view-space normal it is laid on (the surface's own by default).
  */
-export function bumpNormal(height: N, scale: number | N): N {
+export function bumpNormal(height: N, scale: number | N, n: N = normalView): N {
   const dHx = height.dFdx().mul(scale);
   const dHy = height.dFdy().mul(scale);
   const sigmaX = positionView.dFdx().normalize();
   const sigmaY = positionView.dFdy().normalize();
-  const n = normalView;
   const r1 = sigmaY.cross(n);
   const r2 = n.cross(sigmaX);
   const det = sigmaX.dot(r1).mul(faceDirection);

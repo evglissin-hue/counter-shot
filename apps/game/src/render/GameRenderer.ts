@@ -77,9 +77,11 @@ import { Terrain } from "./terrain";
 import { Views } from "./views";
 import { CLOUDS, setCloudMood, setCloudNoise, updateClouds } from "./clouds";
 import { WindField } from "./windField";
+import { STREAKS } from "./windSheen";
 import { GrassTufts } from "./grass";
 import { Meadow } from "./meadow";
-import { Birds } from "./birds";
+import { Landmarks } from "./landmarks";
+import { Wildlife } from "./wildlife";
 import { Braziers } from "./braziers";
 import { FireView } from "./fire";
 import { Works, type WorksState } from "./works";
@@ -166,11 +168,13 @@ export class GameRenderer implements GameRendererApi {
   /** M3: the plots' stakes, scaffolds and trades, set kegs; pieces rising into place (stone id -> when it started). */
   private estate = new EstateView();
   private powderView = new PowderView();
-  /** L3: grass tufts near the camera (High and up), crows, and braziers on the castles. */
+  /** L3: grass tufts near the camera (High and up), crows and sheep, and braziers on the castles. */
   private grass!: GrassTufts;
   /** Grass, flowers and fern over the whole field. */
   private meadow!: Meadow;
-  private birds!: Birds;
+  private birds!: Wildlife;
+  /** The farm, the mill and the church on the hills. */
+  private landmarks!: Landmarks;
   private braziers!: Braziers;
   /** 3.7: whatever burns. */
   private fire!: FireView;
@@ -373,9 +377,11 @@ export class GameRenderer implements GameRendererApi {
     this.scene.add(this.haze.mesh);
     this.yard = new Yard(this.time);
     this.scene.add(this.estate.root, this.powderView.root, this.yard.mesh);
-    this.grass = new GrassTufts(this.windField, this.noise, { drawn: (x, z) => this.terrain.heightAt(x, z), left: (x, z) => this.terrain.grassLeft(x, z) });
-    this.meadow = new Meadow(this.windField, this.noise, this.terrain);
-    this.birds = new Birds(this.time, this.clear);
+    this.grass = new GrassTufts(this.windField, this.noise, this.sky.sunDir, { drawn: (x, z) => this.terrain.heightAt(x, z), left: (x, z) => this.terrain.grassLeft(x, z) });
+    this.meadow = new Meadow(this.windField, this.noise, this.sky.sunDir, this.terrain);
+    this.birds = new Wildlife(this.time, this.clear, this.noise);
+    this.landmarks = new Landmarks(this.noise, this.time, this.windField);
+    this.scene.add(this.landmarks.root);
     this.braziers = new Braziers(this.time);
     this.fire = new FireView(this.time, this.wind, this.noise, {
       smoke: (x, y, z, s) => this.bursts.pyre.spawn(this.now, x, y, z, s, 0, 1, 0),
@@ -615,7 +621,7 @@ export class GameRenderer implements GameRendererApi {
     );
     this.registerKeyframePart(
       "birds",
-      part<ReturnType<Birds["capture"]>>({
+      part<ReturnType<Wildlife["capture"]>>({
         capture: (now) => this.birds.capture(now),
         apply: (st, now) => this.birds.apply(st, now),
         bytes: (st) => roughBytes(st),
@@ -2335,6 +2341,7 @@ export class GameRenderer implements GameRendererApi {
     this.grass.dispose();
     this.meadow.dispose();
     this.birds.dispose();
+    this.landmarks.dispose();
     this.braziers.dispose();
     this.pennants.dispose();
     this.fall.dispose();
@@ -2395,6 +2402,7 @@ export class GameRenderer implements GameRendererApi {
     this.scatter.setHalfDensity(t.halfTrees);
     this.grass.setEnabled(t.tufts);
     this.meadow.setShare(t.meadow);
+    STREAKS.value = this.tier === "low" ? 0 : 1;
     setWearChips(t.chips);
     this.smoke.setTier(this.tier);
     this.blows.share = this.tier === "low" ? 0.55 : this.tier === "medium" ? 0.8 : 1;
