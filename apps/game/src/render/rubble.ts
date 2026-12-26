@@ -57,22 +57,31 @@ class Slots {
   }
 }
 
-/** One instanced attribute whose touched range goes to the GPU once a frame. */
+/** Rows of numbers, one row a slot, four to each of the names; the touched ones go to the GPU once a frame. (All in one buffer: WebGPU takes eight for a mesh.) */
 class Rows {
   readonly data: Float32Array;
-  readonly attr: THREE.InstancedBufferAttribute;
+  private readonly buffer: THREE.InstancedInterleavedBuffer;
+  private readonly wide: number;
   private lo = Infinity;
   private hi = -1;
-  constructor(n: number, private readonly wide: number) {
-    this.data = new Float32Array(n * wide);
-    this.attr = new THREE.InstancedBufferAttribute(this.data, wide, false, 1);
-    this.attr.setUsage(THREE.DynamicDrawUsage);
+  constructor(n: number, private readonly names: readonly string[]) {
+    this.wide = names.length * 4;
+    this.data = new Float32Array(n * this.wide);
+    this.buffer = new THREE.InstancedInterleavedBuffer(this.data, this.wide, 1);
+    this.buffer.setUsage(THREE.DynamicDrawUsage);
   }
-  set(k: number, v: ArrayLike<number>) {
-    this.data.set(v, k * this.wide);
+  /** Where a slot's four numbers of that name begin. */
+  at(k: number, name: string): number {
+    return k * this.wide + this.names.indexOf(name) * 4;
+  }
+  set(k: number, name: string, v: ArrayLike<number>) {
+    this.data.set(v, this.at(k, name));
     this.touch(k);
   }
-  touch(k: number) {
+  give(g: THREE.InstancedBufferGeometry) {
+    this.names.forEach((name, i) => g.setAttribute(name, new THREE.InterleavedBufferAttribute(this.buffer, 4, i * 4)));
+  }
+  private touch(k: number) {
     if (k < this.lo) this.lo = k;
     if (k > this.hi) this.hi = k;
   }
@@ -82,9 +91,9 @@ class Rows {
   }
   flush() {
     if (this.hi < this.lo) return;
-    this.attr.clearUpdateRanges();
-    this.attr.addUpdateRange(this.lo * this.wide, (this.hi - this.lo + 1) * this.wide);
-    this.attr.needsUpdate = true;
+    this.buffer.clearUpdateRanges();
+    this.buffer.addUpdateRange(this.lo * this.wide, (this.hi - this.lo + 1) * this.wide);
+    this.buffer.needsUpdate = true;
     this.lo = Infinity;
     this.hi = -1;
   }
@@ -108,28 +117,36 @@ export class Rubble {
   private readonly chips: [THREE.InstancedBufferGeometry, THREE.InstancedBufferGeometry];
   private readonly held = new Slots(BLOCKS);
   private readonly fallen = new Slots(HEAPS);
-  private readonly rows = { iPosShade: new Rows(BLOCKS, 4), iQuat: new Rows(BLOCKS, 4), iSize: new Rows(BLOCKS, 4), iColor: new Rows(BLOCKS, 4), iWear: new Rows(BLOCKS, 4), iHome: new Rows(BLOCKS, 4), iOpen: new Rows(BLOCKS, 4) };
-  private readonly heapRows = { iHeap: new Rows(HEAPS, 4), iStone: new Rows(HEAPS, 4) };
+  /** The broken blocks: what changes as they fall, and what was theirs from the start. */
+  private readonly now = new Rows(BLOCKS, ["iPosShade", "iQuat", "iSize", "iWear"]);
+  private readonly made = new Rows(BLOCKS, ["iColor", "iHome", "iOpen"]);
+  private readonly heap = new Rows(HEAPS, ["iHeap", "iStone"]);
   /** How high the splinters lie, metre by metre. */
   private readonly high = new Map<number, number>();
 
   constructor(private readonly layout: CastleLayout, private readonly lookOf: (id: number) => StoneLook) {
     this.root.name = "rubble";
-    const instanced = (base: Record<string, [number[], number]>, idx: number[], rows: Record<string, Rows>): THREE.InstancedBufferGeometry => {
-      const g = new THREE.InstancedBufferGeometry();
-      for (const [name, [a, n]] of Object.entries(base)) g.setAttribute(name, new THREE.Float32BufferAttribute(a, n));
-      for (const [name, r] of Object.entries(rows)) g.setAttribute(name, r.attr);
+    const instanced = (base: Record<string, [number[], number]>, idx: number[], rows: Rows[]): THREE.InstancedBufferGeometry => {
+      const g = new THREE.InstancedBufferGeometry(), all = Object.entries(base), wide = all.reduce((sum, [, [, n]]) => sum + n, 0), corners = all[0][1][0].length / all[0][1][1];
+      const one = new THREE.InterleavedBuffer(new Float32Array(corners * wide), wide);
+      let from = 0;
+      for (const [name, [a, n]] of all) {
+        for (let i = 0; i < corners; i++) for (let q = 0; q < n; q++) one.array[i * wide + from + q] = a[i * n + q];
+        g.setAttribute(name, new THREE.InterleavedBufferAttribute(one, n, from));
+        from += n;
+      }
+      for (const r of rows) r.give(g);
       g.setIndex(idx);
       g.instanceCount = 0;
       return g;
     };
     const block = (fine: boolean) => {
       const b = brokenBlock(fine);
-      return instanced({ position: [b.pos, 3], normal: [b.nor, 3], aLump: [b.lump, 4], aTorn: [b.torn, 1] }, b.idx, this.rows);
+      return instanced({ position: [b.pos, 3], normal: [b.nor, 3], aLump: [b.lump, 4], aTorn: [b.torn, 1] }, b.idx, [this.now, this.made]);
     };
     const chip = (n: number) => {
       const c = splinters(n);
-      return instanced({ position: [c.pos, 3], normal: [c.pos, 3], aChip: [c.at, 4] }, c.idx, this.heapRows);
+      return instanced({ position: [c.pos, 3], normal: [c.pos, 3], aChip: [c.at, 4] }, c.idx, [this.heap]);
     };
     this.shapes = [block(true), block(false)];
     this.chips = [chip(7), chip(3)];
@@ -158,35 +175,34 @@ export class Rubble {
 
   /** A stone that is broken, where it is now. False: there is no room for it here, and it stays a block. */
   take(id: number, x: number, y: number, z: number, qx: number, qy: number, qz: number, qw: number): boolean {
-    this.heap(id, x, y, z);
+    this.strew(id, x, y, z);
     if (y < -500) {
       this.drop(id);
       return true;
     }
     const known = this.held.at.has(id), k = this.held.hold(id);
     if (k < 0) return false;
-    const s = this.layout.stones[id], R = this.rows;
+    const s = this.layout.stones[id], now = this.now;
     if (!known) {
       const look = this.lookOf(id);
-      R.iSize.set(k, look.size);
-      R.iColor.set(k, look.color);
-      R.iHome.set(k, look.home);
-      R.iOpen.set(k, look.open);
-      R.iWear.set(k, [0, 0, 0, 0]);
+      now.set(k, "iSize", look.size);
+      now.set(k, "iWear", [0, 0, 0, 0]);
+      this.made.set(k, "iColor", look.color);
+      this.made.set(k, "iHome", look.home);
+      this.made.set(k, "iOpen", look.open);
     }
-    R.iPosShade.set(k, [x, y, z, s.shade]);
-    R.iQuat.set(k, [qx, qy, qz, qw]);
+    now.set(k, "iPosShade", [x, y, z, s.shade]);
+    now.set(k, "iQuat", [qx, qy, qz, qw]);
     // (Half sizes and, last, how far it has come apart.)
     const t = Math.min(1, Math.max(0, (Math.hypot(x - s.x, y - s.y, z - s.z) - WHOLE) / (APART - WHOLE)));
-    R.iSize.data[k * 4 + 3] = t * t * (3 - 2 * t);
-    R.iSize.touch(k);
+    now.data[now.at(k, "iSize") + 3] = t * t * (3 - 2 * t);
     return true;
   }
 
   /** Its scars, and the dust that lies on whatever has fallen. */
   setWear(id: number, faces: number, soot: number, crack: number, dust: number) {
     const k = this.held.at.get(id);
-    if (k !== undefined) this.rows.iWear.set(k, [faces, soot, crack, Math.max(dust, 0.3 * this.rows.iSize.data[k * 4 + 3])]);
+    if (k !== undefined) this.now.set(k, "iWear", [faces, soot, crack, Math.max(dust, 0.3 * this.now.data[this.now.at(k, "iSize") + 3])]);
   }
 
   /** The stone is back in its wall (or out of the world): no rubble of it. */
@@ -197,16 +213,16 @@ export class Rubble {
 
   private sweep(id: number) {
     const f = this.fallen.free(id);
-    if (f) for (const r of Object.values(this.heapRows)) r.move(f[1], f[0]);
+    if (f) this.heap.move(f[1], f[0]);
   }
 
   private drop(id: number) {
     const f = this.held.free(id);
-    if (f) for (const r of Object.values(this.rows)) r.move(f[1], f[0]);
+    if (f) for (const r of [this.now, this.made]) r.move(f[1], f[0]);
   }
 
   /** The splinters of a stone: under it once it has come down, or where it stood if it went to dust. */
-  private heap(id: number, x: number, y: number, z: number) {
+  private strew(id: number, x: number, y: number, z: number) {
     const s = this.layout.stones[id], dust = y < -500;
     // (A building's rubble is carried off its plot.)
     if (dust && s.plot !== undefined) return this.sweep(id);
@@ -215,21 +231,21 @@ export class Rubble {
     if (!known && !low) return;
     const k = this.fallen.hold(id);
     if (k < 0) return;
-    const H = this.heapRows.iHeap;
+    const H = this.heap;
     if (!low) {
       // It has been knocked up again.
-      H.set(k, [px, -1000, pz, 0]);
+      H.set(k, "iHeap", [px, -1000, pz, 0]);
       return;
     }
-    if (!known || (dust && H.data[k * 4 + 3] < 1)) {
+    if (!known || (dust && H.data[H.at(k, "iHeap") + 3] < 1)) {
       const look = this.lookOf(id), c = look.color;
-      this.heapRows.iStone.set(k, [c[0], c[1], c[2], Math.floor(s.shade * 4096) + 0.5 * (c[3] % 2) + (s.castle === 1 ? 0.25 : 0)]);
+      H.set(k, "iStone", [c[0], c[1], c[2], Math.floor(s.shade * 4096) + 0.5 * (c[3] % 2) + (s.castle === 1 ? 0.25 : 0)]);
     }
     const cell = (Math.floor(px) + 512) * 1024 + Math.floor(pz) + 512, was = this.high.get(cell) ?? 0;
     if (!known) this.high.set(cell, Math.min(HEAPED, was + ADDS));
     // How wide they are strewn: the higher it stood the wider, and tight about a block that lies there. (1 more for dust.)
     const strewn = dust ? Math.min(0.99, 0.42 + s.y * 0.035) + 1 : 0.4;
-    H.set(k, [px, this.groundAt(px, pz) + was, pz, strewn]);
+    H.set(k, "iHeap", [px, this.groundAt(px, pz) + was, pz, strewn]);
   }
 
   /** Every stone back as built. */
@@ -237,16 +253,15 @@ export class Rubble {
     this.held.clear();
     this.fallen.clear();
     this.high.clear();
-    this.rows.iSize.set(0, [0, 0, 0, 0]);
-    this.heapRows.iHeap.set(0, [0, -1000, 0, 0]);
+    this.now.set(0, "iSize", [0, 0, 0, 0]);
+    this.heap.set(0, "iHeap", [0, -1000, 0, 0]);
   }
 
   /** What was touched, to the GPU (once a frame). One of each is always drawn, if only out of sight, so that the first hit of a battle finds them ready. */
   flush() {
     for (const g of this.shapes) g.instanceCount = Math.max(1, this.held.ids.length);
     for (const g of this.chips) g.instanceCount = Math.max(1, this.fallen.ids.length);
-    for (const r of Object.values(this.rows)) r.flush();
-    for (const r of Object.values(this.heapRows)) r.flush();
+    for (const r of [this.now, this.made, this.heap]) r.flush();
   }
 
   dispose() {

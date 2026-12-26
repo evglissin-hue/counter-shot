@@ -296,7 +296,7 @@ export function masonry(style: StylePreset, wedge: WedgeSpec, noise: THREE.Textu
   // A corner that has gone turns its face, and so does a lump that has rolled over: the slope is that of the piece as it is drawn.
   const drawn: N = normalize(cross(p.dFdx(), p.dFdy()).add(vec3(0, 1e-9, 0)));
   const turned: N = drawn.mul(sign(drawn.dot(n)).add(0.001));
-  const flat: N = normalize(kind === "rubble" ? turned : select(wear.x.greaterThan(0.5), turned, n));
+  const flat: N = normalize(kind === "rubble" ? turned : mix(n, turned, step(0.5, wear.x)));
   const alongU: N = select(onX, vec3(0, 0, 1), vec3(1, 0, 0)), alongV: N = select(onY, vec3(0, 0, 1), vec3(0, 1, 0));
   const isCut: N = brick.oneMinus().mul(old);
   const grain: N = vec2(dabs.g, dabs.b).sub(0.5).mul(mix(mix(float(0.55), float(1.05), rough), float(0.95), max(fresh, scar)));
