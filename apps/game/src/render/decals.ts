@@ -1,7 +1,9 @@
 // Stains (phase 5): what blood leaves on the ground and on masonry, for the
 // rest of the battle: splashes with fingers, long ones where it came in low,
 // pools that spread, and splashes on a wall that run down it. Bright and wet at
-// first, brown and dry within a couple of minutes. A ring of instanced quads
+// first, brown and dry within a couple of minutes. And scars: the pale star
+// round a dark pit that a ball leaves on stone, with dust under it. A ring of
+// instanced quads
 // painted in the shader, each laid on its surface. One on a stone remembers the
 // stone and its place in the stone's frame, so it rides along if the stone
 // moves. Cosmetic only.
@@ -17,7 +19,7 @@ const MAX = 4096;
 const FADE_START = 900;
 const FADE_END = 1000;
 /** Kinds of stain. */
-const SPLASH = 0, POOL = 1, WALL = 2, SPATTER = 3;
+const SPLASH = 0, POOL = 1, WALL = 2, SPATTER = 3, SCAR = 4;
 /** Seconds a pool takes to spread. */
 const SPREAD = 7;
 /** Fingers a splash throws out, and drops in a spatter. */
@@ -46,7 +48,7 @@ export class Decals {
   private attrC: THREE.InstancedBufferAttribute;
   private lo = Infinity;
   private hi = -1;
-  /** Off: nothing is drawn (the stains are kept). */
+  /** Off: no blood is drawn (the stains are kept; a scar is no blood). */
   readonly shown = uniform(1);
   /** The ground's height, for stains that lie on a slope. */
   ground: ((x: number, z: number) => number) | null = null;
@@ -124,6 +126,7 @@ export class Decals {
     const vStr: N = varying(B.w, "vDecalStr");
     const vKind: N = varying(kind, "vDecalKind");
     const dry: N = smoothstep(6.0, 110.0, vAge);
+    const isScar: N = vKind.greaterThan(SCAR - 0.5);
     /** How thick it lies here: 0 none, 1 the middle of it. */
     const thick: N = Fn(() => {
       const d: N = length(vuv);
@@ -164,10 +167,14 @@ export class Decals {
         near = min(near, length(vuv.sub(vec2(cos(a), sin(a)).mul(r))).sub(fract(h.mul(37.9)).mul(0.075).add(0.022)));
       }
       const spatter: N = float(1).sub(smoothstep(-0.02, 0.008, near));
-      const isSpatter: N = vKind.greaterThan(SPATTER - 0.5);
+      // A scar: a star with a ragged rim, and a little dust hanging down the stone from it.
+      const ray: N = texture(noise, vec2(turn.mul(2.0), vSeed.mul(3.7))).g, rim: N = ray.mul(ray).mul(1.15).add(0.2);
+      const hung: N = float(1).sub(smoothstep(0.0, 0.3, vuv.x.abs().add(vuv.y.mul(0.12)))).mul(smoothstep(0.05, -0.15, vuv.y)).mul(smoothstep(-1.0, -0.2, vuv.y)).mul(slow).mul(0.7);
+      const scar: N = max(float(1).sub(smoothstep(rim.sub(0.2), rim, d)).mul(float(1.05).sub(d.mul(0.7))), hung);
+      const isSpatter: N = vKind.greaterThan(SPATTER - 0.5).and(vKind.lessThan(SPATTER + 0.5));
       const isWall: N = vKind.greaterThan(WALL - 0.5);
       const pooled: N = vKind.greaterThan(POOL - 0.5).and(vKind.lessThan(POOL + 0.5));
-      return clamp(select(isSpatter, spatter, select(isWall, wall, select(pooled, pool, splash))), 0.0, 1.0);
+      return clamp(select(isScar, scar, select(isSpatter, spatter, select(isWall, wall, select(pooled, pool, splash)))), 0.0, 1.0);
     })();
     const hue: N = Fn(() => {
       // Thick in the middle and nearly black, a clear red where it lies thin.
@@ -175,7 +182,10 @@ export class Decals {
       const thin: N = smoothstep(0.35, 0.9, length(vuv).add(n.sub(0.5).mul(0.7)));
       const wet: N = mix(color(0x2e0302), color(0x720a07), thin.mul(0.75).add(n.mul(0.25)));
       const brown: N = mix(color(0x1f0906), color(0x3d1710), thin.mul(0.6).add(n.mul(0.4)));
-      return mix(wet, brown, dry);
+      // Fresh stone (or brick, by its strength) round a pit that lies in its own shade.
+      const pit: N = float(1).sub(smoothstep(0.08, 0.2, length(vuv).add(n.sub(0.5).mul(0.12))));
+      const bared: N = mix(mix(color(0xd6ccb6), color(0xc4886c), vStr.sub(0.5).sign().mul(0.5).add(0.5)), color(0x3a332a), pit.mul(0.85)).mul(n.mul(0.3).add(0.85));
+      return select(isScar, bared, mix(wet, brown, dry));
     })();
     m.colorNode = hue;
     // (What light comes back off the ground and the walls: a stain in the shade is still red.)
@@ -184,7 +194,7 @@ export class Decals {
     m.roughnessNode = mix(float(0.58), float(0.92), dry);
     m.opacityNode = Fn(() => {
       const fade: N = float(1).sub(smoothstep(FADE_START, FADE_END, vAge)).mul(smoothstep(-0.01, 0.05, vAge));
-      return thick.mul(fade).mul(mix(0.82, 0.97, vStr)).mul(mix(float(1), float(0.86), dry)).mul(this.shown);
+      return thick.mul(fade).mul(mix(0.82, 0.97, vStr)).mul(select(isScar, float(0.9), mix(float(1), float(0.86), dry).mul(this.shown)));
     })();
     this.mesh = new THREE.Mesh(geo, m);
     this.mesh.name = "blood-decals";
@@ -282,6 +292,11 @@ export class Decals {
   wall(now: number, x: number, y: number, z: number, size: number, strength: number, seed: number, nx: number, ny: number, nz: number, stone: number, stones: StoneSet) {
     const upright = Math.abs(ny) < 0.6;
     this.lay(now, x, y, z, size, upright ? 0 : seed * 6.283, 1, seed, strength, upright ? WALL : SPLASH, nx, ny, nz, stone, stones);
+  }
+
+  /** What a ball or a pellet leaves on a stone: a scar `size` m across its half, on that stone from then on. */
+  scar(now: number, x: number, y: number, z: number, size: number, brick: boolean, seed: number, nx: number, ny: number, nz: number, stone: number, stones: StoneSet) {
+    this.lay(now, x, y, z, size, Math.abs(ny) < 0.6 ? 0 : seed * 6.283, 1, seed, brick ? 1 : 0, SCAR, nx, ny, nz, stone, stones);
   }
 
   /** Draw one long-faded decal out of sight, so the shader compiles while loading, not at the first hit. */

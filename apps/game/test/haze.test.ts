@@ -127,7 +127,9 @@ test("a shell on the ground scorches a disc of about 0.8 of its radius, stronges
   assert.equal(at(g, 40, 40, DUST), 0);
   for (let k = 0; k < 5; k++) g.explosion(40, 1, 40, 5, 1);
   assert.equal(at(g, 40, 40, SCORCH), 1, "clamped");
-  assert.deepEqual(g.takeDirty(), [35, 45]);
+  // (The earth it throws lies farther out than what it burns.)
+  const [from, to] = g.takeDirty()!;
+  assert.ok(from > 24 && from <= 35 && to >= 45 && to < 56, `rows ${from} to ${to}`);
   assert.equal(g.takeDirty(), null);
   // A burst high in the air leaves the ground alone.
   const h = new GroundMarksData(GRID);

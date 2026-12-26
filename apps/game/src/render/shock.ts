@@ -8,7 +8,7 @@ import { noAoNormal, type N } from "./tslUtils";
 
 const POOL = 4;
 const SPHERE_LIFE = 0.14;
-const RING_LIFE = 1.1;
+const RING_LIFE = 0.5;
 
 interface Slot {
   sphere: THREE.Mesh;
@@ -107,8 +107,8 @@ export class Shock {
         const u = t / RING_LIFE;
         // Fast at first, then slowing as the dust drags.
         const grow = 1 - Math.pow(1 - u, 2.6);
-        s.ring.scale.setScalar(s.radius * (0.8 + 4.6 * grow));
-        s.ringO.value = 0.7 * Math.min(1, t / 0.06) * (1 - u) * (1 - u);
+        s.ring.scale.setScalar(s.radius * (0.6 + 2.6 * grow));
+        s.ringO.value = 0.5 * Math.min(1, t / 0.03) * (1 - u) * (1 - u);
       }
     }
   }

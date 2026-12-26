@@ -57,6 +57,11 @@ export class GroundMarks {
     this.data.dust(x, z, radius, amount);
   }
 
+  /** Turf torn up by a ball: bare earth, for the rest of the battle. */
+  dig(x: number, z: number, radius: number, amount: number) {
+    this.data.dig(x, z, radius, amount);
+  }
+
   /** Phase 5: turf that soaks up blood. */
   blood(x: number, z: number, radius: number, amount: number) {
     this.data.blood(x, z, radius, amount);

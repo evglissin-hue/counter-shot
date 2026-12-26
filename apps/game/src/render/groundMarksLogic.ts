@@ -3,7 +3,8 @@
 // values in 0..1:
 //   scorch   where shells burst and kegs burn (char and ash)
 //   dust     a pale wash round a great collapse; halves every 90 s
-//   trodden  the routes the waves march, worn muddier a little at a time
+//   trodden  bare earth: the routes the waves march, worn muddier a little at a
+//            time, and what balls and shells have torn up and thrown about
 //   blood    turf that has soaked it up (phase 5); it stays
 // groundMarks.ts puts the array on the field mesh as a vertex attribute and
 // uploads the rows touched. Crater patches change heights only, so the marks
@@ -126,8 +127,20 @@ export class GroundMarksData {
   explosion(x: number, y: number, z: number, radius: number, groundY: number): number {
     const h = y - groundY;
     if (h > SCORCH_REACH) return 0;
-    const lift = 1 - (0.5 * Math.max(0, h)) / SCORCH_REACH;
-    return this.splat(SCORCH, x, z, Math.max(0.5, radius) * SCORCH_RADIUS_SHARE, lift, 0.35, 0.8);
+    const lift = 1 - (0.5 * Math.max(0, h)) / SCORCH_REACH, r = Math.max(0.5, radius) * SCORCH_RADIUS_SHARE;
+    // Earth is thrown out past the burnt ground, farthest along a handful of streaks.
+    this.splat(TRODDEN, x, z, r * 1.35, 0.8 * lift, 0.2, 0.9);
+    const n = 7 + Math.floor(cellHash(Math.round(x * 3), Math.round(z * 3), 5) * 4), turn = cellHash(Math.round(x * 5), Math.round(z * 5), 6) * 6.283;
+    for (let k = 0; k < n; k++) {
+      const a = turn + ((k + (cellHash(k, n, 7) - 0.5) * 0.8) / n) * 6.283, far = r * (1.45 + 0.9 * cellHash(k, n, 8));
+      for (let d = r * 1.1; d < far; d += 0.9) this.splat(TRODDEN, x + Math.cos(a) * d, z + Math.sin(a) * d, 1.15, 0.55 * lift * (1 - (0.6 * (d - r)) / (far - r + 0.01)), 0.2, 1);
+    }
+    return this.splat(SCORCH, x, z, r, lift, 0.2, 0.8);
+  }
+
+  /** Turf torn up by a ball (radius m, amount 0..1 at the middle). */
+  dig(x: number, z: number, radius: number, amount: number): number {
+    return this.splat(TRODDEN, x, z, Math.max(0.8, radius), amount, 0.2, 0.8);
   }
 
   /** One sample (call at 4 Hz) of the kegs burning: kegs is [x, y, z, ticks left] each. */
