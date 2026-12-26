@@ -24,6 +24,7 @@ import {
   select,
   sin,
   smoothstep,
+  step,
   texture,
   varying,
   vec2,
@@ -186,7 +187,7 @@ export class FireView {
     return m;
   }
 
-  /** iFa: foot (x, y, z) and height; iFb: width, how hot, a seed, how far it stands off its wall (m, towards the eye). */
+  /** iFa: foot (x, y, z) and height; iFb: width, how hot, a seed, and which way the wall it burns on looks (4 and its bearing in radians; 0: it stands by itself). */
   private flameMaterial(): THREE.Material {
     const m = new THREE.MeshBasicNodeMaterial();
     m.name = "flames";
@@ -214,9 +215,13 @@ export class FireView {
     const blow: N = vec3(w.x, 0, w.y).mul(0.085).mul(H).mul(pow(v, 1.55));
     const sway: N = sin(t.mul(3.4).add(seed.mul(40.0)).add(v.mul(2.6))).mul(v).mul(v).mul(W).mul(0.16);
     const eye: N = cameraPosition.sub(A.xyz);
-    const flat: N = normalize(vec3(eye.x, 0.0001, eye.z));
+    // It faces you. On a wall it faces more the way the wall does, and stands off it, or half of it would be inside the timber;
+    // one on a side that is turned from you comes out towards you round the edge.
+    const here: N = normalize(vec3(eye.x, 0.0001, eye.z)), bears: N = B.w.sub(4), out: N = vec3(cos(bears), 0, sin(bears)), wall: N = step(0.5, B.w);
+    const front: N = smoothstep(0.15, 0.5, out.dot(here)).mul(wall);
+    const flat: N = normalize(here.add(out.mul(front.mul(1.35))));
     const side: N = vec3(flat.z.negate(), 0, flat.x);
-    const p: N = A.xyz.add(flat.mul(B.w)).add(vec3(0, 1, 0).mul(v.mul(H).sub(H.mul(0.07)))).add(side.mul(q.x.mul(W).add(sway))).add(blow);
+    const p: N = A.xyz.add(mix(here.mul(W.mul(0.45)), out.mul(W.mul(0.24).add(0.05)), front).mul(wall)).add(vec3(0, 1, 0).mul(v.mul(H).sub(H.mul(0.07)))).add(side.mul(q.x.mul(W).add(sway))).add(blow);
     m.positionNode = p;
     const uv: N = varying(vec2(q.x.mul(2), v), "vFlUv");
     const vSeed: N = varying(seed, "vFlSeed");
@@ -231,26 +236,28 @@ export class FireView {
      */
     const at = Fn(() => {
       const u: N = uv.x, y: N = uv.y, s: N = vSeed.mul(7.3);
-      const x: N = u.mul(vWide.x).mul(0.5), up: N = y.mul(vWide.y);
+      // (A small one has as many tongues as a big one, only smaller.)
+      const x: N = u.mul(vWide.x.max(1.5)).mul(0.5), up: N = y.mul(vWide.y.max(2.1));
       const lean: N = texture(noise, vec2(s, up.mul(0.1).sub(t.mul(0.27)))).r.sub(0.5);
       const broad: N = texture(noise, vec2(x.mul(0.36).add(s.mul(1.3)), up.mul(0.17).sub(t.mul(0.46)))).g.sub(0.5);
       const small: N = texture(noise, vec2(x.mul(0.8).add(s.mul(2.9)), up.mul(0.36).sub(t.mul(1.02)))).g.sub(0.5);
       const off: N = abs(u.add(lean.mul(y).mul(1.7)));
       const hull: N = float(0.96).sub(off.mul(off).mul(mix(float(1.05), float(0.82), smoothstep(0.7, 1.7, vWide.x)))).sub(y.mul(0.98));
-      // (Thin at its foot, or it would show the straight line where its sheet goes into the wood.)
-      return hull.add(broad.mul(y.mul(2.1).add(0.75))).add(small.mul(y.mul(1.25).add(0.4))).mul(smoothstep(0.02, 0.2, y)).mul(float(1).sub(smoothstep(0.9, 1.0, off)));
+      return hull.add(broad.mul(y.mul(2.1).add(0.75))).add(small.mul(y.mul(1.25).add(0.4))).mul(float(1).sub(smoothstep(0.9, 1.0, off)));
     });
     const f: N = at();
-    const cover: N = smoothstep(0.13, 0.24, f);
+    // (It comes out of what burns by degrees: it has no lower edge of its own.)
+    const cover: N = smoothstep(0.13, 0.24, f).mul(smoothstep(0.03, 0.3, uv.y.add(uv.x.mul(uv.x).mul(-0.06))));
+    const heat: N = clamp(f.sub(0.13).mul(1.12).sub(uv.y.mul(0.44)).add(0.17), 0.0, 1.0).mul(vHeat.mul(0.25).add(0.75));
     m.colorNode = Fn(() => {
       // In bands, as fire is painted: a red skin, orange under it, yellow in its heart and at its root.
-      const heat: N = clamp(f.sub(0.13).mul(1.12).sub(uv.y.mul(0.44)).add(0.17), 0.0, 1.0).mul(vHeat.mul(0.25).add(0.75));
       // (No brighter than it must be: the picture's tone turns bright yellow into white.)
       const skin: N = mix(vec3(0.5, 0.03, 0.0), vec3(0.92, 0.14, 0.0), smoothstep(0.02, 0.2, heat));
       const inner: N = mix(skin, vec3(1.25, 0.36, 0.0), smoothstep(0.24, 0.42, heat));
       return vec4(mix(inner, vec3(2.0, 0.95, 0.05), smoothstep(0.5, 0.78, heat)).mul(cover).mul(vHeat.mul(0.3).add(0.7)), 1.0);
     })();
-    m.opacityNode = cover.mul(mix(float(0.92), float(0.55), uv.y));
+    // Its heart hides what is behind it; its skin only colours it, so flames that stand together are one fire.
+    m.opacityNode = cover.mul(smoothstep(0.0, 0.5, heat).mul(0.38).add(0.56)).mul(mix(float(1), float(0.8), uv.y));
     this.mats.push(m);
     return m;
   }
@@ -436,11 +443,11 @@ export class FireView {
       const h = blaze * (0.55 + 0.45 * Math.min(1, fuel * 5));
       for (let q = 0; q < an.length && k < MAX_FLAMES; q += ANCHOR) {
         const [x, y, z] = turn(P, an[q], an[q + 1], an[q + 2]);
-        const ny = turn(P, an[q + 3], an[q + 4], an[q + 5], false)[1];
+        const [nx, ny, nz] = turn(P, an[q + 3], an[q + 4], an[q + 5], false);
         const wide = an[q + 6], sd = spot(id, q + 11);
         // A small fire is a few low tongues; one well alight stands up.
         const tall = (0.35 + 1.25 * h) * (0.55 + 0.5 * wide) * near * (0.75 + 0.5 * sd);
-        this.put(k++, x, y - (ny < -0.5 ? 0 : 0.05), z, tall, wide * (0.55 + 0.5 * h) * (0.85 + 0.25 * near), 0.4 + 0.6 * h, sd, Math.abs(ny) < 0.5 ? 0.12 : 0.02);
+        this.put(k++, x, y - (ny < -0.5 ? 0 : 0.05), z, tall, wide * (0.55 + 0.5 * h) * (0.85 + 0.25 * near), 0.4 + 0.6 * h, sd, Math.abs(ny) < 0.5 ? 4 + Math.atan2(nz, nx) : 0);
       }
     }
     const g = this.flames.geometry as THREE.InstancedBufferGeometry;
@@ -465,7 +472,7 @@ export class FireView {
     this.light(now);
   }
 
-  private put(k: number, x: number, y: number, z: number, h: number, w: number, heat: number, seed: number, off: number) {
+  private put(k: number, x: number, y: number, z: number, h: number, w: number, heat: number, seed: number, wall: number) {
     const o = k * 4;
     this.a[o] = x;
     this.a[o + 1] = y;
@@ -474,7 +481,7 @@ export class FireView {
     this.b[o] = w;
     this.b[o + 1] = heat;
     this.b[o + 2] = seed;
-    this.b[o + 3] = off;
+    this.b[o + 3] = wall;
   }
 
   /** Eight times a second: the timber goes black and glows, what is over it is sooted, and what has gone out cools. */
