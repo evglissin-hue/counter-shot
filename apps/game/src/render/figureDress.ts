@@ -287,7 +287,7 @@ function dressGraniteborn(id: number, trade: number, side: Rgb, out: Dress): Dre
     if (trade === GUNNER || (trade === HOUSEHOLD && h(22) < 0.6)) wear(out, "fur");
     iron = h(17) < (trade === GUNNER ? 0.7 : 0.25);
   }
-  // (Where there is no hair to show, there is iron.)
-  if (iron || (!boy && !(out.mask & bit("hair")))) wear(out, "iron");
+  // (Where there is no hair to show, there is iron; a boy has a cap.)
+  if (iron || !(out.mask & bit("hair"))) wear(out, boy ? "cap" : "iron");
   return out;
 }

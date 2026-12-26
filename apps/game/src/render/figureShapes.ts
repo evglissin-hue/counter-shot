@@ -989,7 +989,7 @@ function worn(
   rows: Array<[number, number, number, number]>,
   trunk: Tie,
   waist: Tie,
-  hung: (full: number, hem: number) => Tie,
+  hung: (full: number, hem: number, mid?: number) => Tie,
   stout: (x: number, y: number, z: number) => number,
 ) {
   const close = d === 2, some = d >= 1;
