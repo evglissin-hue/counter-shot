@@ -146,11 +146,10 @@ export const enum GiantMode {
   Up = 0,
   /** One leg has given: down on that knee. */
   Kneel = 1,
-  /** Thrown off his feet, his legs sound. */
-  Down = 2,
-  Dead = 3,
+  /** Falling, or fallen: he does not get up from that. */
+  Dead = 2,
   /** ... and lying still: he is part of the field. */
-  Still = 4,
+  Still = 3,
 }
 
 /** Where a foot goes down: its middle on the ground, which way it points and how the ground lies there. */
@@ -339,11 +338,12 @@ export class Giant {
     this.pose(j, qx(a), k);
   }
 
-  /** Every muscle holds the pose it had, with this much of its strength. */
-  private slacken(k: number) {
+  /** Every muscle holds the pose it had, with this much of its strength; his ankles, and a leg that gave, with next to none. */
+  private seize(most: number) {
     for (let j = 0; j < this.joints.length; j++) {
-      const joint = this.joints[j], d = GIANT_JOINTS[j], last = this.last[j];
+      const joint = this.joints[j], d = GIANT_JOINTS[j], last = this.last[j], leg = j >= Joints.HipR ? 1 : 0;
       if (!joint) continue;
+      const k = j === Joints.AnkleL || j === Joints.AnkleR || (j >= Joints.HipL && this.numb[leg] > 0) ? GIANT_HURT.slack : most;
       if (d.hinge) (joint as Hinge).configureMotor(last[0], 0, d.stiff * k, d.damp * (k + 0.02));
       else for (let i = 0; i < 3; i++) this.ball.configureMotor.call(joint as Ball, this.axes[i], last[i], 0, d.stiff * k, d.damp * (k + 0.02));
     }
@@ -607,10 +607,9 @@ export class Giant {
     this.way = cv;
     this.xi = vec(c.x + cv.x / this.w0, 0, c.z + cv.z / this.w0);
     for (const i of [0, 1]) if (this.numb[i] > 0) this.numb[i]--;
-    if (this.mode === GiantMode.Dead || this.mode === GiantMode.Down) {
-      const k = this.mode === GiantMode.Dead ? GIANT_HURT.slack : 0.12;
-      if (this.since < 40) this.slacken(k + (0.35 - k) * (1 - this.since / 40));
-      else if (this.since === 40) this.slacken(k);
+    if (this.mode === GiantMode.Dead) {
+      if (this.since === 1) this.seize(GIANT_HURT.seize);
+      else if (this.since === GIANT_HURT.sags) this.seize(GIANT_HURT.slack);
       return;
     }
     if (this.mode === GiantMode.Kneel && this.since > GIANT_HURT.kneel && this.planted[this.stance]) this.rise();
@@ -804,12 +803,12 @@ export class Giant {
       foot.addTorque(mul(T, -a), true);
     }
     this.legs(air);
-    this.upper(yaw);
+    this.upper();
     if (kneels < 0 ? c.y - P.y < 2.1 : c.y - P.y < 1.3) this.lost += 2;
     const upright = 1 - 2 * (this.q[Limb.Pelvis].x * this.q[Limb.Pelvis].x + this.q[Limb.Pelvis].z * this.q[Limb.Pelvis].z);
     if (upright < 0.35 || live <= 0) this.lost++;
     else if (this.lost > 0) this.lost--;
-    if (this.lost > 45) this.fall();
+    if (this.lost > 45) this.die();
   }
 
   /** Begin a step from standing, on foot `st`. */
@@ -829,8 +828,7 @@ export class Giant {
       const foot = this.p[FEET[i]], numb = this.numb[i] > 0 ? 0.03 : 1;
       if (i === this.knee) {
         // Down on this knee: the thigh a little back from under him, the shin along the ground.
-        const f = front(this.heading), l = left(f), hip = this.hipAt(i), t = unit(mad(vec(0, -1, 0), f, -0.22)), X = l, Y = mul(t, -1), thigh = fromAxes(X, Y, cross(X, Y)), Ys = unit(mad(f, UP, 0.02));
-        void hip;
+        const f = front(this.heading), X = left(f), t = unit(mad(vec(0, -1, 0), f, -0.22)), Y = mul(t, -1), thigh = fromAxes(X, Y, cross(X, Y)), Ys = unit(mad(f, UP, 0.02));
         this.limb(i, thigh, fromAxes(X, Ys, cross(X, Ys)), fromAxes(X, mad(mul(f, 0.5), UP, 0.86), mad(mul(f, 0.86), UP, -0.5)), 0.6 * numb, 0.3 * numb);
         continue;
       }
@@ -858,8 +856,7 @@ export class Giant {
   lean = 0;
 
   /** Everything above his hips. */
-  private upper(yaw: number) {
-    void yaw;
+  private upper() {
     const A = GIANT_GAIT, sway = this.walking ? dcos(DPI * clamp(this.phase, 0, 1)) * (this.stance ? -1 : 1) : 0, amp = A.arms * clamp(this.stride / 1.5, 0.25, 1), out = this.fright;
     this.pose(Joints.Waist, qmul(qy(-sway * A.twist), qx(0.05 + out * 0.1)));
     this.pose(Joints.Neck, qmul(qy(sway * A.twist * 0.8), qx(0.05)));
@@ -880,32 +877,24 @@ export class Giant {
 
   // ---- What is done to him ----
 
-  /** Off his feet, or done for: nothing holds him now but what muscle he has left. */
-  private drop(mode: GiantMode) {
+  /** Done for, or off his feet: nothing holds him up now. */
+  die() {
+    if (this.mode >= GiantMode.Dead) return;
     for (const i of [0, 1]) this.pull(i);
     for (const p of [Limb.Pelvis, Limb.Chest, ...FEET]) {
       this.bodies[p].resetForces(false);
       this.bodies[p].resetTorques(false);
     }
-    this.mode = mode;
+    this.mode = GiantMode.Dead;
     this.since = 0;
     this.walking = false;
     this.knee = -1;
-    this.lost = 0;
     this.rest = 0;
-  }
-
-  private fall() {
-    if (this.mode < GiantMode.Down) this.drop(this.hurt[0] || this.hurt[1] ? GiantMode.Dead : GiantMode.Down);
-  }
-
-  die() {
-    if (this.mode < GiantMode.Dead) this.drop(GiantMode.Dead);
   }
 
   /** A leg gives: down on that knee. A leg that has given before, or the only one he has left to stand on, and he falls for good. */
   private buckle(i: 0 | 1) {
-    if (this.mode >= GiantMode.Down) return;
+    if (this.mode >= GiantMode.Dead) return;
     this.numb[i] = GIANT_HURT.numb;
     if (this.hurt[0] || this.hurt[1]) {
       this.die();
@@ -981,7 +970,7 @@ export class Giant {
   after() {
     if (this.mode === GiantMode.Still) return;
     if (this.castle) this.crash(this.castle);
-    if (this.mode >= GiantMode.Down) this.lie();
+    if (this.mode === GiantMode.Dead) this.lie();
     else for (const i of [0, 1]) this.feel(i);
   }
 
@@ -1047,61 +1036,63 @@ export class Giant {
     for (let i = 0; i < N; i++) {
       const v = this.bodies[i].linvel(), d = sub(this.v[i], v), hard = d.x * d.x + d.y * d.y + d.z * d.z;
       if (dot(v, v) > 0.05) still = false;
-      if (this.mode === GiantMode.Dead && hard > GIANT_HURT.shatter * GIANT_HURT.shatter && i !== Limb.Chest && i !== Limb.Pelvis) this.breakOff(HANGS[i]);
+      const most = GIANT_HURT.shatter * (i === Limb.Chest || i === Limb.Pelvis ? GIANT_HURT.waist : 1);
+      if (hard > most * most) this.breakOff(i === Limb.Pelvis ? Joints.Waist : HANGS[i]);
     }
     this.rest = still ? this.rest + 1 : 0;
-    if (this.rest < 60 || this.mode !== GiantMode.Dead) return;
+    if (this.rest < 60) return;
     this.mode = GiantMode.Still;
     for (const b of this.bodies) b.setBodyType(this.R.RigidBodyType.Fixed, false);
   }
 
   /**
-   * What he falls on, leans on and strikes. A standing piece of masonry stops a part of him dead, as it does a ball; what it took
-   * to do that says whether it gives. Where it does, the wall round it comes loose as far as the blow reaches, and he goes on
-   * through it with most of his speed.
+   * What he falls on, runs into and strikes. Standing masonry stops a part of him dead, as it does a ball; the work that took says
+   * how many pieces give, the nearest first, and he and they go on together, each with its share of the way he had.
    */
   private crash(castle: CastleSim) {
     const C = GIANT_CRASH;
     let any = false;
     for (let i = 0; i < N; i++) {
-      const v0 = this.v[i], b = this.bodies[i];
-      if (dot(v0, v0) < C.speed * C.speed || !b.isDynamic()) continue;
-      const col = this.colliders[i], met: Array<[number, number, V]> = [];
+      const v0 = this.v[i], b = this.bodies[i], speed = len(v0);
+      if (speed < C.speed || !b.isDynamic()) continue;
+      const col = this.colliders[i], p = b.translation(), q = b.rotation();
+      let n = 0, at = vec(0, 0, 0);
       this.world.contactPairsWith(col, (other) => {
         const id = castle.stoneOf(other.handle);
         if (id === undefined || castle.shattered[id] || (castle.dynamic[id] && !castle.frozen[id])) return;
-        let n = 0, at: V | null = null;
         this.world.contactPair(col, other, (m, flipped) => {
           for (let k = 0; k < m.numContacts(); k++) {
-            n += m.contactImpulse(k);
-            const c = flipped ? m.localContactPoint2(k) : m.localContactPoint1(k);
-            if (c && !at) at = c;
+            const c = flipped ? m.localContactPoint2(k) : m.localContactPoint1(k), J = m.contactImpulse(k);
+            if (!c || J <= 0) continue;
+            n += J;
+            at = mad(at, add(p, turned(q, c)), J);
           }
         });
-        if (n > 0 && at) met.push([id, n, at]);
       });
-      if (!met.length) continue;
-      met.sort((p, q) => p[0] - q[0]);
-      let gave = false;
-      const p = b.translation(), q = b.rotation();
-      for (const [id, n, at] of met) {
-        const hard = castle.layout.stones[id].hard ?? 1, need = C.piece * hard;
-        if (n < need) continue;
-        const w = add(p, turned(q, at)), r = clamp(((n - need) / 10000) * C.spread, 0, C.most) / hard, near: number[] = [];
-        castle.standingNear(w.x, w.y, w.z, r + 1, near);
-        near.sort((x, y) => x - y);
-        const loose = near.filter((k) => { const s = castle.layout.stones[k]; return k !== id && (s.x - w.x) * (s.x - w.x) + (s.y - w.y) * (s.y - w.y) + (s.z - w.z) * (s.z - w.z) < r * r && s.part !== "banner" && s.part !== "storey"; });
-        for (const k of [id, ...loose]) {
-          if (castle.dynamic[k]) continue;
-          castle.looseNow(k);
-          any = gave = true;
-          this.broke++;
-          const s = castle.bodies[k];
-          if (!castle.shattered[k]) s.applyImpulse(mul(v0, s.mass() * 0.45), true);
-        }
-        castle.impacts.push({ x: w.x, y: w.y, z: w.z, strength: clamp(n / 40000, 0.2, 1) });
+      let work = (n * speed) / 2;
+      if (work < C.work) continue;
+      const w = mul(at, 1 / n), near: number[] = [], loose: number[] = [];
+      castle.standingNear(w.x, w.y, w.z, C.reach, near);
+      const far = (k: number) => { const s = castle.layout.stones[k], d = vec(past(abs(s.x - w.x) - s.hx), past(abs(s.y - w.y) - s.hy), past(abs(s.z - w.z) - s.hz)); return dot(d, d) + 0.05 * ((s.x - w.x) * (s.x - w.x) + (s.y - w.y) * (s.y - w.y) + (s.z - w.z) * (s.z - w.z)); };
+      let mass = 0;
+      for (const [, k] of near.map((k) => [far(k), k] as const).sort((x, y) => x[0] - y[0] || x[1] - y[1])) {
+        const s = castle.layout.stones[k];
+        work -= C.work * (s.hard ?? 1);
+        if (work < 0) break;
+        if (castle.dynamic[k] || s.part === "banner") continue;
+        castle.looseNow(k);
+        this.broke++;
+        any = true;
+        if (castle.shattered[k]) continue;
+        loose.push(k);
+        mass += castle.bodies[k].mass();
       }
-      if (gave) b.setLinvel(mul(v0, C.through), true);
+      if (!loose.length) continue;
+      // What pushed: this part, and as much of the rest of him as the engine put behind it.
+      const lost = len(sub(v0, b.linvel())), behind = clamp(n / (lost + 0.1), b.mass(), this.mass), on = mul(v0, behind / (behind + mass));
+      for (const k of loose) castle.bodies[k].setLinvel(on, true);
+      b.setLinvel(on, true);
+      castle.impacts.push({ x: w.x, y: w.y, z: w.z, strength: clamp(n / 40000, 0.2, 1) });
     }
     if (any) castle.supportNow();
   }

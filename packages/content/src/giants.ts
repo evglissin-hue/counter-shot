@@ -161,7 +161,7 @@ export const GIANT_POISE = {
  * it holds comes off. Nothing else is counted.
  */
 export const GIANT_HURT = {
-  holds: { pelvis: 150000, chest: 160000, head: 26000, upperArm: 32000, lowerArm: 28000, hand: 20000, thigh: 72000, shin: 48000, foot: 48000 },
+  holds: { pelvis: 150000, chest: 160000, head: 18000, upperArm: 32000, lowerArm: 28000, hand: 20000, thigh: 72000, shin: 48000, foot: 48000 },
   /** Less than this rattles off him. */
   least: 2500,
   /** A blow like this on a leg and it gives: he goes down on that knee. */
@@ -173,21 +173,25 @@ export const GIANT_HURT = {
   limp: 0.6,
   /** A burst at his feet or against him: the blow (N s) on a part right beside it, falling to nothing at so many metres. */
   burst: { blow: 34000, reach: 5.5 },
-  /** What is left in the muscles of a dead giant: stone does not go quite slack. */
+  /**
+   * Dead, or thrown off his feet, which is the same: he is stone again. He seizes as he stands, with so much of his muscles'
+   * strength, and comes down like a tower and not like a sack; only his ankles and a leg that gave are slack. After so many ticks
+   * he sags like that all over.
+   */
+  seize: 0.8,
   slack: 0.03,
-  /** Dead, he comes apart where he strikes harder than this (m/s taken from a part in one tick). */
+  sags: 200,
+  /** Falling, he comes apart where he strikes harder than this (m/s taken from a part in one tick); at the waist it takes so many times more. */
   shatter: 7,
+  waist: 1.4,
 } as const;
 
-/** What he does to masonry he falls on, leans on or strikes. */
+/** What he does to masonry he falls on, runs into or strikes. */
 export const GIANT_CRASH = {
   /** A part going slower than this (m/s) breaks nothing. */
-  speed: 1.6,
-  /** The blow (N s) that knocks an ordinary piece loose; harder masonry takes as many times more as a ball's blast reaches less into it. */
-  piece: 5200,
-  /** ... and how far round the piece it strikes the wall comes loose, for every 10,000 N s it brings beyond that (m), and the most. */
-  spread: 0.55,
-  most: 2.6,
-  /** What a part keeps of its speed when it goes through what it has broken. */
-  through: 0.72,
+  speed: 1.2,
+  /** The work (J) that knocks an ordinary piece out of a wall, by what a long gun's ball does with its own; harder masonry takes as many times more as a ball's blast reaches less into it. */
+  work: 9000,
+  /** How far from where it struck the pieces come out (m). */
+  reach: 2.6,
 } as const;
