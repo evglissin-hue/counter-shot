@@ -234,6 +234,8 @@ export function masonry(style: StylePreset, wedge: WedgeSpec, noise: THREE.Textu
   const face: N = vec2(fu, fv).div(STONE_SHEET_SPAN);
   const dabs: N = texture(stoneTexture(), face.add(vec2(r1.mul(7.3), r2.mul(5.1)))).grad(face.dFdx(), face.dFdy());
   const crumble: N = dabs.a.sub(0.5);
+  // Across the valley a stone is no bigger than a pixel or two: what sets one off from the next fades, or the wall would swarm as you look about.
+  const coarse: N = max(length(face.dFdx()), length(face.dFdy())).mul(STONE_SHEET_SPAN), clear: N = until(0.07, 0.3, coarse);
 
   // How far from its nearest edge: corners round, the line crumbled.
   const du: N = min(left, right), dv: N = min(under, over);
@@ -301,7 +303,7 @@ export function masonry(style: StylePreset, wedge: WedgeSpec, noise: THREE.Textu
   const alongU: N = select(onX, vec3(0, 0, 1), vec3(1, 0, 0)), alongV: N = select(onY, vec3(0, 0, 1), vec3(0, 1, 0));
   const isCut: N = brick.oneMinus().mul(old);
   const grain: N = vec2(dabs.g, dabs.b).sub(0.5).mul(mix(mix(float(0.55), float(1.05), rough), float(0.95), max(fresh, scar)));
-  const cant: N = mix(vec2(r1.sub(0.5), r3.sub(0.5)).mul(rough), vec2(chanceB.sub(0.5), chanceC.sub(0.5)).mul(0.8), brick).mul(old).mul(0.15);
+  const cant: N = mix(vec2(r1.sub(0.5), r3.sub(0.5)).mul(rough), vec2(chanceB.sub(0.5), chanceC.sub(0.5)).mul(0.8), brick).mul(old).mul(clear).mul(0.15);
   const bent: N = grain.mul(brick.mul(old).mul(0.6).oneMinus()).add(cant).add(lean.mul(slope).mul(isCut)).sub(hit.mul(scar).mul(0.8)).mul(hole.oneMinus()).mul(room.mul(-0.7).add(1));
   const lit: N = normalize(flat.add(alongU.mul(bent.x)).add(alongV.mul(bent.y)));
   mat.normalNode = normalize(transformDirection(qrot(q, lit), cameraViewMatrix));
@@ -315,8 +317,8 @@ export function masonry(style: StylePreset, wedge: WedgeSpec, noise: THREE.Textu
     const c: N = vec3(base.rgb).toVar();
     // Every stone from its own bed: greyer or more golden, lighter or darker, now and then an iron-brown one.
     const bed: N = mix(vec3(0.92, 0.97, 1.05), vec3(1.08, 1.0, 0.87), r2).mul(mix(float(0.8), float(1.14), r1));
-    c.mulAssign(mix(vec3(1, 1, 1), bed, mix(float(0.45), float(1), rough).mul(brick.oneMinus())));
-    c.assign(mix(c, c.mul(vec3(0.78, 0.68, 0.6)), step(0.95, r3).mul(rough)));
+    c.mulAssign(mix(vec3(1, 1, 1), bed, mix(float(0.45), float(1), rough).mul(brick.oneMinus()).mul(clear.mul(0.65).add(0.35))));
+    c.assign(mix(c, c.mul(vec3(0.78, 0.68, 0.6)), step(0.95, r3).mul(rough).mul(clear)));
     const dab: N = dabs.r.sub(0.5);
     c.mulAssign(dab.mul(mix(float(0.26), float(0.62), rough)).add(1));
     // Light catches the upper edge of a stone, and its foot is in its own shade.
@@ -331,8 +333,9 @@ export function masonry(style: StylePreset, wedge: WedgeSpec, noise: THREE.Textu
     const cu: N = bc.add(0.5).sub(short.mul(0.5)).mul(bl), cv: N = br.add(0.5).mul(BRICK_HIGH);
     const diamond: N = min(abs(fract(cu.add(cv).div(2.6)).sub(0.5)), abs(fract(cu.sub(cv).div(2.6)).sub(0.5))).mul(2.6);
     const burnt: N = max(step(diamond, 0.085).mul(step(9.0, home.w)).mul(0.8), step(0.93, chanceB).mul(0.8));
-    const b: N = base.rgb.mul(mix(vec3(0.8, 0.84, 0.86), vec3(1.2, 1.05, 0.96), chanceB)).mul(chanceC.mul(0.22).add(0.89)).mul(dab.mul(0.5).add(1)).toVar();
-    b.assign(mix(b, base.rgb.mul(vec3(0.42, 0.52, 0.72)), burnt));
+    const bricks: N = until(0.03, 0.13, coarse);
+    const b: N = base.rgb.mul(mix(vec3(0.8, 0.84, 0.86), vec3(1.2, 1.05, 0.96), mix(float(0.5), chanceB, bricks))).mul(chanceC.sub(0.5).mul(0.22).mul(bricks).add(1)).mul(dab.mul(0.5).add(1)).toVar();
+    b.assign(mix(b, base.rgb.mul(vec3(0.42, 0.52, 0.72)), burnt.mul(bricks.mul(0.6).add(0.4))));
     b.assign(mix(b, color(B.mortar).mul(dab.mul(0.4).add(1)), bJoint.mul(0.85)));
     c.assign(mix(c, b, brick));
 
