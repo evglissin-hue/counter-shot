@@ -596,8 +596,8 @@ export function figureShape(b: Build, d: Detail): FigureShape {
   skirt(FEATURE.doublet, short, [0.0, 0.05, 0.12], of(SLOT.coat, 0.9));
   const knee: Array<[number, number, number]> = [[W - 0.005, 0.156, 0.121], [W - 0.08, 0.186, 0.158], [H - 0.09, 0.233, 0.202], [K + 0.13, 0.25, 0.23], [K + 0.02, 0.252, 0.238]];
   skirt(FEATURE.long, d === 0 ? [knee[0], knee[2], knee[4]] : knee, d === 0 ? [0.02, 0.14, 0.34] : [0.0, 0.05, 0.16, 0.28, 0.34], of(SLOT.coat, 0.62), of(SLOT.linen, 0.7), d === 0 ? [0, 0.01, 0.17] : [0, 0, 0.02, 0.12, 0.17]);
-  const round: Array<[number, number, number]> = [[W - 0.005, 0.156, 0.121], [W - 0.08, 0.188, 0.16], [mix(K, H, 0.68), 0.236, 0.224], [mix(K, H, 0.54), 0.24, 0.234]];
-  skirt(FEATURE.tunic, d === 0 ? [round[0], round[1], round[3]] : round, [0, 0, 0, 0], of(SLOT.team, 1.25));
+  const round: Array<[number, number, number]> = [[W - 0.005, 0.156, 0.121], [W - 0.08, 0.188, 0.16], [mix(K, H, 0.6), 0.24, 0.228], [mix(K, H, 0.43), 0.25, 0.242]];
+  skirt(FEATURE.tunic, d === 0 ? [round[0], round[1], round[3]] : round, [0, 0, 0, 0], of(SLOT.team, 1.35));
 
   // --- legs
   for (const side of [1, -1]) {
@@ -1143,7 +1143,7 @@ function hillWear(m: Maker, b: Build, d: Detail) {
   // A mantle of fur, open at the throat (there is a beard to come through), its hem in tufts. It goes up with the arms.
   {
     const n = pick(7, 14, 26);
-    const all: Array<[number, number, number, number, number]> = [[N + 0.066, 0.092, 0.094, 0.5, 1.16], [N + 0.046, 0.19, 0.15, 0.46, 1.08], [S + 0.096, 0.285, 0.174, 0.46, 1], [S - 0.008, 0.354, 0.19, 0.5, 0.86], [S - 0.1, 0.352, 0.198, 0.58, 0.7]];
+    const all: Array<[number, number, number, number, number]> = [[N + 0.066, 0.092, 0.094, 0.62, 1.16], [N + 0.046, 0.19, 0.15, 0.66, 1.08], [S + 0.096, 0.285, 0.174, 0.74, 1], [S - 0.008, 0.354, 0.19, 0.84, 0.86], [S - 0.1, 0.352, 0.198, 0.94, 0.7]];
     const rings = some ? all : [all[0], all[2], all[4]], last = rings.length - 1;
     const at = (i: number, k: number): V3 => {
       const [y, x, z, gap] = rings[i], a = gap + ((Math.PI * 2 - gap * 2) * k) / n, tuft = some && i > 0 ? (k % 2 ? 1 : -1) * (i === last ? 1 : 0.4) : 0;
@@ -1158,7 +1158,7 @@ function hillWear(m: Maker, b: Build, d: Detail) {
     const over = build(faces), under = some ? [build(faces.map((f) => ({ a: f.a, b: f.c, c: f.b, p: of(SLOT.felt, 0.36) })))] : [];
     m.add(join(over, ...under), (x, y) => [BONE.chest, x >= 0 ? BONE.upperArmL : BONE.upperArmR, 0.78 * ease((Math.abs(x) / G - 0.17) / 0.13) * ease((S + 0.1 - y) / 0.1), x >= 0 ? J.shoulderL : J.shoulderR], { feature: FEATURE.fur, fold: 1.5 });
     // A bronze pin holds it.
-    if (close) m.add(shift(box(0.02, 0.02, 0.01, BRONZE), -0.158 * G, S - 0.02, 0.166 * G), rigid(BONE.chest), { feature: FEATURE.fur, shine: 1 });
+    if (close) m.add(shift(box(0.02, 0.02, 0.01, BRONZE), -0.222 * G, S - 0.0, 0.142 * G), rigid(BONE.chest), { feature: FEATURE.fur, shine: 1 });
   }
   // A round shield slung on his back, quartered in his side's colour, an iron rim and boss. (Narrower than it is high: it is drawn out with the man, who is broader than he is built.)
   {

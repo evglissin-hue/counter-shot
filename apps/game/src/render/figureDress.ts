@@ -251,12 +251,14 @@ function dressAshwright(id: number, trade: number, side: Rgb, out: Dress): Dress
 /** One of the Graniteborn: a closed tunic of their lord's cloth (dyed at home, so no two alike), arms bare, fur over the shoulders, legs bound, a shield on the back. */
 function dressGraniteborn(id: number, trade: number, side: Rgb, out: Dress): Dress {
   const { h, of, set } = wardrobe(id, out), woman = out.woman, boy = trade === POWDER_BOY, gun = trade === GUNNER || trade === MATE, fighter = !boy && !gun && trade !== MASON && trade !== HOUSEHOLD;
-  const tone = COAT * (0.72 + 0.34 * h(0)), warm = (h(1) - 0.5) * 0.2, cloth: Rgb = [side[0] * tone * (1 + warm), side[1] * tone, side[2] * tone * (1 - warm)], old = !boy && h(2) < 0.2;
+  const tone = COAT * (1.02 + 0.3 * h(0)), warm = (h(1) - 0.5) * 0.18, cloth: Rgb = [side[0] * tone * (1 + warm), side[1] * tone, side[2] * tone * (1 - warm)], old = !boy && h(2) < 0.2;
   const skin = of(WEATHERED, 9), flesh = 0.94 + 0.14 * h(10);
   set(SLOT.own, [1, 1, 1]);
   set(SLOT.coat, cloth);
   set(SLOT.sleeve, skin, flesh);
-  set(SLOT.breeches, of(HIDES, 6), 0.9 + 0.3 * h(7));
+  // (Fur takes the shoulders from his lord's colour, so nearly half of them have breeches of it too: they must be told from afar, in the shade.)
+  if (h(5) < 0.45) set(SLOT.breeches, cloth, 0.62);
+  else set(SLOT.breeches, of(HIDES, 6), 0.9 + 0.3 * h(7));
   set(SLOT.hose, of(WOOLS, 8));
   set(SLOT.skin, gun ? between(skin, POWDER, 0.18 * h(27)) : skin, flesh);
   set(SLOT.hair, old ? of(GREYS, 11) : of(HILL_HAIRS, 11));
