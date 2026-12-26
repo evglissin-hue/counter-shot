@@ -26,7 +26,7 @@ const AT_COLOURS = BONES * 2, AT_REST = AT_COLOURS + SLOTS, ROW = AT_REST + 1;
 const ROWS = 128;
 
 /** How tall a man must stand on the screen (his share of its height) to be drawn in full, and in the middle detail. */
-const SEEN: Record<QualityTier, readonly [number, number]> = { low: [9, 0.15], medium: [0.42, 0.06], high: [0.21, 0.033], ultra: [0.13, 0.02] };
+const SEEN: Record<QualityTier, readonly [number, number]> = { low: [9, 0.2], medium: [0.42, 0.1], high: [0.21, 0.055], ultra: [0.13, 0.032] };
 
 /** A place something is seen from: the eye, and how wide it sees (the tangent of half its field of view). */
 export interface Seen {
@@ -75,7 +75,7 @@ function manMaterial(sheet: N): THREE.MeshStandardNodeMaterial {
     const qa: N = px(a).toVar(), qb: N = px(b).toVar();
     // Stouter men are the same man, let out along his seams.
     const p: N = positionGeometry.add(normalGeometry.mul(more.y.mul(rest.y))).mul(rest.w).toVar();
-    normalLocal.assign(mix(qrot(qa, normalGeometry), qrot(qb, normalGeometry), w).normalize());
+    normalLocal.assign((mix(qrot(qa, normalGeometry), qrot(qb, normalGeometry), w) as N).normalize());
     const at: N = mix(qrot(qa, p).add(ta.xyz), qrot(qb, p).add(tb.xyz), w);
     // A piece he does not wear is folded away to nothing.
     return select(more.x.lessThan(0.0).or(has(rest.x, more.x)), at, vec3(0, -500, 0));

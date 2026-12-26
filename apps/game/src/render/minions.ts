@@ -144,6 +144,9 @@ export interface MinionsState {
   drops: Float64Array[];
   nextDrop: number;
   lastParts: Float32Array;
+  /** Who has his head down after a burst, and when each side last cheered. */
+  ducks: Map<number, readonly [number, number, number]>;
+  cheers: [number, number];
   /** The figures' own clock (seconds): their idle sway, breath and a fallen man's last pose go by it. */
   time: number;
 }
@@ -930,6 +933,8 @@ export class Minions implements FigureSink {
       drops,
       nextDrop: this.nextDrop,
       lastParts: this.lastParts.slice(0, this.lastPartCount * PART_STRIDE),
+      ducks: this.rig.ducking(),
+      cheers: [...this.rig.cheerAt],
       time,
     };
   }
@@ -946,6 +951,7 @@ export class Minions implements FigureSink {
     for (const id of st.hatless) this.hatless.add(id);
     // The figures' clock goes back too, so a man knocked down after a restore leaves the same pose each time (S4).
     this.rig.time = st.time;
+    this.rig.recall(st.ducks, st.cheers);
     this.rig.since = 0;
     const time = this.rig.time;
     for (const r of st.drops) {

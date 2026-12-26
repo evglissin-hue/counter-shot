@@ -1,10 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { A_HOIST, A_KEG, MASON, MAX_SLOTS, POWDER_BOY, Rig, SHOW_KEG, SHOW_KIT, SHIN_L, SHIN_R, THROW, XF_KEG, XF_N, XF_STRIDE, type FigureSink } from "../src/render/minionRig";
+import { A_HOIST, A_KEG, MASON, MAX_SLOTS, POWDER_BOY, Rig, SHOW_KEG, SHOW_KIT, SHOW_TOOL, THROW, stepAt, type FigureSink } from "../src/render/minionRig";
+import { XF_KEG, XF_N, XF_SCALE, XF_STRIDE } from "../src/render/figurePose";
+import { BONE, MAN } from "../src/render/figureShapes";
 import { FIRE } from "@keepfall/content";
 
-const SHIN = 0.47;
 const flat = () => 0;
+/** Where a foot turns over the ground: its heel's edge and its toes, from the ankle. */
+const HEEL = -0.075 * MAN.footSize, TOES = 0.165 * MAN.footSize;
 
 /** A sink that keeps each figure's transforms by id. */
 class Keep implements FigureSink {
@@ -16,22 +19,43 @@ class Keep implements FigureSink {
   }
 }
 
-/** World position of an ankle from a shin transform (its +Y points from the ankle up to the knee). */
-function ankle(x: Float32Array, part: number): [number, number, number] {
-  const o = part * XF_STRIDE;
-  const qx = x[o + 3], qy = x[o + 4], qz = x[o + 5], qw = x[o + 6];
-  // q * (0, 1, 0)
-  const ax = 2 * (qx * qy - qw * qz), ay = 1 - 2 * (qx * qx + qz * qz), az = 2 * (qy * qz + qw * qx);
-  const half = (SHIN * x[o + 7]) / 2;
-  return [x[o] - ax * half, x[o + 1] - ay * half, x[o + 2] - az * half];
+/** A point of a bone (x, y, z from its middle, as he stands) in the world. */
+function on(x: Float32Array, bone: number, px: number, py: number, pz: number): [number, number, number] {
+  const o = bone * XF_STRIDE, qx = x[o + 3], qy = x[o + 4], qz = x[o + 5], qw = x[o + 6];
+  const tx = 2 * (qy * pz - qz * py), ty = 2 * (qz * px - qx * pz), tz = 2 * (qx * py - qy * px);
+  return [x[o] + px + qw * tx + qy * tz - qz * ty, x[o + 1] + py + qw * ty + qz * tx - qx * tz, x[o + 2] + pz + qw * tz + qx * ty - qy * tx];
 }
 
-test("a marching man's feet stay planted while they carry him (no skating) and touch the ground", () => {
+test("a foot that is down stays where it is put: on its heel, flat, and over its toes, walking and running", () => {
+  const st = { z: 0, y: 0, pitch: 0 };
+  for (const [beta, L, run] of [[0.62, 1.42, 0], [0.62, 0.8, 0], [0.4, 1.5, 1]] as const) {
+    let last = 0;
+    for (let k = 0; k <= 200; k++) {
+      const u = Math.min((k / 200) * beta, beta - 1e-6);
+      stepAt(u, beta, L, run, st);
+      const edge = st.pitch < 0 ? HEEL : TOES, c = Math.cos(st.pitch), n = Math.sin(st.pitch);
+      // The point it stands on, over the ground (the body has gone L * u on).
+      const y = st.y - MAN.ankle * c - edge * n, z = st.z + L * u - MAN.ankle * n + edge * c - edge;
+      assert.ok(Math.abs(y) < 1e-6, `on the ground at ${u.toFixed(2)} (${y.toFixed(3)} m)`);
+      if (k) assert.ok(Math.abs(z - last) < 1e-6, `it does not slide at ${u.toFixed(2)}`);
+      last = z;
+    }
+    // No jump from the ground into the swing, nor back onto the heel; and clear of the ground between.
+    const at = (u: number) => ({ ...stepAt(u, beta, L, run, st) });
+    for (const [a, b] of [[beta - 1e-5, beta + 1e-5], [1 - 1e-5, 0]]) assert.ok(Math.hypot(at(a).z - at(b).z, at(a).y - at(b).y) < 0.01, `no jump at ${a.toFixed(2)}`);
+    for (let u = beta + 0.02; u < 0.98; u += 0.01) {
+      const s = at(u), low = Math.min(s.y - MAN.ankle * Math.cos(s.pitch) - HEEL * Math.sin(s.pitch), s.y - MAN.ankle * Math.cos(s.pitch) - TOES * Math.sin(s.pitch));
+      assert.ok(low > -0.012, `clear of the ground at ${u.toFixed(2)} (${low.toFixed(3)} m)`);
+    }
+  }
+});
+
+test("a marching man's feet carry him without skating, and touch the ground", () => {
   const rig = new Rig();
   const sink = new Keep();
   const v = 1.6;
   let planted = 0, slide = 0, minY = Infinity;
-  const prev: Array<[number, number, number] | null> = [null, null];
+  const prev: Array<Array<[number, number, number]> | null> = [null, null];
   for (let k = 0; k < 360; k++) {
     const t = k / 60;
     rig.begin(k);
@@ -41,23 +65,91 @@ test("a marching man's feet stay planted while they carry him (no skating) and t
     rig.animate(1 / 60, flat, 0, 1e4, 0, 0.577, sink);
     const x = sink.seen.get(7)!;
     if (k < 60) continue;
-    [SHIN_L, SHIN_R].forEach((part, i) => {
-      const a = ankle(x, part);
-      minY = Math.min(minY, a[1]);
-      const p = prev[i];
-      if (p && a[1] < 0.03 && p[1] < 0.03) {
-        // A foot flat on the ground: how far it moved over the ground this frame, against how far the body went.
-        planted++;
-        slide += Math.hypot(a[0] - p[0], a[2] - p[2]);
-      }
-      prev[i] = a;
+    [BONE.footL, BONE.footR].forEach((foot, i) => {
+      const sc = x[XF_SCALE], now = [on(x, foot, 0, -MAN.ankle * sc, HEEL * sc), on(x, foot, 0, -MAN.ankle * sc, TOES * sc)];
+      now.forEach((p, e) => {
+        minY = Math.min(minY, p[1]);
+        const was = prev[i]?.[e];
+        if (was && p[1] < 0.0015 && was[1] < 0.0015) {
+          planted++;
+          slide += Math.hypot(p[0] - was[0], p[2] - was[2]);
+        }
+      });
+      prev[i] = now;
     });
   }
-  assert.ok(planted > 100, `feet on the ground in ${planted} frames`);
-  // The body moves v/60 a frame; a planted foot rolls forward a little (heel to toe) but must not skate along with it.
+  assert.ok(planted > 200, `feet on the ground in ${planted} frames`);
   const perFrame = slide / planted;
-  assert.ok(perFrame < (v / 60) * 0.25, `a planted foot moves ${(perFrame * 60).toFixed(2)} m/s over the ground (body ${v} m/s)`);
+  assert.ok(perFrame < (v / 60) * 0.08, `a planted foot moves ${(perFrame * 60).toFixed(2)} m/s over the ground (body ${v} m/s)`);
   assert.ok(minY > -0.02 && minY < 0.03, `soles reach the ground (lowest ${minY.toFixed(3)} m)`);
+});
+
+test("men on the march fall loosely into step", () => {
+  const rig = new Rig();
+  const sink = new Keep();
+  const spread = (from: number, to: number) => {
+    let sum = 0, n = 0;
+    for (let k = from; k < to; k++) {
+      rig.begin(k);
+      for (let i = 0; i < 12; i++) rig.take(20 + i, i, 0, (1.6 * k) / 60, 0, i / 12, 0, 0, 600, 0);
+      rig.end();
+      rig.sweep();
+      rig.animate(1 / 60, flat, 0, 1e4, 0, 0.577, sink);
+      // How far each man's left foot is before his right: near the same all along the rank when they are in step.
+      const lead = [...Array(12).keys()].map((i) => sink.seen.get(20 + i)!).map((x) => x[BONE.footL * XF_STRIDE + 2] - x[BONE.footR * XF_STRIDE + 2]);
+      const mean = lead.reduce((a, b) => a + b, 0) / 12;
+      sum += lead.reduce((a, b) => a + (b - mean) ** 2, 0) / 12;
+      n++;
+    }
+    return Math.sqrt(sum / n);
+  };
+  const first = spread(0, 60);
+  spread(60, 1500);
+  const then = spread(1500, 1620);
+  assert.ok(then < first * 0.75, `they set out anyhow (${first.toFixed(2)} m) and march together (${then.toFixed(2)} m)`);
+  assert.ok(then > 0.03, "but not like clockwork");
+});
+
+test("a burst near a man makes him duck, more than one farther off; then he is up again", () => {
+  const rig = new Rig();
+  const sink = new Keep();
+  const head = (id: number) => sink.seen.get(id)![BONE.head * XF_STRIDE + 1];
+  const low = [9, 9, 9], before = [0, 0, 0];
+  for (let k = 0; k < 260; k++) {
+    rig.begin(k);
+    for (let i = 0; i < 3; i++) rig.take(i + 1, i * 6, 0, 0, 0, 0, 0, 1, 600, MASON);
+    rig.end();
+    if (k === 60) rig.burst(-1, 0, 8);
+    rig.sweep();
+    rig.animate(1 / 60, flat, 0, 2, -5, 0.577, sink);
+    for (let i = 0; i < 3; i++) {
+      if (k === 59) before[i] = head(i + 1);
+      if (k > 60) low[i] = Math.min(low[i], head(i + 1));
+    }
+  }
+  assert.ok(before[0] - low[0] > 0.2, `down by ${(before[0] - low[0]).toFixed(2)} m beside it`);
+  assert.ok(before[1] - low[1] < before[0] - low[0], "less at the end of its reach");
+  assert.ok(before[2] - low[2] < 0.06, "not at all beyond it");
+  assert.ok(Math.abs(head(1) - before[0]) < 0.07, "and up again");
+});
+
+test("their keep comes down: whoever stands about throws up his arms", () => {
+  const rig = new Rig();
+  const sink = new Keep();
+  let up = 0;
+  for (let k = 0; k < 200; k++) {
+    rig.begin(k);
+    rig.take(1, 0, 0, 0, 0, 0, 1, 1, 600, 0);
+    rig.take(2, 3, 0, 0, 0, 0, 0, 1, 600, 0);
+    rig.end();
+    if (k === 60) rig.cheerAt[1] = rig.time;
+    rig.sweep();
+    rig.animate(1 / 60, flat, 0, 2, -5, 0.577, sink);
+    const hand = (id: number) => sink.seen.get(id)![BONE.handR * XF_STRIDE + 1];
+    if (k > 60) up = Math.max(up, hand(1));
+    if (k > 60) assert.ok(hand(2) < 1.45, "the other side does not");
+  }
+  assert.ok(up > 1.6, `his hand goes up to ${up.toFixed(2)} m`);
 });
 
 test("every action and unit poses without NaN, kit where it belongs, blends and a sweep", () => {
@@ -84,7 +176,8 @@ test("every action and unit poses without NaN, kit where it belongs, blends and 
       }
       // Kit: a pikeman always has his pike; a musketeer his musket; a sapper has his keg until he sets it.
       const shows = sink.shows.get(me)!;
-      if (unit === 0 || unit === 4) assert.ok(shows & 1, `unit ${unit} action ${action} shows its kit`);
+      if (unit === 0 || unit === 4) assert.ok(shows & SHOW_KIT, `unit ${unit} action ${action} shows its kit`);
+      if (action === 3 && unit !== MASON) assert.ok(shows & SHOW_TOOL, `unit ${unit} takes an axe to a gate`);
     }
   }
   // Figures not in a frame are let go.

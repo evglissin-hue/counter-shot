@@ -125,7 +125,7 @@ const NEAR = 34;
 const MID = 80;
 
 /** Steps a company takes a second, about: men on the march drift towards this common beat (cycles of two steps). */
-const DRUM = 1.1;
+const DRUM = 1.12;
 /** How long a man keeps his head down after a burst near him, and how long a side cheers (s). */
 const DUCK = 2.4;
 const CHEER = 5.5;
@@ -287,6 +287,8 @@ export class Rig {
   private duckAt = new Float32Array(MAX_SLOTS);
   private duckBy = new Float32Array(MAX_SLOTS);
   private duckTo = new Float32Array(MAX_SLOTS);
+  /** The same of men a keyframe brings back, until they are seen again. */
+  private readonly recalled = new Map<number, readonly [number, number, number]>();
   /** When each side last had something to cheer. */
   readonly cheerAt: [number, number] = [-100, -100];
   /** The pike's nod and sway against the hand (angle and rate, twice), near figures only. */
@@ -375,7 +377,10 @@ export class Rig {
       this.blendDur[s] = 0;
       this.parryAt[s] = -100;
       this.fledAt[s] = -100;
-      this.duckAt[s] = -100;
+      const was = this.recalled.get(id);
+      this.duckAt[s] = was ? was[0] : -100;
+      this.duckBy[s] = was ? was[1] : 0;
+      this.duckTo[s] = was ? was[2] : 0;
       this.actTicks[s] = 0;
       this.action[s] = action;
       this.drawn[s] = 0;
@@ -491,6 +496,19 @@ export class Rig {
     }
   }
 
+  /** Who still has his head down (for a keyframe): his id, and when, how much and towards what. */
+  ducking(): Map<number, readonly [number, number, number]> {
+    const out = new Map<number, readonly [number, number, number]>();
+    for (const s of this.live()) if (this.time - this.duckAt[s] < DUCK) out.set(this.id[s], [this.duckAt[s], this.duckBy[s], this.duckTo[s]]);
+    return out;
+  }
+  recall(ducks: ReadonlyMap<number, readonly [number, number, number]>, cheers: readonly [number, number]) {
+    this.recalled.clear();
+    for (const [id, d] of ducks) this.recalled.set(id, d);
+    this.cheerAt[0] = cheers[0];
+    this.cheerAt[1] = cheers[1];
+  }
+
   /** Let go of figures not seen in the last frame. */
   sweep() {
     for (let s = 0; s < MAX_SLOTS; s++) {
@@ -522,6 +540,7 @@ export class Rig {
     this.kegless.clear();
     this.lastTick = -1;
     this.cheerAt[0] = this.cheerAt[1] = -100;
+    this.recalled.clear();
   }
 
   // --- render frames ---------------------------------------------------------------
@@ -583,9 +602,10 @@ export class Rig {
     this.cR = this.a === CARRY || this.a === A_KEG ? 0 : smooth(1.84, 2.0, v);
     const L = clamp(0.5 + mix(0.58, 0.52, this.cR) * v, 0.6, 1.75) * V[vo + V_STRIDE] * (this.a === CARRY || this.a === A_KEG ? 0.84 : 1);
     // On the march he listens for the beat: he steps a little shorter or longer until he is with it.
-    const beat = this.cR < 0.5 && v > 1.2 ? 0.075 * Math.sin(TAU * (this.time * DRUM + V[vo + V_STEP] - this.phase[s])) : 0;
+    const beat = this.cR < 0.5 && v > 1.2 ? 0.12 * Math.sin(TAU * (this.time * DRUM + V[vo + V_STEP] - this.phase[s])) : 0;
     const rate = (v / L) * (1 + beat);
-    this.cL = rate > 1e-4 ? v / rate : L;
+    // (In his own measure: a short man's step covers as much ground as it does.)
+    this.cL = (rate > 1e-4 ? v / rate : L) / (this.a === CARRY ? 1 : V[vo + V_SCALE]);
     this.phase[s] = frac(this.phase[s] + rate * dt);
     // Turning on the spot: the feet step round.
     const tw = Math.abs(this.cW);

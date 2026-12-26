@@ -33,6 +33,7 @@ export class Colours {
     cloth.translate(0.5, 0.5, 0);
     this.geo.setIndex(cloth.index);
     this.geo.setAttribute("position", cloth.attributes.position);
+    this.geo.setAttribute("normal", cloth.attributes.normal);
     for (const [name, a] of [["iPole", this.pole], ["iUp", this.up], ["iFly", this.fly]] as const) {
       const at = new THREE.InstancedBufferAttribute(a, 4);
       at.setUsage(THREE.DynamicDrawUsage);

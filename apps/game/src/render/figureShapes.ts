@@ -138,8 +138,8 @@ const of = (slot: number, k = 1): Paint => [k, k, k, slot];
 const EYE = lin(0x17100c);
 const WHITE = lin(0xcfc3a8);
 const LIP = lin(0x8a4a3c);
-const STEEL = lin(0xa9b2ba);
-const BRIGHT_STEEL = lin(0xd2dade);
+const STEEL = lin(0x99a2aa);
+const BRIGHT_STEEL = lin(0xb9c2c8);
 const DARK_STEEL = lin(0x50555a);
 const BRASS = lin(0xc39a4a);
 const ASH = lin(0x9a7a50);
@@ -171,41 +171,49 @@ export function join(...list: Shape[]): Shape {
   return out;
 }
 
+/** A place as one number, to a tenth of a millimetre. */
+const placeKey = (v: V3): number => (Math.round(v[0] * 1e4 + 30000) * 65536 + Math.round(v[1] * 1e4 + 30000)) * 65536 + Math.round(v[2] * 1e4 + 30000);
+
 /** Faces with their paints into a shape with soft normals (every corner at one place shares them). */
 function build(faces: Face[]): Shape {
   const s = newShape();
-  const sum = new Map<string, V3>();
-  const key = (v: V3) => `${Math.round(v[0] * 1e4)},${Math.round(v[1] * 1e4)},${Math.round(v[2] * 1e4)}`;
-  const flat = (f: Face) => key(f.a) === key(f.b) || key(f.b) === key(f.c) || key(f.a) === key(f.c);
-  const whole = faces.filter((f) => !flat(f));
-  for (const f of whole) {
-    const u = [f.b[0] - f.a[0], f.b[1] - f.a[1], f.b[2] - f.a[2]], w = [f.c[0] - f.a[0], f.c[1] - f.a[1], f.c[2] - f.a[2]];
-    const n: V3 = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]];
-    for (const v of [f.a, f.b, f.c]) {
-      const k = key(v), t = sum.get(k);
-      if (t) {
-        t[0] += n[0];
-        t[1] += n[1];
-        t[2] += n[2];
-      } else sum.set(k, [...n]);
-    }
-  }
-  const made = new Map<string, number>();
-  for (const f of whole) {
-    for (const v of [f.a, f.b, f.c]) {
-      const k = `${key(v)}|${f.p.join(",")}`;
-      let i = made.get(k);
+  const place = new Map<number, number>(), sums: number[] = [], paints: Paint[] = [], made = new Map<number, number>();
+  const corners: number[] = [];
+  for (const f of faces) {
+    const ka = placeKey(f.a), kb = placeKey(f.b), kc = placeKey(f.c);
+    // (A face with two corners in one place is none.)
+    if (ka === kb || kb === kc || ka === kc) continue;
+    const ux = f.b[0] - f.a[0], uy = f.b[1] - f.a[1], uz = f.b[2] - f.a[2], wx = f.c[0] - f.a[0], wy = f.c[1] - f.a[1], wz = f.c[2] - f.a[2];
+    const nx = uy * wz - uz * wy, ny = uz * wx - ux * wz, nz = ux * wy - uy * wx;
+    let p = paints.findIndex((q) => q === f.p || (q[0] === f.p[0] && q[1] === f.p[1] && q[2] === f.p[2] && q[3] === f.p[3]));
+    if (p < 0) p = paints.push(f.p) - 1;
+    for (const [k, v] of [[ka, f.a], [kb, f.b], [kc, f.c]] as const) {
+      let at = place.get(k);
+      if (at === undefined) {
+        at = sums.length / 3;
+        place.set(k, at);
+        sums.push(0, 0, 0);
+      }
+      sums[at * 3] += nx;
+      sums[at * 3 + 1] += ny;
+      sums[at * 3 + 2] += nz;
+      // One corner for each paint that meets here.
+      const own = at * 4096 + p;
+      let i = made.get(own);
       if (i === undefined) {
-        const n = sum.get(key(v))!, l = Math.hypot(n[0], n[1], n[2]);
         i = s.pos.length / 3;
+        made.set(own, i);
         s.pos.push(v[0], v[1], v[2]);
-        if (l > 1e-12) s.nor.push(n[0] / l, n[1] / l, n[2] / l);
-        else s.nor.push(0, 1, 0);
         s.paint.push(f.p[0], f.p[1], f.p[2], f.p[3]);
-        made.set(k, i);
+        corners.push(at);
       }
       s.idx.push(i);
     }
+  }
+  for (const at of corners) {
+    const x = sums[at * 3], y = sums[at * 3 + 1], z = sums[at * 3 + 2], l = Math.hypot(x, y, z);
+    if (l > 1e-12) s.nor.push(x / l, y / l, z / l);
+    else s.nor.push(0, 1, 0);
   }
   return s;
 }
@@ -558,7 +566,7 @@ export function figureShape(b: Build, d: Detail): FigureShape {
     const thigh = side > 0 ? BONE.thighL : BONE.thighR, shin = side > 0 ? BONE.shinL : BONE.shinR, foot = side > 0 ? BONE.footL : BONE.footR;
     const hipJ = side > 0 ? J.hipL : J.hipR, kneeJ = side > 0 ? J.kneeL : J.kneeR, x0 = b.hipX * side;
     const on = (list: Array<[number, number, number, number, number, Paint]>) => list.map(([y, x, z, ox, oz, p]) => ({ y, x: x * L, z: z * L, ox: x0 + ox * side, oz, p }));
-    const n = pick(4, 6, 10);
+    const n = pick(4, 5, 10);
     // Baggy breeches, gathered at the knee.
     const br = (k: number) => of(SLOT.breeches, k);
     m.add(
@@ -613,7 +621,7 @@ export function figureShape(b: Build, d: Detail): FigureShape {
           [mix(b.ankle, K, 0.68), 0.071, 0.08, 0.002, -0.013, bo(0.76)],
           [mix(b.ankle, K, 0.9), 0.074, 0.083, 0.002, -0.006, bo(1.15)],
           [mix(b.ankle, K, 0.95), 0.094, 0.102, 0.003, -0.004, bo(1.2)],
-          ...(some ? ([[mix(b.ankle, K, 0.76), 0.1, 0.108, 0.003, -0.008, bo(0.5)], [mix(b.ankle, K, 0.78), 0.076, 0.085, 0.002, -0.012, bo(0.5)]] as Array<[number, number, number, number, number, Paint]>) : []),
+          ...(close ? ([[mix(b.ankle, K, 0.76), 0.1, 0.108, 0.003, -0.008, bo(0.5)], [mix(b.ankle, K, 0.78), 0.076, 0.085, 0.002, -0.012, bo(0.5)]] as Array<[number, number, number, number, number, Paint]>) : []),
         ]),
         n,
         undefined,
@@ -653,7 +661,7 @@ export function figureShape(b: Build, d: Detail): FigureShape {
     const up = side > 0 ? BONE.upperArmL : BONE.upperArmR, low = side > 0 ? BONE.lowerArmL : BONE.lowerArmR, hand = side > 0 ? BONE.handL : BONE.handR, fingers = side > 0 ? BONE.fingersL : BONE.fingersR;
     const elbowJ = side > 0 ? J.elbowL : J.elbowR, x0 = b.shoulderX * side, h = b.handSize;
     const on = (list: Array<[number, number, number, Paint]>) => list.map(([y, x, z, p]) => ({ y, x: x * A, z: z * A, ox: x0, p }));
-    const n = pick(4, 6, 10), sl = (k: number) => of(SLOT.sleeve, k);
+    const n = pick(4, 5, 10), sl = (k: number) => of(SLOT.sleeve, k);
     type Row = [number, number, number, Paint];
     // A full sleeve set into the shoulder under a wing of cloth.
     m.add(
@@ -935,7 +943,7 @@ function worn(
   // A musketeer's bandolier: a strap over his left shoulder with his charges in little wooden bottles.
   if (some) {
     m.add(across(1, 0.02, 0.012, of(SLOT.leather, 0.8), pick(6, 8, 16)), trunk, { feature: FEATURE.flasks, swell: stout, shine: 0.25 });
-    const n = close ? 7 : 4;
+    const n = close ? 7 : 3;
     for (let i = 0; i < n; i++) {
       const a = mix(0.95, -1.15, i / (n - 1)), y = R - 0.03 + 0.185 * Math.sin(a) - 0.045, [x, z, oz] = coatAt(rows, y);
       m.add(shift(loft([{ y: -0.032, x: 0.013, z: 0.013, p: OAK }, { y: 0.018, x: 0.013, z: 0.013, p: WALNUT }, { y: 0.034, x: 0.007, z: 0.007, p: WALNUT }], close ? 6 : 4), Math.sin(a) * (x + 0.028), y, oz + Math.cos(a) * (z + 0.028)), trunk, { feature: FEATURE.flasks, swell: stout, shine: 0.3 });
@@ -1097,7 +1105,7 @@ function feltHat(d: Detail): Shape {
     const r = 0.108 + out * (0.122 - pin * 0.035);
     return [s * r, -0.01 + out * (pin * 0.11 - 0.02 + c * c * 0.014), c * (r + 0.012)];
   };
-  for (const [i, o] of d === 0 ? ([[0, 1]] as const) : ([[0, 0.55], [0.55, 1]] as const)) {
+  for (const [i, o] of d < 2 ? ([[0, 1]] as const) : ([[0, 0.55], [0.55, 1]] as const)) {
     for (let k = 0; k < n; k++) {
       const a = rim(k, i), b = rim(k + 1, i), c = rim(k, o), e = rim(k + 1, o);
       faces.push({ a, b: c, c: b, p: fl(1.05) }, { a: b, b: c, c: e, p: fl(1.05) });

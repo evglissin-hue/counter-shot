@@ -5,7 +5,8 @@
 // to 110 ticks with act going back to zero at each, a sapper's 75-tick plant
 // and his run, a musketeer's shot every 300 ticks, climbing at 1 m/s up a
 // ladder, 1.4 m/s across the wall walk and 2 m/s down the rope, a crew
-// carrying and raising a ladder, masons' strokes, and a man knocked down.
+// carrying and raising a ladder, masons' strokes, a man knocked down, and a
+// burst beside men at rest.
 // Close-ups of these, frame by frame, show how the figures move. Not part of
 // the game.
 
@@ -267,7 +268,9 @@ export class AnimScene {
         }
       }
     }
-    // 11. A crowd for timing (far behind everything): ranks of ten marching along +x.
+    // 11. Something bursts beside the men at rest every nine seconds: they duck, and look round at it.
+    if (Math.floor(t / 9) !== Math.floor((t - dt) / 9)) this.ev(EventKind.Explosion, -16.5, 0.2, -26.5, 1.1);
+    // 12. A crowd for timing (far behind everything): ranks of ten marching along +x.
     for (let k = 0; k < this.crowd; k++) {
       const rank = Math.floor(k / 10), file = k % 10;
       const d = t * 1.6 - rank * 1.2;

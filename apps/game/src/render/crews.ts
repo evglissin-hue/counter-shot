@@ -264,8 +264,9 @@ export class Crews {
     if (dx * dx + dy * dy + dz * dz < HIDE_NEAR * HIDE_NEAR) return;
     this.men++;
     const look = LOOKS + id;
-    this.pose(f, look);
-    this.P[P_SCALE] = 0.4 + 0.6 * sizeOf(look, 0);
+    const size = 0.4 + 0.6 * sizeOf(look, 0);
+    this.pose(f, look, size);
+    this.P[P_SCALE] = size;
     this.skeleton.solve(this.P, 0, g.x + f.px * cy + f.pz * sy, g.floorY + f.py, g.z - f.px * sy + f.pz * cy, yawC + f.face, this.X, 0);
     let d = this.dresses.get(look + team * 1e6);
     if (!d) this.dresses.set(look + team * 1e6, (d = dressMan(look, seat ? MATE : GUNNER, TEAM_RGB[team & 1], newDress())));
@@ -274,12 +275,12 @@ export class Crews {
   }
 
   /** A man's pose from what the drill says of him: his steps, his back, where he looks, and what his hands are at. */
-  private pose(f: Figure, id: number) {
+  private pose(f: Figure, id: number, size: number) {
     const P = this.P, t = this.now, h = hash01(id, 3), h2 = hash01(id, 5);
     P.fill(0);
     const c = Math.cos(f.face), s = Math.sin(f.face);
     // Which way he goes, in his own frame; he may well walk backwards or crabwise with his eyes on his work.
-    const wx = Math.sin(f.way) * c - Math.cos(f.way) * s, wz = Math.sin(f.way) * s + Math.cos(f.way) * c, pace = f.pace, L = Math.max(0.5, f.long);
+    const wx = Math.sin(f.way) * c - Math.cos(f.way) * s, wz = Math.sin(f.way) * s + Math.cos(f.way) * c, pace = f.pace, L = Math.max(0.5, f.long) / size;
     const ph = f.strides - Math.floor(f.strides), swing = Math.cos(Math.PI * 2 * ph), list = Math.sin(Math.PI * 2 * ph);
     // Standing he eases from one leg to the other.
     const ease = f.hw || f.stride ? 0 : clamp(Math.sin(t * 0.36 + id) * 3, -1, 1) * (1 - pace) * (1 - f.ears * 0.7);

@@ -76,7 +76,9 @@ export function dressMan(id: number, trade: number, side: Rgb, out: Dress): Dres
   set(SLOT.own, [1, 1, 1]);
   set(SLOT.coat, cloth);
   set(SLOT.sleeve, cloth, h(4) < 0.3 ? 1.18 : 1);
-  set(SLOT.breeches, h(5) < 0.12 ? cloth : of(BREECHES, 6), h(5) < 0.12 ? 0.42 : 0.9 + 0.25 * h(7));
+  // (A short doublet shows less of his side's cloth, so his breeches are more often of it.)
+  const short = h(21) > (trade === MUSKETEER ? 0.66 : 0.74), livery = (trade === PIKEMAN || trade === MUSKETEER || trade === CREW) && h(5) < (short || trade === CREW ? 0.6 : 0.12);
+  set(SLOT.breeches, livery ? cloth : of(BREECHES, 6), livery ? 0.62 : 0.9 + 0.25 * h(7));
   set(SLOT.hose, of(HOSE, 8));
   set(SLOT.skin, of(SKINS, 9), 0.94 + 0.12 * h(10));
   set(SLOT.hair, old ? of(GREYS, 11) : of(HAIRS, 11));
@@ -86,7 +88,7 @@ export function dressMan(id: number, trade: number, side: Rgb, out: Dress): Dres
   set(SLOT.leather, of(LEATHERS, 13));
   // Faces: most men have some beard, boys none.
   const chin = h(14);
-  let m = young && chin < 0.7 ? 0 : chin < 0.36 || (old && chin < 0.7) ? bit("beard", "moustache") : chin < 0.74 ? bit("moustache") : 0;
+  let m = boy || (young && chin < 0.7) ? 0 : chin < 0.36 || (old && chin < 0.7) ? bit("beard", "moustache") : chin < 0.74 ? bit("moustache") : 0;
   if (h(15) < (trade === MUSKETEER ? 0.55 : 0.24)) m |= bit("hair");
   const girth = h(16);
   out.girth = boy ? 0 : trade === SAPPER ? 0.2 + 0.4 * girth : girth ** 1.7 * (old ? 1.1 : 0.95);
@@ -97,7 +99,7 @@ export function dressMan(id: number, trade: number, side: Rgb, out: Dress): Dres
   } else if (trade === PIKEMAN) {
     m |= head < 0.66 ? bit("morion") : head < 0.8 ? bit("pot") : head < 0.91 ? bit("hat") : bit("bandage");
     if (head < 0.66 ? h(20) < 0.34 : head > 0.8 && head < 0.91) m |= bit("plume");
-    m |= h(21) < 0.62 ? bit("coat") : bit("doublet");
+    m |= short ? bit("doublet") : bit("coat");
     m |= rolled ? bit("rolled") : bit("sleeved");
     if (!rolled) m |= neck < 0.5 ? bit("collar") : neck < 0.66 ? bit("ruff") : 0;
     if (h(22) < 0.6) m |= bit("strap");
@@ -105,7 +107,7 @@ export function dressMan(id: number, trade: number, side: Rgb, out: Dress): Dres
     if (h(24) < 0.24) m |= bit("roll");
     if (h(25) < 0.2) m |= bit("boots");
   } else if (trade === MUSKETEER) {
-    m |= bit("hat", "flasks", "sleeved") | (h(21) < 0.6 ? bit("coat") : bit("doublet")) | (neck < 0.75 ? bit("collar") : 0);
+    m |= bit("hat", "flasks", "sleeved") | (short ? bit("doublet") : bit("coat")) | (neck < 0.75 ? bit("collar") : 0);
     if (h(20) < 0.6) m |= bit("plume");
     if (h(25) < 0.4) m |= bit("boots");
     if (h(23) < 0.35) m |= bit("sword");

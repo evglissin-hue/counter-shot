@@ -238,7 +238,8 @@ function reset(f: Figure, role: number) {
   f.crouch = 0;
   f.stride = 0;
   f.lean = 0;
-  f.pace = f.strides = f.ears = 0;
+  f.way = f.pace = f.strides = f.ears = 0;
+  f.long = 1;
   for (const v of [f.hl, f.hr, f.ta, f.tb, f.cp]) set3(v, 0, 0, 0);
 }
 
