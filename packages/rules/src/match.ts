@@ -565,12 +565,17 @@ export class Match {
     list.push({ team, input });
   }
 
-  /** Ticks until the barracks send their next waves. */
-  nextWaveIn(): number {
-    const t = this.tick;
+  /** 5.4: how long a side's barracks take over their next companies (ticks): some nations are in less of a hurry. */
+  private beat(team: Team): number {
+    return this.nations[team]?.muster ?? WAVES.every;
+  }
+
+  /** Ticks until a side's barracks send their next waves. */
+  nextWaveIn(team: Team = Team.Player): number {
+    const t = this.tick, every = this.beat(team);
     if (t <= WAVES.first) return WAVES.first - t;
-    const k = (t - WAVES.first) % WAVES.every;
-    return k === 0 ? 0 : WAVES.every - k;
+    const k = (t - WAVES.first) % every;
+    return k === 0 ? 0 : every - k;
   }
 
   step() {
@@ -592,9 +597,8 @@ export class Match {
     if (!this.result) {
       // M3: the enemy castle follows its build order (until the AI).
       if (this.plan && tick % 30 === 0) this.estate.followPlan(Team.Enemy, tick);
-      if (this.barracks && tick >= WAVES.first && (tick - WAVES.first) % WAVES.every === 0) {
-        if (this.siege?.rules.barracks[Team.Player] !== false) this.sendWaves(Team.Player);
-        if (this.siege?.rules.barracks[Team.Enemy] !== false) this.sendWaves(Team.Enemy);
+      if (this.barracks && tick >= WAVES.first) for (const team of [Team.Player, Team.Enemy]) {
+        if ((tick - WAVES.first) % this.beat(team) === 0 && this.siege?.rules.barracks[team] !== false) this.sendWaves(team);
       }
       this.siege?.before(tick);
       this.pay?.before(tick);

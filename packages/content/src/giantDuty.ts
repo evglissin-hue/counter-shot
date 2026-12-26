@@ -5,8 +5,11 @@
 import { CASTLE_SHAPE } from "./castle";
 import { BRIDGES, MID_Z, routeAt, type RouteName } from "./map";
 
-/** How a gun nobody rides shoots at a giant: at this height on him (m), so wide of it (m, and m a metre). */
-export const GIANT_AIM = { shin: 1.4, errBase: 1.2, errPerM: 0.024 };
+/**
+ * How a gun nobody rides shoots at a giant: at this height on him (m), so wide of it (m, and m a metre). And a gunner who is no
+ * man but the AI lets him come this near his own gate before he shoots at him, with a mortar nearer still (m).
+ */
+export const GIANT_AIM = { shin: 1.4, errBase: 1.2, errPerM: 0.024, near: 105, mortar: 45 };
 
 export const GIANT_DUTY = {
   /** The most of them on their feet at once, both sides together, and the most heaps of stone left of dead ones (the oldest sinks away). */

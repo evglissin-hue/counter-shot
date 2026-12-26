@@ -316,7 +316,7 @@ export class Steward {
   /** Mixes and routes (from a Knight up: from what it sees), set in its last look before the waves leave. */
   private barracks(tick: number) {
     const m = this.m, team = this.team, foe = 1 - team;
-    if (m.nextWaveIn() > this.L.plan + 30) return;
+    if (m.nextWaveIn(this.team) > this.L.plan + 30) return;
     const plots = m.estate.workingBarracks(team);
     if (!plots.length) return;
     this.leaves ??= V.gateLeaves(m);

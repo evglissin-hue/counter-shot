@@ -7,7 +7,7 @@
 // marker). The barrel turns at the gun's own rates, it waits for the reload,
 // and it waits to see where a shot came down before it fires again.
 
-import { BRIDGES, BUILDING_KINDS, crewPostXZ, Load, roundDef, SMOKE, keepStructure, MID_Z, ORGAN_KINDS, MUSTER, PLOTS, REGISTER, SLOTS_PER_CASTLE, shotCost, structureList, tinder, WAGON, weaponOf, type AiLevel, type Emplacement, type Round, type WeaponDef, type WeaponKind } from "@keepfall/content";
+import { BRIDGES, BUILDING_KINDS, crewPostXZ, Load, roundDef, SMOKE, keepStructure, MID_Z, ORGAN_KINDS, MUSTER, PLOTS, REGISTER, SLOTS_PER_CASTLE, shotCost, structureList, tinder, WAGON, weaponOf, type AiLevel, type Emplacement, type Round, type WeaponDef, type WeaponKind, GIANT_AIM } from "@keepfall/content";
 import { DPI, dcos, dsin, dsqrt, Rng } from "@keepfall/core";
 import { CartState, GiantMode, clampAim, clearOfCastle, DEFAULT_SIM, solveAim, Spin, StaticState, stepAim, type AimSolution, type AimState } from "@keepfall/sim";
 import { firstSlot, type Match, type MatchInput } from "@keepfall/rules";
@@ -819,9 +819,10 @@ export class Gunner {
     for (const G of m.world.giants!.list) {
       if (G.team === this.team || G.g.mode >= GiantMode.Dead) continue;
       const p = G.g.middle, v = G.g.way, dx = p.x - home.x, dz = p.z - home.z, d = dsqrt(dx * dx + dz * dz);
-      if (d >= near) continue;
+      if (d >= near || d > GIANT_AIM.near) continue;
       const y = m.world.terrain.heightAt(p.x, p.z), key = Aim.Giant + (G.id % 30);
       for (const kind of ["longGun", "mortar"] as const) {
+        if (kind === "mortar" && d > GIANT_AIM.mortar) continue;
         const up = kind === "longGun" ? 1.4 : 0.3, e = this.soonest(kind, p.x, y + up, p.z);
         if (!e || this.readyIn(e) > 7 * 60 || V.ownNear(m, this.team, p.x, p.z, kind === "mortar" ? 6 : 1.5)) continue;
         best = { e, t: { key, x: p.x, y: y + up, z: p.z, vx: v.x, vz: v.z } };

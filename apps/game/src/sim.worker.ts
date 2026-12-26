@@ -229,7 +229,7 @@ function matchInfo(): MatchInfo | null {
     result: match.result,
     shots: [match.shots[0], match.shots[1]],
     masonry: ended && !endSent ? [match.masonryDown(0), match.masonryDown(1)] : null,
-    nextWave: match.nextWaveIn(),
+    nextWave: match.nextWaveIn(me),
     waves: [match.waves[0], match.waves[1]],
     route: match.route[me],
     order: army.order[me],
