@@ -9,7 +9,7 @@
 // shows round it as a faint pale bloom.
 
 import * as THREE from "three/webgpu";
-import { abs, atan, attribute, cameraPosition, cameraProjectionMatrix, cameraWorldMatrix, clamp, color, float, floor, hash, max, mix, normalWorld, positionGeometry, pow, select, sin, smoothstep, step, texture, varying, vec3, vec4 } from "three/tsl";
+import { Fn, abs, atan, attribute, cameraPosition, cameraProjectionMatrix, cameraWorldMatrix, clamp, color, cos, cross, float, floor, hash, max, mix, normalGeometry, normalLocal, normalWorld, positionGeometry, pow, select, sin, smoothstep, step, texture, varying, vec3, vec4 } from "three/tsl";
 import { CHAIN_STRIDE, PROJECTILE_STRIDE, ProjectileKind } from "@keepfall/sim";
 import type { StylePreset } from "./styles";
 import { noAoNormal, type N } from "./tslUtils";
@@ -74,19 +74,30 @@ export class Projectiles {
     // (1 / tan of half the view's height: with it a distance gives what a share of the picture's height is there.)
     const focal: N = (cameraProjectionMatrix as N).element(1).y, off: N = b.xyz.sub(cameraPosition).length();
     const size: N = max(b.w, off.mul(2.0).div(focal).mul(select(pellet, float(LEAST_PELLET), float(LEAST))));
-    const drawn: N = positionGeometry.add(way.mul(positionGeometry.dot(way)).mul(select(pellet, float(STREAK - 1), float(0))));
-    bm.positionNode = drawn.mul(size).add(b.xyz);
+    // It turns as it flies: round shot over and over, the way it goes; a shell about its own fuse, which trails behind it.
+    const shell: N = step(0.5, kind).mul(step(kind, 1.5)).add(step(4.5, kind)), UP: N = vec3(0, 1, 0);
+    const flat: N = cross(UP, way).add(vec3(1e-4, 0, 0)).normalize(), over: N = cross(way, flat), a: N = time.mul(9.0).add(b.w.mul(40.0)), ca: N = cos(a), sa: N = sin(a);
+    const tail: N = way.mul(-0.9).add(vec3(0, 0.4, 0)).normalize(), sx: N = cross(UP, tail).add(vec3(1e-4, 0, 0)).normalize(), sz: N = cross(sx, tail), k: N = time.mul(1.8), ck: N = cos(k), sk: N = sin(k);
+    const e1: N = mix(flat, sx.mul(ck).add(sz.mul(sk)), shell), e2: N = mix(over.mul(ca).add(way.mul(sa)), tail, shell), e3: N = mix(way.mul(ca).sub(over.mul(sa)), sz.mul(ck).sub(sx.mul(sk)), shell);
+    const turned = (v: N): N => e1.mul(v.x).add(e2.mul(v.y)).add(e3.mul(v.z));
+    const at: N = turned(positionGeometry), drawn: N = at.add(way.mul(at.dot(way)).mul(select(pellet, float(STREAK - 1), float(0))));
+    bm.positionNode = Fn(() => {
+      normalLocal.assign(turned(normalGeometry));
+      return drawn.mul(size).add(b.xyz);
+    })();
     // (Its shadow is the ball's own size: the sun's view is no eye.)
     (bm as THREE.MeshStandardNodeMaterial & { castShadowPositionNode: N }).castShadowPositionNode = drawn.mul(b.w).add(b.xyz);
     const vKind: N = varying(kind, "vProjKind");
-    const rust: N = texture(noise, positionGeometry.xy.mul(0.8).add(b.xz.mul(0.01))).r;
+    const P: N = positionGeometry, rust: N = texture(noise, P.xy.mul(0.8).add(P.z.mul(0.31))).r;
     const iron: N = mix(color(style.iron), color(0x5a3d2a), smoothstep(0.5, 0.75, rust).mul(0.6));
-    // Shells: dull black cast iron; grape pellets tiny and dark.
-    bm.colorNode = select(vKind.equal(1).or(vKind.greaterThan(4.5)), color(0x161514), select(vKind.equal(3), color(0x24211e), iron));
+    // Shells: dull black cast iron with the seam of the mould round them, and in the boss at the top of each a plug of beech the fuse is driven into; grape pellets tiny and dark.
+    const seam: N = float(1).sub(smoothstep(0.012, 0.03, abs(P.x))), boss: N = smoothstep(0.895, 0.91, P.y), plug: N = smoothstep(0.952, 0.96, P.y);
+    const cast: N = mix(color(0x171514), color(0x2c2520), smoothstep(0.45, 0.8, rust)), bossed: N = mix(cast, color(0x3d3935), max(seam.mul(0.8), boss)), cased: N = mix(bossed, color(0x7a5a38), plug);
+    bm.colorNode = select(vKind.equal(1).or(vKind.greaterThan(4.5)), cased, select(vKind.equal(3), color(0x24211e), iron));
     bm.metalness = 0.6;
     bm.roughness = 0.6;
     // 3.7: hot shot, bright orange with darker scale on it; a fire shell shows its fire through the holes in its case.
-    const scale: N = smoothstep(0.35, 0.75, texture(noise, positionGeometry.xy.mul(0.55).add(b.xz.mul(0.01))).g);
+    const scale: N = smoothstep(0.35, 0.75, texture(noise, P.xy.mul(0.55).add(P.z.mul(0.27))).g);
     const hot: N = fireColour(float(0.62).sub(scale.mul(0.3))).mul(3.2);
     const pitch: N = fireColour(float(0.55)).mul(smoothstep(0.6, 0.8, scale)).mul(3.0);
     const was = bm as unknown as { emissiveNode: N | null };
