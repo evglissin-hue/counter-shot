@@ -194,6 +194,7 @@ export class Giant {
   /** Where he is going now, and which way to face there (null: he stands where he is); and the points after that one. */
   goal: Point | null = null;
   readonly route: Point[] = [];
+  private there = false;
 
   // How he goes.
   heading: number;
@@ -495,6 +496,7 @@ export class Giant {
     this.route.length = 0;
     this.route.push(...points);
     this.goal = this.route.shift() ?? null;
+    this.there = false;
   }
 
   /** How far he has to go, and how far round he has to turn for it (true: he has reason to take a step). */
@@ -509,10 +511,13 @@ export class Giant {
     while (passes && this.route.length && (away(this.goal, c.x, c.z) < 3 || away(this.route[0], c.x, c.z) < away(this.route[0], this.goal.x, this.goal.z))) this.goal = this.route.shift()!;
     // (At work, with a stone at arm's length, his middle strays: what counts then is where his feet stand.)
     const at = this.slim > 0 && !this.walking ? mix(this.p[Limb.FootL], this.p[Limb.FootR], 0.5) : c, d = away(this.goal, at.x, at.z);
-    if (d > 0.7) {
+    const off = wrap(yawTo(this.goal.x - c.x, this.goal.z - c.z) - this.heading);
+    // Near enough, or beside it: he is there, until he is driven off (he would turn round and round after it like a dog).
+    this.there = !passes && (this.there ? d < 2.5 : d < 0.7 || (d < 1.4 && abs(off) > 0.9));
+    if (!this.there) {
       to.far = d + (passes ? 10 : 0);
       to.see = d;
-      to.off = wrap(yawTo(this.goal.x - c.x, this.goal.z - c.z) - this.heading);
+      to.off = off;
     } else if (this.goal.yaw !== undefined) to.off = wrap(this.goal.yaw - this.heading);
     return to.far > 0 || abs(to.off) > 0.12;
   }
@@ -707,7 +712,7 @@ export class Giant {
         const Er = dexp((w0 * A.step * rest) / rate), Jr = (Jn * Er) / En / rate;
         const land = (p: V): V => {
           const D = sub(sub(sub(mul(xi, Er), mul(p, Er - 1)), mul(sub(on[sw], p), Jr)), S);
-          return mad(add(S, sub(D, mul(sub(r2, mul(D, J)), 1 / (E - J)))), ff, -this.drive);
+          return mad(add(S, sub(D, mul(sub(r2, mul(D, J)), 1 / (E - J)))), ff, -this.drive * clamp(this.stride / 1.5, 0, 1));
         };
         const miss = sub(land(S), this.seen.fixed ? flat(this.to) : uN), k = ((1 - this.tall * 0.5) * (E - J)) / E / (Er - 1 - Jr + 0.15);
         const p = add(S, add(mul(ux, clamp(dot(miss, ux) * k, t[0] * B.spot - B.beyond, t[1] * B.spot + B.beyond)), mul(ul, clamp(dot(miss, ul) * k, t[2] * B.spot - B.beyond, t[3] * B.spot + B.beyond))));
@@ -1042,6 +1047,7 @@ export class Giant {
         this.wade(castle);
         this.job = null;
         this.goal = this.route.shift() ?? this.goal;
+        this.there = false;
       }
     }
     for (const i of [0, 1]) {
@@ -1424,7 +1430,7 @@ export class Giant {
 
   hashInto(out: number[]) {
     const yes = (b: boolean) => (b ? 1 : 0);
-    out.push(this.mode, this.since, this.heading, this.stance, this.phase, this.rate, yes(this.walking), this.steps, this.stride, this.veer, this.drive, this.care, this.base, this.lift, this.rough, this.fright, this.torn, this.mass, this.knee, this.lost, this.rest, this.bent, this.slim, this.pulled, this.broke);
+    out.push(this.mode, this.since, this.heading, this.stance, this.phase, this.rate, yes(this.walking), yes(this.there), this.steps, this.stride, this.veer, this.drive, this.care, this.base, this.lift, this.rough, this.fright, this.torn, this.mass, this.knee, this.lost, this.rest, this.bent, this.slim, this.pulled, this.broke);
     out.push(...this.grip, ...this.numb, ...this.footYaw, ...this.hurt.map(yes), ...this.firm.map(yes), ...this.spent.map(yes), ...this.cracks);
     for (const h of [this.from, this.to]) out.push(h.x, h.y, h.z, h.yaw, h.up.x, h.up.z);
     for (const s of this.planted) out.push(s ? s.t : -1);

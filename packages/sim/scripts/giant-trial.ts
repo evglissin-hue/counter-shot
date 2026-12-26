@@ -176,8 +176,8 @@ if (wants("men")) {
 }
 
 if (wants("cost")) {
-  console.log("\nWhat he costs a tick (ms, the fastest tenth and the middle of 300 ticks; the same battle without him taken off)");
-  const time = (n: number, what: "walks" | "wall" | "dead") => {
+  console.log("\nWhat he costs a tick (ms: the fastest tenth and the middle of 400)");
+  const set = (n: number, what: "walks" | "wall" | "dead") => {
     const sim = new SandboxSim(R, layout, { seed: 3, minions: 0 }), giants: Giant[] = [];
     for (let i = 0; i < n; i++) {
       const g = stand(sim, i ? -6.5 : 6.5, what === "walks" ? -60 : -22, 0, 0x0020 << i);
@@ -189,14 +189,7 @@ if (wants("cost")) {
       if (what === "dead" && t === 60) for (const g of giants) g.die();
       tick(sim, giants);
     }
-    const ms: number[] = [];
-    for (let t = 0; t < 300; t++) {
-      const t0 = performance.now();
-      tick(sim, giants);
-      ms.push(performance.now() - t0);
-    }
-    ms.sort((a, b) => a - b);
-    return [ms[30], ms[150]];
+    return { sim, giants };
   };
   const alone = (n: number, dead: boolean) => {
     const world = new R.World({ x: 0, y: -9.81, z: 0 }), ground = new Terrain(R, world), giants: Giant[] = [], ms: number[] = [];
@@ -216,9 +209,21 @@ if (wants("cost")) {
     return `${ms[50].toFixed(2)} / ${ms[250].toFixed(2)}`;
   };
   console.log(`  alone on the bare field: nobody ${alone(0, false)}, one walks ${alone(1, false)}, two ${alone(2, false)}, four ${alone(4, false)}; one lies dead ${alone(1, true)}`);
-  const bare = time(0, "walks");
-  console.log(`  nobody: ${bare.map((v) => v.toFixed(2)).join(" / ")}`);
-  for (const what of ["walks", "wall", "dead"] as const) for (const n of [1, 2]) console.log(`  ${n} ${what.padEnd(5)}: ${time(n, what).map((v, i) => `+${(v - bare[i]).toFixed(2)}`).join(" / ")}`);
+  // The same battle with him and without, a tick of the one and a tick of the other: the machine's other work weighs on both.
+  for (const what of ["walks", "wall", "dead"] as const)
+    for (const n of [1, 2]) {
+      const without = set(0, what), him = set(n, what), a: number[] = [], b: number[] = [];
+      for (let t = 0; t < 400; t++) {
+        const t0 = performance.now();
+        tick(without.sim, without.giants);
+        const t1 = performance.now();
+        tick(him.sim, him.giants);
+        a.push(t1 - t0);
+        b.push(performance.now() - t1);
+      }
+      for (const l of [a, b]) l.sort((x, y) => x - y);
+      console.log(`  beside the castle, ${n} ${{ walks: "walking", wall: "at the wall", dead: "lying dead" }[what]}: ${(b[40] - a[40]).toFixed(2)} / ${(b[200] - a[200]).toFixed(2)} more, on ${a[40].toFixed(2)} / ${a[200].toFixed(2)}`);
+    }
 }
 
 if (wants("twice")) {
