@@ -192,4 +192,5 @@ Nothing open. (Asked: people or giants, which first, and whether both sides alwa
   - The AI has one pair of hands: while its engineer is at the trebuchet its gunner waits (`Gunner.busy`).
   - Measured, AI against AI: two Squires go to the bell or near it (4:44, 5:00, 5:00), two Knights end between 2:27 and 5:00, two Warlords in 1:21 and 2:18.
   - On the page: a line on the title, a page to choose who is over there (the friend's is in the lobby, where the host says duel or full match), a clock that runs down with a bell, and records of their own. The guns are 1 to 4 wherever they stand (`march/rack.ts`): an empty place that nothing can be bought for hands its number to the next gun.
+- Found on the way (rules 23): a replacement for a gun crew whose way to his tower was walled off by rubble walked against it for good. After 25 s without getting nearer he climbs over (`OVER` in `packages/sim/src/household.ts`).
 - **5.2, the pay road and the hill, next.**
