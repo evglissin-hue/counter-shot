@@ -238,6 +238,7 @@ body.unlit .fp-proof { opacity: 0.8; }
 .fp-sheets { flex: none; display: flex; gap: 6px calc(24 * var(--u)); margin-left: auto; align-self: center; }
 .front .fp-sheets button { font: 400 max(17px, calc(22 * var(--u)))/1 var(--display); color: var(--press-dim); padding: 6px 2px; border-bottom: 2px solid transparent; }
 .front .fp-sheets button[aria-pressed="true"] { color: var(--press); border-color: var(--wax); }
+.fp-sheets button::first-letter { text-transform: uppercase; }
 .front .fp-sheets button:hover { color: var(--wax); }
 .map-sheet { position: relative; flex: 1; min-height: 0; margin: calc(6 * var(--u)) 0; }
 .map-road svg { display: block; width: 100%; height: 100%; }
@@ -332,6 +333,8 @@ body.unlit .fp-proof { opacity: 0.8; }
   .fp-blurb { margin-top: 4px !important; min-height: 0; }
   .fp-map h2 { font-size: 36px; }
   .fp-map header p { flex-basis: 150px; }
+  .fp-sheets span { display: none; }
+  .front .fp-sheets button { display: inline-block; font-size: 17px; }
   .fp-map { padding-top: calc(20px + var(--safe-t)); padding-bottom: calc(19px + var(--safe-b)); }
   .fp-map::before { inset: calc(7px + var(--safe-t)) calc(7px + var(--safe-r)) calc(7px + var(--safe-b)) calc(7px + var(--safe-l)); border-width: 2px; }
   .map-road { --edge: 11px; }
@@ -404,7 +407,8 @@ body.unlit .fp-proof { opacity: 0.8; }
   .fp-map h2 { font-size: calc(48 * var(--u)); }
   .fp-map header p { font-size: calc(17 * var(--u)); flex-basis: 100%; max-width: none; }
   .fp-sheets { width: 100%; margin-left: 0; gap: 4px 20px; flex-wrap: wrap; }
-  .front .fp-sheets button { font-size: clamp(16px, 4.9vw, 21px); }
+  .fp-sheets span { display: none; }
+  .front .fp-sheets button { display: inline-block; font-size: clamp(16px, 4.7vw, 20px); }
   .map-sheet { display: grid; margin: calc(8 * var(--u)) 0 calc(4 * var(--u)); }
   .map-road { display: none; }
   .front .castle, .front .castle.over { --w: calc(98 * var(--u)); position: relative; left: auto !important; top: auto !important; transform: none; width: 100%; display: grid; grid-template-columns: var(--w) minmax(0, 1fr); grid-template-areas: "art name" "art seals"; column-gap: 16px; align-items: center; justify-items: start; text-align: left; padding: calc(3 * var(--u)) 0; }
