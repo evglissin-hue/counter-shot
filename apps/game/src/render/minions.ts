@@ -38,6 +38,7 @@ import {
   SHOW_KIT,
   SHOW_ROD,
   SHOW_TOOL,
+  WORK,
   hash01,
   sizeOf,
   type FigureSink,
@@ -640,7 +641,8 @@ export class Minions implements FigureSink {
   figure(s: number, id: number, team: number, unit: number, shows: number, X: Float32Array, o: number) {
     const wears = this.gore && this.soaked.size ? (this.soaked.get(id) ?? 0) : 0;
     if (wears) for (let p = 0; p < NPARTS; p++) _blood[p] = wears * WEARS[p] * (0.45 + 0.55 * hash01(id, 60 + p));
-    this.figures.add(X, o, this.dressOf(id, unit), 0, wears ? _blood : null);
+    // (A mason at the stone has his chisel in his other hand.)
+    this.figures.add(X, o, this.dressOf(id, unit), 0, wears ? _blood : null, unit === MASON && this.rig.action[s] === WORK ? 1 << FEATURE.chisel : 0);
     if (shows & SHOW_KIT) {
       const k = o + XF_KIT;
       if (unit === PIKEMAN) {
@@ -883,7 +885,7 @@ export class Minions implements FigureSink {
       if (n >= cap) continue;
       writeMat(mesh.instanceMatrix.array as Float32Array, n, ox, oy, oz, _q.x, _q.y, _q.z, _q.w, 1, 1, 1);
       // The colours lie with the pike they were on.
-      if (d.kind === DROP_PIKE && leads(d.owner, this.unitOf.get(d.owner) ?? 0)) this.colours.add(this.teamOf.get(d.owner) ?? 0, hash01(d.owner, 34), ox, oy + 0.03, oz, dx, dy, dz, this.colours.windX, this.colours.windZ);
+      if (d.kind === DROP_PIKE && leads(d.owner, this.unitOf.get(d.owner) ?? 0)) this.colours.add(this.teamOf.get(d.owner) ?? 0, hash01(d.owner, 34), ox, oy + 0.03, oz, dx, dy, dz, 0, 0, Math.abs(dy) < 0.4);
     }
     this.nPike = Math.min(this.nPike, MAX_PIKES);
     this.nMusket = Math.min(this.nMusket, MAX_KIT);

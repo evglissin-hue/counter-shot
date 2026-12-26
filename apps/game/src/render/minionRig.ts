@@ -403,7 +403,7 @@ export class Rig {
       V[v + V_SA] = hash01(id, 9) * 100;
       V[v + V_SB] = hash01(id, 10) * 100;
       V[v + V_SC] = hash01(id, 11) * 100;
-      V[v + V_STEP] = (hash01(id, 14) - 0.5) * 0.17 + (hash01(id, 15) < 0.12 ? 0.45 : 0);
+      V[v + V_STEP] = (hash01(id, 14) - 0.5) * 0.15 + (hash01(id, 15) < 0.06 ? 0.45 : 0);
       V[v + V_SLOUCH] = hash01(id, 16);
       V[v + V_TOES] = 0.12 + hash01(id, 17) * 0.24;
       V[v + V_SPELL] = 6 + hash01(id, 18) * 5;
@@ -1022,8 +1022,9 @@ export class Rig {
   private shoulderKeg(P: Float32Array, bob: number) {
     const S = this.shoulder(P, 1), x = S.rx + 0.075, y = S.ry + 0.265, z = S.rz - 0.03;
     this.keg(P, x, y, z, Math.PI / 2, 0, P[P_CHE_A + 1]);
-    this.hand(P, 1, x + 0.1, y + 0.03 + bob, z + 0.25, 0.9, -0.5, 0.3);
-    P[P_CURL_L] = 0.35;
+    // (His palm flat against its end.)
+    this.hand(P, 1, x + 0.06, y - 0.02 + bob, z + 0.265, 0.9, -0.7, 0.3);
+    this.grip(P, 1, 1, 0, 0, 0.12);
     P[P_HEAD_A + 1] += 0.16;
     P[P_SHRUG_L] += 0.02;
   }
@@ -1047,7 +1048,7 @@ export class Rig {
     norm(P, P_KIT_D);
     const [ax, ay, az] = [P[P_KIT_D], P[P_KIT_D + 1], P[P_KIT_D + 2]];
     this.hand(P, -1, rx, ry, rz, -0.6, -0.4, -0.9);
-    this.hand(P, 1, rx + ax * 0.5, ry + ay * 0.5, rz + az * 0.5, 0.7, -1, -0.2);
+    this.hand(P, 1, rx + ax * 0.4, ry + ay * 0.4, rz + az * 0.4, 0.7, -1, -0.2);
     this.grip(P, -1, ax, ay, az);
     this.grip(P, 1, ax, ay, az);
   }
@@ -1296,7 +1297,7 @@ export class Rig {
     P[P_SKIRT] = 0.06 * out;
     // The back hand drives; the front one guides. The point is kept at his enemy's breast.
     const push = drive * 0.42, rx = -0.2 + 0.08 * out, ry = 1.05 - drop * 0.5 + 0.09 * out + 0.03 * wind, rz = z - 0.12 + push;
-    const fx = 0.02 + 0.03 * weave, fy = ry + 0.075 + 0.02 * weave - 0.03 * out, fz = z + (musket ? 0.36 : 0.44) + drive * 0.16;
+    const fx = 0.02 + 0.03 * weave, fy = ry + 0.075 + 0.02 * weave - 0.03 * out, fz = z + (musket ? 0.35 : 0.42) + drive * 0.12;
     const dx = fx - rx, dy = fy - ry, dz = fz - rz, l = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1;
     // (On guard the point looks past his enemy's shoulder; it comes in as he drives it home. A pike is held near its middle at this distance.)
     const ax = mix(0.085, 0.02, Math.max(out, wind * 0.6)) * (musket ? 0.4 : 1), ay = dy / l, az = dz / l, back = musket ? 0.3 : 2.12;
@@ -1372,7 +1373,7 @@ export class Rig {
       // The rope hangs before his face; each hand reaches up, takes it and pulls down to the hip.
       const h = side > 0 ? hands.left : hands.right;
       P[side > 0 ? P_SHRUG_L : P_SHRUG_R] = 0.05 * h;
-      this.hand(P, side, side * 0.02, 1.0 + h * 0.86, 0.32 - (1 - h) * 0.07, side * 0.9, -0.7, -0.2);
+      this.hand(P, side, side * 0.02, 1.0 + h * 0.77, 0.26 - (1 - h) * 0.03, side * 0.9, -0.7, -0.2);
       this.grip(P, side, 0, 1, 0.04);
     }
   }
@@ -1460,7 +1461,7 @@ export class Rig {
     // Hands follow the ladder: low at first, overhead at about two thirds, then pushed forward.
     const lift = smooth(0.12, 0.62, k), push = smooth(0.6, 0.95, k), crouch = (1 - smooth(0.08, 0.52, k)) * smooth(0, 0.1, k);
     const shake = Math.sin(this.time * 31 + this.s) * 0.006 * Math.sin(Math.PI * clamp(k * 1.2, 0, 1)) * (this.cLod === 0 ? 1 : 0);
-    const hy = mix(0.55, 2.0, lift) + push * 0.06 + shake, hz = mix(0.26, 0.3, lift) + push * 0.3;
+    const hy = mix(0.58, 1.88, lift) + push * 0.02 + shake, hz = mix(0.26, 0.24, lift) + push * 0.26;
     this.feet(P, 0.16, 0.22 + 0.06 * push, -0.17, -0.26, 0.15, -0.5);
     if (push > 0.02) this.onToes(P, -1, 0.65 * push);
     const lean = mix(0.62, -0.1, lift) + push * 0.36;
@@ -1578,11 +1579,13 @@ export class Rig {
     const strike = t > 40 ? Math.abs(Math.sin((t - 40) * 0.9)) * 0.07 : 0;
     const w1 = smooth(37, 42, t), w2 = smooth(55, 60, t), w3 = smooth(68, 73, t);
     // On the keg; striking a light over the fuse (the right hand strikes down on the left); the light held to the fuse on top; rising.
-    const lx = mix(mix(mix(kx + 0.2, 0.04, w1), 0.18, w2), 0.22, w3);
-    const ly = mix(mix(mix(ky + arc + 0.05, 0.66, w1), 0.5, w2), 0.75, w3);
+    // (On the ground it is held by its upper rim.)
+    const rim = 0.05 + 0.2 * down;
+    const lx = mix(mix(mix(kx + 0.2 - 0.03 * down, 0.04, w1), 0.18, w2), 0.22, w3);
+    const ly = mix(mix(mix(ky + arc + rim, 0.66, w1), 0.5, w2), 0.75, w3);
     const lz = mix(mix(mix(kz + arc * 0.5 - 0.05 + pack, 0.3, w1), 0.16, w2), 0.08, w3);
-    const rx = mix(mix(mix(kx - 0.2, -0.04, w1), -0.02, w2), -0.2, w3);
-    const ry = mix(mix(mix(ky + arc + 0.05, 0.7 + strike, w1), 0.52, w2), 0.8, w3);
+    const rx = mix(mix(mix(kx - 0.2 + 0.03 * down, -0.04, w1), -0.02, w2), -0.2, w3);
+    const ry = mix(mix(mix(ky + arc + rim, 0.7 + strike, w1), 0.52, w2), 0.8, w3);
     const rz = mix(mix(mix(kz + arc * 0.5 - 0.05 - pack, 0.28, w1), 0.33, w2), 0.1, w3);
     this.hand(P, 1, lx, ly, lz, 0.9, -0.3, -0.4);
     this.hand(P, -1, rx, ry, rz, -0.9, -0.3, -0.4);
@@ -1631,7 +1634,7 @@ export class Rig {
     this.kit(P, KM_FREE, bx, by, bz, dx, dy, dz);
     const ux = P[P_KIT_D], uy = P[P_KIT_D + 1], uz = P[P_KIT_D + 2];
     // Hands: the left supports the barrel, the right at the lock; the reload is the right hand's work.
-    const la = mix(0.62, 1.05, lower);
+    const la = mix(mix(0.6, 1.05, smooth(0.7, 1, down)), 0.56, ready);
     this.hand(P, 1, bx + ux * la, by + uy * la - 0.01, bz + uz * la, 0.7, -1, -0.1);
     this.grip(P, 1, ux, uy, uz, 0.8);
     let rx = bx + ux * 0.3, ry = by + uy * 0.3 - 0.03 * aimW, rz = bz + uz * 0.3;

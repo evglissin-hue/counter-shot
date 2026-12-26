@@ -87,27 +87,29 @@ test("a marching man's feet carry him without skating, and touch the ground", ()
 test("men on the march fall loosely into step", () => {
   const rig = new Rig();
   const sink = new Keep();
-  const spread = (from: number, to: number) => {
-    let sum = 0, n = 0;
+  /** The fewest of twelve men abreast whose feet are near where the middle man's are, over these ticks; and how far apart those are. */
+  const together = (from: number, to: number) => {
+    let least = 12, apart = 0;
     for (let k = from; k < to; k++) {
       rig.begin(k);
       for (let i = 0; i < 12; i++) rig.take(20 + i, i, 0, (1.6 * k) / 60, 0, i / 12, 0, 0, 600, 0);
       rig.end();
       rig.sweep();
       rig.animate(1 / 60, flat, 0, 1e4, 0, 0.577, sink);
-      // How far each man's left foot is before his right: near the same all along the rank when they are in step.
-      const lead = [...Array(12).keys()].map((i) => sink.seen.get(20 + i)!).map((x) => x[BONE.footL * XF_STRIDE + 2] - x[BONE.footR * XF_STRIDE + 2]);
-      const mean = lead.reduce((a, b) => a + b, 0) / 12;
-      sum += lead.reduce((a, b) => a + (b - mean) ** 2, 0) / 12;
-      n++;
+      const lead = [...Array(12).keys()].map((i) => sink.seen.get(20 + i)!).map((x) => x[BONE.footL * XF_STRIDE + 2] - x[BONE.footR * XF_STRIDE + 2]).sort((a, b) => a - b);
+      const near = lead.filter((v) => Math.abs(v - lead[6]) < 0.5);
+      if (k > from + 20) {
+        least = Math.min(least, near.length);
+        apart = Math.max(apart, near[near.length - 1] - near[0]);
+      }
     }
-    return Math.sqrt(sum / n);
+    return { least, apart };
   };
-  const first = spread(0, 60);
-  spread(60, 1500);
-  const then = spread(1500, 1620);
-  assert.ok(then < first * 0.75, `they set out anyhow (${first.toFixed(2)} m) and march together (${then.toFixed(2)} m)`);
-  assert.ok(then > 0.03, "but not like clockwork");
+  assert.ok(together(0, 90).least < 9, "they set out anyhow");
+  together(90, 1500);
+  const then = together(1500, 1640);
+  assert.ok(then.least >= 10, `${then.least} of 12 march together (one man in sixteen never learns)`);
+  assert.ok(then.apart > 0.08, "but not like clockwork");
 });
 
 test("a burst near a man makes him duck, more than one farther off; then he is up again", () => {

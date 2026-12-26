@@ -1,6 +1,7 @@
 // Every man on the page, drawn: soldiers, the falling and the fallen, workmen
 // and gun crews. One body (figureShapes.ts) at three levels of detail, drawn
-// instanced, so a whole army is three draws. What makes each man himself is
+// instanced, so a whole army is three draws, and a fourth for its shadows
+// (cast by the plainest of the three, whatever is seen). What makes each man himself is
 // his row in a sheet of numbers (a float texture, one row a man): his bones,
 // the colours of his clothes, which of all the things a man may wear are his,
 // how stout he is, what is torn and how bloody each part is. The vertex
@@ -17,6 +18,7 @@ import type { Dress } from "./figureDress";
 import { XF_SCALE, XF_STRIDE } from "./figurePose";
 import { BONES, MAN, SLOTS, figureShape, restOf, type Detail, type FigureShape, type Shape } from "./figureShapes";
 import { getNoiseTexture } from "./noiseTexture";
+import { SHADOW_LAYER } from "./stones";
 import { boxUV, qrot, type N } from "./tslUtils";
 import { WEATHER } from "./weather";
 
@@ -139,6 +141,8 @@ export class Figures {
   private readonly node: N = textureLoad(this.tex);
   private readonly material = manMaterial(this.node);
   private readonly levels: Level[] = [];
+  /** What casts the shadows: everybody, at the lowest detail, in the sun's pass alone. */
+  private readonly shade: Level;
   /** Where each row's man is (for his level of detail). */
   private at = new Float32Array(ROWS * 3);
   private capacity = ROWS;
@@ -152,19 +156,42 @@ export class Figures {
 
   constructor() {
     this.root.name = "men";
-    for (const d of [2, 1, 0] as Detail[]) {
-      const geo = figureGeometry(figureShape(MAN, d));
-      const rows = new THREE.InstancedBufferAttribute(new Float32Array(ROWS), 1);
-      rows.setUsage(THREE.DynamicDrawUsage);
-      geo.setAttribute("iRow", rows);
+    const level = (geo: THREE.InstancedBufferGeometry, name: string): Level => {
       const mesh = new THREE.Mesh(geo, this.material);
-      mesh.name = `men-${d}`;
+      mesh.name = name;
       mesh.frustumCulled = false;
-      mesh.castShadow = true;
-      mesh.receiveShadow = true;
       this.root.add(mesh);
-      this.levels.push({ mesh, geo, rows });
+      return { geo, mesh, rows: this.rowsOf(geo) };
+    };
+    for (const d of [2, 1, 0] as Detail[]) {
+      const l = level(figureGeometry(figureShape(MAN, d)), `men-${d}`);
+      l.mesh.receiveShadow = true;
+      this.levels.push(l);
     }
+    // The same corners as the plainest, and a list of its own.
+    const plain = this.levels[2].geo, geo = new THREE.InstancedBufferGeometry();
+    for (const name of ["position", "normal", "aPaint", "aBone", "aMore"]) geo.setAttribute(name, plain.getAttribute(name));
+    geo.setIndex(plain.index);
+    geo.instanceCount = 0;
+    this.shade = level(geo, "men-shadows");
+    this.shade.mesh.castShadow = true;
+    this.shade.mesh.layers.set(SHADOW_LAYER);
+    this.everybody();
+  }
+
+  /** A list of rows for a level, with room for every row there is. */
+  private rowsOf(geo: THREE.InstancedBufferGeometry): THREE.InstancedBufferAttribute {
+    const rows = new THREE.InstancedBufferAttribute(new Float32Array(this.capacity), 1);
+    rows.setUsage(THREE.DynamicDrawUsage);
+    geo.setAttribute("iRow", rows);
+    return rows;
+  }
+
+  /** The shadows' list: all rows in order, once and for all. */
+  private everybody() {
+    const a = this.shade.rows.array as Float32Array;
+    for (let i = 0; i < a.length; i++) a[i] = i;
+    this.shade.rows.needsUpdate = true;
   }
 
   private sheet(): THREE.DataTexture {
@@ -187,12 +214,8 @@ export class Figures {
     this.tex.dispose();
     this.tex = this.sheet();
     this.node.value = this.tex;
-    for (const l of this.levels) {
-      const rows = new THREE.InstancedBufferAttribute(new Float32Array(this.capacity), 1);
-      rows.setUsage(THREE.DynamicDrawUsage);
-      l.geo.setAttribute("iRow", rows);
-      l.rows = rows;
-    }
+    for (const l of [...this.levels, this.shade]) l.rows = this.rowsOf(l.geo);
+    this.everybody();
   }
 
   /** Forget everybody and write the ones to keep first (then `keep`). */
@@ -208,8 +231,8 @@ export class Figures {
     this.used = this.kept;
   }
 
-  /** A man: his bones at X[xo] (figurePose.ts), how he looks, which joints are torn (bits), and the blood on each of the sim's parts (at blood[0..10]; null: none). */
-  add(X: Float32Array, xo: number, dress: Dress, torn: number, blood: Float32Array | null) {
+  /** A man: his bones at X[xo] (figurePose.ts), how he looks, which joints are torn (bits), and the blood on each of the sim's parts (at blood[0..10]; null: none); `also`: pieces he has on him just now, besides what he wears. */
+  add(X: Float32Array, xo: number, dress: Dress, torn: number, blood: Float32Array | null, also = 0) {
     if (this.used >= this.capacity) this.grow();
     const row = this.used++, D = this.data, R = this.rest, s = X[xo + XF_SCALE];
     let o = row * ROW * 4;
@@ -237,7 +260,7 @@ export class Figures {
       D[o + 2] = C[k * 3 + 2];
       D[o + 3] = 1;
     }
-    D[o] = dress.mask;
+    D[o] = dress.mask | also;
     D[o + 1] = dress.girth;
     D[o + 2] = torn;
     D[o + 3] = s;
@@ -267,6 +290,7 @@ export class Figures {
       l.rows.addUpdateRange(0, n[k]);
       l.rows.needsUpdate = true;
     }
+    this.shade.geo.instanceCount = this.used;
     if (this.used) this.tex.needsUpdate = true;
   }
 
@@ -277,7 +301,7 @@ export class Figures {
   }
 
   dispose() {
-    for (const l of this.levels) l.geo.dispose();
+    for (const l of [...this.levels, this.shade]) l.geo.dispose();
     this.material.dispose();
     this.tex.dispose();
   }

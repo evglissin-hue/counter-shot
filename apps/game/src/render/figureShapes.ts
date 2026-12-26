@@ -964,7 +964,7 @@ function worn(
     const at = (y: number, more = 0) => coatAt(rows, y).map((v, i) => (i < 2 ? v + out + more : v + 0.006)) as [number, number, number];
     const ys = some ? [W + 0.002, W + 0.07, R - 0.02, R + 0.08, S - 0.03, S + 0.022] : [W, R, S + 0.01];
     m.add(
-      loft(ys.map((y, i) => { const [x, z, oz] = at(y); return { y, x: x * (i === ys.length - 1 ? 0.9 : 1), z, oz: oz + 0.004, sq: 0.9, p: i === 0 || i === ys.length - 2 ? DARK_STEEL : STEEL }; }), seg, (band, t) => (band > 0 && band < ys.length - 2 && Math.abs(t) < 0.32 ? BRIGHT_STEEL : null), { low: true, high: true }),
+      loft(ys.map((y, i) => { const [x, z, oz] = at(y); return { y, x: x * (i === ys.length - 1 ? 0.9 : 1), z, oz: oz + 0.004, sq: 0.9, p: some && (i === 0 || i === ys.length - 2) ? DARK_STEEL : STEEL }; }), seg, (band, t) => (band > 0 && band < ys.length - 2 && Math.abs(t) < 0.32 ? BRIGHT_STEEL : null), { low: true, high: true }),
       trunk,
       { feature: FEATURE.breast, swell: stout, shine: 1 },
     );
