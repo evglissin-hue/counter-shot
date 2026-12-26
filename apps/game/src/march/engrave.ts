@@ -3,7 +3,7 @@
 // drawing is made back to front: each thing first lays bare paper over what
 // stands behind it, then its colour if it is ever to have one, then its lines.
 // Shade is always ruled on the right, away from the light. Everything comes out
-// as SVG paths in a few kinds of mark (march.css, "The engravings"). Pure, and
+// as SVG paths in a few kinds of mark (pages.css, "the engravings"). Pure, and
 // the same drawing every time for the same seed, so it is tested in Node.
 
 export type Pt = readonly [number, number];
@@ -125,7 +125,7 @@ export class Burin {
   }
 
   /** A round tower standing on y, its battlements on a ring of corbels; `broken` leaves it a stump. */
-  drum(x: number, y: number, w: number, h: number, o: { gap?: number; lit?: number; windows?: number; broken?: boolean; bare?: boolean } = {}): this {
+  drum(x: number, y: number, w: number, h: number, o: { gap?: number; lit?: number; windows?: number; broken?: boolean } = {}): this {
     const { gap = 1.7, lit = 0.42, windows = 1, broken = false } = o, e = w * 0.09, top = y - h, out = broken ? 0 : w * 0.1;
     const crown: Pt[] = broken
       ? [[x, top + h * 0.12], [x + w * 0.2, top + h * 0.04], [x + w * 0.34, top + h * 0.2], [x + w * 0.52, top + h * 0.13], [x + w * 0.7, top + h * 0.34], [x + w * 0.86, top + h * 0.3], [x + w, top + h * 0.46]]
@@ -337,11 +337,11 @@ export class Burin {
 
   /** The sun, whole or half behind the land (`half`), with long and short rays. */
   sun(x: number, y: number, r: number, half = false): this {
-    const a0 = half ? Math.PI : 0, a1 = half ? Math.PI * 2 : Math.PI * 2, m = half ? 13 : 20;
+    const from = half ? Math.PI : 0, m = half ? 13 : 20, step = (Math.PI * 2 - from) / (half ? m - 1 : m);
     const disc = half ? `M${n(x - r)} ${n(y)}a${n(r)} ${n(r)} 0 0 1 ${n(r * 2)} 0z` : `M${n(x - r)} ${n(y)}a${n(r)} ${n(r)} 0 1 0 ${n(r * 2)} 0a${n(r)} ${n(r)} 0 1 0 ${n(-r * 2)} 0z`;
     let d = "";
-    for (let k = 0; k <= (half ? m - 1 : m - 1); k++) {
-      const a = a0 + ((a1 - a0) * k) / (half ? m - 1 : m), long = k % 2 === 0, p = r * 1.35, q = r * (long ? 2.5 : 1.85);
+    for (let k = 0; k < m; k++) {
+      const a = from + step * k, p = r * 1.35, q = r * (k % 2 ? 1.85 : 2.5);
       d += `M${n(x + Math.cos(a) * p)} ${n(y + Math.sin(a) * p)}L${n(x + Math.cos(a) * q)} ${n(y + Math.sin(a) * q)}`;
     }
     return this.mark("p", disc).mark("w fire", disc).mark("a", d).mark("b", disc);

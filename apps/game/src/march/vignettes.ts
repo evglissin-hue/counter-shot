@@ -1,7 +1,7 @@
 // A small engraving for each siege: the one thing its castle is known for, in
 // the light it is fought in, with its lord's flag over it. They stand on the
 // map of the roads. A castle still to be taken is bare print; once it is taken
-// the colourist has been at it (the "w" marks of engrave.ts, march.css).
+// the colourist has been at it (the "w" marks of engrave.ts, pages.css).
 
 import type { MarchSiege } from "@keepfall/content";
 import { Burin, type Mark, type Pt } from "./engrave";
@@ -332,8 +332,8 @@ const DAILY: Record<string, string> = { magazine: "powder", towers: "toll", guns
 
 const drawn = new Map<string, string>();
 
-/** The engraving of a siege, as an <svg> (its `cls` says whether it is coloured: march.css). */
-export function vignette(s: MarchSiege, cls = ""): string {
+/** The engraving of a siege, as an <svg>: coloured where it stands in something that is `won` (pages.css). */
+export function vignette(s: MarchSiege): string {
   const id = SCENES[s.id] ? s.id : (DAILY[s.rules.goal.kind] ?? "toll");
   let body = drawn.get(id);
   if (body === undefined) {
@@ -341,5 +341,5 @@ export function vignette(s: MarchSiege, cls = ""): string {
     SCENES[id](b);
     drawn.set(id, (body = b.done()));
   }
-  return `<svg class="vig ${cls}" viewBox="0 0 ${PLATE_W} ${PLATE_H}" aria-hidden="true" style="--air:${AIR[s.mood] ?? AIR.gold}">${body}</svg>`;
+  return `<svg class="vig" viewBox="0 0 ${PLATE_W} ${PLATE_H}" aria-hidden="true" style="--air:${AIR[s.mood] ?? AIR.gold}">${body}</svg>`;
 }
