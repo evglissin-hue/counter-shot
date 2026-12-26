@@ -83,15 +83,15 @@ export function box(w: number, h: number, d: number, x: number, y: number, z: nu
   return g;
 }
 
-let edged = true;
-/** Whether the timbers made from now on have their edges taken off, or (on the lowest tier) are left square. */
-export function edgeTimbers(on: boolean) {
-  edged = on;
+let finely = true;
+/** Whether what is made from now on has all its small work, or (on the lowest tier) square timbers and no more on the deck than the gun needs. */
+export function makeFinely(on: boolean) {
+  finely = on;
 }
 
 /** A timber with its edges taken off, as every worn one has: `cut` m wide, and pale where it is worn (`edge`: how light). */
 export function block(w: number, h: number, d: number, x: number, y: number, z: number, cut = 0.009, edge = 1.18, ry = 0): Geo {
-  if (!edged) return paint(box(w, h, d, x, y, z, ry), 1, 1, 1);
+  if (!finely) return paint(box(w, h, d, x, y, z, ry), 1, 1, 1);
   const X = w / 2, Y = h / 2, Z = d / 2, c = Math.min(cut, X * 0.4, Y * 0.4, Z * 0.4);
   const pos: number[] = [], nor: number[] = [], col: number[] = [], idx: number[] = [];
   const quad = (p: number[][], n: number[], t: number) => {
@@ -623,7 +623,7 @@ export function batteryGeos(h: number, out: number | null): { wood: Geo[]; iron:
     wood.push(...gabion(sx * X, -0.012, Z, sx > 0 ? 0.335 : 0.32, sx > 0 ? 0.42 : 0.44, sx > 0 ? 1 : 2));
   }
   // The spare sponge lies along the deck's edge with its head out over the front; a coil of rope and a few balls stand at the front either side of the barrel.
-  wood.push(...coil(-0.55, 0, 1.12, 0.155));
+  if (finely) wood.push(...coil(-0.55, 0, 1.12, 0.155));
   const a = new THREE.Vector3(-0.93, 0.03, -1.15), b = new THREE.Vector3(-0.965, 0.045, 1.42);
   wood.push(paint(rod(a, b, 0.019, 7), 1.15, 1.1, 1.0));
   const fleece = new THREE.CapsuleGeometry(0.052, 0.17, 3, 9), n = fleece.attributes.position.count, fg = new Float32Array(n * 4);

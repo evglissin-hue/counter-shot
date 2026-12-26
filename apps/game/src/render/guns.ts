@@ -13,7 +13,7 @@
 import * as THREE from "three/webgpu";
 import type { CastleLayout, Emplacement, WeaponKind } from "@keepfall/content";
 import { WEAPONS, isEngine, stoneBounds } from "@keepfall/content";
-import { Breeching, barrelGeos, batteryGeos, carriageGeos, cyl, edgeTimbers, glowGeometry, glowMaterial, kegGeometry, merge, mortarBedGeos, platformGeos, propsFor, quoinGeo, towerDeck, yokeGeos, type BarrelSpec } from "./gunModel";
+import { Breeching, barrelGeos, batteryGeos, carriageGeos, cyl, glowGeometry, glowMaterial, kegGeometry, makeFinely, merge, mortarBedGeos, platformGeos, propsFor, quoinGeo, towerDeck, yokeGeos, type BarrelSpec } from "./gunModel";
 import { GUN_NAMES } from "./castSheet";
 import { fineBarrel, fineCarriage, fineSwivel } from "./gunFine";
 import { bronzeMaterial, ironMaterial, ropeMaterial, woodMaterial, type GunLook } from "./gunMaterials";
@@ -190,8 +190,8 @@ export class Guns {
 
   /** How finely guns are made, by the renderer's tier: `fine` on every tier but the lowest. (Those that stand keep their shape till they are built again.) */
   setDetail(fine: boolean) {
-    this.sides = fine ? { yours: 36, others: 18 } : { yours: 16, others: 12 };
-    edgeTimbers(fine);
+    this.sides = fine ? { yours: 36, others: 18 } : { yours: 20, others: 12 };
+    makeFinely(fine);
     this.smallShadows = fine;
     this.root.traverse((o) => {
       if (o.userData.small) o.castShadow = fine;
