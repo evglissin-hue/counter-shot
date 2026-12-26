@@ -261,7 +261,9 @@ export class Burst {
     const middle: N = A.xyz.add(axis.mul(scale.mul(travel).mul(mean * 0.45))).add(drift);
     const inHeap: N = centre.sub(middle).div(scale.mul(travel).mul(mean * 0.8).add(size.mul(0.4)).add(0.05));
     const vHeap: N = varying(vec4(cameraViewMatrix.mul(vec4(inHeap, 0.0)).xyz, inHeap.length()), `v${cfg.name}Heap`);
-    const own = soft ? null : billow(vuv, vSeed, vTurn, smoothstep(0.12, 1.0, vAge), clamp(float(1).sub(vAlpha.div(cfg.opacity)).mul(1.15), 0.0, 1.0));
+    // It runs together as it gets older: its lumps lose their outlines long before it is thin, dark smoke's most.
+    const thin: N = max(clamp(float(1).sub(vAlpha.div(cfg.opacity)).mul(1.15), 0.0, 1.0), smoothstep(0.03, 0.35, vAge).mul(cfg.dark ? 0.7 : 0.45));
+    const own = soft ? null : billow(vuv, vSeed, vTurn, smoothstep(0.12, 1.0, vAge), thin);
     const share = cfg.heap ?? 0.55;
     const puff = own && { ...own, normal: normalize(own.normal.mul(1 - share * 0.55).add(vHeap.xyz.mul(share * 1.25))) };
     const air: N = cfg.fireside ? mix(WEATHER.air, vec3(0.95, 0.72, 0.52), WEATHER.night.mul(0.72).add(0.1)) : WEATHER.air;
