@@ -109,6 +109,8 @@ export class Front {
   }
 
   private open(page: Page, html: string) {
+    // The map lies over everything: it is turned back like a leaf from the page under it, and another is turned over it.
+    if (this.page === "road") this.leave(page === "road" ? "under" : "turned", 560);
     // (The same page over again, for a word that changed on it, is not turned to a second time.)
     this.root.className = `front fp-${page}${this.page === page ? " still" : ""}`;
     this.page = page;
@@ -133,13 +135,21 @@ export class Front {
 
   /** The same, but the words are soaked away by the paint that comes in where you pressed. */
   soak() {
-    const gone = this.root.cloneNode(true) as HTMLElement;
-    gone.classList.add("soaked");
+    this.leave("soaked", 600);
+    this.hide();
+  }
+
+  /** What is on the page is on its way out: it can be seen for a moment longer (`how`: pages.css), and nothing on it can be pressed. */
+  private leave(how: string, ms: number) {
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const gone = document.createElement("div");
+    gone.className = `${this.root.className} ${how}`;
     gone.setAttribute("aria-hidden", "true");
     gone.inert = true;
-    this.hide();
+    gone.append(...this.root.childNodes);
+    gone.querySelectorAll("[data-do]").forEach((e) => e.removeAttribute("data-do"));
     this.host.append(gone);
-    setTimeout(() => gone.remove(), 700);
+    setTimeout(() => gone.remove(), ms);
   }
 
   /** The paper the words of this page take: a share of the screen's width on the left, or of its height at the foot (a phone held upright). */
@@ -207,20 +217,20 @@ export class Front {
       `<div class="fp-map">
         <header><h2>${S.name}</h2><p>${all ? S.over : sealsWon(m, k) > 0 ? `${sealsWon(m, k)} of ${road.length * 3} seals so far` : S.begin}</p>
           <nav class="fp-sheets" aria-label="Roads">${SHEETS.map((q, i) => `<button data-do="sheet" data-v="${i}" aria-pressed="${i === k}">${q.name}</button>`).join("")}</nav></header>
-        <svg class="map-road" aria-hidden="true"></svg>
+        <div class="map-road" aria-hidden="true"><svg></svg></div>
         <div class="map-sheet">${stops}</div>
         <footer><button class="quiet" data-do="title">Back</button>${roadOpen(m, k) ? "" : `<p class="fp-ahead"><span>This road begins where the one before it ends.</span> <button class="quiet" data-do="siege" data-v="${road[0].id}">Ride ahead all the same</button></p>`}</footer>
       </div>`,
     );
     // (The river and the road run on to the edge of the sheet, past the part of it the castles stand in.)
-    const svg = this.root.querySelector<SVGSVGElement>(".map-road")!, field = this.root.querySelector<HTMLElement>(".map-sheet")!, art = this.root.querySelector<HTMLElement>(".stop-art")!;
+    const at = (q: string) => this.root.querySelector<HTMLElement>(q)!, sheetEl = at(".map-road"), field = at(".map-sheet"), art = at(".stop-art"), svg = sheetEl.firstElementChild!;
     let size = "";
     this.drawMap = () => {
-      const a = svg.getBoundingClientRect(), b = field.getBoundingClientRect(), key = [a.width, a.height, b.width, b.height].join(" ");
-      if (key === size || !a.width || !b.height) return;
+      const w = sheetEl.clientWidth, h = sheetEl.clientHeight, fw = field.clientWidth, fh = field.clientHeight, key = [w, h, fw, fh].join(" ");
+      if (key === size || !w || !fh) return;
       size = key;
-      svg.setAttribute("viewBox", `0 0 ${a.width} ${a.height}`);
-      svg.innerHTML = `<g transform="translate(${(b.left - a.left).toFixed(1)} ${(b.top - a.top).toFixed(1)})">${roadMap(S, b.width, b.height, art.clientWidth, won, road.filter((s) => unlocked(m, s.id)).length)}</g>`;
+      svg.setAttribute("viewBox", `0 0 ${w} ${h}`);
+      svg.innerHTML = `<g transform="translate(${field.offsetLeft - sheetEl.offsetLeft} ${field.offsetTop - sheetEl.offsetTop})">${roadMap(S, fw, fh, art.clientWidth, won, road.filter((s) => unlocked(m, s.id)).length)}</g>`;
     };
     this.drawMap();
   }

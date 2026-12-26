@@ -30,19 +30,26 @@ body.unlit #scene, body.turning #scene { opacity: 0; }
 .fp-sheet > * { flex: none; }
 
 /* A leaf is turned: the words come up out of the paper one after another, wet, and dry. */
-.fp-sheet > *, .fp-map > header { animation: dry 0.55s ease-out both; animation-delay: calc(var(--n, 0) * 0.045s); }
+.fp-sheet > * { animation: dry 0.55s ease-out both; animation-delay: calc(var(--n, 0) * 0.045s); }
 .fp-sheet > :nth-child(2) { --n: 1; }
 .fp-sheet > :nth-child(3) { --n: 2; }
 .fp-sheet > :nth-child(4) { --n: 3; }
 .fp-sheet > :nth-child(5) { --n: 4; }
 .fp-sheet > :nth-child(6) { --n: 5; }
 .fp-sheet > :nth-child(n + 7) { --n: 6; }
-.front.still .fp-sheet > *, .front.still .fp-map > header { animation: none; }
+.front.still .fp-sheet > * { animation: none; }
 @keyframes dry { from { opacity: 0; filter: blur(2.5px); transform: translateY(calc(5 * var(--u))); } 45% { opacity: 1; } }
 /* The paint comes in where you pressed, and the words are under it. */
-.front.soaked { pointer-events: none; animation: soak 0.5s ease-in both; }
-.front.soaked * { animation: none !important; }
+.front.soaked, .front.turned { pointer-events: none; }
+.front.soaked *, .front.turned * { animation: none !important; }
+.front.soaked { animation: soak 0.5s ease-in both; }
 @keyframes soak { to { opacity: 0; filter: blur(3px); } }
+/* The map is a leaf of its own, hinged at the left of the screen: turned over the picture, and back. */
+.front.turned { z-index: 41; }
+.front.under { z-index: 39; pointer-events: none; }
+.front.turned .fp-map { animation: turn 0.42s cubic-bezier(0.5, 0, 0.8, 0.6) reverse both !important; }
+@keyframes turn { from { transform: perspective(2200px) rotateY(-90deg); } to { transform: perspective(2200px) rotateY(0deg); } }
+@keyframes turn-shade { from { opacity: 1; } to { opacity: 0; } }
 
 /* A printer's rule: a thick line and a thin one. */
 .fp-sub, .fp-orders, .fp-tally { border-top: 2.5px solid var(--press); box-shadow: inset 0 2px 0 rgba(243, 234, 212, 0.9), inset 0 3px 0 var(--ink-1); }
@@ -183,7 +190,8 @@ body.unlit #scene, body.turning #scene { opacity: 0; }
 .fp-blurb { margin-top: calc(9 * var(--u)) !important; font-style: italic; color: var(--press-dim); min-height: 2.84em; max-width: 29em; }
 
 /* ---- the road: a map, with its castles standing along it --------------------------------- */
-.fp-map { position: absolute; inset: 0; box-sizing: border-box; background: var(--grain, none), radial-gradient(120% 100% at 50% 40%, rgba(245, 237, 217, 0.975), rgba(236, 224, 196, 0.99)); display: flex; flex-direction: column; padding: calc(42 * var(--u) + var(--safe-t)) calc(clamp(26px, 4.2vw, 70px) + var(--safe-r)) calc(30 * var(--u) + var(--safe-b)) calc(clamp(26px, 4.2vw, 70px) + var(--safe-l)); animation: rise 0.4s ease both; }
+.fp-map { position: absolute; inset: 0; box-sizing: border-box; background: var(--grain, none), radial-gradient(120% 100% at 50% 40%, rgba(245, 237, 217, 0.975), rgba(236, 224, 196, 0.99)); display: flex; flex-direction: column; padding: calc(42 * var(--u) + var(--safe-t)) calc(clamp(26px, 4.2vw, 70px) + var(--safe-r)) calc(30 * var(--u) + var(--safe-b)) calc(clamp(26px, 4.2vw, 70px) + var(--safe-l)); transform-origin: 0 50%; animation: turn 0.55s cubic-bezier(0.25, 0.1, 0.25, 1) both; }
+.fp-map::after { content: ""; position: absolute; z-index: 2; inset: 0; background: linear-gradient(90deg, rgba(28, 22, 16, 0.1), rgba(28, 22, 16, 0.5)); pointer-events: none; animation: turn-shade 0.55s ease-out both; }
 @keyframes rise { from { opacity: 0; } }
 /* The neat line round the sheet. */
 .fp-map::before { content: ""; position: absolute; inset: calc(12px + var(--safe-t)) calc(12px + var(--safe-r)) calc(12px + var(--safe-b)) calc(12px + var(--safe-l)); border: 2.5px solid var(--press); box-shadow: inset 0 0 0 3px #f2e8d0, inset 0 0 0 4px var(--ink-1); opacity: 0.8; pointer-events: none; }
@@ -196,6 +204,7 @@ body.unlit #scene, body.turning #scene { opacity: 0; }
 .front .fp-sheets button[aria-pressed="true"] { color: var(--press); border-color: var(--wax); }
 .front .fp-sheets button:hover { color: var(--wax); }
 .map-sheet { position: relative; flex: 1; min-height: 0; margin: calc(6 * var(--u)) 0; }
+.map-road svg { display: block; width: 100%; height: 100%; }
 .map-road { --edge: 16px; position: absolute; left: calc(var(--edge) + var(--safe-l)); top: calc(var(--edge) + var(--safe-t)); width: calc(100% - 2 * var(--edge) - var(--safe-l) - var(--safe-r)); height: calc(100% - 2 * var(--edge) - var(--safe-t) - var(--safe-b)); color: var(--press); }
 .map-road .country { opacity: 0.5; }
 .map-road .river { opacity: 0.75; }
@@ -357,6 +366,6 @@ body.unlit #scene, body.turning #scene { opacity: 0; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .front, .front *, .field, .field * { animation: none !important; transition: none !important; }
-  .front.soaked { display: none; }
+  .front, .front *, .front *::before, .front *::after, .field, .field *, .field *::before, .field *::after { animation: none !important; transition: none !important; }
+  .fp-map::after { display: none; }
 }
