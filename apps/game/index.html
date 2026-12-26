@@ -1003,12 +1003,12 @@ body.title-screen #menu-title { font-size: 76px; line-height: 0.95; }
 /* Phase 5: the marks over and under the cross (ui/sightMarks.ts), and what the spotter reads off. */
 .reticle .smarks { position: absolute; left: -60px; top: -160px; width: 120px; height: 480px; overflow: visible; }
 .reticle .smarks path { fill: none; }
-.reticle .smarks .e { stroke: rgba(0, 0, 0, 0.55); stroke-width: 4; }
-.reticle .smarks .l { stroke: #f4f6f8; stroke-width: 2; }
+.reticle .smarks .e { stroke: rgba(0, 0, 0, 0.5); stroke-width: 3.6; }
+.reticle .smarks .l { stroke: #f4f6f8; stroke-width: 1.6; }
 .reticle .smarks > path.e { stroke-width: 3; stroke: rgba(0, 0, 0, 0.32); }
 .reticle .smarks > path.l { stroke-width: 1; stroke: rgba(244, 246, 248, 0.6); }
-.reticle .smarks text { fill: #f7f1e2; font: 400 13px var(--fell); paint-order: stroke; stroke: rgba(8, 7, 5, 0.75); stroke-width: 3px; stroke-linejoin: round; }
-.srange { position: absolute; left: 0; top: 0; transform: translate(-50%, -46px); white-space: nowrap; font: 400 17px/1 var(--fell); color: #fff; text-shadow: 0 0 3px #000, 0 1px 2px #000, 0 0 9px rgba(0, 0, 0, 0.7); }
+.reticle .smarks text { fill: #f4f6f8; font: 600 12px var(--ui); paint-order: stroke; stroke: rgba(8, 7, 5, 0.62); stroke-width: 2.6px; stroke-linejoin: round; }
+.srange { position: absolute; left: 0; top: 0; transform: translate(-50%, -46px); white-space: nowrap; font: 600 15px/1 var(--ui); color: #f4f6f8; text-shadow: 0 0 3px rgba(8, 7, 5, 0.9), 0 1px 2px #000, 0 0 8px rgba(0, 0, 0, 0.6); }
 /* The match's opening card (#intro, moved to the top of the notes' column by the page): never takes the mouse. */
 #intro.intro { position: relative; pointer-events: none; box-sizing: border-box; width: max-content; max-width: 100%; padding: 13px 24px 12px; display: grid; justify-items: center; gap: 5px; text-align: center; color: var(--ink); background: var(--glass-strong); opacity: 1; transition: opacity 600ms ease-out; animation: intro-in 300ms ease-out; }
 #intro.intro[hidden] { display: none; }
@@ -1156,7 +1156,7 @@ body.title-screen #menu-title { font-size: 76px; line-height: 0.95; }
             <dt>Drag</dt><dd>Aim, anywhere on the field</dd>
             <dt>Fire</dt><dd>Fire. The mortar: hold to charge, let go to fire</dd>
             <dt>Glass, or pinch</dt><dd>Look closer, and the aim turns finer with it</dd>
-            <dt>Round tokens</dt><dd>Your guns. The ring fills as one loads</dd>
+            <dt>Your guns</dt><dd>Tap one to man it. The line under it fills as it loads</dd>
             <dt>Volley</dt><dd>Every gun that can reach it fires where your last shot fell</dd>
             <dt>Eye (hold)</dt><dd>The mason's eye: what is holding that tower up</dd>
           </dl>

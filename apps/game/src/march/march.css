@@ -240,6 +240,13 @@ body.at-table .f-right { display: none; }
 .hint.trick small { flex: 1 0 100%; font: italic 400 18px/1.1 var(--fell); color: #fbf4e2; }
 #feat-toast { z-index: 13; }
 
+/* Gold as it is earned, over what earned it; and what a thing is for, on a slip of paper beside it. */
+.floats span, .floats span.big { font: 400 19px/1 var(--fell); color: #ffd98c; text-shadow: 0 1px 2px #000, 0 0 8px rgba(0, 0, 0, 0.6); }
+.floats span.big { font-size: 24px; }
+.floats span small { font: 400 17px/1 var(--display); letter-spacing: 0; text-transform: none; color: inherit; }
+.tip { gap: 14px; padding: 8px 13px 9px; font: 400 17px/1.28 var(--fell); color: var(--press); background: var(--grain, none), var(--paper); border: 0; border-radius: 0; box-shadow: 0 0 0 1px var(--ink-1), 0 8px 22px rgba(20, 14, 8, 0.4); }
+.tip .tip-keys kbd { height: auto; font: 600 12px/1 var(--ui); padding: 3px 6px 4px; color: var(--press); background: none; border: 0; border-radius: 4px; box-shadow: inset 0 0 0 1.4px var(--ink-1); }
+
 /* A slip in the corner: what the page has to say, never the battle. */
 #note { display: none !important; }
 #note.slip:not([hidden]) { display: block !important; position: absolute; left: auto; right: calc(26px + var(--safe-r)); top: auto; bottom: calc(24px + var(--safe-b)); transform: none; z-index: 70; max-width: min(440px, calc(100vw - 52px)); margin: 0; padding: 10px 17px 12px; font: italic 400 18px/1.25 var(--fell); color: var(--paper); background: var(--press); border: 0; border-radius: 0; box-shadow: 0 8px 26px rgba(20, 14, 8, 0.4); backdrop-filter: none; -webkit-backdrop-filter: none; pointer-events: none; animation: say 0.28s ease both; }
