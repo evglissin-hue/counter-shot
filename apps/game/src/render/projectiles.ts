@@ -23,8 +23,8 @@ const MAX_SPARKS = 48;
 const MAX_CHAINS = 32;
 /** The least a ball is drawn, its radius as a share of the picture's height, and a pellet of grapeshot; and how many times as long as wide a pellet is. */
 const LEAST = 0.0029, LEAST_PELLET = 0.0012, STREAK = 3.6;
-/** Links in a chain. */
-const LINKS = 13;
+/** Links in a chain, and how long and how thick one is drawn (metres, at the length the chain is taut at). */
+const LINKS = 20, LINK = 0.2, IRON = 0.021, TAUT = 2.4;
 
 const _m = new THREE.Matrix4();
 const _q = new THREE.Quaternion();
@@ -102,7 +102,9 @@ export class Projectiles {
     const hot: N = fireColour(float(0.62).sub(scale.mul(0.3))).mul(3.2);
     const pitch: N = fireColour(float(0.55)).mul(smoothstep(0.6, 0.8, scale)).mul(3.0);
     const was = bm as unknown as { emissiveNode: N | null };
-    const glow: N = select(vKind.greaterThan(3.5).and(vKind.lessThan(4.5)), hot, select(vKind.greaterThan(4.5).and(vKind.lessThan(5.5)), pitch, vec3(0)));
+    // The fuse lights the end of the shell it stands in.
+    const byFuse: N = vec3(1.0, 0.5, 0.16).mul(cased).mul(pow(smoothstep(-0.1, 1.0, P.y), 2.0)).mul(5.0).mul(varying(shell, "vProjShell"));
+    const glow: N = select(vKind.greaterThan(3.5).and(vKind.lessThan(4.5)), hot, select(vKind.greaterThan(4.5).and(vKind.lessThan(5.5)), pitch.add(byFuse), byFuse));
     was.emissiveNode = was.emissiveNode ? was.emissiveNode.add(glow) : glow;
     this.balls = new THREE.Mesh(g, bm);
     this.balls.name = "projectile-balls";
@@ -148,8 +150,9 @@ export class Projectiles {
     const needles: N = pow(abs(sin(turn.mul(2.5).add(chance(0).mul(6.28)))), 26.0).add(pow(abs(sin(turn.mul(1.5).add(chance(77).mul(6.28)))), 40.0)).mul(reach);
     const fire: N = mix(vec3(1.0, 0.42, 0.08).mul(2.2), vec3(1.0, 0.85, 0.55).mul(5.0), clamp(core.add(needles.mul(0.6)), 0.0, 1.0));
     sm.colorNode = vec4(mix(fire, vec3(WEATHER.air).mul(vec3(0.95, 1.0, 1.05)), vAir), 1.0);
-    const torn: N = halo.mul(halo).mul(0.17);
-    sm.opacityNode = clamp(mix(core.add(needles.mul(0.8)).add(halo.mul(halo).mul(halo).mul(0.6)), torn, vAir), 0.0, 1.0);
+    // (Near by, where one sees the shot itself, both draw in, or they would lie over it like a veil.)
+    const away: N = varying(smoothstep(10.0, 50.0, dist), "vSparkAway"), soft: N = halo.mul(halo), torn: N = soft.mul(away.mul(0.17));
+    sm.opacityNode = clamp(mix(core.add(needles.mul(0.8)).add(mix(soft.mul(halo).mul(0.16), soft.mul(0.55), away)), torn, vAir), 0.0, 1.0);
     this.sparks = new THREE.Mesh(sg, sm);
     this.sparks.name = "fuse-sparks";
     this.sparks.frustumCulled = false;
@@ -166,7 +169,7 @@ export class Projectiles {
     const link: THREE.BufferGeometry[] = [];
     for (let i = 0; i < LINKS; i++) {
       const t = new THREE.TorusGeometry(1, 0.42, 5, 8);
-      t.scale(1, 0.72 / LINKS, 1);
+      t.scale(IRON / 0.42, LINK / 2.84 / TAUT, IRON / 0.42);
       if (i % 2) t.rotateY(Math.PI / 2);
       t.translate(0, (i + 0.5) / LINKS - 0.5, 0);
       t.deleteAttribute("uv");
@@ -229,11 +232,11 @@ export class Projectiles {
       this.wayArr[i * 3 + 2] = vz / vl;
       if ((kind === ProjectileKind.Ball || kind === ProjectileKind.Chain) && vl > 12 && ns < MAX_SPARKS) this.sparkArr.set([proj[o + 2], proj[o + 3], proj[o + 4], -1], ns++ * 4);
       else if ((kind === ProjectileKind.Shell || kind >= ProjectileKind.Hot) && ns < MAX_SPARKS) {
-        // The fuse sits on the shell, trailing a little against the flight.
-        const k = ns * 4;
-        this.sparkArr[k] = proj[o + 2] - (vx / vl) * r * 0.9;
-        this.sparkArr[k + 1] = proj[o + 3] - (vy / vl) * r * 0.9 + r * 0.4;
-        this.sparkArr[k + 2] = proj[o + 4] - (vz / vl) * r * 0.9;
+        // The fuse burns at the end of its plug, just off the shell: behind it as it flies, on top where it lies.
+        const k = ns * 4, tx = (vx / vl) * -0.9, ty = (vy / vl) * -0.9 + 0.4, tz = (vz / vl) * -0.9, out = (r * 1.15) / (Math.hypot(tx, ty, tz) || 1);
+        this.sparkArr[k] = proj[o + 2] + tx * out;
+        this.sparkArr[k + 1] = proj[o + 3] + ty * out;
+        this.sparkArr[k + 2] = proj[o + 4] + tz * out;
         this.sparkArr[k + 3] = proj[o + 1];
         // A hot ball glows all round, not at a fuse.
         if (kind === ProjectileKind.Hot) this.sparkArr.set([proj[o + 2], proj[o + 3], proj[o + 4]], k);
@@ -271,7 +274,7 @@ export class Projectiles {
       const len = _d.length();
       if (len > 1e-4) _q.setFromUnitVectors(_up, _d.multiplyScalar(1 / len));
       else _q.identity();
-      _s.set(0.05, Math.max(len, 0.01), 0.05);
+      _s.set(1, Math.max(len, 0.01), 1);
       _m.compose(_p, _q, _s);
       this.chains.setMatrixAt(i, _m);
     }
