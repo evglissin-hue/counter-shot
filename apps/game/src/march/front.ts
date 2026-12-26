@@ -308,7 +308,7 @@ export class Front {
       "skirmish",
       `<div class="fp-sheet">
         <h2>${duel ? "A duel" : "Skirmish"}</h2>
-        ${duel ? '<p class="fp-story">Four guns each and five minutes. No gold, no companies, nobody to mend anything. The first banner down has lost; at the bell, the lower keep.</p>' : ""}
+        ${duel ? '<p class="fp-story">Four guns each, five minutes, no gold, no companies and no masons. The first banner down has lost; at the bell, the lower keep.</p>' : ""}
         <h3>Who holds the other castle</h3>
         <div class="fp-pick">${DIFFICULTIES.map((d) => `<button data-do="level" data-v="${d}" aria-pressed="${d === level}">${AI_LEVELS[d].name}${records[d] ? `<small>${records[d]}</small>` : ""}</button>`).join("")}</div>
         <p class="fp-blurb">${this.blurb()}</p>
