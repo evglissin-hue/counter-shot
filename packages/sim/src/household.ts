@@ -81,6 +81,7 @@ import {
   crewReload,
   crewScatter,
   ENGINE_SLOT,
+  GIANT_SLOT,
   HILL_SLOT,
   FIRST_KINDS,
   FIRST_ORDER,
@@ -338,8 +339,8 @@ export class Household {
     for (const c of [0, 1] as const) {
       this.wave[c] = d.army.newWave(c, 1, true);
       for (const e of this.emplacements) {
-        // (5.2: the gun on the hill is no station of the household's: soldiers serve it.)
-        if (castleOfEmp(e) !== c || e.id % SLOTS_PER_CASTLE === HILL_SLOT) continue;
+        // (5.2: the gun on the hill is no station of the household's: soldiers serve it. 5.4: nor is a giant's shoulder.)
+        if (castleOfEmp(e) !== c || e.id % SLOTS_PER_CASTLE === HILL_SLOT || e.id % SLOTS_PER_CASTLE === GIANT_SLOT) continue;
         const st = this.addStation(c, StationKind.Gun, e.id, HOUSEHOLD.gunCrew);
         st.floor = mountFloor(L, e);
         this.foot(st);

@@ -76,7 +76,7 @@ test("a new match: four armed guns a castle with two men each at their posts, tr
     for (const team of [0, 1]) {
       assert.equal(h.reserve[team], HOUSEHOLD.reserve);
       const guns = h.stations.filter((s) => s.team === team && s.kind === StationKind.Gun);
-      assert.equal(guns.length, SLOTS_PER_CASTLE, "a station for every emplacement");
+      assert.equal(guns.length, SLOTS_PER_CASTLE - 2, "a station for every place but the one on the hill, which has men of its own, and a giant's shoulder");
       let armed = 0;
       for (const g of guns) {
         const e = m.emplacements[g.index];

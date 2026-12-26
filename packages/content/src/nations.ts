@@ -5,8 +5,8 @@
 // a match says which side is which (MatchOptions.nations); where it does not,
 // both sides are what they were before there were nations.
 //
-// - The Ashwright, the shooters: brick, good crews, four kinds of gun and, on
-//   the meadow before the gate, one great engine that needs no powder. Their men are few and dear to them.
+// - The Ashwright, the shooters: brick, good crews, four kinds of gun and,
+//   once they can pay for it, one great engine that needs no powder. Their men are few and dear to them.
 //   They want you at a distance.
 // - The Graniteborn, the army: rough stone, bigger companies, cheaper
 //   barracks that take their time, and with every third company somebody
@@ -54,7 +54,7 @@ const NONE = null;
 const FIRST: Wish[] = [{ have: "magazine", n: 1 }];
 /** What is left for the Graniteborn once a list's own things are had. */
 const ROCK_REST: Wish[] = [
-  { have: "barracks", n: 2 }, { have: "barracks", n: 3 }, { have: "mill", n: 1 }, { gun: "swivel", n: 2 }, { have: "foundry", n: 1 }, { better: "quickLoader" }, { gun: "mortar", n: 2 }, { have: "spotter", n: 1 }, { gun: "swivel", n: 3 },
+  { have: "barracks", n: 2 }, { have: "barracks", n: 3 }, { have: "mill", n: 1 }, { gun: "swivel", n: 2 }, { have: "foundry", n: 1 }, { better: "quickLoader" }, { gun: "mortar", n: 1 }, { have: "spotter", n: 1 }, { gun: "swivel", n: 3 },
   { better: "canister" }, { better: "heavyShell" },
 ];
 
@@ -65,7 +65,7 @@ export const NATIONS: Record<NationName, Nation> = {
     kind: "the shooters",
     blurb: "Good guns, good crews, and a great engine that needs no powder. Keep them at a distance.",
     fort: "square",
-    guns: ["longGun", "mortar", "chainShot", "swivel", NONE, NONE, NONE, NONE, "trebuchet", "longGun"],
+    guns: ["longGun", "mortar", "chainShot", "swivel", NONE, NONE, NONE, NONE, NONE, "longGun"],
     places: [["longGun"], ["mortar"], ["chainShot"], ["swivel"], ["longGun", "chainShot", "swivel"], ["longGun", "chainShot", "swivel"], ["longGun", "chainShot", "swivel"], ["mortar"], ["trebuchet"], []],
     companies: {
       pikemen: pikes(8),
@@ -78,7 +78,7 @@ export const NATIONS: Record<NationName, Nation> = {
     giants: { every: 0, from: 0, most: 0 },
     purse: {
       men: PURSE.men,
-      guns: PURSE.guns,
+      guns: [...FIRST, { have: "mill", n: 1 }, { gun: "trebuchet", n: 1 }, ...PURSE.guns.slice(2)],
       walls: PURSE.walls,
     },
     plans: {
@@ -87,14 +87,16 @@ export const NATIONS: Record<NationName, Nation> = {
         { kind: "buy", slot: 4, weapon: "swivel", after: 140 },
         { kind: "build", plot: 2, building: "barracks", mix: "volley", route: "centre", after: 220 },
         { kind: "buy", slot: 5, weapon: "chainShot", after: 340 },
-        { kind: "build", plot: 4, building: "mill", after: 420 },
+        { kind: "buy", slot: 8, weapon: "trebuchet", after: 420 },
+        { kind: "build", plot: 4, building: "mill", after: 540 },
       ],
       knight: [
         { kind: "build", plot: 2, building: "barracks", mix: "volley", route: "left", after: 45 },
-        { kind: "buy", slot: 4, weapon: "chainShot", after: 100 },
-        { kind: "build", plot: 1, building: "mill", after: 150 },
-        { kind: "buy", slot: 5, weapon: "swivel", after: 190 },
-        { kind: "build", plot: 3, building: "foundry", after: 240 },
+        { kind: "buy", slot: 8, weapon: "trebuchet", after: 120 },
+        { kind: "build", plot: 1, building: "mill", after: 170 },
+        { kind: "buy", slot: 4, weapon: "chainShot", after: 210 },
+        { kind: "buy", slot: 5, weapon: "swivel", after: 250 },
+        { kind: "build", plot: 3, building: "foundry", after: 300 },
         { kind: "upgrade", slot: 0, upgrade: "heavyShot" },
         { kind: "build", plot: 7, building: "spotter", after: 340 },
         { kind: "buy", slot: 7, weapon: "mortar", after: 390 },
@@ -104,6 +106,7 @@ export const NATIONS: Record<NationName, Nation> = {
       warlord: [
         { kind: "build", plot: 2, building: "barracks", mix: "volley", route: "left", after: 20 },
         { kind: "build", plot: 1, building: "mill", after: 60 },
+        { kind: "buy", slot: 8, weapon: "trebuchet", after: 100 },
         { kind: "buy", slot: 4, weapon: "chainShot", after: 90 },
         { kind: "build", plot: 3, building: "foundry", after: 130 },
         { kind: "upgrade", slot: 1, upgrade: "quickLoader" },
@@ -122,15 +125,15 @@ export const NATIONS: Record<NationName, Nation> = {
     kind: "the army",
     blurb: "Big companies, cheap barracks, and giants who take a wall apart by hand. Get to it.",
     fort: "cairn",
-    guns: ["swivel", "mortar", "catapult", "catapult", NONE, NONE, NONE, NONE, NONE, "longGun"],
-    places: [["swivel"], ["mortar"], ["catapult"], ["catapult"], ["swivel"], ["swivel"], ["swivel"], ["mortar"], [], []],
+    guns: ["swivel", NONE, "catapult", "catapult", NONE, NONE, NONE, NONE, NONE, "longGun"],
+    places: [["swivel"], ["mortar"], ["catapult"], ["catapult"], ["swivel"], ["swivel"], ["swivel"], [], [], []],
     companies: { pikemen: pikes(10), breach: pikes(10), volley: pikes(10), mixed: pikes(10) },
     muster: 35 * 60,
     price: { barracks: 0.8 },
     giants: { every: 3, from: 2, most: 2 },
     purse: {
       men: [...FIRST, { have: "barracks", n: 2 }, { have: "barracks", n: 3 }, { have: "mill", n: 1 }, ...ROCK_REST],
-      guns: [...FIRST, { gun: "swivel", n: 2 }, { have: "mill", n: 1 }, { gun: "swivel", n: 3 }, { have: "foundry", n: 1 }, { better: "quickLoader" }, { gun: "mortar", n: 2 }, ...ROCK_REST],
+      guns: [...FIRST, { gun: "mortar", n: 1 }, { have: "mill", n: 1 }, { gun: "swivel", n: 2 }, { have: "foundry", n: 1 }, { better: "quickLoader" }, { gun: "swivel", n: 3 }, ...ROCK_REST],
       walls: [...FIRST, { have: "barracks", n: 2 }, { have: "mill", n: 1 }, { have: "spotter", n: 1 }, { gun: "swivel", n: 2 }, ...ROCK_REST],
     },
     plans: {
@@ -138,30 +141,30 @@ export const NATIONS: Record<NationName, Nation> = {
         { kind: "build", plot: 1, building: "barracks", mix: "pikemen", route: "centre", after: 80 },
         { kind: "build", plot: 4, building: "mill", after: 170 },
         { kind: "buy", slot: 4, weapon: "swivel", after: 260 },
-        { kind: "build", plot: 2, building: "barracks", mix: "pikemen", route: "left", after: 380 },
-        { kind: "buy", slot: 5, weapon: "swivel", after: 480 },
+        { kind: "buy", slot: 1, weapon: "mortar", after: 360 },
+        { kind: "build", plot: 2, building: "barracks", mix: "pikemen", route: "left", after: 460 },
+        { kind: "buy", slot: 5, weapon: "swivel", after: 560 },
       ],
       knight: [
         { kind: "build", plot: 1, building: "barracks", mix: "pikemen", route: "left", after: 45 },
-        { kind: "build", plot: 4, building: "mill", after: 100 },
-        { kind: "buy", slot: 4, weapon: "swivel", after: 150 },
-        { kind: "build", plot: 2, building: "barracks", mix: "pikemen", route: "right", after: 230 },
-        { kind: "build", plot: 3, building: "foundry", after: 260 },
+        { kind: "buy", slot: 4, weapon: "swivel", after: 110 },
+        { kind: "build", plot: 4, building: "mill", after: 150 },
+        { kind: "build", plot: 2, building: "barracks", mix: "pikemen", route: "right", after: 240 },
+        { kind: "buy", slot: 1, weapon: "mortar", after: 300 },
+        { kind: "build", plot: 3, building: "foundry", after: 360 },
         { kind: "upgrade", slot: 1, upgrade: "quickLoader" },
-        { kind: "build", plot: 7, building: "spotter", after: 320 },
-        { kind: "buy", slot: 7, weapon: "mortar", after: 360 },
+        { kind: "build", plot: 7, building: "spotter", after: 380 },
         { kind: "buy", slot: 5, weapon: "swivel" },
       ],
       warlord: [
         { kind: "build", plot: 1, building: "barracks", mix: "pikemen", route: "left" },
-        { kind: "build", plot: 4, building: "mill", after: 40 },
-        { kind: "build", plot: 2, building: "barracks", mix: "pikemen", route: "right", after: 60 },
-        { kind: "build", plot: 3, building: "foundry", after: 120 },
+        { kind: "buy", slot: 1, weapon: "mortar", after: 60 },
+        { kind: "build", plot: 4, building: "mill", after: 90 },
+        { kind: "build", plot: 2, building: "barracks", mix: "pikemen", route: "right", after: 120 },
+        { kind: "build", plot: 3, building: "foundry", after: 170 },
         { kind: "upgrade", slot: 1, upgrade: "quickLoader" },
-        { kind: "buy", slot: 7, weapon: "mortar", after: 170 },
-        { kind: "build", plot: 7, building: "spotter", after: 200 },
+        { kind: "build", plot: 7, building: "spotter", after: 220 },
         { kind: "buy", slot: 4, weapon: "swivel" },
-        { kind: "upgrade", slot: 7, upgrade: "heavyShell" },
         { kind: "buy", slot: 5, weapon: "swivel" },
       ],
     },
