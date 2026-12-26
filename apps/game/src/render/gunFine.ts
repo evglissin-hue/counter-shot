@@ -241,7 +241,7 @@ export function fineSwivel(s: BarrelSpec): { iron: Geo[]; wood: Geo[]; yoke: Geo
   iron.push(paint(bore, 0.01, 0.01, 0.01));
   // The trough: two straps from the tube back to a cheek of iron, a bar under them.
   const back = -0.47;
-  for (const sx of [-1, 1]) iron.push(paint(block(0.014, 0.062, from - back + 0.05, sx * 0.082, 0, (from + back) / 2 + 0.02, 0.003, 1.35), 1, 1, 1));
+  for (const sx of [-1, 1]) iron.push(block(0.014, 0.062, from - back + 0.05, sx * 0.082, 0, (from + back) / 2 + 0.02, 0.003, 1.35));
   iron.push(block(0.18, 0.1, 0.03, 0, 0, back, 0.005, 1.35), box(0.05, 0.016, from - back, 0, -0.056, (from + back) / 2));
   // The chamber, its neck in the tube, its handle stood up to the right hand; its touch hole.
   const mug = new Profile();
