@@ -1,5 +1,6 @@
-// Crows (look round L3.4), the logic without three: flocks rest on the valley
-// sides, rise at gunfire or a burst within REACT metres, wheel above the
+// Crows (look round L3.4), the logic without three: flocks rest in the trees
+// on the valley sides, where nobody sees them, or walk about on the meadow;
+// they rise at gunfire or a burst within REACT metres, wheel above the
 // valley for 20 to 40 s and settle again somewhere else. Purely cosmetic:
 // birds use their own seeded generator and never touch the match. The wind
 // (the game's, passed in) carries a flock's circle a little downwind.
@@ -18,6 +19,9 @@ export const SETTLE = 6;
 const SCATTER = 1.6;
 
 export type Site = [number, number, number];
+
+/** A site this low over the ground (m) is the ground: crows there are seen. */
+const ON_GROUND = 1;
 
 export type FlockState = "perched" | "up";
 
@@ -44,6 +48,8 @@ interface Bird {
   fx: number;
   fz: number;
   shown: boolean;
+  /** Down, with folded wings. */
+  sits: boolean;
 }
 
 function ease(t: number): number {
@@ -80,7 +86,8 @@ export class Flock {
   private rng: Rng;
   readonly sites: Site[];
 
-  constructor(sites: Site[], count: number, seed: number) {
+  /** `first`: the site it begins on (any of them, without it). */
+  constructor(sites: Site[], count: number, seed: number, first?: number) {
     this.sites = sites;
     this.rng = new Rng(seed);
     const r = this.rng;
@@ -103,10 +110,15 @@ export class Flock {
         fx: 1,
         fz: 0,
         shown: false,
+        sits: true,
       });
     }
-    this.site = Math.floor(r.next() * sites.length) % sites.length;
+    this.site = first ?? Math.floor(r.next() * sites.length) % sites.length;
     this.pose(0, 0);
+  }
+
+  private static onGround(s: Site): boolean {
+    return s[1] - valleyHeight(s[0], s[2]) < ON_GROUND;
   }
 
   /** The flock's resting place now. */
@@ -140,6 +152,13 @@ export class Flock {
       b.a0 = r.next() * Math.PI * 2;
     }
     return true;
+  }
+
+  /** Down again where it is meant to be, at once (a new match). */
+  rest() {
+    this.state = "perched";
+    if (Flock.onGround(this.sites[0])) this.site = 0;
+    this.pose(0, 0);
   }
 
   /** Everything that changes, for a replay's keyframe (S3): times as ages before `now`. */
@@ -192,10 +211,10 @@ export class Flock {
     out[0] = s[0] + b.ox;
     out[2] = s[2] + b.oz;
     // The site's height above the ground, kept over the ground under this bird.
-    out[1] = valleyHeight(out[0], out[2]) + (s[1] - valleyHeight(s[0], s[2])) + b.oy;
+    out[1] = valleyHeight(out[0], out[2]) + (Flock.onGround(s) ? 0 : s[1] - valleyHeight(s[0], s[2]) + b.oy);
   }
 
-  /** Where each bird is at `t` seconds after the rise (0 and perched: at rest and hidden). */
+  /** Where each bird is at `t` seconds after the rise (0 and perched: at rest, and hidden if that is in a tree). */
   private pose(t: number, dt: number) {
     const perched = this.state === "perched";
     const from = this.here, to = this.sites[this.next];
@@ -205,12 +224,16 @@ export class Flock {
       const px = b.x, pz = b.z;
       if (perched) {
         this.perch(b, from, p);
-        b.shown = false;
+        b.shown = Flock.onGround(from);
+        b.sits = true;
+        b.fx = Math.cos(b.bob);
+        b.fz = Math.sin(b.bob);
       } else {
         const tb = t - b.delay;
         if (tb < 0) {
           this.perch(b, from, p);
           b.shown = true;
+          b.sits = Flock.onGround(from);
         } else {
           this.orbit(b, t, o);
           const down = ease((t - (this.upFor - SETTLE)) / SETTLE);
@@ -228,8 +251,9 @@ export class Flock {
             p[2] += (q[2] - p[2]) * down;
           }
           b.shown = true;
+          b.sits = false;
           // Never through the hillside on the way up or down.
-          p[1] = Math.max(p[1], valleyHeight(p[0], p[2]) + 2.5);
+          p[1] = Math.max(p[1], valleyHeight(p[0], p[2]) + 2.5 * Math.min(1, tb, this.upFor - t));
         }
       }
       b.x = p[0];
@@ -263,6 +287,12 @@ function sidePicks(rng: Rng, sign: number, z0: number, z1: number, n: number): S
   return out;
 }
 
+/** Where two of the flocks are when a battle begins: on the grass by the road, before the far gate and before yours. */
+const GLEANING: ReadonlyArray<readonly [number, number]> = [
+  [10, -47],
+  [-15, -104],
+];
+
 /** The valley's crows: 3 flocks of 8 to 15 on its sides. */
 export function makeFlocks(seed = 6502): Flock[] {
   const r = new Rng(seed).fork("crows");
@@ -273,9 +303,10 @@ export function makeFlocks(seed = 6502): Flock[] {
     [1, MID_Z - 45, MID_Z + 60],
     [-1, MID_Z - 10, MID_Z + 80],
   ];
-  for (const [sign, z0, z1] of plan) {
-    const sites = sidePicks(r, sign, z0, z1, 5);
-    flocks.push(new Flock(sites, 8 + Math.floor(r.next() * 8), Math.floor(r.next() * 1e9)));
-  }
+  plan.forEach(([sign, z0, z1], i) => {
+    const sites = sidePicks(r, sign, z0, z1, 5), on = GLEANING[i];
+    if (on) sites.unshift([on[0], valleyHeight(on[0], on[1]), on[1]]);
+    flocks.push(new Flock(sites, 8 + Math.floor(r.next() * 8), Math.floor(r.next() * 1e9), on ? 0 : undefined));
+  });
   return flocks;
 }

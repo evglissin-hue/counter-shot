@@ -107,8 +107,8 @@ export interface GameRendererApi {
   readonly moodNow: MoodId;
   /** Each castle's masonry and each team's cloth for this battle (hex; undefined: as painted). */
   setColours(o?: { stone?: [number | undefined, number | undefined]; cloth?: [number | undefined, number | undefined]; arms?: [number | undefined, number | undefined] }): void;
-  /** Towards an engraved plate (1) or the painting (0) over some seconds: how much colour is washed over it, how heavily it is ruled, whether it is a map to read rather than a plate, and where on the screen the paint comes from. */
-  setInk(amount: number, seconds?: number, opts?: { wash?: number; rule?: number; map?: number; from?: [number, number] }): void;
+  /** Towards an engraved plate (1) or the painting (0) over some seconds: how much colour is washed over it, how heavily it is ruled, whether it is a map to read rather than a plate, where on the screen the paint comes from, and how much paper is left bare for the page's words (a share of the width on the left, or of the height at the foot). */
+  setInk(amount: number, seconds?: number, opts?: { wash?: number; rule?: number; map?: number; from?: [number, number]; margin?: [number, number] }): void;
   readonly ink: number;
   /** What the page lays over the overview (shares of its height, from the top and from the bottom): the valley is centred in what is left. */
   setCovered(top: number, bottom: number): void;
@@ -201,6 +201,8 @@ export interface GameRendererApi {
   updateNav(kind: Uint8Array, floor: Float32Array): void;
   /** How far a courtyard's storm has gone (0..1; castle 0 is the enemy's) and whether its attackers outnumber its defenders now. */
   setStorm(castle: number, progress: number, holding: boolean): void;
+  /** The match is this team's: its men throw up their arms. */
+  cheer(team: number): void;
   /** 3.5: a castle's bell ringing: seconds since it began (the page's organ watch), or -1 while it hangs still. The bell swings while it rings. */
   setBellRinging(castle: number, seconds: number): void;
   /** Quality pass: brightness and the colour variant (exposure, grade, fog density) at once, to the main view and the impact cam's inset; no pipeline rebuild. */

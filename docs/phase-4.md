@@ -41,11 +41,14 @@ Its seals (first, second, and the time for the third): magazine 6 and 3 shells, 
 
 ### The page (`apps/game/src/march/`)
 
-- `front.ts`: the pages (title, road, brief, end, skirmish, pause). `field.ts`: all the page shows at the guns. `voice.ts` and `beats.ts`: what the sergeant says, and when; `reword()` turns the match's old notes into his words or drops them. `hints.ts`: one key at a time, gone once used. `charge.ts`: the mortar's charge as an arc round the sight. `progress.ts` and `today.ts`: what is kept in the browser. `march.css`: paper, ink and one red. The faces are IM Fell English and Barlow Semi Condensed, served from the build (no outside font host).
+- `front.ts`: the pages (title, road, brief, end, skirmish, pause). `field.ts`: all the page shows at the guns. `voice.ts` and `beats.ts`: what the sergeant says, and when; `reword()` turns the match's old notes into his words or drops them. `hints.ts`: one key at a time, gone once used. `charge.ts`: the mortar's charge as an arc round the sight. `progress.ts` and `today.ts`: what is kept in the browser. `march.css` (the field, the table, the slips) and `pages.css` (the pages): paper, ink and one red. The faces are IM Fell English and Barlow Semi Condensed, served from the build (no outside font host).
 - F is the volley in one press: a mark where your last shot fell and every gun that bears on it. T still only marks.
 - The sergeant spends the gold (version 34; "Three words for the gold" below). Bought by hand (a switch in the settings), the build menu is a page of the ledger by your purse, with the battle in view. It lists only what can be had: one row for the next empty place on the wall, one for the second mortar, upgrades once there is a foundry.
 - The war table is the overview drawn as a hand coloured map; orders, roads and repairs lie on it, and the household is a muster roll at its side.
-- The three seals lie under the order while you fight: wax while it is still yours to keep, a dotted ring for one still to be done, faint once lost.
+- The three seals lie under the order while you fight: wax while it is still yours to keep, a ring for one still to be done, struck once lost. On the pages each has what it is for pressed into it (`art.ts`).
+- A page is set in one unit (a nine hundredth of the screen's height), so it is whole on any screen without scrolling. It has one red block, the way on; a title page has its contents under that.
+- Each siege has an engraving of its own (`vignettes.ts`, cut by `engrave.ts`), on its order and on the map of its road (`roadMap.ts`). All of it is bare print until the castle is taken; then the colourist has been there. The map is a leaf turned over the picture, and lays itself out by how many castles its road has (`lay`).
+- At the guns everything is chalk of one weight and three sizes of type, with a line under whatever fills (a gun loading, the gold, a count), and what has not changed for six seconds goes quiet.
 - The title turns slow plates of two AI castles at war.
 - A replay of a siege is shown in its own light and colours, with its order and seals at the top.
 - The mouse is the gun's while you are at it. A menu, a page or the war table frees it, and the gun has it back when they close, without a click. Esc pauses a battle against the game in one press. Where a browser will not give the page a mouse at all, the hint names the keys.
@@ -70,7 +73,7 @@ The complaint was too much at once, so what may be on the screen is rationed, an
 - (How the world itself is drawn has changed since: see "The painted world" below.)
 - `moods.ts`: eight lights as data (sun, sky, fog, stone, leaf, cloth, lamps, snow, rain). A skirmish is fought in one of them or as the day turns.
 - `weather.ts`: snow that lies on what faces up, wet stone, firelight, and smoke that takes the light of the hour. `fall.ts`: rain and snow. `dressing.ts`, `pennants.ts`, `braziers.ts`: castles somebody lives in.
-- `ink.ts`: the engraver, a post pass. It costs one branch while it is off.
+- `ink.ts`: the engraver, a post pass. It costs one branch while it is off. Near things are cut with a broad burin and far ones with a fine one; no shade is so heavy that no paper shows, what is darker is crossed. Where a page has its words, and along the edges of the sheet, the lines run out into bare paper (`margin`). Taking the field, colour runs over the print from where you pressed, and the print goes under behind it; a castle you have taken keeps some of its colour on the last page.
 - `teams.ts`: a lord's cloth and stone colour his castle, his men and his flags.
 
 ## The painted world (version 32)
@@ -87,15 +90,21 @@ What it follows:
 
 | What | Where (`apps/game/src/render/`) |
 |---|---|
-| Trees, birches, bushes, gorse, fallen trunks and stumps of painted leaves, full from every side, their far cards painted from the same strokes | `leafAtlas.ts`, `treeShapes.ts`, `plantMaterial.ts`, `treeRaster.ts`, `treeCards.ts`, `scatter.ts` |
-| Ground in strokes at three sizes, roads and mud with an edge of grass blades, crags read along their face; grass near you, a meadow with flowers over the field | `turfSheet.ts`, `groundPaint.ts`, `terrain.ts`, `grassCards.ts`, `grass.ts`, `meadow.ts` |
+| Trees, birches, bushes, gorse, fallen trunks and stumps of painted leaves, full from every side, their far cards painted from the same strokes; in winter the leafy ones are bare twigs | `leafAtlas.ts`, `treeShapes.ts`, `plantMaterial.ts`, `treeRaster.ts`, `treeCards.ts`, `scatter.ts` |
+| Ground in strokes at three sizes, roads and mud with an edge of grass blades, crags read along their face; grass near you, a meadow with flowers over the field; turf with a body, so that every tussock has a lit side and a shaded one | `turfSheet.ts`, `swardSheet.ts`, `groundPaint.ts`, `terrain.ts`, `grassCards.ts`, `grass.ts`, `meadow.ts` |
+| The lie of the land, laid out once as either gunner sees it (`a` metres to his left, `v` metres ahead of the middle of the field) and painted into two small maps that the ground, the grass and the planting all read: woods with edges and clearings, walled fields, hay, flowers, hollows, the ways of carts and sheep. What is to be kept off a new road or hill: `routeEdge` in `valleyWays.ts` | `landCover.ts`, `planting.ts`, `valleyWays.ts` |
+| Far things that tell where we are: a farm with its smoke, a mill that turns, a church, a gallows, dry stone walls, haycocks, all one mesh | `farShapes.ts`, `landmarks.ts` |
+| Crows on the grass and sheep in the meadow until the first shot; the sheep are a pure function of the clock and of when they took fright | `wildlife.ts`, `flocks.ts`, `birds.ts`, `herd.ts`, `sheep.ts` |
 | Rocks cut from planes, with worn edges and moss | `rockShapes.ts` |
-| Heaped clouds lit from the sun's side; a clear stream over pebbles, with bulrushes | `heapPaint.ts`, `cloudSheet.ts`, `cloudHeaps.ts`, `stream.ts` |
-| Smoke and dust as billows that roll, are eaten away and rest on the ground; fire with heat in it; real flames on the braziers | `puffSheet.ts`, `billow.ts`, `bursts.ts`, `effects.ts`, `braziers.ts` |
-| Soldiers, masons and gun crews modelled as men of the pike and shot years, with kit and hats | `figureShapes.ts`, `figureModel.ts`, `minions.ts`, `crews.ts` |
+| Heaped clouds lit from the sun's side; a clear stream over pebbles, with bulrushes, a wake behind every post and stone, and ice along its banks in deep winter | `heapPaint.ts`, `cloudSheet.ts`, `cloudHeaps.ts`, `stream.ts` |
+| Smoke and dust as billows that roll, are eaten away and rest on the ground; fire with heat in it; real flames on the braziers | `puffSheet.ts`, `billow.ts`, `bursts.ts`, `burstKinds.ts` (every kind of burst as data), `braziers.ts` |
+| What is seen when something strikes, bursts or is fired: one place throws the right star, strokes, puffs, bits and sparks for each, in the voice of what was struck; shards tumble, hop, slide and lie; a shot marks the turf where it touches | `blows.ts`, `voices.ts`, `strokes.ts`, `strokeSheet.ts`, `debris.ts`, `sparks.ts`, `flight.ts`, `touches.ts`, `blink.ts`, `pool.ts` |
+| Soldiers, masons and gun crews modelled as men of the pike and shot years, with kit and hats, each dressed and standing his own way; a company's colours on the pike of the man who leads it | `figureShapes.ts`, `figureModel.ts`, `figureDress.ts`, `figurePose.ts`, `colours.ts`, `minions.ts`, `crews.ts` |
 | Castles with a sloping foot, piers, corbelled parapets, capped merlons, sills, jambs; ivy; half-timbered houses with leaded windows, lit at night | `trims.ts`, `trimMesh.ts`, `ivyGrowth.ts`, `ivy.ts`, `stoneMaterials.ts` |
+| Walls of stones a man could lift: every lump of the simulation is two courses of cut stone in mortar, weathered over the whole wall; the keep's two rooms and what stands in them; a yard with cobbles, hay, barrels and washing | `masonry.ts`, `stoneSheet.ts`, `rooms.ts`, `furnishings.ts`, `yard.ts`, `yardPaint.ts`, `yardThings.ts` |
+| What a wall breaks into: a block that leaves its place is half a dozen raw lumps that part as they fall, a breach ends ragged, splinters lie about where it stood | `rubble.ts`, `rubbleShapes.ts` |
 | Each lord's arms (three coins, the ford's waves, a grenade, a portcullis, four balls, a sheaf, a chevron of cut stones, a tower; yours a ring and ball) on his flags, his walls, over his gate, cast in his guns and printed beside his siege's number | `armsSheet.ts`, `heraldry.ts`, `hangings.ts`, `march/arms.ts` |
-| Bronze guns with crisp rings, bands of leaves and lifting handles, on planked platforms carried on struts | `gunModel.ts`, `guns.ts` |
+| Bronze guns with crisp rings, bands of leaves and lifting handles, on planked platforms carried on struts, between baskets of earth; the one you sit behind made finer than the rest, with its own name cast in it; one bronze, iron, oak and rope for all of them and for the engines | `gunModel.ts`, `gunFine.ts`, `gunMaterials.ts`, `castSheet.ts`, `guns.ts` |
 
 The war table is no longer a plate with colour on it but a surveyor's map (`chart.ts`): pale paper under a thin wash of the land's own colours, contour lines a metre apart with every fifth heavier, the road with two edges, the two paths dashed, the stream with its banks and the fine lines old engravers laid along a shore, the castles with their names written along their feet (`mapNames.ts`), and bare paper past the edges of the field. The roads your companies take are marked with red arrows, the way they march, so Left, Centre and Right show what they mean. The valley is centred in what the page's panels leave free (`setCovered` in `views.ts`), and on a phone held either way both castles and all three roads are in view, where the orders used to cover your own castle.
 
@@ -104,6 +113,44 @@ Tested in Node without three.js (`apps/game/test/paintedWorld.test.ts`, `treeSha
 Measured against version 31 in software rendering, the same six places: at Low 1.19 to 1.33 million triangles a frame (it was 1.12 to 1.21) and about 9% more time in all (from 10% less to 39% more by place); at High 1.83 to 2.04 million (1.67 to 1.83) and 17 to 47% more time, most of it leaves drawn over leaves, which a real card does far better than this. Draw calls 0 to 5% more; fewer shader programs (141, it was 159). Painting the sheets takes a little over a second at load on a slow machine, and in software the first lit picture at Low came after 22 to 26 s where it was 16 to 19.5. The map and the plates were also drawn through WebGPU with a software adapter and read back. Not checked: a real graphics card, a real phone.
 
 To hear from the owner: is it nicer, and is anything too much? Is the war table calm enough now, and are the red arrows clear? Does the first load feel longer? Does it still run smoothly on the M3 at High, and on the phone?
+
+## The eight lights (December 26)
+
+Each light is a picture of its own, after the painters of the game's own century, and one thing to remember it by. All of it is data in `moods.ts`, pushed into uniforms; nothing is rebuilt when the light turns.
+
+| Light | Where it comes from | What it is remembered by |
+|---|---|---|
+| Golden evening | low, from the left | honey on every left side, blue in every shade, heaped clouds |
+| First light | low, from the right | mist on the stream and in the hollows, the treetops out of it |
+| High summer | high, from behind | deep blue, white towers of cloud, their shadows sailing over the hills |
+| Harvest | from behind your right shoulder | copper woods and stubble under mares' tails |
+| Rain | from behind, through a gash in the clouds | the far castle in the light and everything else in slate, shafts of light, a road that shines |
+| Red dusk | the last of it, from the left | the castle and the hilltops red, the field in blue shade, the ridge on fire |
+| Moonlight | from the left | the moon in its ring over the ridge, silver sides, fires on the walls |
+| Deep winter | low, from the right | long blue shadows on the snow, dark woods, snow blowing off the ridges |
+
+- **The target stands in the light.** The clouds' shade keeps off the castle that is aimed at (`spare`), the light always falls a little on its front (a test says so), and the air is clear as far as it and thickens after (`fogFrom`), so the woods behind it are paler than it is.
+- **The sky goes from one side to the other** (`horizon` towards the sun, `away` across from it), and the far hills take its colour where they stand. A moon or a sunset may hang elsewhere in the sky than its light comes from (`discAz`, `discEl`): a painter's licence, so that it is in the picture and still shows the form of things.
+- **Two suns never cross.** Where one light turns into another on the other side of the sky, the one goes down before the other comes up (`blendMoods`).
+- **Mist lies where cold air would** (`mistLogic.ts`): over the stream and along the foot of the hills, hardly at all on the field where men are watched.
+- **Nothing burns out.** What is brighter than white is held back with its hue (`held` in `post.ts`), and one curve of our own takes light to paint (`film`), at every tier.
+- **Each light opens under a sky of its own** (`sky` in `moods.ts`: where the clouds stand), composed for the view from the guns; from there the wind takes it.
+- Clouds are laid in with a brush: each dab keeps which way the cloud faces where it was put, so any sun can light it (`cloudSheet.ts`).
+
+## Another coat (version 38, December 26)
+
+The owner's word (December 26): "another round, visual improvements focused, spawn several opus max agents". Seven of them took a part each: light and colour, the valley, castles whole and broken, what a blow looks like, men, guns and engines, and the pages. The picture only: no rule, no pinned hash and no online version moved, and nothing under `packages/` was touched.
+
+- **Light and colour:** the eight lights above, made again as pictures; mist, a moon in its ring, one curve of our own from light to paint.
+- **The valley:** woods with edges and clearings, walled fields, a farm that smokes, a mill, a church in the next valley, sheep and crows until the first shot.
+- **Castles:** cut stone and mortar in place of big blocks; a wall that breaks into rubble and not into boxes; rooms in the keep, a yard people work in.
+- **Blows:** each says at a glance that it hit, what it hit and how well: earth in fingers, stone in shards, timber in splinters, iron in sparks. A burst lights the ground round it.
+- **Men:** each with his own dress and stance, better walks and fights, and company colours that stream.
+- **Guns:** bronze with rings, leaves and names cast in it, the one you ride finer than the rest; engines of worn oak and iron.
+- **Pages:** engraved headpieces for every siege, a road drawn as a map, wax seals that look poured.
+- The files are in the tables above; the pages' are `engrave.ts`, `paper.ts`, `roadMap.ts`, `vignettes.ts` and `pages.css` in `apps/game/src/march/`.
+
+To hear from the owner: does it still run smoothly (the M3 at High, the phone at Low), and does any light make men or the target hard to see?
 
 ## The dry year (versions 33 and 34)
 
@@ -122,12 +169,12 @@ The owner's word (December 24): "continue with the further game development". Th
 **How it is kept simple.**
 
 - A siege of burning gives you the round already loaded: there is one gun, and one thing to do with it. The key for the other round (R) is hinted at only if you have put it back to cold iron.
-- What a round is shows as a flame on the gun's badge, and nothing else is added to the picture. On a phone a tap on the gun you are at changes it.
+- What a round is shows as a flame at the gun's shoulder, and nothing else is added to the picture. On a phone a tap on the gun you are at changes it.
 - A count (timbers, men) is a bar under the order that also shows, paler, what is alight now and will count by itself: so you see when to stop shooting and watch.
 - The sergeant points at what is left to burn when the count stands still.
 - Fire is in every other battle too (a shell may set a roof alight; a Knight throws fire at yours), but nothing is said about it until something of yours burns.
 - The Open Meadow gives you one gun, a mortar, and it is loaded with smoke: nothing in that siege is won by hitting anybody. A company walks up the road every 24 s and the only question is whether their three swivels can see it.
-- Smoke is in every other battle too, from every gun and burst. A crew of ours that cannot see for it has a puff across its badge, and the sergeant says once what that means.
+- Smoke is in every other battle too, from every gun and burst. A crew of ours that cannot see for it has a puff across it, and the sergeant says once what that means.
 
 **How it looks** (`apps/game/src/render/fire.ts`, `fireLogic.ts`): each burning timber has flames along it by its size and how hard it burns, leaning with the wind; sparks and smoke by the heat of the whole fire, not by the piece; the big fires light the walls round them. Timber blackens from the first minute, glows in its cracks and stays black where it was saved. All of it from the simulation's own state, so a replay burns the same way.
 

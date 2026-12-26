@@ -21,6 +21,8 @@ export class Splashes {
   readonly root = new THREE.Group();
   /** The page's sound for a splash at (x, y, z) of a size (0..1.5). */
   onSplash: ((x: number, y: number, z: number, size: number) => void) | null = null;
+  /** What throws up the water itself: a column, a crown and a ring (blows.ts). */
+  column: ((now: number, x: number, y: number, z: number, size: number) => void) | null = null;
   private drops: Burst;
   private spray: Burst;
   /** Last height of each projectile (by shot id and its order in the shot), loose stone (by id) and body (by minion id). */
@@ -56,8 +58,20 @@ export class Splashes {
   spawn(now: number, x: number, z: number, size: number, sound = true) {
     const y = STREAM.level + 0.04;
     this.drops.spawn(now, x, y, z, 0.4 + size * 0.6, 0, 1, 0);
+    this.column?.(now, x, y, z, size);
     if (size > 0.4) this.spray.spawn(now, x, y + 0.2, z, 0.3 + size * 0.5, 0, 0.6, 0);
     if (sound) this.onSplash?.(x, y, z, size);
+  }
+
+  /** Once a rendered frame: what is over is not drawn. */
+  update(now: number) {
+    this.drops.update(now);
+    this.spray.update(now);
+  }
+
+  prime(on: boolean) {
+    this.drops.prime(on);
+    this.spray.prime(on);
   }
 
   /** Call once per rendered frame before the checks below. */

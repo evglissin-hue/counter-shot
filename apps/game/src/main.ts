@@ -149,10 +149,12 @@ import { WorldLabels } from "./ui/worldLabels";
 import { EYE_KEY, fallShake, holdsClass, landing as fallLanding, structureWords } from "./eye";
 import { numberOf, placeOf } from "./march/rack";
 import "./march/march.css";
+import "./march/pages.css";
 import { dailyDay, dailyId, dailySiege, dayNumber, EVERY_SIEGE, honourHeld, marchSiege, ROADS, SIEGES, type MarchSiege, type SiegeShows } from "@keepfall/content";
 import { duelOptions, siegeOptions } from "@keepfall/rules";
 import { Field, type GunToken } from "./march/field";
 import { Front, type FrontAct, type TodayPage } from "./march/front";
+import { layPaper } from "./march/paper";
 import { bestLine, dateWords, dayLine, loadDays, recordDay, saveDays, shareLine, week } from "./march/today";
 import { reword, talkOf, Voice, type Line } from "./march/voice";
 import { Beats, muted, pressWords, type BeatCtx, type Fall } from "./march/beats";
@@ -2154,34 +2156,39 @@ function describeHit(h: PathHit | null): string {
   return `${what}, ${Math.round(dist)} m`;
 }
 
-/** A camera before a castle, set to the right of the page's words on a wide screen: from `a` radians off its front, r metres out. */
-function plate(castle: 0 | 1, a: number, r: number, h: number): CameraPose {
+/** Paper taken by the words of the page that is up (Front.room). */
+let words: [number, number] = [0, 0];
+/** A camera that has a point in the middle of what the page's words leave free: beside them on a wide screen, above them on one held upright. */
+function beside(x: number, y: number, z: number, px: number, py: number, pz: number): CameraPose {
+  const [left, foot] = words, w = Math.max(1, canvas.clientWidth), h = Math.max(1, canvas.clientHeight), fov = foot > 0 ? 58 : h < 520 ? 35 : 45, t = Math.tan((fov * Math.PI) / 360);
+  const r = Math.hypot(px - x, pz - z) || 1, dx = (px - x) / r, dz = (pz - z) / r, off = left * t * (w / h) * r;
+  const down = foot > 0 ? r * Math.tan(Math.atan((y - py) / r) + Math.atan(foot * t)) : y - py;
+  return { mode: "free", x, y, z, tx: px + dz * off, ty: y - down, tz: pz - dx * off, fov };
+}
+/** ... before a castle: from `a` radians off its front, r metres out and h up, looking at so many metres up it. */
+function plate(castle: 0 | 1, a: number, r: number, h: number, look = 7.5): CameraPose {
   const cz = castle === 0 ? 0 : -DIST, dir = castle === 0 ? -1 : 1;
-  const x = Math.sin(a) * r, z = cz + dir * Math.cos(a) * r;
-  // Look to the left of it, so the castle stands clear of the words.
-  const wide = canvas.clientWidth / Math.max(1, canvas.clientHeight) > 1.15 && canvas.clientWidth > 640;
-  const dx = -x / r, dz = (cz - z) / r, off = wide ? r * 0.24 : 0;
-  // Upright, the words are below: look lower, and the castle stands above them.
-  return { mode: "free", x, y: h, z, tx: dz * off, ty: wide ? 7.5 : canvas.clientHeight > canvas.clientWidth ? -9 : 7.5, tz: cz - dx * off, fov: canvas.clientHeight < 520 && wide ? 35 : 45 };
+  // Over the words of a page held upright there is only a strip: a little further off, and so high up that the banner is in it. The walls grow out of the paper.
+  if (words[1] > 0) (r *= 1.2), (look = Math.max(12, 30 - (1 - words[1]) * 0.55 * r));
+  return beside(Math.sin(a) * r, h, cz + dir * Math.cos(a) * r, 0, look, cz);
 }
 
 /**
- * The title's pictures: a few slow plates of a living battle, turned like the pages of a book (turnPlates),
- * each a castle or the bridge between them, never closer than the walls.
+ * The title's pictures: a few slow plates of a living battle, turned like the pages of a book (turnPlates), each in a
+ * light of its own: a castle from the ground against the night, from the air, or the bridge between them.
  */
-const PLATES: Array<(t: number) => CameraPose> = [
-  (t) => plate(0, 0.62 - t * 0.004, 73, 15),
-  (t) => plate(1, -0.58 + t * 0.004, 76, 21),
+const PLATES: Array<{ light: MoodId; at: (t: number) => CameraPose }> = [
+  { light: "night", at: (t) => plate(0, 0.6 - t * 0.004, 66, 6, 10) },
+  { light: "gold", at: (t) => plate(1, -0.72 + t * 0.004, 74, 28, 5) },
   // The middle bridge from the bank, where the two sides meet, and the brick castle beyond it.
-  (t) => {
-    const wide = canvas.clientWidth > canvas.clientHeight;
-    return { mode: "free", x: -14 - t * 0.08, y: 4.2, z: -48, tx: wide ? -11.9 : -7.5, ty: wide ? 1.5 : -6.5, tz: -88, fov: 45 };
-  },
-  (t) => plate(0, -0.95 + t * 0.004, 82, 26),
+  { light: "noon", at: (t) => beside(-14 - t * 0.08, 4.2, -48, -4, words[1] > 0 ? 4.5 : 2.5, -90) },
+  { light: "winter", at: (t) => plate(0, -0.62 + t * 0.004, 68, 9, 9) },
 ];
+/** The light of the picture behind a page: the plate's own, or on the page of choices the one that is being chosen. */
+const plateLight = (): MoodId => (front.page !== "skirmish" ? PLATES[plateNo % PLATES.length].light : front.light === "day" ? "gold" : (front.light as MoodId));
 function titlePose(now: number): CameraPose {
   if (!plateSince) plateSince = now;
-  return PLATES[plateNo % PLATES.length]((now - plateSince) / 1000);
+  return PLATES[plateNo % PLATES.length].at((now - plateSince) / 1000);
 }
 /** Every so often the picture fades into the paper and the next comes up. */
 function turnPlates(now: number) {
@@ -2193,6 +2200,7 @@ function turnPlates(now: number) {
     plateTurning = 0;
     plateNo++;
     plateSince = now;
+    renderer.setMood(plateLight());
     document.body.classList.remove("turning");
   }
 }
@@ -3621,6 +3629,7 @@ function onMatch(info: MatchInfo) {
   if (r && endShownFor !== r.tick && mode !== "watch") {
     endShownFor = r.tick;
     clearTimeout(endTimer);
+    if (r.winner !== -1) renderer.cheer(r.winner);
     if (r.reason === "keep" || r.reason === "storm") sound.matchEnd(r.winner === ME);
     // Against the AI a blow's last moment is shown before the end screen (S4); a surrender, the clock or a draw has no blow to show.
     // The bell of a duel: three strokes.
@@ -4779,7 +4788,7 @@ function filmLoop(dt: number, p: { skip: boolean; mute: boolean }) {
  * Photo mode: a free camera over a paused replay, a waiting match or the field after one. The page it was asked for from
  * comes back after it, and so does the way the picture was drawn.
  */
-let photo: { cam: PhotoCam; kind: "replay" | "match"; tick: number; page: "pause" | "end" | null; ink: { amount: number; wash: number; rule: number; map: number } } | null = null;
+let photo: { cam: PhotoCam; kind: "replay" | "match"; tick: number; page: "pause" | "end" | null; ink: GameRenderer["inkSet"] } | null = null;
 let photoSaved = 0;
 
 function photoKind(): "replay" | "match" | null {
@@ -4809,6 +4818,7 @@ function enterPhoto(page: "pause" | "end" | null = null): boolean {
   // The mouse is free for the panel, and a drag on the field looks round.
   input.dragLook = true;
   document.exitPointerLock?.();
+  renderer.setInk(photo.ink.amount, 0, { margin: [0, 0] });
   showPhotoLook(lookOf(photo.ink));
   if (kind === "match") {
     closeImpactCam();
@@ -4837,7 +4847,7 @@ function leavePhoto(restore = true) {
   document.body.classList.remove("photoing");
   $("photo").hidden = true;
   if (!restore) return;
-  renderer.setInk(ph.ink.amount, ph.page ? 0.4 : 0, { wash: ph.ink.wash, rule: ph.ink.rule, map: ph.ink.map });
+  renderer.setInk(ph.ink.amount, ph.page ? 0.4 : 0, { wash: ph.ink.wash, rule: ph.ink.rule, map: ph.ink.map, margin: ph.ink.margin });
   if (ph.kind === "replay" && player.playing) player.scrub(ph.tick);
   if (ph.page === "pause") {
     $("menu").hidden = false;
@@ -5379,8 +5389,9 @@ const bloods = new BloodWatch();
 const sallies = new SallyWatch();
 const hints = new Hints(marchStore);
 hints.on = keyHintsBox.checked;
+layPaper();
 const front = new Front($("app"), (a) => {
-  if (a.do !== "field" && a.do !== "fight" && a.do !== "practice") sound.ui(["title", "road", "siege", "next", "skirmish", "duel", "today"].includes(a.do) ? "page" : "click");
+  if (a.do !== "field" && a.do !== "fight" && a.do !== "practice" && a.do !== "light") sound.ui(["title", "road", "siege", "next", "skirmish", "duel", "today"].includes(a.do) ? "page" : "click");
   onFront(a);
 });
 $("charge").remove();
@@ -5489,7 +5500,7 @@ function dress(m: Mode, replay?: ReplayFile) {
   talks = talkOf(s);
   renderer.setColours(s ? { stone: [s.lord.stone, undefined], cloth: [s.lord.cloth, undefined], arms: [armsOf(s.lord.name), undefined] } : {});
   document.documentElement.style.setProperty("--foe", setFoeColour(s?.lord.cloth));
-  renderer.setMood((s ? s.mood : m === "versus" && light !== "day" ? light : "gold") as MoodId, 0);
+  renderer.setMood((s ? s.mood : m === "show" ? plateLight() : m === "versus" && light !== "day" ? light : "gold") as MoodId, 0);
   moodTurned = false;
   dayAtTick = -1e9;
   needsOf();
@@ -5530,15 +5541,28 @@ function titlePage() {
 function openTitle() {
   if (mode !== "show") startMode("show");
   cover();
-  renderer.setInk(1, 0.7, { wash: 0, rule: 1, map: 0 });
   titlePage();
+  renderer.setMood(plateLight(), 0.8);
+  engrave(0.7);
 }
+
+/** The picture behind a page, engraved: all of it, or with some of its colour left about a point; its paper is bare where the page has its words. */
+function engrave(seconds: number, amount = 1, from?: [number, number]) {
+  words = front.page ? front.room() : front.room(document.querySelector("#menu .card"));
+  renderer.setInk(amount, seconds, { wash: 0, rule: 1, map: 0, from, margin: words });
+}
+/** The words have been set again: the screen was turned, or their type has come. */
+const refit = () => {
+  if (front.page ? front.page !== "pause" : mode === "show" && !$("menu").hidden) engrave(0, renderer.inkSet.amount);
+};
+window.addEventListener("resize", refit);
+void document.fonts?.ready.then(refit);
 
 function openRoad() {
   if (mode !== "show") startMode("show");
   cover();
-  renderer.setInk(1, 0.7, { wash: 0, rule: 1, map: 0 });
   front.road(march);
+  engrave(0.7);
 }
 
 /** A siege's order: its castle, in its own light, drawn as a plate; the world stands still until you take the field. */
@@ -5547,17 +5571,18 @@ function openBrief(id: string) {
   if (!s) return;
   startMode("siege", undefined, undefined, id);
   cover();
-  renderer.setInk(1, 0, { wash: 0, rule: 1, map: 0 });
   plateAt = performance.now();
   const day = dailyDay(id);
   front.brief(s, march, day === null ? null : todayPage(day));
+  engrave(0);
 }
 
-/** Into the battle: the paint floods into the plate, and the sergeant says good morning. */
+/** Into the battle: the paint floods into the plate from where you pressed, and the sergeant says good morning. */
 let tookAt = 0;
 let actedAt = 0;
 function takeField(at = false) {
-  front.hide();
+  if (at) front.hide();
+  else front.soak();
   $("menu").hidden = true;
   $("choices").hidden = false;
   setPause(false);
@@ -5567,7 +5592,7 @@ function takeField(at = false) {
   beats.start(siege?.id ?? (duel && mode !== "watch" ? "duel" : mode === "versus" ? difficulty : mode === "online" ? "friend" : null));
   if (mode === "practice") voice.say("Every gun we own, and nobody shooting back. Take your time.", { prio: 1 });
   sound.ui("field");
-  renderer.setInk(0, at ? 0 : 1.6, { wash: 0, from: [0.62, 0.42] });
+  renderer.setInk(0, at ? 0 : 1.9, { wash: 0, from: front.pressed });
   // While the click that took the field still counts as one: a browser gives the mouse to nothing less.
   if (mode !== "watch") takeMouse();
 }
@@ -5588,10 +5613,10 @@ function again() {
 function lobby() {
   front.hide();
   if (mode !== "show") startMode("show");
-  renderer.setInk(1, 0.5, { wash: 0, rule: 1, map: 0 });
   cover();
   $("choices").hidden = true;
   void online.open();
+  engrave(0.5);
 }
 
 function leaveField() {
@@ -5618,6 +5643,8 @@ function onFront(a: FrontAct) {
       return openBrief(a.id);
     case "today":
       return openBrief(dailyId(today()));
+    case "light":
+      return renderer.setMood(plateLight(), 0.8);
     case "copy":
       return copyShare();
     case "field":
@@ -5637,7 +5664,9 @@ function onFront(a: FrontAct) {
       const asDuel = a.do === "duel", rec = loadRecords()[asDuel ? "duels" : "levels"];
       const lines: Record<string, string> = {};
       for (const d of DIFFICULTIES) lines[d] = recordLine(rec[d]);
-      return front.skirmish(rec.squire.wins > 0 ? difficulty : "squire", lines, asDuel);
+      front.skirmish(rec.squire.wins > 0 ? difficulty : "squire", lines, asDuel);
+      renderer.setMood(plateLight(), 0.8);
+      return engrave(0);
     }
     case "fight":
       difficulty = a.level;
@@ -5816,7 +5845,8 @@ function endCard(info: MatchInfo, r: NonNullable<MatchInfo["result"]>, won: bool
     film: recorder.reel.length > 1 && mode !== "online",
   });
   plateAt = performance.now();
-  renderer.setInk(1, FIXED ? 0 : 1.5, { wash: 0, rule: 1, map: 0, from: [0.62, 0.45] });
+  // The colour drains out of the picture. What you have taken keeps some of it; what you have lost keeps none.
+  engrave(FIXED ? 0 : 1.7, won ? 0.8 : 1, front.room()[1] > 0 ? [0.5, 0.2] : [0.7, 0.45]);
   // Each seal earned is pressed home as it lands on the page (march.css, "stamp"): once, not each time the page comes back.
   const first = stampOnce.take(`${gen}:${r.tick}`);
   front.root.classList.toggle("back", !first);
@@ -5837,7 +5867,7 @@ function onShow(info: MatchInfo) {
     if (mode !== "show" || !showDone) return;
     const back = !$("menu-back").hidden;
     startMode("show");
-    renderer.setInk(1, 0, { wash: 0, rule: 1, map: 0 });
+    engrave(0);
     cover(back);
   }, 9000);
 }
@@ -6081,7 +6111,7 @@ function stageFrame(now: number, _dt: number, blocked: boolean) {
     const at = (team: number) => ({ x: 0, z: team === 0 ? 0 : -DIST, half: CASTLE_SHAPE.half + 4 });
     mapNames.set(table ? [{ text: "Our castle", ...at(ME) }, { text: foeName(), ...at(FOE) }] : []);
     frameTable();
-    renderer.setInk(table ? 1 : 0, table ? 0.55 : 0.4, { wash: table ? 0.95 : 0, rule: table ? 0.3 : 1, map: 1, from: [0.5, 0.5] });
+    renderer.setInk(table ? 1 : 0, table ? 0.55 : 0.4, { wash: table ? 0.95 : 0, rule: table ? 0.3 : 1, map: 1, from: [0.5, 0.5], margin: [0, 0] });
   }
   if (tableShown && (stageTick & 31) === 0) frameTable();
   // The plan of the valley shows while G is held (the war table is the better one).
@@ -6130,7 +6160,7 @@ function stageFrame(now: number, _dt: number, blocked: boolean) {
     on: on || (looking && !front.page && !blocked) || (mode !== null && mode !== "show" && mode !== "watch" && !front.page && (estate.wheelOpen || endFlow !== null || !!info?.result) && !!$("end").hidden && !!$("menu").hidden),
     view: looking ? "sight" : view,
     order: dressed ? dressed.order : duel ? "The first banner down has lost" : mode === "practice" ? "The range" : "",
-    goal: !st || !goal ? null : goal.kind === "towers" || goal.kind === "guns" ? { kind: "pips", done: st.done, need: st.need } : goal.kind === "hold" ? { kind: "clock", left: Math.max(0, st.need - tick / 60), share: Math.min(1, tick / 60 / st.need) } : goal.kind === "burn" || goal.kind === "kills" ? { kind: "share", done: Math.min(st.done, st.need), need: st.need, of: goal.kind === "burn" ? "fire" : "men", going: goal.kind === "burn" ? fires.burning[FOE] : 0 } : null,
+    goal: !st || !goal ? null : goal.kind === "towers" || goal.kind === "guns" ? { kind: "pips", of: goal.kind, done: st.done, need: st.need } : goal.kind === "hold" ? { kind: "clock", left: Math.max(0, st.need - tick / 60), share: Math.min(1, tick / 60 / st.need) } : goal.kind === "burn" || goal.kind === "kills" ? { kind: "share", done: Math.min(st.done, st.need), need: st.need, of: goal.kind === "burn" ? "fire" : "men", going: goal.kind === "burn" ? fires.burning[FOE] : 0 } : null,
     keeps: keepsOn ? [{ floors: keepsShown[ME], sound: floorShown[ME], name: "Ours" }, { floors: keepsShown[FOE], sound: floorShown[FOE], name: "Theirs" }] : null,
     // (A duel's runs down to the bell.)
     clock: duel ? clockText(Math.ceil(bellIn(info?.result ? info.result.tick : tick)) * 60) : clockText(info?.result ? info.result.tick : tick),

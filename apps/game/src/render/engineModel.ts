@@ -8,7 +8,7 @@
 import * as THREE from "three/webgpu";
 import { clamp, color, float, mix, normalWorld, positionLocal, smoothstep, texture, vec2, vertexColor } from "three/tsl";
 import { CATAPULT, TREBUCHET } from "@keepfall/content";
-import { box, paint, rod } from "./gunModel";
+import { block, box, grain, grainRound, paint, rod } from "./gunModel";
 import { bumpNormal, type N } from "./tslUtils";
 import { applyCloudShadow } from "./clouds";
 import { WEATHER } from "./weather";
@@ -25,13 +25,15 @@ const worn = (a: number, b: number) => {
   return h - Math.floor(h);
 };
 let count = 0;
-/** Paint a timber: each a little lighter or darker, greyer or browner than the next. */
+/** Paint a timber: each a little lighter or darker, greyer or browner than the next; where it is pale already (a worn edge) it stays the paler. */
 const timber = (g: Geo, k = 1): Geo => {
-  const t = (0.86 + worn(++count, 3) * 0.34) * k, w = worn(count, 9) * 0.08;
-  return paint(g, t, t * (0.97 - w * 0.4), t * (0.93 - w));
+  const t = (0.8 + worn(++count, 3) * 0.32) * k, w = worn(count, 9) * 0.07, was = g.attributes.color;
+  if (!was) return paint(g, t, t * (0.985 - w * 0.4), t * (0.97 - w));
+  for (let i = 0; i < was.count; i++) was.setXYZ(i, was.getX(i) * t, was.getY(i) * t * (0.985 - w * 0.4), was.getZ(i) * t * (0.97 - w));
+  return g;
 };
 
-/** A squared timber from a to b, w across and h deep (h towards `up`), its ends sawn square. */
+/** A squared timber from a to b, w across and h deep (h towards `up`), its ends sawn square, its edges knocked off by years of handling. */
 export function beam(a: P3, b: P3, w: number, h: number, k = 1, up: P3 = [0, 1, 0]): Geo {
   const A = V(a), B = V(b), d = new THREE.Vector3().subVectors(B, A), len = d.length();
   d.normalize();
@@ -39,22 +41,52 @@ export function beam(a: P3, b: P3, w: number, h: number, k = 1, up: P3 = [0, 1, 
   if (side.lengthSq() < 1e-6) side.set(1, 0, 0);
   side.normalize();
   const top = new THREE.Vector3().crossVectors(d, side);
-  const g = new THREE.BoxGeometry(w, h, len);
+  const g = block(w, h, len, 0, 0, 0, Math.min(0.03, Math.min(w, h) * 0.12), 1.2);
   g.applyMatrix4(new THREE.Matrix4().makeBasis(side, top, d));
   g.translate((A.x + B.x) / 2, (A.y + B.y) / 2, (A.z + B.z) / 2);
   return timber(g, k);
 }
 
-/** A squared timber along z that narrows from one end to the other. */
+/** A squared timber along z that narrows from one end to the other, in lengths of about a metre (it bends: engines.ts), its edges planed off. */
 function taper(z0: number, w0: number, h0: number, z1: number, w1: number, h1: number, k = 1): Geo {
-  const len = Math.abs(z1 - z0), g = new THREE.BoxGeometry(1, 1, len), p = g.attributes.position as THREE.BufferAttribute;
-  for (let i = 0; i < p.count; i++) {
-    const t = p.getZ(i) > 0 === z1 > z0 ? 1 : 0;
-    p.setXY(i, p.getX(i) * (w0 + (w1 - w0) * t), p.getY(i) * (h0 + (h1 - h0) * t));
+  const len = Math.abs(z1 - z0), rows = Math.max(1, Math.round(len)), g = new THREE.BufferGeometry(), pos: number[] = [], nor: number[] = [], col: number[] = [], idx: number[] = [];
+  /** Round the timber: four faces and the four slopes where its corners were, each with its own way out (x, y, then the way, then how pale). */
+  const C = 0.09, E = Math.SQRT1_2, round: Array<[number, number, number, number, number]> = [];
+  for (const [nx, ny] of [[1, 0], [0, 1], [-1, 0], [0, -1]] as const) {
+    // From this face's own two edges, the second of which is where the slope to the next face begins.
+    const k = 0.5 - C, b: [number, number] = [nx * 0.5 - ny * k, ny * 0.5 + nx * k], sx = (nx - ny) * E, sy = (ny + nx) * E;
+    round.push([nx * 0.5 + ny * k, ny * 0.5 - nx * k, nx, ny, 1], [...b, nx, ny, 1], [...b, sx, sy, 1.2], [nx * k - ny * 0.5, ny * k + nx * 0.5, sx, sy, 1.2]);
   }
-  g.translate(0, 0, (z0 + z1) / 2);
-  g.computeVertexNormals();
-  return timber(g, k);
+  for (let i = 0; i <= rows; i++) {
+    const t = i / rows, w = w0 + (w1 - w0) * t, h = h0 + (h1 - h0) * t;
+    for (const [x, y, nx, ny, tone] of round) {
+      pos.push(x * w, y * h, z0 + (z1 - z0) * t);
+      nor.push(nx, ny, 0);
+      col.push(tone, tone, tone);
+    }
+  }
+  const S = round.length, turn = z1 > z0;
+  for (let i = 0; i < rows; i++) for (let j = 0; j < S; j += 2) {
+    const a = i * S + j, b = a + 1, c = a + S, d = b + S;
+    if (turn) idx.push(a, b, c, c, b, d);
+    else idx.push(a, c, b, b, c, d);
+  }
+  // Its sawn ends.
+  for (const [row, n] of [[0, turn ? -1 : 1], [rows, turn ? 1 : -1]] as const) {
+    const o = pos.length / 3, t = row / rows, w = w0 + (w1 - w0) * t, h = h0 + (h1 - h0) * t;
+    for (const [x, y] of round) {
+      pos.push(x * w, y * h, z0 + (z1 - z0) * t);
+      nor.push(0, 0, n);
+      col.push(1, 1, 1);
+    }
+    for (let j = 1; j + 1 < S; j++) if (n > 0) idx.push(o, o + j, o + j + 1);
+    else idx.push(o, o + j + 1, o + j);
+  }
+  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3));
+  g.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
+  g.setIndex(idx);
+  return timber(grain(g, 2, worn(count, 5)), k);
 }
 
 /** An iron strap round a timber along z. */
@@ -64,7 +96,7 @@ const strap = (z: number, w: number, h: number, wide = 0.09): Geo => box(w + 0.0
 function lashing(z: number, w: number, h: number, turns: number): Geo[] {
   const out: Geo[] = [];
   for (let i = 0; i < turns; i++) {
-    const g = new THREE.TorusGeometry(0.5, 0.042, 5, 4);
+    const g = grainRound(new THREE.TorusGeometry(0.5, 0.042, 5, 4), 2 * (w + h), 0, 0, true);
     g.rotateZ(Math.PI / 4);
     g.scale((w + 0.07) * Math.SQRT2, (h + 0.07) * Math.SQRT2, 1);
     g.translate(0, 0, z - i * 0.075);
@@ -77,7 +109,7 @@ function lashing(z: number, w: number, h: number, turns: number): Geo[] {
 /** A spoked wheel about x whose spokes run on past the rim as handles: what the crew wind an engine down with. */
 function windingWheel(x: number, y: number, z: number, r: number, spokes: number): { wood: Geo[]; iron: Geo[] } {
   const wood: Geo[] = [], iron: Geo[] = [];
-  const rim = new THREE.TorusGeometry(r, 0.055, 6, 20);
+  const rim = grainRound(new THREE.TorusGeometry(r, 0.055, 6, 20), 2 * Math.PI * r, 0.055, 0.4, true);
   rim.rotateY(Math.PI / 2);
   rim.translate(x, y, z);
   wood.push(timber(rim, 0.9));
@@ -173,7 +205,7 @@ export function trebuchetGeos(): EngineGeos {
   const W = { wood: [] as Geo[], iron: [] as Geo[], rope: [] as Geo[] };
   W.wood.push(paint(rod(V([-1.75, 0, 0]), V([1.75, 0, 0]), 0.2, 12), 1, 0.97, 0.93));
   for (let i = 0; i < 9; i++) {
-    const g = new THREE.TorusGeometry(0.235, 0.042, 5, 14);
+    const g = grainRound(new THREE.TorusGeometry(0.235, 0.042, 5, 14), 1.48, 0, 0, true);
     g.rotateY(Math.PI / 2);
     g.translate((i - 4) * 0.085, 0, 0);
     W.rope.push(paint(g, 0.95, 0.95, 0.95));
@@ -214,13 +246,14 @@ export function catapultGeos(): EngineGeos {
   // The beam, with a straw bag lashed on it for the arm to come up against.
   const front: P3 = [0, by + 0.12, bz + 0.42];
   wood.push(beam([-X - 0.2, front[1], front[2]], [X + 0.2, front[1], front[2]], 0.34, 0.3, 0.95));
-  const pad = new THREE.CapsuleGeometry(0.17, 0.78, 4, 10);
+  // (Straw, wound round and round with cord.)
+  const pad = grainRound(new THREE.CapsuleGeometry(0.17, 0.78, 4, 10), 0.6, 0, 0);
   pad.rotateZ(Math.PI / 2);
   pad.scale(1, 1.1, 0.9);
   pad.translate(0, by + 0.05, bz + 0.17);
   rope.push(paint(pad, 1.25, 1.2, 1.1));
   for (const x of [-0.34, 0, 0.34]) {
-    const g = new THREE.TorusGeometry(0.28, 0.03, 5, 12);
+    const g = grainRound(new THREE.TorusGeometry(0.28, 0.03, 5, 12), 1.76, 0, 0, true);
     g.rotateY(Math.PI / 2);
     g.translate(x, front[1] - 0.02, front[2] - 0.12);
     rope.push(paint(g, 0.7, 0.7, 0.7));
@@ -248,7 +281,7 @@ export function catapultGeos(): EngineGeos {
     W.wood.push(beam([s * 1.06, -Math.sin(a) * 0.52, -Math.cos(a) * 0.52], [s * 1.06, Math.sin(a) * 0.52, Math.cos(a) * 0.52], 0.06, 0.06, 1.05, [1, 0, 0]));
   }
   for (let i = 0; i < 5; i++) {
-    const g = new THREE.TorusGeometry(0.125, 0.026, 5, 12);
+    const g = grainRound(new THREE.TorusGeometry(0.125, 0.026, 5, 12), 0.79, 0, 0, true);
     g.rotateY(Math.PI / 2);
     g.translate((i - 2) * 0.056, 0, 0);
     W.rope.push(paint(g, 0.95, 0.95, 0.95));

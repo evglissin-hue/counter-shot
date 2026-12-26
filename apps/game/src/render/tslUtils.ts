@@ -30,9 +30,9 @@ import {
 export type N = any;
 
 /**
- * Additive light (a glow, a flash, sparks) leaves the scene pass's normal target as it is. At High and up that target feeds
- * the AO and blends as each material does (`post.ts`); this writes nothing into it, so the ground behind a glow's quad is
- * not read as a wall turned to the camera (a dark square round the glow).
+ * Light, smoke and what is thrown up (a glow, a flash, a puff, a stroke) leave the scene pass's normal target as it is. At
+ * High and up that target feeds the AO and blends as each material does (`post.ts`); this writes nothing into it, so what
+ * lies behind such a quad is not read as a wall turned to the camera (a dark square round it).
  */
 export function noAoNormal(m: THREE.Material): void {
   // The colour is named as well: a pass with no normal target (Low and Medium, and the impact cam's) would otherwise be
@@ -70,6 +70,11 @@ export function aaLine(d: N, width: number | N): N {
   return edge.mul(clamp(w.div(fw.mul(1.5)), 0, 1));
 }
 
+/** 1 up to `a`, gone at `b` (the other way round from smoothstep, whose edges must rise). */
+export function until(a: N | number, b: N | number, v: N): N {
+  return float(1).sub(smoothstep(a, b, v));
+}
+
 export function luma(c: N): N {
   return dot(c, vec3(0.2126, 0.7152, 0.0722));
 }
@@ -81,14 +86,13 @@ export function saturate3(c: N, s: number | N): N {
 /**
  * Bump mapping from any scalar height expression (Mikkelsen's surface
  * gradient method), using screen-space derivatives of the height.
- * Returns a view-space normal for `normalNode`.
+ * Returns a view-space normal for `normalNode`. `n`: the view-space normal it is laid on (the surface's own by default).
  */
-export function bumpNormal(height: N, scale: number | N): N {
+export function bumpNormal(height: N, scale: number | N, n: N = normalView): N {
   const dHx = height.dFdx().mul(scale);
   const dHy = height.dFdy().mul(scale);
   const sigmaX = positionView.dFdx().normalize();
   const sigmaY = positionView.dFdy().normalize();
-  const n = normalView;
   const r1 = sigmaY.cross(n);
   const r2 = n.cross(sigmaX);
   const det = sigmaX.dot(r1).mul(faceDirection);

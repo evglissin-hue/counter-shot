@@ -9,11 +9,9 @@ import * as THREE from "three/webgpu";
 import { Fn, abs, attribute, cameraPosition, cameraWorldMatrix, clamp, color, float, max, mix, positionGeometry, select, smoothstep, varying, vec3, vec4 } from "three/tsl";
 import { MINION_STRIDE } from "@keepfall/sim";
 import type { N } from "./tslUtils";
+import { WEATHER } from "./weather";
 
 const MAX = 640;
-/** Brighter than the tabards, so the marks hold their colour against the ground from far away: the attackers' yellow-green and Ashwright oxblood. */
-const MARK_COLORS = [0xc8d43a, 0xd8424a];
-
 export class Marks {
   readonly mesh: THREE.Mesh;
   private data = new Float32Array(MAX * 4);
@@ -50,7 +48,8 @@ export class Marks {
     const fade: N = varying(smoothstep(35.0, 60.0, dist), "vMarkFade");
     m.colorNode = Fn(() => {
       const d: N = abs(uv.x).add(abs(uv.y));
-      const fill: N = mix(color(MARK_COLORS[0]), color(MARK_COLORS[1]), team);
+      // Each side's cloth, brighter than the coats are, so the marks hold their colour against the ground from far away.
+      const fill: N = mix(WEATHER.cloth[0], WEATHER.cloth[1], team).mul(1.45).add(0.02);
       return vec4(select(d.greaterThan(0.62), color(0x0b0c0d), fill), 1.0);
     })();
     m.opacityNode = Fn(() => {

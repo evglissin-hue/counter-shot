@@ -1,7 +1,7 @@
 // Look round L1: the gun's kick, its reload stage, the powder box's kegs and the camera's jolt (logic without three).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { BOX_KEGS, MORTAR_DIP, MORTAR_TIME, RECOIL_BACK, SWIVEL_TIME, kegCount, kick, newStage, stageFeed, stageFire, stageStep } from "../src/render/recoilLogic";
+import { BOX_KEGS, MORTAR_DIP, MORTAR_TIME, RECOIL_BACK, SWIVEL_TIME, kegCount, kick, newStage, ropeHum, sootOf, springBeam, stageFeed, stageFire, stageStep } from "../src/render/recoilLogic";
 import { JOLT, JOLT_END, JOLT_PITCH_MAX, joltAt, joltEnvelope } from "../src/render/recoilCam";
 import type { WeaponKind } from "@keepfall/content";
 
@@ -20,6 +20,51 @@ test("a long gun leaps back in 0.07 s, stays back while loading and is run out b
   assert.equal(kick("longGun", 3.8, 0.92).back, 0);
   assert.equal(kick("longGun", 5, 1).back, 0);
   assert.ok(Math.abs(kick("chainShot", 1, 0.2).back - 0.6) < 1e-9);
+});
+
+test("its ropes give a little as they take it up, and hum; its barrel jumps and is down again; they heave it out by pulls", () => {
+  let far = 0, up = 0, hum = 0;
+  for (let t = 0; t < 1; t += 0.004) {
+    const k = kick("longGun", t, 0);
+    far = Math.max(far, k.back);
+    up = Math.max(up, k.pitch);
+    assert.ok(k.pitch >= 0, "never below its quoin");
+    hum = Math.max(hum, Math.abs(ropeHum("longGun", t)));
+    if (t > 0.35) assert.ok(k.pitch < 1e-9 && Math.abs(k.back - RECOIL_BACK.longGun) < 1e-9, `at rest at ${t}`);
+  }
+  assert.ok(far > RECOIL_BACK.longGun + 0.01 && far < RECOIL_BACK.longGun + 0.05, `stretch ${far}`);
+  assert.ok(up > 0.015 && up < 0.04, `jump ${up}`);
+  assert.ok(hum > 0.005 && hum < 0.03);
+  assert.equal(ropeHum("longGun", 1e6), 0);
+  assert.equal(ropeHum("mortar", 0.1), 0);
+  // Out, never back; and it stands still between two heaves.
+  let last = Infinity, still = 0;
+  for (let s = 0.75; s <= 0.92; s += 0.002) {
+    const b = kick("longGun", 3, s).back;
+    assert.ok(b <= last + 1e-9);
+    if (last - b < 1e-6 && s > 0.76 && s < 0.91) still++;
+    last = b;
+  }
+  assert.ok(still > 10, `breaths between heaves: ${still}`);
+});
+
+test("shots blacken a gun for good and heat it for a while", () => {
+  const s = newStage();
+  assert.deepEqual([sootOf(s.shots), s.heat], [0, 0]);
+  for (let k = 0; k < 5; k++) {
+    stageFire(s, 240);
+    stageStep(s, 0.25);
+  }
+  assert.ok(sootOf(s.shots) > 0.6 && sootOf(s.shots) < 0.7);
+  assert.ok(s.heat > 0.95 && s.heat <= 1, `hot: ${s.heat}`);
+  for (let k = 0; k < 60 * 60; k++) stageStep(s, 1 / 60);
+  assert.ok(s.heat < 0.15 && sootOf(s.shots) > 0.6, "a minute later it has cooled and is as black as it was");
+  const slow = newStage();
+  for (let k = 0; k < 5; k++) {
+    stageFire(slow, 240);
+    for (let i = 0; i < 40 * 60; i++) stageStep(slow, 1 / 60);
+  }
+  assert.ok(slow.heat < 0.15, "one that takes its time never gets hot");
 });
 
 test("a gun that never fired sits run out (age 1e6, stage 1)", () => {
@@ -115,6 +160,26 @@ test("stage: a loaded gun told it has ticks left (a shot not yet drawn) is left 
   assert.equal(s.stage, 1);
   stageStep(s, 1 / 60);
   assert.equal(s.stage, 1);
+});
+
+// --- a bent beam ---------------------------------------------------------------------------------
+
+test("a beam let go swings through its rest and is still again in a while, whatever the length of a frame", () => {
+  for (const dt of [1 / 120, 1 / 60, 1 / 12, 0.25]) for (const [rate, still, most] of [[15, 1.7, 0.6], [38, 4.5, 2.1]]) {
+    const b = { flex: -0.24, flexV: 0 };
+    let past = -1, wide = 0;
+    for (let t = 0; t < 4; t += dt) {
+      springBeam(b, 0, rate, still, most, dt);
+      assert.ok(Number.isFinite(b.flex) && Math.abs(b.flex) <= most + 1e-9);
+      past = Math.max(past, b.flex);
+      if (t > 3) wide = Math.max(wide, Math.abs(b.flex));
+    }
+    if (dt < 0.05) assert.ok(past > 0.05, `it whips past straight: ${past}`);
+    assert.ok(wide < 0.01, `still at the end: ${wide}`);
+  }
+  const held = { flex: 0.1, flexV: 0.3 };
+  springBeam(held, 0, 15, 1.7, 0.6, 0);
+  assert.deepEqual(held, { flex: 0.1, flexV: 0.3 }, "no time, no change");
 });
 
 // --- the powder box ------------------------------------------------------------------------------

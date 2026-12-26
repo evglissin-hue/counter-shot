@@ -5,11 +5,14 @@
 // never shimmers. Everything comes from the WindField: nothing here invents
 // wind.
 
-import { clamp, dot, exp, float, mix, smoothstep, texture, vec3 } from "three/tsl";
+import { If, clamp, dot, exp, float, mix, smoothstep, texture, uniform, vec3 } from "three/tsl";
 import type * as THREE from "three/webgpu";
 import type { N } from "./tslUtils";
 import { BAND, WIND_MAX } from "./windState";
 import type { WindField } from "./windField";
+
+/** 1: the wind draws its streaks over the grass. 0 (Low): only its fronts, which read no texture. */
+export const STREAKS = uniform(1) as N;
 
 /** How much wider than the sharp band the gust's broad tint is. */
 const BROAD = 3.2;
@@ -34,18 +37,20 @@ export function applyWindSheen(c: N, noise: THREE.Texture, wf: WindField, xz: N,
   const norm: N = clamp(speed.div(WIND_MAX).mul(1.5), 0, 1);
   const dir: N = w.div(speed.max(0.05));
   // Noise rides the wind (scrolls with the drift); the stretch is a few reads spread along the wind.
-  const p: N = xz.sub(wf.drift);
-  const g1: N = texture(noise, p.div(STREAK_TILE)).g;
-  const g2: N = texture(noise, p.add(dir.mul(STREAK_REACH)).div(STREAK_TILE)).g;
-  const g3: N = texture(noise, p.sub(dir.mul(STREAK_REACH)).div(STREAK_TILE)).g;
-  const long: N = g1.add(g2).add(g3).mul(1.0 / 3.0);
-  // Fine streaks close up only.
-  const f1: N = texture(noise, p.add(dir.mul(FINE_REACH)).div(FINE_TILE).add(0.31)).g;
-  const f2: N = texture(noise, p.sub(dir.mul(FINE_REACH)).div(FINE_TILE).add(0.31)).g;
-  const fineFade: N = float(1).sub(smoothstep(35.0, 130.0, dist));
-  const farFade: N = float(1).sub(smoothstep(280.0, 650.0, dist));
-  // Streak amount: a band of the averaged noise (long ones), roughened by the fine ones near the camera.
-  const streak: N = smoothstep(0.5, 0.62, long.add(f1.add(f2).sub(1.0).mul(0.25).mul(fineFade))).mul(farFade.mul(0.75).add(0.25));
+  const p: N = xz.sub(wf.drift).toVar(), reach: N = dir.toVar(), streak: N = float(0).toVar();
+  If(STREAKS.greaterThan(0.5), () => {
+    const g1: N = texture(noise, p.div(STREAK_TILE)).g;
+    const g2: N = texture(noise, p.add(reach.mul(STREAK_REACH)).div(STREAK_TILE)).g;
+    const g3: N = texture(noise, p.sub(reach.mul(STREAK_REACH)).div(STREAK_TILE)).g;
+    const long: N = g1.add(g2).add(g3).mul(1.0 / 3.0);
+    // Fine streaks close up only.
+    const f1: N = texture(noise, p.add(reach.mul(FINE_REACH)).div(FINE_TILE).add(0.31)).g;
+    const f2: N = texture(noise, p.sub(reach.mul(FINE_REACH)).div(FINE_TILE).add(0.31)).g;
+    const fineFade: N = float(1).sub(smoothstep(35.0, 130.0, dist));
+    const farFade: N = float(1).sub(smoothstep(280.0, 650.0, dist));
+    // Streak amount: a band of the averaged noise (long ones), roughened by the fine ones near the camera.
+    streak.assign(smoothstep(0.5, 0.62, long.add(f1.add(f2).sub(1.0).mul(0.25).mul(fineFade))).mul(farFade.mul(0.75).add(0.25)));
+  });
   const sharp: N = wf.band(xz);
   const lean: N = norm.mul(0.65).add(0.35).add(sharp.max(0.0).mul(0.6));
   // Broad band of the fronts (coming and passing), wider than the sharp one.

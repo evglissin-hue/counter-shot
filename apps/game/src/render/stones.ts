@@ -4,6 +4,8 @@
 // is eight float writes; the GPU applies the rotation in the vertex shader.
 // A third attribute per group, iWear (vec4: faces, soot, crack, dust), holds the
 // per-stone wear that wear.ts owns; it is written only when a stone's wear changes.
+// Masonry has two more that never change: iOpen and iHome (dressing.ts), what is
+// cut into a stone and where in its wall it was laid.
 
 import * as THREE from "three/webgpu";
 import type { CastleLayout, Stone } from "@keepfall/content";
@@ -16,8 +18,13 @@ export const SHADOW_LAYER = 1;
 import type { StyleName, StylePreset } from "./styles";
 import { dressCastles, type Dressing } from "./dressing";
 import type { Riders } from "./riders";
+import { Rubble, type StoneLook } from "./rubble";
 import { TrimMesh } from "./trimMesh";
 import { castleTrims } from "./trims";
+import { FACE_LOOSE } from "./wearLogic";
+
+/** Added to a stone's faces where the walls are drawn: the rubble has it, so the wall leaves it out (masonry.ts). */
+const ELSEWHERE = 256;
 
 const KINDS: GroupKind[] = ["stone", "wedge", "wood", "plaster", "roof", "pole", "iron"];
 
@@ -50,8 +57,9 @@ interface Group {
   wear: THREE.InstancedBufferAttribute;
   wmin: number;
   wmax: number;
-  /** Per stone: its opening (dressing.ts), slot order; only masonry has any. */
+  /** Per stone: its opening and where it was laid (dressing.ts), slot order; only masonry reads them. */
   open: THREE.InstancedBufferAttribute;
+  home: THREE.InstancedBufferAttribute;
 }
 
 const _c = new THREE.Color();
@@ -75,7 +83,6 @@ export class StoneSet {
   private half: Float32Array;
   private wedgePlanes = new Float64Array(24);
   private local = new Float64Array(6);
-  private wedgeR = 0;
   /** Called for every stone the page moves (wear.ts watches for stones leaving their place). */
   onBody: ((id: number, x: number, y: number, z: number) => void) | null = null;
   /** 3.5: stones the organs' view draws itself (the bell's box, the crane's treadwheel box): not drawn as boxes here. */
@@ -85,6 +92,13 @@ export class StoneSet {
   readonly trims: TrimMesh[];
   /** Everything that rides on a stone: the trimmings, and what else is fixed to the walls (ride). */
   private riders: Riders[] = [];
+  /** Masonry that has left its place is drawn there, broken up, and so is what still stands at the edge of a breach; per stone id, whether it is. */
+  readonly rubble: Rubble;
+  private broken: Uint8Array;
+  /** Per stone id, the faces (wearLogic.ts) that are the edge of a breach once they are bare: a block's two ends along its wall, and its top. */
+  private ends: Uint8Array;
+  /** How many of the keeps' stones are gone (0: nobody can see into a room). */
+  keepsOpen = 0;
 
   constructor(layout: CastleLayout, noise: THREE.Texture) {
     this.layout = layout;
@@ -92,6 +106,11 @@ export class StoneSet {
     this.apart = new Set(drawnByOrgans(layout));
     this.noise = noise;
     const n = layout.stones.length;
+    this.broken = new Uint8Array(n);
+    this.ends = new Uint8Array(n);
+    for (const s of layout.stones) if (s.part === "wall" || s.part === "tower" || s.part === "keep") this.ends[s.id] = 4 | (s.shape === "wedge" || s.hz > s.hx ? 3 : 48);
+    this.rubble = new Rubble(layout, (id) => this.lookOf(id));
+    this.root.add(this.rubble.root);
     this.groupOf = new Uint8Array(n).fill(255);
     this.slotOf = new Int32Array(n).fill(-1);
     this.root.name = "stones";
@@ -154,9 +173,11 @@ export class StoneSet {
         }
       }
       const wearArray = new Float32Array(Math.max(1, count) * 4);
-      const openArray = new Float32Array(Math.max(1, count) * 4);
-      for (let i = 0; i < count; i++) for (let k = 0; k < 4; k++) openArray[i * 4 + k] = this.dressing.open[ids[i] * 4 + k];
-      const open = new THREE.InstancedBufferAttribute(openArray, 4, false, 1);
+      const mine = (all: Float32Array) => {
+        const a = new Float32Array(Math.max(1, count) * 4);
+        for (let i = 0; i < count; i++) a.set(all.subarray(ids[i] * 4, ids[i] * 4 + 4), i * 4);
+        return new THREE.InstancedBufferAttribute(a, 4, false, 1);
+      };
       const wear = new THREE.InstancedBufferAttribute(wearArray, 4, false, 1);
       wear.setUsage(THREE.DynamicDrawUsage);
       const dyn = new THREE.InstancedInterleavedBuffer(dynArray, 8, 1);
@@ -207,11 +228,12 @@ export class StoneSet {
         wear,
         wmin: Infinity,
         wmax: -Infinity,
-        open,
+        open: mine(this.dressing.open),
+        home: mine(this.dressing.home),
       });
     }
     const trims = castleTrims(layout);
-    this.trims = [false, true].map((cut) => new TrimMesh(layout, trims, cut, makeProxyMaterial(false)));
+    this.trims = [false, true].map((cut) => new TrimMesh(layout, trims, cut, this.dressing.home, makeProxyMaterial(false)));
     for (const t of this.trims) {
       t.proxy.layers.set(SHADOW_LAYER);
       this.root.add(t.mesh, t.proxy);
@@ -219,9 +241,35 @@ export class StoneSet {
     }
   }
 
-  /** Whether the trimmings throw shadows of their own (not on the lightest setting). */
+  /** Whether the trimmings throw shadows of their own, and rubble has all its lumps (not on the lightest setting). */
   fineShadows(on: boolean) {
     for (const t of this.trims) t.proxy.visible = on && t.riders.count > 0;
+    this.rubble.setFine(on);
+  }
+
+  /** How a stone is drawn in its wall, for its rubble. */
+  private lookOf(id: number): StoneLook {
+    const g = this.groups[this.groupOf[id]], s = this.slotOf[id], o = s * 8, k = s * 4, a = g.statArray;
+    return { size: [a[o], a[o + 1], a[o + 2], 0], color: a.subarray(o + 4, o + 8), home: g.home.array.slice(k, k + 4) as Float32Array, open: g.open.array.slice(k, k + 4) as Float32Array };
+  }
+
+  /** Masonry that has broken goes over to the rubble; what the masons put back comes home. Whether it is drawn there. */
+  private breakUp(id: number, g: Group, slot: number, loose: boolean): boolean {
+    const keep = this.layout.stones[id].part === "keep" ? 1 : 0;
+    if (!loose || (g.kind !== "stone" && g.kind !== "wedge")) {
+      if (this.broken[id]) {
+        this.rubble.release(id);
+        this.keepsOpen -= keep;
+      }
+      this.broken[id] = 0;
+      return false;
+    }
+    const a = g.dynArray, k = slot * 8;
+    if (!this.broken[id] && this.rubble.take(id, a[k], a[k + 1], a[k + 2], a[k + 4], a[k + 5], a[k + 6], a[k + 7])) {
+      this.broken[id] = 1;
+      this.keepsOpen += keep;
+    }
+    return this.broken[id] === 1;
   }
 
   /** From now on these go where their stones go. */
@@ -232,10 +280,7 @@ export class StoneSet {
   private geometryFor(g: Group, style: StylePreset): THREE.InstancedBufferGeometry {
     let geo = g.geometries.get(style.name);
     if (geo) return geo;
-    const seg = style.geometry.bevelSegments;
-    let base: THREE.BufferGeometry;
-    if (g.kind === "wedge") base = wedgeStoneGeometry(this.layout.wedge, seg, style.geometry.bevelRadius);
-    else base = boxStoneGeometry(g.kind === "pole" ? Math.min(seg, 1) : seg);
+    const base = g.kind === "wedge" ? wedgeStoneGeometry(this.layout.wedge, 0, 0) : boxStoneGeometry(0);
     geo = new THREE.InstancedBufferGeometry();
     geo.setIndex(base.index);
     geo.setAttribute("position", base.attributes.position);
@@ -245,57 +290,55 @@ export class StoneSet {
     geo.setAttribute("iSize", new THREE.InterleavedBufferAttribute(g.stat, 4, 0));
     geo.setAttribute("iColor", new THREE.InterleavedBufferAttribute(g.stat, 4, 4));
     geo.setAttribute("iWear", g.wear);
-    if (g.kind === "stone" || g.kind === "wedge") geo.setAttribute("iOpen", g.open);
+    if (g.kind === "stone" || g.kind === "wedge") {
+      geo.setAttribute("iOpen", g.open);
+      geo.setAttribute("iHome", g.home);
+    }
     geo.instanceCount = g.count;
     geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0, -75), 400);
     g.geometries.set(style.name, geo);
     return geo;
   }
 
-  /** Per-style instance data: bevel radius and base colour. */
+  /** Per-style instance data: size as drawn and base colour. */
   private writeStyleData(g: Group, style: StylePreset) {
     const a = g.statArray;
     const S = style.stone;
-    const seg = style.geometry.bevelSegments;
     const roofPairs: number[] = [];
+    // A wall's blocks are of slightly different depths; they are drawn alike, or each would show a sliver of a side that no shadow
+    // finds (between the least and the most of them, so that what is stained on a block still lies on its face).
+    const deep = new Map<string, number>();
+    for (const s of this.layout.stones) if (s.part === "wall" || s.part === "keep") deep.set(s.part, Math.max(deep.get(s.part) ?? 0, s.hx, s.hz));
     for (let i = 0; i < g.count; i++) {
       const id = g.ids[i];
       const s = this.layout.stones[id];
       const o = i * 8;
       const shade = s.shade;
-      // Bevel radius (box stones only; the wedge geometry carries its own).
-      const minH = Math.min(s.hx, s.hy, s.hz);
       // 3.5: a piece the organs' view draws as a bell or a wheel is not drawn as a box here (it stays in place for picking).
       if (this.apart.has(id)) {
-        a[o] = a[o + 1] = a[o + 2] = 0;
-        a[o + 3] = 0;
+        a[o] = a[o + 1] = a[o + 2] = a[o + 3] = 0;
         a[o + 4] = a[o + 5] = a[o + 6] = 1;
         continue;
       }
-      a[o + 3] = seg > 0 && g.kind !== "wedge" ? Math.min(style.geometry.bevelRadius * (0.75 + 0.5 * frac(shade * 3.7)), minH * 0.42) : 0;
-      // A slightly irregular, hand-laid look: shrink each block a little (visual only).
-      const j = g.kind === "stone" && s.part !== "merlon" ? S.sizeJitter : 0;
-      a[o] = s.hx - j * frac(shade * 17.3);
-      a[o + 1] = s.hy - j * 0.4 * frac(shade * 23.9);
-      a[o + 2] = s.hz - j * frac(shade * 31.1);
+      const through = deep.get(s.part);
+      a[o] = through && s.hx > s.hz ? through - 0.012 : s.hx;
+      a[o + 1] = s.hy;
+      a[o + 2] = through && s.hz > s.hx ? through - 0.012 : s.hz;
+      // Which of its faces looks into the keep's rooms.
+      a[o + 3] = g.kind === "stone" ? this.dressing.indoors[id] : 0;
       if (g.kind === "stone" || g.kind === "wedge") {
         // The brick castle's corners, string courses and battlements are dressed stone.
         const brick = s.castle === 1 && !this.dressing.pale[id];
-        const pal = brick ? style.brick.colors : S.colors;
-        // For the shader: brick or stone, and whose castle (for its tint).
-        a[o + 7] = (brick ? 1 : 0) + (s.castle === 1 ? 2 : 0);
+        const pal = brick ? [style.brick.color] : S.colors;
+        // For the shader: brick or stone, whose castle (for its tint), and whether it is dressed.
+        a[o + 7] = (brick ? 1 : 0) + (s.castle === 1 ? 2 : 0) + (this.dressing.pale[id] ? 4 : 0);
         const idx = Math.floor(frac(shade * 5.123) * pal.length) % pal.length;
         _c.setHex(pal[idx]);
         const hj = (frac(shade * 13.7) - 0.5) * S.hueJitter;
-        const vj = (frac(shade * 7.9) - 0.5) * S.valueJitter;
-        _c.offsetHSL(hj, style.geometry.flat ? 0 : (frac(shade * 3.3) - 0.5) * 0.06, 0);
-        let v = 1 + vj * 2;
-        // A few notably darker or lighter blocks.
-        const odd = frac(shade * 29.3);
-        if (odd < 0.025) v *= 0.84;
-        else if (odd > 0.975) v *= 1.1;
-        v *= this.dressing.tone[id];
-        _c.multiplyScalar(v);
+        // (Brick by brick it differs by itself.)
+        const vj = (frac(shade * 7.9) - 0.5) * S.valueJitter * (brick ? 0.4 : 1);
+        _c.offsetHSL(hj, (frac(shade * 3.3) - 0.5) * 0.06, 0);
+        _c.multiplyScalar((1 + vj * 2) * this.dressing.tone[id]);
       } else if (g.kind === "roof") {
         if (roofPairs.length === 0) for (let k = 0; k < g.count; k++) roofPairs.push(k >> 1);
         // M3: a building's roof tells its trade from above (both halves alike).
@@ -330,7 +373,7 @@ export class StoneSet {
       g.mesh.material = mat;
       if (g.kind === "stone") for (const t of this.trims) t.setStyle(style, mat);
     }
-    this.wedgeR = style.geometry.bevelRadius;
+    this.rubble.setStyle(style, this.layout.wedge, this.noise);
   }
 
   /** Per moving body 8 floats: [id, x, y, z, qx, qy, qz, qw]. */
@@ -359,6 +402,7 @@ export class StoneSet {
       if (s < g.dmin) g.dmin = s;
       if (s > g.dmax) g.dmax = s;
       for (const r of this.riders) r.moved(id, data[o + 1], data[o + 2], data[o + 3], data[o + 4], data[o + 5], data[o + 6], data[o + 7]);
+      if (this.broken[id]) this.rubble.take(id, data[o + 1], data[o + 2], data[o + 3], data[o + 4], data[o + 5], data[o + 6], data[o + 7]);
       if (this.onBody) this.onBody(id, data[o + 1], data[o + 2], data[o + 3]);
     }
   }
@@ -371,7 +415,9 @@ export class StoneSet {
     const s = this.slotOf[id];
     const a = g.wearArray;
     const k = s * 4;
-    a[k] = faces;
+    const drawnThere = this.breakUp(id, g, s, faces >= FACE_LOOSE || (faces & this.ends[id]) !== 0);
+    if (drawnThere) this.rubble.setWear(id, faces, soot, crack, dust);
+    a[k] = faces + (drawnThere ? ELSEWHERE : 0);
     a[k + 1] = soot;
     a[k + 2] = crack;
     a[k + 3] = dust;
@@ -387,6 +433,9 @@ export class StoneSet {
       g.dmax = g.count - 1;
     }
     for (const r of this.riders) r.reset();
+    this.broken.fill(0);
+    this.keepsOpen = 0;
+    this.rubble.clear();
   }
 
   /**
@@ -422,10 +471,18 @@ export class StoneSet {
     return out;
   }
 
-  /** Keyframe (S3): every stone back as built, then the captured ones put where they were. */
+  /** Keyframe (S3): every stone back as built, then the captured ones put where they were, and what is broken of them drawn broken again. */
   restoreMoved(moved: Float32Array) {
     this.resetStones();
     this.updateBodies(moved, moved.length / 8);
+    // (By the wear they have: it may have been put back before them, for a keyframe lays its stones twice.)
+    for (const g of this.groups) {
+      if (g.kind !== "stone" && g.kind !== "wedge") continue;
+      for (let i = 0; i < g.count; i++) {
+        const [faces, soot, crack, dust] = g.wearArray.subarray(i * 4, i * 4 + 4);
+        if (faces > 0) this.setWear(g.ids[i], faces % ELSEWHERE, soot, crack, dust);
+      }
+    }
   }
 
   /** Push the touched instance ranges to the GPU (once per frame). */
@@ -447,6 +504,7 @@ export class StoneSet {
       g.wmax = -Infinity;
     }
     for (const r of this.riders) r.flush();
+    this.rubble.flush();
   }
 
   /** Current transform of a stone: writes [x, y, z, qx, qy, qz, qw] into out. */
@@ -587,10 +645,6 @@ export class StoneSet {
     out[2] = L[5];
   }
 
-  get wedgeRadius() {
-    return this.wedgeR;
-  }
-
   dispose() {
     for (const g of this.groups) {
       for (const geo of g.geometries.values()) geo.dispose();
@@ -599,6 +653,7 @@ export class StoneSet {
       (g.proxy.material as THREE.Material).dispose();
     }
     for (const t of this.trims) t.dispose();
+    this.rubble.dispose();
   }
 }
 

@@ -121,6 +121,8 @@ export class SightMarks {
         const up = ys[0] < -10 ? `M0 -10V${ys[0]}` : "";
         const d = `${up}M0 10V${Math.max(10, ys[ys.length - 1])}`;
         for (const p of this.stem) p.setAttribute("d", d);
+        // What the spotter reads off stands over the highest of them.
+        this.host.style.setProperty("--up", `${Math.min(-30, ys[0] - 9)}px`);
         // With the glass down the marks lie close: only as many distances as there is room to read (the last always).
         let last = ys[ys.length - 1];
         for (let i = ys.length - 1; i >= 0; i--) {
