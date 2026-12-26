@@ -213,9 +213,12 @@ export function rock(style: StylePreset, noise: THREE.Texture): THREE.MeshStanda
     // Dark where the rain comes down it, darkest under the parapet.
     const below: N = home.w.sub(V), wet: N = smoothstep(0.02, 0.22, runs.r.sub(0.5)).mul(until(1.0, 8.0, below)).mul(step(0.0, below)).mul(yes(onY).oneMinus());
     c.assign(mix(c, c.mul(vec3(0.5, 0.51, 0.52)), max(wet.mul(0.7), until(0.3, 1.9, below.add(n2.mul(2.5))).mul(step(0.0, below)).mul(0.5)).mul(step(0.5, home.w))));
+    // Nothing has grown yet on a side its neighbour covered till now, nor on a stone that was just laid.
+    const bits = faceBits(wear, n), grown: N = max(bits.fresh, bits.isNew).oneMinus();
+    c.mulAssign(grown.oneMinus().mul(0.18).add(1));
     // Lichen in rounds, pale and here and there orange.
     const rounds: N = smoothstep(0.1, 0.15, fine.b.sub(0.5).add(dabs.a.sub(0.5).mul(0.18)));
-    c.assign(mix(c, mix(vec3(0.36, 0.37, 0.31), vec3(0.42, 0.26, 0.07), step(0.63, wide.g)).mul(dab.mul(0.9).add(1)), rounds.mul(0.62)));
+    c.assign(mix(c, mix(vec3(0.36, 0.37, 0.31), vec3(0.42, 0.26, 0.07), step(0.63, wide.g)).mul(dab.mul(0.9).add(1)), rounds.mul(0.62).mul(grown)));
     // In the joints earth and shade.
     const joint: N = until(0.74, 0.97, most);
     c.assign(mix(c, vec3(0.06, 0.055, 0.045), joint.mul(0.72)));
@@ -223,7 +226,7 @@ export function rock(style: StylePreset, noise: THREE.Texture): THREE.MeshStanda
     const north: N = clamp(normalWorld.z.negate().mul(0.35).add(normalWorld.x.mul(0.25)), 0, 1);
     const damp: N = max(smoothstep(0.42, 0.9, normalWorld.y).mul(0.95), max(until(0.0, 4.2, V.add(n1.mul(7.0)).add(thread.mul(3.0))).mul(0.85), north.mul(0.5).add(joint.mul(0.25))));
     const moss: N = smoothstep(0.42, 0.62, damp.mul(0.72).add(fine.r.sub(0.5).mul(0.75)).add(n2.mul(0.5)).add(0.02));
-    c.assign(mix(c, mix(vec3(0.075, 0.098, 0.03), vec3(0.2, 0.225, 0.07), dabs.r.mul(0.6).add(fine.g.mul(0.4))), moss.mul(0.9)));
+    c.assign(mix(c, mix(vec3(0.075, 0.098, 0.03), vec3(0.2, 0.225, 0.07), dabs.r.mul(0.6).add(fine.g.mul(0.4))), moss.mul(0.9).mul(grown)));
     // Struck, and split: raw stone about it, black in it.
     const raw: N = vec3(0.5, 0.475, 0.43).mul(dab.mul(1.1).add(1));
     c.assign(mix(c, raw, max(scar.mul(0.85), lips.mul(0.85))));
@@ -316,11 +319,14 @@ export function log(style: StylePreset, noise: THREE.Texture): THREE.MeshStandar
     // Checks along it, and knots.
     wood.mulAssign(until(0.012, 0.03, abs(strips.r.sub(0.5))).mul(until(0.45, 0.6, ridges.b)).mul(0.6).oneMinus());
     const c: N = mix(wood, bark, barked).mul(dab.mul(0.55).add(1)).mul(base.x).toVar();
+    // One that was put up just now is still yellow.
+    const bits = faceBits(wear, n), isNew: N = bits.isNew;
+    c.assign(mix(c, vec3(0.5, 0.36, 0.17).mul(strips.g.mul(0.6).add(0.7)).mul(dab.mul(0.5).add(1)), isNew.mul(0.6)));
     // Its cut end: rings, and the checks that run out from the heart.
     const r: N = length(cut.xy), a: N = seed.mul(6.28), check: N = until(0.004, 0.014, abs(cut.x.mul(sin(a)).add(cut.y.mul(cos(a))).add(ridges.r.sub(0.5).mul(0.03)))).mul(until(0.6, 1.0, r.div(run.w)));
     const grain: N = texture(noise, cut.xy.mul(0.9).add(seed.mul(9))).g, rings: N = sin(r.mul(105).add(grain.mul(9))).mul(0.5).add(0.5);
     const end: N = mix(vec3(0.6, 0.45, 0.26), vec3(0.4, 0.27, 0.14), rings.mul(0.55).add(grain.mul(0.3))).mul(check.mul(0.75).oneMinus()).mul(smoothstep(0.8, 1.02, r.div(run.w)).mul(0.5).oneMinus());
-    c.assign(mix(c, mix(vec3(0.03, 0.024, 0.018), end.mul(0.92), max(step(0.85, cut.z), faceBits(wear, n).fresh)), isEnd));
+    c.assign(mix(c, mix(vec3(0.03, 0.024, 0.018), end.mul(0.92), max(step(0.85, cut.z), bits.fresh)), isEnd));
     // A stake's head, hewn with an axe: pale flats.
     c.assign(mix(c, vec3(0.42, 0.3, 0.165).mul(dab.mul(1.1).add(1)).mul(fract(floor(turn.mul(8)).mul(0.618)).mul(0.3).add(0.8)), hewn.mul(0.92)));
     // Torn: long pale splinters.
@@ -330,7 +336,7 @@ export function log(style: StylePreset, noise: THREE.Texture): THREE.MeshStandar
     const beside: N = select(base.z.lessThan(0.5), abs(n.x), select(base.z.lessThan(1.5), abs(n.y), select(base.z.lessThan(2.5), abs(n.z), float(0))));
     c.mulAssign(smoothstep(0.55, 1.0, beside).mul(0.62).oneMinus());
     const foot2: N = until(0.1, 1.5, V.add(strips.r.sub(0.5).mul(1.8)));
-    c.assign(mix(c, c.mul(vec3(0.55, 0.6, 0.45)), foot2.mul(0.8)));
+    c.assign(mix(c, c.mul(vec3(0.55, 0.6, 0.45)), foot2.mul(0.8).mul(isNew.oneMinus())));
     const moss: N = smoothstep(0.55, 0.7, strips.b.mul(0.6).add(where.b.mul(0.4)).add(max(foot2.mul(0.16), smoothstep(0.5, 1.0, normalWorld.y).mul(0.1)))).mul(isEnd.oneMinus());
     c.assign(mix(c, vec3(0.1, 0.125, 0.04).mul(dab.mul(0.8).add(1)), moss.mul(0.7)));
     // Rope round it, turn by turn.
