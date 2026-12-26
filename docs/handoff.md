@@ -6,7 +6,14 @@ Paste the block below into a new Claude Code session on evglissin-hue/counter-sh
 
 You are continuing work on Keepfall (working title), a physics-heavy 3D castle duel for the browser (laptops only), made for Evgeny (the owner) and Kat. Read this whole brief before acting; the newest part is first.
 
-## Newest first: the gunners' duel (December 26)
+## Newest first: another coat of paint (December 26)
+- The owner asked for another visual round by several agents. Shipped as game version 38 from `claude/keepfall-visual-round`: `docs/phase-4.md`, "Another coat" and "The eight lights", with the tables of what is where. Nothing under `packages/` changed: rules, hashes and online versions are those of version 37.
+- **How it was done, for next time:** one agent a subject, each with a working copy and files of its own to change, a page of house rules (what the picture is for, the budget, how to look at your own work), and the same twenty-two reference pictures taken before and after. Two cores and 8 GB carry two software-rendered pages at once, not three.
+- **Testing by browser:** Playwright's own calls (`evaluate`, `waitForFunction`, `click`) send `userGesture: true`, and with that this headless browser keeps every buffer the page posts from its worker: the page swells past 2 GB and is killed. The game itself does not (275 to 517 MB over a whole siege with real clicks). A check that dies for memory is that, not a leak.
+- **Not checked:** a real graphics card, a real phone.
+- Next: 5.2, the pay road and the hill.
+
+## Before that: the gunners' duel (December 26)
 - 5.6 of `docs/phase-5.md`, built on `claude/keepfall-duel` on top of the engines and shipped as game version 37. What was built, what is left out and what was measured: the Status at the end of that file. Rules 23 (one small thing in every match: a man of the household walled off from his post climbs over the rubble after 25 s without getting nearer, where he used to walk against it for good; no pinned hash moved), match rules 17; NET_VERSION 16, because the lobby now says which kind of match a room is for.
 - **To see it:** the title's third line, or `#duel` in the address (`#duel=...` takes no level: it is the last one played).
 - **Where it is:** `packages/content/src/duel.ts`, `packages/rules/src/duel.ts`, `MatchOptions.gold`, `Gunner.busy` in `packages/ai`; on the page `duel` in `main.ts` (a flag beside the mode, "versus" or "online", not a mode of its own: everything that works for those works for it), `front.ts` (`skirmish(..., duel)`), `online.ts`, `march/rack.ts`, `BEATS.duel`, `Records.duels`.

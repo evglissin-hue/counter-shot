@@ -97,9 +97,12 @@ What it follows:
 | Crows on the grass and sheep in the meadow until the first shot; the sheep are a pure function of the clock and of when they took fright | `wildlife.ts`, `flocks.ts`, `birds.ts`, `herd.ts`, `sheep.ts` |
 | Rocks cut from planes, with worn edges and moss | `rockShapes.ts` |
 | Heaped clouds lit from the sun's side; a clear stream over pebbles, with bulrushes, a wake behind every post and stone, and ice along its banks in deep winter | `heapPaint.ts`, `cloudSheet.ts`, `cloudHeaps.ts`, `stream.ts` |
-| Smoke and dust as billows that roll, are eaten away and rest on the ground; fire with heat in it; real flames on the braziers | `puffSheet.ts`, `billow.ts`, `bursts.ts`, `effects.ts`, `braziers.ts` |
-| Soldiers, masons and gun crews modelled as men of the pike and shot years, with kit and hats | `figureShapes.ts`, `figureModel.ts`, `minions.ts`, `crews.ts` |
+| Smoke and dust as billows that roll, are eaten away and rest on the ground; fire with heat in it; real flames on the braziers | `puffSheet.ts`, `billow.ts`, `bursts.ts`, `burstKinds.ts` (every kind of burst as data), `braziers.ts` |
+| What is seen when something strikes, bursts or is fired: one place throws the right star, strokes, puffs, bits and sparks for each, in the voice of what was struck; shards tumble, hop, slide and lie; a shot marks the turf where it touches | `blows.ts`, `voices.ts`, `strokes.ts`, `strokeSheet.ts`, `debris.ts`, `sparks.ts`, `flight.ts`, `touches.ts`, `blink.ts`, `pool.ts` |
+| Soldiers, masons and gun crews modelled as men of the pike and shot years, with kit and hats, each dressed and standing his own way; a company's colours on the pike of the man who leads it | `figureShapes.ts`, `figureModel.ts`, `figureDress.ts`, `figurePose.ts`, `colours.ts`, `minions.ts`, `crews.ts` |
 | Castles with a sloping foot, piers, corbelled parapets, capped merlons, sills, jambs; ivy; half-timbered houses with leaded windows, lit at night | `trims.ts`, `trimMesh.ts`, `ivyGrowth.ts`, `ivy.ts`, `stoneMaterials.ts` |
+| Walls of stones a man could lift: every lump of the simulation is two courses of cut stone in mortar, weathered over the whole wall; the keep's two rooms and what stands in them; a yard with cobbles, hay, barrels and washing | `masonry.ts`, `stoneSheet.ts`, `rooms.ts`, `furnishings.ts`, `yard.ts`, `yardPaint.ts`, `yardThings.ts` |
+| What a wall breaks into: a block that leaves its place is half a dozen raw lumps that part as they fall, a breach ends ragged, splinters lie about where it stood | `rubble.ts`, `rubbleShapes.ts` |
 | Each lord's arms (three coins, the ford's waves, a grenade, a portcullis, four balls, a sheaf, a chevron of cut stones, a tower; yours a ring and ball) on his flags, his walls, over his gate, cast in his guns and printed beside his siege's number | `armsSheet.ts`, `heraldry.ts`, `hangings.ts`, `march/arms.ts` |
 | Bronze guns with crisp rings, bands of leaves and lifting handles, on planked platforms carried on struts, between baskets of earth; the one you sit behind made finer than the rest, with its own name cast in it; one bronze, iron, oak and rope for all of them and for the engines | `gunModel.ts`, `gunFine.ts`, `gunMaterials.ts`, `castSheet.ts`, `guns.ts` |
 
@@ -133,6 +136,21 @@ Each light is a picture of its own, after the painters of the game's own century
 - **Nothing burns out.** What is brighter than white is held back with its hue (`held` in `post.ts`), and one curve of our own takes light to paint (`film`), at every tier.
 - **Each light opens under a sky of its own** (`sky` in `moods.ts`: where the clouds stand), composed for the view from the guns; from there the wind takes it.
 - Clouds are laid in with a brush: each dab keeps which way the cloud faces where it was put, so any sun can light it (`cloudSheet.ts`).
+
+## Another coat (version 38, December 26)
+
+The owner's word (December 26): "another round, visual improvements focused, spawn several opus max agents". Seven of them took a part each: light and colour, the valley, castles whole and broken, what a blow looks like, men, guns and engines, and the pages. The picture only: no rule, no pinned hash and no online version moved, and nothing under `packages/` was touched.
+
+- **Light and colour:** the eight lights above, made again as pictures; mist, a moon in its ring, one curve of our own from light to paint.
+- **The valley:** woods with edges and clearings, walled fields, a farm that smokes, a mill, a church in the next valley, sheep and crows until the first shot.
+- **Castles:** cut stone and mortar in place of big blocks; a wall that breaks into rubble and not into boxes; rooms in the keep, a yard people work in.
+- **Blows:** each says at a glance that it hit, what it hit and how well: earth in fingers, stone in shards, timber in splinters, iron in sparks. A burst lights the ground round it.
+- **Men:** each with his own dress and stance, better walks and fights, and company colours that stream.
+- **Guns:** bronze with rings, leaves and names cast in it, the one you ride finer than the rest; engines of worn oak and iron.
+- **Pages:** engraved headpieces for every siege, a road drawn as a map, wax seals that look poured.
+- The files are in the tables above; the pages' are `engrave.ts`, `paper.ts`, `roadMap.ts`, `vignettes.ts` and `pages.css` in `apps/game/src/march/`.
+
+To hear from the owner: does it still run smoothly (the M3 at High, the phone at Low), and does any light make men or the target hard to see?
 
 ## The dry year (versions 33 and 34)
 
