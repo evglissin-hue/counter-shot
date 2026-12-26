@@ -21,8 +21,8 @@ export const BALL_FAR = 0.42;
 export const BALL_PATH = 0.09;
 export const BALL_ALPHA = 0.36;
 /** A trebuchet's stone: a broad faint wake along the last fifth of a second of its path. */
-export const STONE_PATH = 0.2;
-export const STONE_ALPHA = 0.2;
+const STONE_PATH = 0.2;
+const STONE_ALPHA = 0.2;
 /** Shells: a thread of smoke along the last 1.5 s of the path, thinning and fading with age. */
 export const SHELL_PATH = 1.5;
 export const SHELL_ALPHA = 0.6;
