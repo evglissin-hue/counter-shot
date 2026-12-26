@@ -30,9 +30,9 @@ import {
 export type N = any;
 
 /**
- * Additive light (a glow, a flash, sparks) leaves the scene pass's normal target as it is. At High and up that target feeds
- * the AO and blends as each material does (`post.ts`); this writes nothing into it, so the ground behind a glow's quad is
- * not read as a wall turned to the camera (a dark square round the glow).
+ * Light, smoke and what is thrown up (a glow, a flash, a puff, a stroke) leave the scene pass's normal target as it is. At
+ * High and up that target feeds the AO and blends as each material does (`post.ts`); this writes nothing into it, so what
+ * lies behind such a quad is not read as a wall turned to the camera (a dark square round it).
  */
 export function noAoNormal(m: THREE.Material): void {
   // The colour is named as well: a pass with no normal target (Low and Medium, and the impact cam's) would otherwise be

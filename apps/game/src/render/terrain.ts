@@ -522,13 +522,15 @@ export function makeTerrainMaterial({ style, noise, sky, wind }: TerrainCtx): TH
     {
       const mk: N = varying(attribute("aMarks", "vec4"), "vMarks");
       const grain: N = fine.g.mul(0.3).add(turf.earth.mul(0.7));
-      const trod: N = bladeEdge(smoothstep(0.0, 0.8, mk.z), blade);
+      // (Ragged by the patch, not by the metre of the grid the marks are kept on, and with blades standing in at their edges.)
+      const torn = (m: N): N => m.add(fine.r.sub(0.5).mul(0.95).add(mid.g.sub(0.5).mul(0.35)).mul(smoothstep(0.0, 0.3, m)));
+      const trod: N = bladeEdge(smoothstep(0.06, 0.62, torn(mk.z)), blade);
       c.assign(mix(c, soil(color(G.mud)).mul(1.05), trod.mul(0.85)));
       const wash: N = smoothstep(0.03, 0.5, mk.y.add(grain.sub(0.5).mul(0.2)));
       c.assign(mix(c, color(0xb5ac99).mul(grain.mul(0.2).add(0.9)), wash.mul(0.6)));
-      const char: N = smoothstep(0.1, 0.55, mk.x.add(grain.sub(0.5).mul(0.45)));
-      const ash: N = smoothstep(0.55, 0.95, mk.x.add(mid.r.sub(0.5).mul(0.5)));
-      const burnt: N = mix(color(0x1d1712), color(0x6a655d), ash.mul(0.7)).mul(grain.mul(0.35).add(0.8));
+      const char: N = bladeEdge(smoothstep(0.14, 0.72, torn(mk.x)), blade);
+      const ash: N = smoothstep(0.58, 0.76, fine.g.mul(0.6).add(mid.r.mul(0.4)));
+      const burnt: N = mix(color(0x18130f), color(0x6a655d), ash.mul(0.35)).mul(grain.mul(0.35).add(0.8));
       c.assign(mix(c, burnt, char.mul(0.92)));
       // Phase 5: where men have bled the turf is dark with it, in ragged patches.
       const soaked: N = bladeEdge(smoothstep(0.02, 0.9, mk.w), blade, 0.16).mul(smoothstep(0.03, 0.12, mk.w)).mul(GORE);
