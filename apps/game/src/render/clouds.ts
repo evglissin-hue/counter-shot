@@ -93,7 +93,7 @@ export function cloudLight(p: N = positionWorld): N {
  * Dim the sun's direct light on this material under the clouds' shadows (shadows from the sun only), and give it the
  * weather (snow, wet, firelight at night: weather.ts). Call it once the material's colour is set.
  */
-export function applyCloudShadow(mat: THREE.NodeMaterial, weather: { snow?: boolean; fire?: number; shine?: boolean } = {}) {
+export function applyCloudShadow(mat: THREE.NodeMaterial, weather: { snow?: boolean; fire?: number } = {}) {
   (mat as unknown as { receivedShadowNode: unknown }).receivedShadowNode = Fn(([shadow]: [N]) => shadow.mul(cloudLight()).mul(smokeLight(positionWorld)));
   applyWeather(mat as THREE.MeshStandardNodeMaterial, weather);
 }

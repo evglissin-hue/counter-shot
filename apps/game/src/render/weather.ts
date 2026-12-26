@@ -86,10 +86,11 @@ export function snowCover(up: N, xz: N): N {
 
 /** The glint of single crystals in snow lying in the sun, some paces about you; each comes and goes as you move. */
 function glints(p: N, away: N): N {
-  const id: N = floor(p.xz.mul(26.0));
+  const at: N = p.xz.mul(18.0), id: N = floor(at);
   const h: N = hash(id.x.add(id.y.mul(977.0)).add(3100.0));
+  const spot: N = float(1).sub(smoothstep(0.05, 0.2, fract(at).sub(0.5).sub(vec2(h.sub(0.5), fract(h.mul(37.0)).sub(0.5)).mul(0.5)).length()));
   const turn: N = fract(h.mul(61.0).add(away.x.add(away.z).mul(4.0)));
-  return smoothstep(0.985, 1.0, turn).mul(h.mul(3.0).add(1.0));
+  return smoothstep(0.97, 1.0, turn).mul(spot).mul(h.mul(4.0).add(2.0));
 }
 
 /**
@@ -126,11 +127,11 @@ function firelight(p: N, n: N): N {
 }
 
 /**
- * Give a material its weather. `snow: false` for what is never snowed on (cloth, water). A material that has no colour
- * node yet (or paints by plain colour) gets the firelight and the shine only; `fire`: how strongly the fires light it (1;
- * 0 for none); `shine: false` for what does not show the sky when it is wet (cloth, leaves) or shows it already (water).
+ * Give a material its weather. `snow: false` for what is never snowed on and does not shine when it is wet, or shines
+ * already (cloth, bronze, water). A material that has no colour node yet (or paints by plain colour) gets the firelight and
+ * the shine only; `fire`: how strongly the fires light it (1; 0 for none).
  */
-export function applyWeather(mat: THREE.MeshStandardNodeMaterial, opts: { snow?: boolean; fire?: number; shine?: boolean } = {}) {
+export function applyWeather(mat: THREE.MeshStandardNodeMaterial, opts: { snow?: boolean; fire?: number } = {}) {
   const m = mat as unknown as { colorNode: N | null; roughnessNode: N | null; roughness: number; emissiveNode: N | null };
   const base: N | null = m.colorNode;
   if (base) {
@@ -157,7 +158,7 @@ export function applyWeather(mat: THREE.MeshStandardNodeMaterial, opts: { snow?:
     const rough: N = m.roughnessNode ?? float(m.roughness);
     m.roughnessNode = rough.mul(mix(float(1), mix(float(0.86), float(0.5), smoothstep(0.4, 0.95, normalWorld.y)), WEATHER.wet));
   }
-  const fire = opts.fire ?? 1, shines = opts.shine !== false;
+  const fire = opts.fire ?? 1, shines = opts.snow !== false;
   if (fire > 0 || shines) {
     const was: N | null = m.emissiveNode;
     m.emissiveNode = Fn(() => {
@@ -170,9 +171,10 @@ export function applyWeather(mat: THREE.MeshStandardNodeMaterial, opts: { snow?:
         If(WEATHER.wet.greaterThan(0.3), () => {
           e.addAssign(shine(p, n, albedo).mul(WEATHER.wet));
         });
-      if (fire > 0) If(WEATHER.lamps.greaterThan(0.5), () => {
-        e.addAssign(albedo.add(0.015).mul(FIRE).mul(firelight(p, n)).mul(fire));
-      });
+      if (fire > 0)
+        If(WEATHER.lamps.greaterThan(0.5), () => {
+          e.addAssign(albedo.add(0.015).mul(FIRE).mul(firelight(p, n)).mul(fire));
+        });
       return e;
     })();
   }
