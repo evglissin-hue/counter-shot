@@ -109,8 +109,9 @@ export class Front {
   }
 
   private open(page: Page, html: string) {
-    // The map lies over everything: it is turned back like a leaf from the page under it, and another is turned over it.
-    if (this.page === "road") this.leave(page === "road" ? "under" : "turned", 560);
+    // The map is a leaf that lies over everything: it is turned over the page that was up (or another sheet of it), and turned back again from the next.
+    if (page === "road" && this.page) this.leave("under", 560);
+    else if (this.page === "road") this.leave("turned", 560);
     // (The same page over again, for a word that changed on it, is not turned to a second time.)
     this.root.className = `front fp-${page}${this.page === page ? " still" : ""}`;
     this.page = page;

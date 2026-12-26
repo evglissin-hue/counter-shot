@@ -240,7 +240,10 @@ body.unlit .fp-proof { opacity: 0.8; }
 .stop:not([disabled]):hover .stop-name, .stop:focus-visible .stop-name { text-decoration: underline 2px var(--wax); }
 .stop-seals { display: flex; gap: calc(4 * var(--u)); min-height: calc(26 * var(--u)); padding: calc(5 * var(--u)) 0; }
 .stop-seals .seal { width: calc(25 * var(--u)); height: calc(25 * var(--u)); }
-.stop.shut { opacity: 0.4; }
+/* One that is still ahead is printed pale (and not let through: the road goes behind it like any other). */
+.stop.shut .vig { color: #9c9584; }
+.stop.shut .vig .f { opacity: 0.45; }
+.stop.shut .stop-name { opacity: 0.6; }
 /* We are camped before the next one. */
 .stop.here .stop-name { color: var(--wax); }
 .stop-art .camp { position: absolute; left: -15%; bottom: 5%; width: 33%; height: auto; }
