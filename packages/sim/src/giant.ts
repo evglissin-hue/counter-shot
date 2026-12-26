@@ -17,7 +17,7 @@
 // Deterministic: Rapier's own arithmetic, and + - * / with core's sine and
 // square root. What the engine reports is used in the engine's own order.
 
-import { GIANT_CRASH, GIANT_GAIT, GIANT_HURT, GIANT_JOINTS, GIANT_PARTS, GIANT_POISE, Joints, Limb } from "@keepfall/content";
+import { GIANT_CRASH, GIANT_GAIT, GIANT_HANDS, GIANT_HURT, GIANT_JOINTS, GIANT_PARTS, GIANT_POISE, Joints, Limb } from "@keepfall/content";
 import { DPI, dcos, dsin, dsqrt } from "@keepfall/core";
 import type { CastleSim, Rapier } from "./castleSim";
 
@@ -124,6 +124,10 @@ const LOOSE = 0.3;
 /** How fast a foot in the air may be driven on (m/s2): sooner than its leg can swing it is no use. */
 const SWING = 110;
 
+/** His arm, from joint to joint and to the middle of the hand; and the shoulder, in his chest's own frame. */
+const UPPER = 1.8, FORE = 2.25;
+const SHOULDER = vec(1.7, 0.65, 0);
+
 /** A foot in the air, a share of the way along: picked up first, carried over, set down last; the line it is lifted from; and how far on it is. */
 const over = (s: number): number => smooth(s / 0.36) * smooth((1 - s) / 0.36);
 const rideAt = (from: number, to: number, s: number): number => from + (to - from) * (to > from ? smooth(s / 0.6) : smooth((s - 0.4) / 0.6));
@@ -159,6 +163,10 @@ export interface Point { x: number; z: number; yaw?: number }
 interface Hold { x: number; y: number; z: number; yaw: number; up: V }
 /** A foot set down (or a knee): on what, how long ago, how it touched and how it comes to lie. */
 interface Planted { on: Body | null; part: number; t: number; p: V; q: Q; p1: V; q1: Q }
+
+/** What a hand is about: nothing, reaching for a piece, lifting it out, swinging it away. */
+const enum Busy { Free = 0, Reach = 1, Lift = 2, Swing = 3 }
+interface Hand { at: Busy; t: number; id: number; joint: Joint | null; stone: Body | null; groups: number; from: V; to: V }
 
 export class Giant {
   readonly bodies: Body[] = [];
@@ -245,6 +253,16 @@ export class Giant {
   /** For the page and the tests: every blow since the last look, as [part, N s, x, y, z], and every piece of masonry he has knocked loose by himself. */
   readonly blows: number[] = [];
   broke = 0;
+
+  // His hands.
+  /** The wall he takes apart: a point on its face, and the way through it (null: he has nothing to do with his hands). */
+  job: { x: number; z: number; yaw: number } | null = null;
+  readonly hands: Hand[] = [0, 1].map(() => ({ at: Busy.Free, t: 0, id: -1, joint: null, stone: null, groups: 0, from: vec(0, 0, 0), to: vec(0, 0, 0) }));
+  /** How many pieces he has pulled out. */
+  pulled = 0;
+  /** How far he bends for what he reaches for (0 to 1), and what he weighs with what he carries. */
+  private bent = 0;
+  private laden = 0;
 
   private w0 = 0;
   private E = 0;
@@ -619,6 +637,15 @@ export class Giant {
       c = mad(c, this.p[i], m);
       cv = mad(cv, this.v[i], m);
     }
+    this.laden = this.mass;
+    for (const h of this.hands) {
+      if (!h.stone) continue;
+      // What he carries is a part of him as long as he holds it.
+      const m = h.stone.mass(), k = m / (this.laden + m);
+      c = mix(c, h.stone.translation(), k);
+      cv = mix(cv, h.stone.linvel(), k);
+      this.laden += m;
+    }
     this.middle = c;
     this.way = cv;
     this.xi = vec(c.x + cv.x / this.w0, 0, c.z + cv.z / this.w0);
@@ -629,6 +656,7 @@ export class Giant {
       return;
     }
     if (this.mode === GiantMode.Kneel && this.since > GIANT_HURT.kneel && this.planted[this.stance]) this.rise();
+    this.work();
     this.balance(c, cv);
   }
 
@@ -652,7 +680,7 @@ export class Giant {
 
   /** How he stands and goes: the spot he stands on, the push of his legs, his posture, and where his limbs are to be. */
   private balance(c: V, cv: V) {
-    const A = GIANT_GAIT, B = GIANT_POISE, M = this.mass, w0 = this.w0, E = this.E, J = this.pass[0], xi = this.xi;
+    const A = GIANT_GAIT, B = GIANT_POISE, M = this.laden, w0 = this.w0, E = this.E, J = this.pass[0], xi = this.xi;
     const kneels: number = this.knee, wish = { far: 0, off: 0 }, restless = kneels < 0 && this.wish(c, wish);
     const feet: V[] = [this.stand(0), this.stand(1)], ground: number[] = [feet[0].y, feet[1].y], on: V[] = [flat(feet[0]), flat(feet[1])];
     const st = this.stance, sw = st ? 0 : 1, sg = st ? -1 : 1, S = on[st];
@@ -759,7 +787,7 @@ export class Giant {
     this.base += clamp(under - this.base, -2.2 * DT * this.rate, 1.3 * DT * this.rate);
     const rise = this.walking ? A.bob * (this.phase >= A.both ? 2 * dsin(DPI * s) - 1 : -1) - (this.hurt[this.stance] ? 0.14 : 0) : 0;
     // (Going down on a knee he lets himself drop on it: held up at just that height it would hang over the ground.)
-    let hips = kneels >= 0 ? ground[kneels] + 0.42 + 1.5 - HIP.y - (this.grip[kneels] > 0 ? 0 : 0.5) : this.base + ANKLE + A.hips - HIP.y + rise - this.fright * 0.18;
+    let hips = kneels >= 0 ? ground[kneels] + 0.42 + 1.5 - HIP.y - (this.grip[kneels] > 0 ? 0 : 0.5) : this.base + ANKLE + A.hips - HIP.y + rise - this.fright * 0.18 - this.bent * GIANT_HANDS.crouch;
     for (const i of [0, 1]) {
       if (i === kneels) continue;
       const up = this.walking && i !== this.stance && this.phase >= A.both;
@@ -777,8 +805,7 @@ export class Giant {
 
     // Upright: what his feet can bear of it; the weight in his chest does the rest; and what is still left over he does by pushing the ground away sideways, which his next step makes good.
     const yaw = this.walking ? this.heading + wrap(this.to.yaw - this.heading) * smooth(this.phase) * 0.5 : this.heading;
-    const lean = this.lean;
-    let e = qmul(qmul(qy(yaw), qx(lean + (this.walking ? 0.06 : 0.02))), conj(this.q[Limb.Pelvis]));
+    let e = qmul(qmul(qy(yaw), qx(this.bent * GIANT_HANDS.bow + (this.walking ? 0.06 : 0.02))), conj(this.q[Limb.Pelvis]));
     if (e.w < 0) e = { x: -e.x, y: -e.y, z: -e.z, w: -e.w };
     const om = this.w[Limb.Pelvis], I = 45000, Iy = 22000, k1 = B.upright, k2 = 1.7 * dsqrt(B.upright), N0 = F.y > 1000 ? F.y : 1000;
     let T = vec(I * (k1 * 2 * e.x - k2 * om.x), 0, I * (k1 * 2 * e.z - k2 * om.z));
@@ -869,15 +896,16 @@ export class Giant {
     }
   }
 
-  /** How far he leans forward from the hips (rad), for whatever his hands are doing. */
-  lean = 0;
-
   /** Everything above his hips. */
   private upper() {
     const A = GIANT_GAIT, sway = this.walking ? dcos(DPI * clamp(this.phase, 0, 1)) * (this.stance ? -1 : 1) : 0, amp = A.arms * clamp(this.stride / 1.5, 0.25, 1), out = this.fright;
-    this.pose(Joints.Waist, qmul(qy(-sway * A.twist), qx(0.05 + out * 0.1)));
+    this.pose(Joints.Waist, qmul(qy(-sway * A.twist), qx(0.05 + out * 0.1 + this.bent * GIANT_HANDS.stoop)));
     this.pose(Joints.Neck, qmul(qy(sway * A.twist * 0.8), qx(0.05)));
     for (const i of [0, 1]) {
+      if (this.hands[i].at !== Busy.Free) {
+        this.arm(i, this.hands[i].to);
+        continue;
+      }
       const g = i ? -1 : 1, a = sway * amp * g * (1 - out), J = i ? Joints.ShoulderR : Joints.ShoulderL;
       if (this.knee >= 0) {
         // Down on a knee: the arm on that side props him, the other lies on the thigh before him.
@@ -892,6 +920,134 @@ export class Giant {
     }
   }
 
+  // ---- His hands ----
+
+  /** Take apart the wall whose face is at this point, going through it this way; then go on by way of these points. */
+  breach(x: number, z: number, yaw: number, on: readonly Point[] = []) {
+    const f = front(yaw);
+    this.job = { x, z, yaw };
+    this.walk([{ x: x - f.x * GIANT_HANDS.stand, z: z - f.z * GIANT_HANDS.stand, yaw }, ...on]);
+  }
+
+  private shoulder(i: number): V {
+    return add(this.p[Limb.Chest], turned(this.q[Limb.Chest], vec(i ? -SHOULDER.x : SHOULDER.x, SHOULDER.y, SHOULDER.z)));
+  }
+
+  /** An arm's muscles: the middle of the hand to this place, the elbow out and down. */
+  private arm(i: number, to: V) {
+    const chest = this.q[Limb.Chest], d = sub(to, this.shoulder(i)), D = clamp(len(d), 0.9, UPPER + FORE - 0.03), u = unit(d), out = turned(chest, vec(i ? -0.8 : 0.8, -0.6, -0.35)), b = unit(mad(out, u, -dot(out, u)));
+    const ca = clamp((UPPER * UPPER + D * D - FORE * FORE) / (2 * UPPER * D), -1, 1), t = add(mul(u, ca), mul(b, dsqrt(1 - ca * ca))), X = unit(cross(u, b)), Y = mul(t, -1), upper = fromAxes(X, Y, cross(X, Y));
+    const Yf = mul(unit(mad(mul(u, D), t, -UPPER)), -1), fore = fromAxes(X, Yf, cross(X, Yf)), J = i ? Joints.ShoulderR : Joints.ShoulderL;
+    this.pose(J, qmul(conj(chest), upper));
+    this.pose(J + 1, qmul(conj(upper), fore));
+    this.pose(J + 2, ONE);
+  }
+
+  /** The highest piece still standing in the way he makes, on this hand's side of him (-1: none that he would not step over). */
+  private next(i: number, castle: CastleSim): number {
+    const W = this.job!, H = GIANT_HANDS, f = front(W.yaw), l = left(f), near: number[] = [], y0 = this.ground.heightAt(W.x, W.z);
+    let best = -1, top = -1;
+    for (let y = 1.5; y < 10; y += 3) castle.standingNear(W.x + f.x, y0 + y, W.z + f.z, 2.8, near);
+    for (const k of near.sort((a, b) => a - b)) {
+      const s = castle.layout.stones[k], dx = s.x - W.x, dz = s.z - W.z, across = (dx * l.x + dz * l.z) * (i ? -1 : 1), deep = dx * f.x + dz * f.z, high = s.y + s.hy - y0;
+      if (across < -0.3 || across > H.half + 0.3 || deep < -0.8 || deep > 3 || high < H.sill || s.part === "banner" || this.hands[1 - i].id === k) continue;
+      const v = high - across * 0.05 - deep * 0.1;
+      if (v <= top) continue;
+      top = v;
+      best = k;
+    }
+    return best;
+  }
+
+  /** What his hands do at a wall, a tick. */
+  private work() {
+    const W = this.job, castle = this.castle, H = GIANT_HANDS;
+    let low = 9;
+    if (W && castle && this.mode === GiantMode.Up && !this.walking && this.goal && (this.goal.x - this.middle.x) * (this.goal.x - this.middle.x) + (this.goal.z - this.middle.z) * (this.goal.z - this.middle.z) < 1 && abs(wrap(W.yaw - this.heading)) < 0.25) {
+      for (const i of [0, 1]) {
+        const h = this.hands[i], o = this.hands[1 - i];
+        if (h.at !== Busy.Free || !this.whole[i ? Limb.HandR : Limb.HandL] || (o.at !== Busy.Free && (o.at === Busy.Reach ? o.t : o.at === Busy.Lift ? H.reach + o.t : H.reach + H.lift + o.t) < H.turn)) continue;
+        const k = this.next(i, castle);
+        if (k < 0) continue;
+        h.at = Busy.Reach;
+        h.t = 0;
+        h.id = k;
+        h.from = { ...this.p[i ? Limb.HandR : Limb.HandL] };
+      }
+      if (this.hands[0].at === Busy.Free && this.hands[1].at === Busy.Free && this.next(0, castle) < 0 && this.next(1, castle) < 0) {
+        // There is a way through.
+        this.job = null;
+        this.goal = this.route.shift() ?? this.goal;
+      }
+    }
+    for (const i of [0, 1]) {
+      const h = this.hands[i];
+      if (h.at === Busy.Free) continue;
+      h.t++;
+      const f = front(this.heading), l = mul(left(f), i ? -1 : 1), hand = this.p[i ? Limb.HandR : Limb.HandL], s = castle!.layout.stones[h.id], back = W ? past((s.x - W.x) * f.x + (s.z - W.z) * f.z - 0.55) : 0;
+      if (h.at === Busy.Reach) {
+        // To the near edge of its top, from above.
+        const grip = add(vec(s.x, s.y + s.hy + 0.35, s.z), mul(f, -back)), k = smooth(h.t / H.reach);
+        h.to = mad(mix(h.from, grip, k), UP, 1.1 * dsin(DPI * k));
+        if (grip.y < low) low = grip.y;
+        const d = sub(hand, grip), close = dot(d, d);
+        if (castle!.dynamic[h.id] || h.t > H.reach * 2.5) this.letGo(i);
+        else if (h.t >= H.reach && close < 0.5) this.take(i, castle!);
+      } else if (h.at === Busy.Lift) {
+        const k = smooth(h.t / H.lift);
+        h.to = add(h.from, add(vec(0, 1.1 * k, 0), mul(f, -0.5 * k)));
+        if (h.from.y < low) low = h.from.y;
+        if (h.t < H.lift) continue;
+        h.at = Busy.Swing;
+        h.t = 0;
+        h.from = { ...h.to };
+      } else {
+        // Out to the side and round behind him.
+        const k = clamp(h.t / H.swing, 0, 1), sh = this.shoulder(i), side = add(sh, add(mul(l, 3.4), add(mul(f, 1.4), vec(0, 1.6, 0)))), behind = add(sh, add(mul(l, 2.6), add(mul(f, -2.6), vec(0, -0.6, 0))));
+        h.to = mix(mix(h.from, side, k), mix(side, behind, k), k);
+        if (k >= H.away && h.stone) this.letGo(i, false);
+        if (h.t >= H.swing) this.letGo(i);
+      }
+    }
+    const want = low < 9 ? clamp((4.6 - (low - this.base)) / 3, 0, 1) : 0;
+    this.bent += clamp(want - this.bent, -0.025, 0.025);
+  }
+
+  /** The hand closes on its piece: it comes loose, and hangs from the hand. */
+  private take(i: number, castle: CastleSim) {
+    const h = this.hands[i], hand = this.bodies[i ? Limb.HandR : Limb.HandL], id = h.id;
+    castle.looseNow(id);
+    castle.supportNow();
+    this.pulled++;
+    if (castle.shattered[id]) {
+      this.letGo(i);
+      return;
+    }
+    const b = castle.bodies[id], p = hand.translation(), q = hand.rotation(), bp = b.translation(), bq = b.rotation(), at = turned(conj(bq), sub(p, bp));
+    h.joint = this.world.createImpulseJoint(this.R.JointData.fixed(vec(0, 0, 0), ONE, at, qmul(conj(bq), q)), hand, b, true);
+    h.joint.setContactsEnabled(false);
+    h.stone = b;
+    h.groups = b.collider(0).collisionGroups();
+    b.collider(0).setCollisionGroups(0);
+    h.at = Busy.Lift;
+    h.t = 0;
+    h.from = { ...h.to };
+    castle.impacts.push({ x: bp.x, y: bp.y, z: bp.z, strength: 0.3 });
+  }
+
+  /** ... and opens. `done`: that hand has nothing more to do. */
+  private letGo(i: number, done = true) {
+    const h = this.hands[i];
+    if (h.joint) this.world.removeImpulseJoint(h.joint, true);
+    if (h.stone) h.stone.collider(0).setCollisionGroups(h.groups);
+    h.joint = null;
+    h.stone = null;
+    if (!done) return;
+    h.at = Busy.Free;
+    h.id = -1;
+    h.t = 0;
+  }
+
   // ---- What is done to him ----
 
   /** Done for, or off his feet: nothing holds him up now. */
@@ -902,6 +1058,7 @@ export class Giant {
       this.bodies[p].resetForces(false);
       this.bodies[p].resetTorques(false);
     }
+    for (const i of [0, 1]) this.letGo(i);
     this.mode = GiantMode.Dead;
     this.since = 0;
     this.walking = false;
@@ -917,6 +1074,7 @@ export class Giant {
       this.die();
       return;
     }
+    for (const k of [0, 1]) this.letGo(k);
     this.hurt[i] = true;
     this.mode = GiantMode.Kneel;
     this.since = 0;
@@ -934,6 +1092,7 @@ export class Giant {
     if (joint) this.world.removeImpulseJoint(joint, true);
     this.joints[j] = null;
     const child = GIANT_JOINTS[j].child;
+    if (child === Limb.HandL || child === Limb.HandR) this.letGo(child === Limb.HandR ? 1 : 0);
     if (this.whole[child]) this.mass -= GIANT_PARTS[child].mass;
     this.whole[child] = false;
     for (let k = 0; k < GIANT_JOINTS.length; k++) if (GIANT_JOINTS[k].parent === child) this.breakOff(k);

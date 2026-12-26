@@ -195,3 +195,21 @@ export const GIANT_CRASH = {
   /** How far from where it struck the pieces come out (m). */
   reach: 2.6,
 } as const;
+
+/** His hands at a wall: he takes it apart from the top, a piece in each hand by turns, until he can step through. */
+export const GIANT_HANDS = {
+  /** How far from the wall's face he stands (his middle, m), how wide a way he makes (to each side of him, m), and how much of it he leaves standing: he steps over that. */
+  stand: 2.1,
+  half: 2.1,
+  sill: 1.3,
+  /** Ticks to reach for a piece, to lift it out and to swing it round behind him; where in that swing he lets go; and how long the other hand waits. */
+  reach: 34,
+  lift: 16,
+  swing: 34,
+  away: 0.62,
+  turn: 42,
+  /** How low he bends for the lowest pieces: his hips (m), and his back at the hips and at the waist (rad). */
+  crouch: 0.7,
+  bow: 0.4,
+  stoop: 0.5,
+} as const;
