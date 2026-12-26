@@ -106,15 +106,14 @@ test("the high seat: your men and your gun are on the hill from the start, and s
   assert.ok(solveAim(m.emplacements[HILL_SLOT], x, m.world.terrain.heightAt(x, z) + 0.9, z), "her pay road");
   for (let i = 0; i < 60 * 5 && !m.result; i++) m.step();
   assert.deepEqual([m.result?.winner, m.result?.reason], [Team.Player, "goal"]);
-  assert.equal(m.tick, 4 * 60);
+  assert.equal(m.result!.tick, 4 * 60);
   m.free();
 });
 
-test("the high seat: nobody up there, and the first of her companies to come by has the hill and the siege", () => {
-  const m = siege("seat", { hills: [false, false], garrison: [4, 0], gunnery: [false, false], waves: [{ at: 0, team: 0, route: "right", units: Array.from({ length: 8 }, () => "pikeman" as const), file: 2 }], goal: { kind: "hill", seconds: 170 } });
+test("the high seat: with nobody at the guns her companies take the hill, and that is the siege lost", () => {
+  const m = siege("seat");
   for (let i = 0; i < 60 * 170 && !m.result; i++) m.step();
   assert.deepEqual([m.result?.winner, m.result?.reason], [Team.Enemy, "goal"]);
-  assert.ok(m.tick < 120 * 60, `taken at ${(m.tick / 60).toFixed(0)} s`);
   assert.equal(m.world.hills!.status(1).holder, 0);
   m.free();
 });

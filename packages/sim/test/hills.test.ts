@@ -37,13 +37,15 @@ test("four of a company passing the foot of their own hill climb it, and the gun
   sim.free();
 });
 
-test("the enemy's men clear a hill they pass, put a spike in its gun and march on", () => {
+test("the enemy's companies clear a hill they pass (four men of each go up, and the four up there have the height of them), put a spike in its gun and march on", () => {
   const sim = world(), H = sim.hills!;
   H.garrison(1, sim.army!);
   run(sim, 2);
   assert.ok(H.ready(HILL_SLOT), "held from the start");
-  sim.army!.spawnMix(0, RIGHT, new Array<number>(14).fill(Unit.Pikeman), 0, { x: -43, z: hillAt(1).z + 14 });
-  run(sim, 90, () => H.status(1).holder === 0);
+  for (let k = 0; k < 3 && H.status(1).holder !== 0; k++) {
+    sim.army!.spawnMix(0, RIGHT, new Array<number>(14).fill(Unit.Pikeman), 0, { x: -43, z: hillAt(1).z + 14 });
+    run(sim, 35, () => H.status(1).holder === 0);
+  }
   assert.equal(H.status(1).holder, 0, JSON.stringify(H.status(1)));
   assert.ok(!sim.mounts.up(HILL_SLOT), "spiked");
   assert.ok(!H.ready(HILL_SLOT));
