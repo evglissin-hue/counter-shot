@@ -253,6 +253,8 @@ interface StationRun extends Station {
 
 /** A man is at a place when this close (m). */
 const ARRIVED = 1.0;
+/** Ticks without getting any nearer after which a replacement has climbed over whatever is in his way. */
+const OVER = 25 * 60;
 /** Ticks between a walker's looks for a way when his goal is cut off. */
 const SEEK = 120;
 /** A walker gains ground when he gets this much closer (m). */
@@ -814,7 +816,8 @@ export class Household {
           seat.best = dist;
           seat.stuck = 0;
         } else seat.stuck++;
-        if (seat.stuck >= POWDER.stuck && dist <= POWDER.reach) arrived = true;
+        // (Walled off from it by what stands or lies in the yard, he goes over the top of it in the end: a post is never lost for good.)
+        if ((seat.stuck >= POWDER.stuck && dist <= POWDER.reach) || seat.stuck >= OVER) arrived = true;
         else if (local.steer(m.home, seat.tx, seat.tz, m.x, m.z, this.dir)) d.army.move(m, this.dir[0], this.dir[1], m.speed, NaN, Action.Walk);
         else {
           // No way from here: look round the goal again soon.
