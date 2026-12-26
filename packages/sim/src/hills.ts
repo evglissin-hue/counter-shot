@@ -185,6 +185,13 @@ export class Hills {
       out[1] = this.dir[1];
       return { go: true, yaw: NaN };
     }
+    // Called while still short of the ground the way up is reckoned over: along the path to its foot.
+    if (!this.ways.covers(h.castle, m.x, m.z)) {
+      const fx = h.foot.x - m.x, fz = h.foot.z - m.z, d = dsqrt(fx * fx + fz * fz) + 1e-6;
+      out[0] = fx / d;
+      out[1] = fz / d;
+      return { go: true, yaw: NaN };
+    }
     return { go: false, yaw: NaN };
   }
 
