@@ -156,10 +156,10 @@ export class Sky {
       const low: N = mix(u.away, u.horizon, smoothstep(-0.9, 0.85, toward));
       // Three colours: straight from a warm horizon to a blue zenith a sky goes mauve; a pale clear band lies between.
       const t: N = pow(up, 0.5).toVar();
-      const round: N = withSun ? atan(dir.x, dir.z).div(Math.PI * 2) : float(0);
+      const turns: N = withSun ? atan(dir.x, dir.z).div(Math.PI * 2) : float(0);
       if (withSun) {
         // Laid on in broad level strokes: here a little more of the lower colour, there a little more of the upper.
-        const dab: N = texture(noise, vec2(round.mul(3.0), up.mul(2.3)));
+        const dab: N = this.byBearing(vec2(turns.mul(3.0), up.mul(2.3)));
         t.addAssign(dab.r.sub(0.5).mul(0.1).add(dab.g.sub(0.5).mul(0.04)).mul(smoothstep(0.02, 0.2, up)));
       }
       const c: N = mix(mix(low, u.mid, smoothstep(0.06, 0.46, t)), u.zenith, smoothstep(0.3, 0.95, t)).toVar();
@@ -203,7 +203,7 @@ export class Sky {
         const streak: N = smoothstep(0.36, 0.78, hair).mul(tuft).mul(u.cirrus).mul(smoothstep(0.04, 0.26, y));
         c.assign(mix(c, (u.cloudColor as N).add((u.glow as N).mul(pow(sd, 6.0).mul(0.5))), streak.mul(0.7)));
         // Low bars of cloud, one over another along the horizon: dark on the side away from the sun, on fire along their edges towards it.
-        const bar: N = texture(noise, vec2(round.mul(4.0).add(this.cloudDrift.x), up.mul(7.0).add(0.21))).r.mul(0.7).add(texture(noise, vec2(round.mul(7.0).sub(this.cloudDrift.x), up.mul(11.0).add(0.6))).g.mul(0.3));
+        const bar: N = this.byBearing(vec2(turns.mul(4.0).add(drift.x), up.mul(7.0).add(0.21))).r.mul(0.7).add(this.byBearing(vec2(turns.mul(7.0).sub(drift.x), up.mul(11.0).add(0.6))).g.mul(0.3));
         const barred: N = smoothstep(0.5, 0.62, bar).mul(smoothstep(0.0, 0.04, up)).mul(float(1).sub(smoothstep(0.1, 0.3, up))).mul(u.bars);
         const fire: N = pow(toward.mul(0.5).add(0.5), 4.0);
         const barCol: N = mix(mix(u.cloudShade, low, 0.45), u.cloudColor, fire.mul(0.6)).add(u.glow.mul(barred.mul(float(1).sub(barred)).mul(4.0).mul(fire).mul(0.8)));
@@ -227,7 +227,7 @@ export class Sky {
           // Far clouds take the haze's colour, as far hills do.
           c.assign(mix(c, mix(cloudCol, u.haze, exp(up.div(0.09).negate()).mul(0.45)), dens));
           // Curtains of rain hang from it here and there down to the hills.
-          c.assign(mix(c, u.fogColor.mul(0.8), this.showers(round, up).mul(float(1).sub(smoothstep(0.1, 0.42, up))).mul(0.75)));
+          c.assign(mix(c, u.fogColor.mul(0.8), this.showers(turns, up).mul(float(1).sub(smoothstep(0.1, 0.42, up))).mul(0.75)));
         });
         If(u.beams.greaterThan(0.001), () => {
           c.addAssign(u.fogSun.mul(this.shafts(dir)).mul(float(1).sub(smoothstep(0.25, 0.7, up))).mul(0.5));
@@ -237,7 +237,7 @@ export class Sky {
         If(face.greaterThan(0.0), () => {
           const across: N = normalize(vec3(disc.z, 0.0, disc.x.negate()));
           const at: N = vec2(dot(dir, across), dir.y.sub(disc.y));
-          const seas: N = smoothstep(0.42, 0.66, texture(noise, at.mul(3.4).add(vec2(0.31, 0.12))).r).mul(0.5).mul(u.halo);
+          const seas: N = smoothstep(0.42, 0.66, this.byBearing(at.mul(3.4).add(vec2(0.31, 0.12))).r).mul(0.5).mul(u.halo);
           c.addAssign(u.sunDisc.mul(face.mul(float(1).sub(seas)).mul(float(1).sub(dens.mul(0.92))).mul(u.sunIntensity).mul(22.0)));
         });
       }
@@ -247,9 +247,14 @@ export class Sky {
     })();
   }
 
+  /** The noise read by bearing, a whole number of times round the sky: at its finest level, for where the bearing jumps from one end to the other a pixel would take the coarsest and show as a seam. */
+  private byBearing(at: N): N {
+    return texture(this.noise, at, float(0));
+  }
+
   /** Where rain hangs in curtains from the clouds (0..1), by bearing (turns) and height: a few round the sky, leaning, riding the wind. */
-  private showers(round: N, up: N): N {
-    return smoothstep(0.5, 0.68, texture(this.noise, vec2(round.mul(3.0).add(up.mul(0.3)).add(this.cloudDrift.x.mul(0.5)), 0.37)).r).mul(this.u.showers);
+  private showers(turns: N, up: N): N {
+    return smoothstep(0.5, 0.68, this.byBearing(vec2(turns.mul(3.0).add(up.mul(0.3)).add(this.cloudDrift.x.mul(0.5)), 0.37)).r).mul(this.u.showers);
   }
 
   /** Shafts of light that fan down and out from a tear in the clouds high over the disc's place (0..1): in the sky, and in the air before the far hills. */
@@ -258,7 +263,7 @@ export class Sky {
     const across: N = normalize(vec3(over.z, 0.0, over.x.negate()));
     const x: N = dot(dir, across), y: N = dot(dir, over.cross(across)).negate();
     const turn: N = atan(x, max(y, 0.001)), off: N = vec2(x, y).length();
-    const ray: N = texture(this.noise, vec2(turn.mul(0.62).add(this.cloudDrift.x).add(0.13), 0.61)).r.mul(0.6).add(texture(this.noise, vec2(turn.mul(1.7).sub(this.cloudDrift.x).add(0.4), 0.23)).g.mul(0.4));
+    const ray: N = this.byBearing(vec2(turn.mul(0.62).add(this.cloudDrift.x).add(0.13), 0.61)).r.mul(0.6).add(this.byBearing(vec2(turn.mul(1.7).sub(this.cloudDrift.x).add(0.4), 0.23)).g.mul(0.4));
     return smoothstep(0.47, 0.68, ray).mul(smoothstep(0.1, 0.35, off)).mul(float(1).sub(smoothstep(0.75, 1.35, off))).mul(step(0.0, dot(dir, over))).mul(this.u.beams);
   }
 
@@ -296,11 +301,11 @@ export class Sky {
       const dir: N = toFrag.div(dist).toVar();
       const od: N = this.air(dir, dist).toVar();
       If(u.showers.greaterThan(0.001), () => {
-        const round: N = atan(dir.x, dir.z).div(Math.PI * 2), up: N = max(dir.y, 0.0);
-        od.addAssign(this.showers(round, up).mul(smoothstep(230.0, 700.0, dist)).mul(1.5));
+        const turns: N = atan(dir.x, dir.z).div(Math.PI * 2), up: N = max(dir.y, 0.0);
+        od.addAssign(this.showers(turns, up).mul(smoothstep(230.0, 700.0, dist)).mul(1.5));
         // Nearer by it comes over in thin veils, one after another.
-        const veil: N = texture(this.noise, vec2(round.mul(22.0).add(dir.y.mul(1.6)).add(this.time.mul(0.03)), dir.y.mul(0.8).add(this.time.mul(0.35)))).g;
-        od.addAssign(smoothstep(0.45, 0.75, veil).mul(smoothstep(25.0, 110.0, dist)).mul(u.showers).mul(0.09));
+        const veil: N = this.byBearing(vec2(turns.mul(22.0).add(dir.y.mul(1.6)).add(this.time.mul(0.03)), dir.y.mul(0.8).add(this.time.mul(0.35)))).g;
+        od.addAssign(smoothstep(0.45, 0.75, veil).mul(smoothstep(25.0, 110.0, dist)).mul(u.showers).mul(0.065));
       });
       // The telescope's clear circle: r is the distance from the screen's centre in half screen heights.
       const p = screenUV.sub(0.5).mul(vec2(screenSize.x.div(screenSize.y), 1.0)).mul(2.0);
