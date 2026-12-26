@@ -17,6 +17,7 @@
 
 import { stockShare } from "./render/powderLogic";
 import { BRIDGES, CASTLE_SHAPE, DIST, hillAt, Load, MID_Z, payLines, PLOTS, plotCentre, ROUTE_NAMES, routeAt, SMOKE_GRID, streamOffset, type Stone } from "@keepfall/content";
+import type { GiantAt } from "./overviewMarks";
 import type { SmokeCells } from "./render/smokeLogic";
 import { CartState, GiantMode, MINION_STRIDE, PLOT_STRIDE, WAGON_STRIDE } from "@keepfall/sim";
 
@@ -197,8 +198,8 @@ export interface MinimapState {
   /** 5.2: the wagons on the pay roads (WAGON_STRIDE each); and whose men have each castle's gun hill (-1: nobody's), and is its gun served: null where they are only hills. */
   wagons?: { data: Float32Array; count: number };
   hills?: Array<{ holder: number; served: boolean }> | null;
-  /** 5.4: the giants, by where each stands (world x, z), whose he is, and how he is (sim GiantMode). */
-  giants?: ReadonlyArray<{ x: number; z: number; team: number; mode: number }>;
+  /** 5.4: the giants. */
+  giants?: readonly GiantAt[];
 }
 
 interface Plate {

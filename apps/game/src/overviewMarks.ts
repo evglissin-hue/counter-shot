@@ -7,7 +7,7 @@
 // the last ones by nearest centroid so a mark glides rather than jumps. DOM
 // elements over the canvas; nothing here touches the sim or the renderer.
 
-import { MINION_STRIDE } from "@keepfall/sim";
+import { GiantMode, MINION_STRIDE } from "@keepfall/sim";
 import { GLYPH_KEG, GLYPH_LADDER } from "./threat";
 
 /** Metres per grid cell. */
@@ -22,6 +22,10 @@ const MATCH_REACH = 14;
 const FADE_NEAR = 50, FADE_FAR = 72;
 /** Pixels from a screen edge over which a mark fades. */
 const EDGE = 48;
+/** A giant walks with the men of his side who are within this many metres: one mark for them all. */
+const GIANT_REACH = 14;
+/** A giant, small: a head low between two shoulders. */
+const GLYPH_GIANT = '<svg viewBox="0 0 12 12" aria-hidden="true" fill="currentColor"><circle cx="6" cy="3.6" r="2.9"/><path d="M1 11.6V9.4c0-2 1.5-3.4 3.4-3.4h3.200c1.900 0 3.4 1.4 3.4 3.4v2.200z"/></svg>';
 /** A mark's box on screen (px), for keeping marks off each other. */
 const BOX_W = 46, BOX_H = 38;
 
@@ -33,6 +37,8 @@ export interface Group {
   z: number;
   kegs: number;
   ladder: boolean;
+  /** 5.4: giants among them (a giant by himself is a group of no men). */
+  giants?: number;
   /** Mean velocity of its men (m/s), when the last step knew them. */
   vx: number;
   vz: number;
@@ -112,6 +118,29 @@ export function groupMinions(minions: ArrayLike<number>, count: number, kegless:
   return out;
 }
 
+/** Where a giant is, whose he is, and how he is (sim GiantMode). */
+export interface GiantAt {
+  x: number;
+  z: number;
+  team: number;
+  mode: number;
+}
+
+/** Put each giant still on his feet (or a knee) with the nearest group of his side, or by himself. */
+export function withGiants(groups: Group[], giants: readonly GiantAt[]): Group[] {
+  for (const g of giants) {
+    if (g.mode >= GiantMode.Dead) continue;
+    let near: Group | null = null, best = GIANT_REACH * GIANT_REACH;
+    for (const q of groups) {
+      const d = (q.x - g.x) ** 2 + (q.z - g.z) ** 2;
+      if (q.team === g.team && d < best) (near = q), (best = d);
+    }
+    if (near) near.giants = (near.giants ?? 0) + 1;
+    else groups.push({ team: g.team, n: 0, x: g.x, y: 4, z: g.z, kegs: 0, ladder: false, giants: 1, vx: 0, vz: 0 });
+  }
+  return groups;
+}
+
 interface Mark {
   el: HTMLElement;
   count: HTMLElement;
@@ -128,6 +157,8 @@ interface Mark {
   vx: number;
   vz: number;
   n: number;
+  /** How much it counts for when two of them are in each other's way: a giant as a company. */
+  weight: number;
   shown: string;
   alive: boolean;
 }
@@ -161,10 +192,10 @@ export class OverviewMarks {
   }
 
   /** Regroup from a sim frame when STEP_TICKS have passed since the last time. */
-  update(minions: Float32Array, count: number, tick: number) {
+  update(minions: Float32Array, count: number, tick: number, giants: readonly GiantAt[] = []) {
     if (this.prevTick >= 0 && tick >= this.prevTick && tick - this.prevTick < STEP_TICKS) return;
     const dt = this.prevTick >= 0 && tick > this.prevTick ? (tick - this.prevTick) / 60 : 0;
-    const groups = groupMinions(minions, count, this.kegless, this.prev, dt);
+    const groups = withGiants(groupMinions(minions, count, this.kegless, this.prev, dt), giants);
     // Remember where each man stood, for the next pass's motion.
     let top = 0;
     for (let i = 0; i < count; i++) top = Math.max(top, minions[i * MINION_STRIDE] + 1);
@@ -203,12 +234,14 @@ export class OverviewMarks {
       m.vx = best ? m.vx * 0.5 + g.vx * 0.5 : g.vx;
       m.vz = best ? m.vz * 0.5 + g.vz * 0.5 : g.vz;
       m.n = g.n;
-      const key = `${g.n},${g.kegs > 0},${g.ladder}`;
+      const giants = g.giants ?? 0;
+      m.weight = g.n + giants * 12;
+      const key = `${g.n},${g.kegs > 0},${g.ladder},${giants}`;
       if (key !== m.shown) {
         m.shown = key;
-        m.count.textContent = String(g.n);
-        m.kit.innerHTML = (g.kegs > 0 ? GLYPH_KEG : "") + (g.ladder ? GLYPH_LADDER : "");
-        m.el.title = `${g.n} men${g.kegs > 0 ? `, ${g.kegs} with kegs` : ""}${g.ladder ? ", a ladder" : ""}`;
+        m.count.textContent = g.n ? String(g.n) : "";
+        m.kit.innerHTML = GLYPH_GIANT.repeat(giants) + (g.kegs > 0 ? GLYPH_KEG : "") + (g.ladder ? GLYPH_LADDER : "");
+        m.el.title = `${g.n ? `${g.n} men` : "By himself"}${g.kegs > 0 ? `, ${g.kegs} with kegs` : ""}${g.ladder ? ", a ladder" : ""}${giants ? `, ${giants === 1 ? "a giant" : `${giants} giants`}` : ""}`;
       }
       next.push(m);
     }
@@ -223,7 +256,7 @@ export class OverviewMarks {
       el.className = "gm";
       el.innerHTML = '<span class="gm-flag"><span class="gm-in"><b></b><i></i></span></span><span class="gm-arrow"></span>';
       this.host.appendChild(el);
-      m = { el, count: el.querySelector("b")!, kit: el.querySelector("i")!, arrow: el.querySelector(".gm-arrow")!, team, x: 0, y: 0, z: 0, tx: 0, ty: 0, tz: 0, vx: 0, vz: 0, n: 0, shown: "", alive: true };
+      m = { el, count: el.querySelector("b")!, kit: el.querySelector("i")!, arrow: el.querySelector(".gm-arrow")!, team, x: 0, y: 0, z: 0, tx: 0, ty: 0, tz: 0, vx: 0, vz: 0, n: 0, weight: 0, shown: "", alive: true };
     }
     m.team = team;
     m.shown = "";
@@ -272,7 +305,7 @@ export class OverviewMarks {
       drawn.push({ m, sx: p.x, sy: p.y, op, ang, moving });
     }
     // Largest first; a mark whose box meets an already placed one yields.
-    drawn.sort((a, b) => b.m.n - a.m.n);
+    drawn.sort((a, b) => b.m.weight - a.m.weight);
     const placed: Array<{ x: number; y: number }> = [];
     for (const d of drawn) {
       const el = d.m.el;
