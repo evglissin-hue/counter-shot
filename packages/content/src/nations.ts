@@ -128,7 +128,7 @@ export const NATIONS: Record<NationName, Nation> = {
     rigs: {},
     places: [["swivel"], [], ["catapult"], ["catapult"], ["swivel"], ["swivel"], ["swivel"], [], [], []],
     companies: { pikemen: pikes(12), breach: pikes(12), volley: pikes(12), mixed: pikes(12) },
-    muster: 35 * 60,
+    muster: 32 * 60,
     price: { barracks: 0.8 },
     giants: { every: 3, from: 2, most: 2 },
     purse: {
