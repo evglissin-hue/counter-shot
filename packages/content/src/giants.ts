@@ -203,12 +203,17 @@ export const GIANT_HANDS = {
   half: 2.1,
   sill: 1.3,
   /** Ticks to reach for a piece, to lift it out and to swing it round behind him; how far behind his shoulder he lets it go (m); and how long the other hand waits. */
-  reach: 44,
-  lift: 24,
-  swing: 44,
+  reach: 58,
+  lift: 30,
+  swing: 80,
   away: 1.2,
-  turn: 60,
-  /** How long after that his arms still push against nothing (ticks): until he is through. */
+  turn: 84,
+  /** How many of its neighbours come loose with the piece he pulls out, and how fast they topple inwards (m/s). */
+  tears: 2,
+  shove: 2.5,
+  /** How far out of balance, or out of his place, he lets himself be before he takes a step (as many times as when he only stands). */
+  stands: 1.5,
+  /** How long after his work his arms still push against nothing (ticks): until he is through. */
   slim: 480,
   /** How low he bends for the lowest pieces: his hips (m), and his back at the hips and at the waist (rad). */
   crouch: 0.7,
