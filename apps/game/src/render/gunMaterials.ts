@@ -123,11 +123,11 @@ export function bronzeMaterial(noise: THREE.Texture, sky: Sky): THREE.MeshStanda
   // Soot: thick at the mouth and round the vent, ragged at its edge.
   const soot: N = smoothstep(0.2, 0.62, deco.z.mul(look.y.mul(0.8).add(0.3)).add(n.sub(0.5).mul(0.4))).mul(clamp(look.y.mul(1.5).add(0.3), 0, 1));
   // Rubbed bright: the crests of the rings, what stands up in relief, and in broad patches wherever hands go.
-  const worn: N = clamp(smoothstep(1.0, 1.34, tone).add(smoothstep(0.35, 0.95, cast).mul(0.95)).add(smoothstep(0.5, 0.72, n).mul(0.22)), 0, 1).mul(fine.mul(0.5).add(0.66));
+  const worn: N = clamp(smoothstep(1.0, 1.34, tone).add(smoothstep(0.35, 0.95, cast).mul(0.95)).add(smoothstep(0.42, 0.22, n).mul(0.3)), 0, 1).mul(fine.mul(0.5).add(0.66));
   const low: N = smoothstep(0.1, -0.8, normalWorld.y);
   const deep: N = clamp(smoothstep(0.85, 0.45, tone).add(banded.mul(smoothstep(0.3, 0.02, cast)).mul(0.75)), 0, 1);
-  const green: N = clamp(low.mul(0.4).add(smoothstep(0.62, 0.95, n).mul(0.22)).add(deep.mul(smoothstep(0.35, 0.7, fine)).mul(0.8)), 0, 1);
-  const brown: N = mix(color(0x6b5637), color(0x3d3023), smoothstep(0.3, 0.75, n).mul(0.6).add(deep.mul(0.5)).min(1.0));
+  const green: N = clamp(low.mul(0.45).add(smoothstep(0.55, 0.85, n).mul(0.4)).add(deep.mul(smoothstep(0.35, 0.7, fine)).mul(0.85)), 0, 1);
+  const brown: N = mix(color(0x66512f), color(0x33281d), smoothstep(0.3, 0.75, n).mul(0.65).add(deep.mul(0.5)).min(1.0));
   const aged: N = mix(brown, color(0x47644f), green.mul(0.75)), bright: N = mix(aged, color(0xc49b57), worn.mul(0.85));
   const col: N = mix(bright, color(0x0f0d0b), soot.mul(0.92)).mul(clamp(tone, 0.0, 1.0));
   m.colorNode = col;
@@ -135,10 +135,10 @@ export function bronzeMaterial(noise: THREE.Texture, sky: Sky): THREE.MeshStanda
   m.metalness = 0.72;
   const rough: N = clamp(mix(float(0.62), float(0.36), worn).add(green.mul(0.2)).add(soot.mul(0.4)), 0, 1);
   m.roughnessNode = rough;
-  // A gun fired as fast as it can be loaded: too hot to lay a hand on, and by night one sees it.
-  const heat: N = color(0xff3b0a).mul(look.z.mul(look.z)).mul(smoothstep(0.1, 0.9, deco.z.add(n.mul(0.25)))).mul(0.09);
+  // A gun fired as fast as it can be loaded: too hot to lay a hand on, and by night one just sees it, dull at the lip and round the vent.
+  const heat: N = color(0xff4a12).mul(look.z.mul(look.z)).mul(smoothstep(0.55, 1.0, deco.z.add(n.sub(0.5).mul(0.3)))).mul((WEATHER.night as N).mul(0.011).add(0.003));
   const shade: N = float(1).sub(deep.mul(0.7));
-  m.emissiveNode = rimOf(look.x, 0.03, 0).add(mirror(sky, rough).mul(gives(col.mul(1.25), rough)).mul(shade).mul(0.95)).add(col.mul(WEATHER.air).mul(0.05)).add(heat);
+  m.emissiveNode = rimOf(look.x, 0.03, 0).add(mirror(sky, rough).mul(gives(col.mul(1.25), rough)).mul(shade).mul(worn.mul(0.5).add(0.6))).add(col.mul(WEATHER.air).mul(0.05)).add(heat);
   applyCloudShadow(m, { snow: false, fire: 0.1 });
   return m;
 }
