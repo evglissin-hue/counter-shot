@@ -57,7 +57,7 @@ import { stoneTexture } from "./masonry";
 import { STONE_SHEET_SPAN } from "./stoneSheet";
 import type { StylePreset } from "./styles";
 import { qrot, until, type N } from "./tslUtils";
-import { emberGlow, sootOver, dustOver, wearFinish } from "./wearShading";
+import { emberGlow, dustOver, faceBits, sootOver, wearFinish } from "./wearShading";
 import { WEATHER } from "./weather";
 
 /** Is it a log to be drawn round? (A floor's are split and lie flat: those are boards.) */
@@ -180,11 +180,12 @@ export function rock(style: StylePreset, noise: THREE.Texture): THREE.MeshStanda
   const s1: N = lengthways.sub(over.mul(tilt)).add(jag), px: N = max(fwidth(s1), 1e-4);
   const s2: N = over.add(lengthways.mul(0.55)).add(seed.sub(0.5).mul(0.5)).add(texture(noise, vec2(lengthways.mul(0.7).add(seed.mul(9.3)), 0.37)).g.sub(0.5).mul(0.6)), px2: N = max(fwidth(s2), 1e-4);
   // (Never thinner than the eye can follow from the guns.)
-  const line = (d: N, w: N, width: number): N => until(max(w.mul(0.75), width * 0.6), max(w.mul(1.5), width), abs(d));
-  // (The second runs off to one side of the first.)
+  const line = (d: N, w: N, width: number): N => until(max(w.mul(0.8), width * 0.6), max(w.mul(1.6), width), abs(d.add(dabs.a.sub(0.5).mul(width * 0.9))));
+  const s3: N = over.sub(lengthways.mul(0.7)).add(seed.sub(0.5).mul(0.4)).add(texture(noise, vec2(lengthways.mul(0.8).add(seed.mul(4.9)), 0.81)).r.sub(0.5).mul(0.6)), px3: N = max(fwidth(s3), 1e-4);
+  // (The second runs off to one side of the first, and when the next blow will fetch it out a third to the other.)
   const off: N = smoothstep(0.0, 0.08, s1.mul(sign(seed.sub(0.5))));
-  const crack: N = max(line(s1, px, 0.065), line(s2, px2, 0.045).mul(off).mul(worse.mul(0.5).add(0.5))).mul(split);
-  const lips: N = max(max(until(0.08, 0.42, abs(s1).add(dabs.a.sub(0.5).mul(0.34))), until(0.05, 0.26, abs(s2).add(dabs.a.sub(0.5).mul(0.26))).mul(off)), 0.3).mul(split);
+  const crack: N = max(line(s1, px, 0.12), max(line(s2, px2, 0.085).mul(off), line(s3, px3, 0.085).mul(off.oneMinus()).mul(worse))).mul(split);
+  const lips: N = max(max(until(0.08, 0.42, abs(s1).add(dabs.a.sub(0.5).mul(0.34))), until(0.05, 0.26, abs(s2).add(dabs.a.sub(0.5).mul(0.26))).mul(off)), 0.62).mul(split);
   // Where it was struck and held: a pale dish.
   const hurt: N = min(wear.z, 0.6).mul(yes(onY).oneMinus());
   const hit: N = face.sub(vec2(fract(seed.mul(17.3)), fract(seed.mul(29.9))).sub(0.5).mul(select(onX, size.zy, size.xy)).mul(0.9));
@@ -319,7 +320,7 @@ export function log(style: StylePreset, noise: THREE.Texture): THREE.MeshStandar
     const r: N = length(cut.xy), a: N = seed.mul(6.28), check: N = until(0.004, 0.014, abs(cut.x.mul(sin(a)).add(cut.y.mul(cos(a))).add(ridges.r.sub(0.5).mul(0.03)))).mul(until(0.6, 1.0, r.div(run.w)));
     const grain: N = texture(noise, cut.xy.mul(0.9).add(seed.mul(9))).g, rings: N = sin(r.mul(105).add(grain.mul(9))).mul(0.5).add(0.5);
     const end: N = mix(vec3(0.6, 0.45, 0.26), vec3(0.4, 0.27, 0.14), rings.mul(0.55).add(grain.mul(0.3))).mul(check.mul(0.75).oneMinus()).mul(smoothstep(0.8, 1.02, r.div(run.w)).mul(0.5).oneMinus());
-    c.assign(mix(c, mix(vec3(0.03, 0.024, 0.018), end.mul(0.92), step(0.85, cut.z)), isEnd));
+    c.assign(mix(c, mix(vec3(0.03, 0.024, 0.018), end.mul(0.92), max(step(0.85, cut.z), faceBits(wear, n).fresh)), isEnd));
     // A stake's head, hewn with an axe: pale flats.
     c.assign(mix(c, vec3(0.42, 0.3, 0.165).mul(dab.mul(1.1).add(1)).mul(fract(floor(turn.mul(8)).mul(0.618)).mul(0.3).add(0.8)), hewn.mul(0.92)));
     // Torn: long pale splinters.

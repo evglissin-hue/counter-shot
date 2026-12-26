@@ -55,6 +55,9 @@ const WEDGE_STACK = 0.64, WEDGE_BESIDE = 1.17;
 /** A blow a great stone holds leaves no more than this of a crack on it; one that has split it leaves more (split). */
 const HELD = 0.6;
 
+/** Is it a piece of a castle's own walls, whose neighbours show it when they go? */
+const laid = (s: RestStone): boolean => s.plot === undefined && (s.material === "stone" || s.look === "log");
+
 function rotMat(q: readonly number[], out: Float64Array) {
   const x = q[0], y = q[1], z = q[2], w = q[3];
   // Columns are the local axes in world space; stored row-major [row * 3 + col].
@@ -163,21 +166,21 @@ export class WearModel {
     const lists: Array<number[]> = [];
     for (let i = 0; i < n; i++) lists.push([]);
     let maxR = 0;
-    for (const s of this.stones) if (s.material === "stone" && s.plot === undefined) maxR = Math.max(maxR, s.shape === "wedge" ? 0.8 : Math.min(2, Math.hypot(s.hx, s.hy, s.hz)));
+    for (const s of this.stones) if (laid(s)) maxR = Math.max(maxR, s.shape === "wedge" ? 0.8 : Math.min(2, Math.hypot(s.hx, s.hy, s.hz)));
     // A coarse grid just for this: cells as wide as two of the biggest stones, so a stone's
     // neighbours are in the 27 cells round its own.
     const cell = 2 * maxR + 0.1;
     const cg = new Map<number, number[]>();
     const ck = (ix: number, iy: number, iz: number) => ((ix + 512) * 1024 + (iz + 512)) * 128 + (iy + 32);
     for (const s of this.stones) {
-      if (s.material !== "stone" || s.plot !== undefined) continue;
+      if (!laid(s)) continue;
       const k = ck(Math.floor(s.x / cell), Math.floor(s.y / cell), Math.floor(s.z / cell));
       let l = cg.get(k);
       if (!l) cg.set(k, (l = []));
       l.push(s.id);
     }
     for (const a of this.stones) {
-      if (a.material !== "stone" || a.plot !== undefined) continue;
+      if (!laid(a)) continue;
       rotMat(a.q, A);
       const cx = Math.floor(a.x / cell), cy = Math.floor(a.y / cell), cz = Math.floor(a.z / cell);
       for (let ix = cx - 1; ix <= cx + 1; ix++)
@@ -316,7 +319,7 @@ export class WearModel {
       if (this.gone[nb]) continue;
       const f = this.faceToward(nb, id);
       if (f >= 0) this.setBit(nb, f);
-      this.addDust(nb, DUST_LEFT);
+      if (this.stones[nb].material === "stone") this.addDust(nb, DUST_LEFT);
     }
   }
 
