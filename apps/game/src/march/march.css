@@ -437,7 +437,8 @@ body.touch #help-controls .keygroup.by-touch { display: block; }
 #loading .load-bar::after { height: 3px; top: -1px; background: var(--wax); border-radius: 2px; animation-name: load-ink; animation-duration: 2.2s; animation-direction: alternate; }
 #loading .load-tip { display: none; }
 @keyframes load-ink { from { transform: none; } to { transform: translateX(233%); } }
-body.front-up #loading.center { left: 56vw; }
+body.front-up #loading.center { left: 43vw; }
+body[data-page="title"] #loading.center { padding-top: min(68vh, 52vw); }
 body.front-up #loading .loadcard { background: none; box-shadow: none; color: var(--press-dim); }
 
 /* Telling the sergeant: a line to write on, over the guns. */
@@ -614,6 +615,7 @@ body.touch .gt-n { display: none; }
 
 @media (max-width: 640px) and (min-height: 521px) {
   body.front-up #loading.center { left: 0; bottom: 62vh; }
+  body[data-page="title"] #loading.center { padding-top: 25vh; bottom: 60vh; }
 }
 
 

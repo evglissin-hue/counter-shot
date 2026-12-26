@@ -175,7 +175,7 @@ export class Front {
     const way = (act: string, name: string, note: string) => `<button data-do="${act}"><b>${name}</b><span>${note}</span></button>`;
     this.open(
       "title",
-      `<div class="fp-sheet">
+      `<div class="fp-proof">${vignette(EVERY_SIEGE.find((s) => s.id === "keepfall")!)}</div><div class="fp-sheet">
         <h1 class="fp-mark${this.fallen ? "" : " falls"}">Keepfal<i>l</i></h1>
         <p class="fp-sub">${capital(inWords(EVERY_SIEGE.length))} castles, ${inWords(ROADS.length)} roads, and a great deal of powder</p>
         <nav class="fp-nav">

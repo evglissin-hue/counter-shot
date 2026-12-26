@@ -117,6 +117,14 @@ body.unlit #scene, body.turning #scene { opacity: 0; }
 .won .vig .w.fire { opacity: 0.85; }
 .map-road .w.land { opacity: 0.2; stroke: #6f7d32; stroke-width: 2.5; stroke-opacity: 0.55; }
 
+/* While the walls are still going up there is no plate to show: a first drawing of it stands in its place. */
+.fp-proof { position: absolute; left: 71.5%; top: 47%; width: min(44vw, 118vh, 700px); transform: translate(-50%, -50%); opacity: 0; transition: opacity 0.9s ease; pointer-events: none; --cloth: var(--wax); }
+body.unlit .fp-proof { opacity: 0.8; }
+.fp-proof .vig path { vector-effect: non-scaling-stroke; }
+.fp-proof .vig .a { stroke-width: 0.9; }
+.fp-proof .vig .b { stroke-width: 1.3; }
+.fp-proof .vig .c { stroke-width: 2.1; }
+
 /* ---- a siege's order, and its end ------------------------------------------------------ */
 .fp-head { display: flex; align-items: flex-end; justify-content: space-between; gap: calc(18 * var(--u)); }
 .fp-num { font: 400 calc(104 * var(--u))/0.74 var(--display); color: var(--wax); display: flex; align-items: flex-end; gap: 0.2em; white-space: nowrap; }
@@ -299,6 +307,7 @@ body.unlit #scene, body.turning #scene { opacity: 0; }
     background: var(--grain, none), linear-gradient(0deg, rgba(243, 234, 212, 0.985) 0%, rgba(243, 234, 212, 0.97) 78%, rgba(243, 234, 212, 0.6) 91%, rgba(243, 234, 212, 0) 100%);
     -webkit-mask-image: linear-gradient(0deg, #000 calc(100% - 60px), transparent); mask-image: linear-gradient(0deg, #000 calc(100% - 60px), transparent);
   }
+  .fp-proof { left: 50%; top: 17%; width: 60vw; }
   .fp-mark { font-size: 23.2vw; }
   .fp-sub { font-size: min(18px, 4.3vw); margin-top: calc(20 * var(--u)) !important; }
   .fp-nav { margin-top: calc(22 * var(--u)); gap: calc(9 * var(--u)); }
