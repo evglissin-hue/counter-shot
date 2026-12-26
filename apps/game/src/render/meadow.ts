@@ -6,11 +6,11 @@
 
 import * as THREE from "three/webgpu";
 import { float, smoothstep } from "three/tsl";
-import { valleyHeight } from "@keepfall/content";
 import { grassCardMaterial, grassCards, type GrassCards } from "./grassCards";
 import { plantMeadow } from "./grassLogic";
 import type { StylePreset } from "./styles";
 import type { N } from "./tslUtils";
+import { landHeight } from "./valleyWays";
 import type { WindField } from "./windField";
 
 /** Plants looked over each frame for what has been trodden or burnt since. */
@@ -44,7 +44,7 @@ export class Meadow {
     this.noise = noise;
     this.sun = sun;
     this.ground = ground;
-    const p = plantMeadow(valleyHeight, (x, z) => ground.heightAt(x, z));
+    const p = plantMeadow(landHeight, (x, z) => ground.heightAt(x, z));
     this.count = p.count;
     this.full = new Float32Array(p.count);
     for (let i = 0; i < p.count; i++) this.full[i] = p.pos[i * 4 + 3];

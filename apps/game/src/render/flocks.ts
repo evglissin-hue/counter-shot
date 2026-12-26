@@ -48,6 +48,8 @@ interface Bird {
   fx: number;
   fz: number;
   shown: boolean;
+  /** Down, with folded wings. */
+  sits: boolean;
 }
 
 function ease(t: number): number {
@@ -108,6 +110,7 @@ export class Flock {
         fx: 1,
         fz: 0,
         shown: false,
+        sits: true,
       });
     }
     this.site = first ?? Math.floor(r.next() * sites.length) % sites.length;
@@ -222,6 +225,7 @@ export class Flock {
       if (perched) {
         this.perch(b, from, p);
         b.shown = Flock.onGround(from);
+        b.sits = true;
         b.fx = Math.cos(b.bob);
         b.fz = Math.sin(b.bob);
       } else {
@@ -229,6 +233,7 @@ export class Flock {
         if (tb < 0) {
           this.perch(b, from, p);
           b.shown = true;
+          b.sits = Flock.onGround(from);
         } else {
           this.orbit(b, t, o);
           const down = ease((t - (this.upFor - SETTLE)) / SETTLE);
@@ -246,6 +251,7 @@ export class Flock {
             p[2] += (q[2] - p[2]) * down;
           }
           b.shown = true;
+          b.sits = false;
           // Never through the hillside on the way up or down.
           p[1] = Math.max(p[1], valleyHeight(p[0], p[2]) + 2.5 * Math.min(1, tb, this.upFor - t));
         }

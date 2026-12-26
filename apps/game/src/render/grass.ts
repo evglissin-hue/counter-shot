@@ -12,11 +12,11 @@
 
 import * as THREE from "three/webgpu";
 import { float, smoothstep } from "three/tsl";
-import { valleyHeight } from "@keepfall/content";
 import { grassCardMaterial, grassCards, type GrassCards } from "./grassCards";
 import { BLADES_PER_CLUMP, CLUMPS_PER_TILE, MAX_TILES, RANGE, TUFT_A, TUFT_B, TileRing, placeTile, tileKey, type GrassGround } from "./grassLogic";
 import type { StylePreset } from "./styles";
 import type { N } from "./tslUtils";
+import { landHeight } from "./valleyWays";
 import type { WindField } from "./windField";
 
 export class GrassTufts {
@@ -128,7 +128,7 @@ export class GrassTufts {
     const P = this.cards.pos.array as Float32Array, V = this.cards.look.array as Float32Array, R = this.cards.rise.array as Float32Array;
     let k = s * CLUMPS_PER_TILE;
     const end = k + CLUMPS_PER_TILE;
-    const n = placeTile(tx, tz, valleyHeight, this.ground, (x, z, h, yaw, tint, phase, rise) => {
+    const n = placeTile(tx, tz, landHeight, this.ground, (x, z, h, yaw, tint, phase, rise) => {
       P[k * 4] = x;
       P[k * 4 + 1] = this.ground.drawn(x, z) - 0.02;
       P[k * 4 + 2] = z;

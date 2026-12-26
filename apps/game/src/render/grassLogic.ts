@@ -268,7 +268,7 @@ export function plantMeadow(valley: (x: number, z: number) => number, drawn: (x:
       w = h * 0.95;
     } else if (r(6) < cover.flowers * 0.8) {
       // A drift of flowers: mostly one kind and colour, a few strays.
-      kind = cover.flower > 0.88 ? UMBEL : FLOWER;
+      kind = cover.flower > 0.74 ? UMBEL : FLOWER;
       h = kind === UMBEL ? 0.5 + r(3) * 0.24 : 0.36 + r(3) * 0.2;
       w = h * (0.95 + r(5) * 0.3);
       num = r(7) < 0.16 ? r(8) : Math.min(0.999, cover.flower);

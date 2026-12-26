@@ -17,7 +17,7 @@
 import { BRIDGES, MID_Z, STREAM, streamOffset, streamSlope, streamWidth, valleyHeight } from "@keepfall/content";
 import { Rng } from "@keepfall/core";
 import { CHURCH, FARM, FIELDS, MILL, ahead, beyondFloor, bothSides, coverAt, hash2, newCover, vnoise } from "./landCover";
-import { bridgeDistance, castleDistance, inFiringLane, landHeight, landSlope, routeEdge, streamEdge } from "./valleyWays";
+import { STREAM_STONES, bridgeDistance, castleDistance, inFiringLane, landHeight, landSlope, routeEdge, streamEdge } from "./valleyWays";
 
 export interface Spot {
   x: number;
@@ -105,7 +105,7 @@ export function sowTrees(): TreeSpot[] {
           const birchy = vnoise(x / 31 + 11.3, z / 31 - 5.1) > 0.56;
           const leafy = soil < 0.42 || (edge && r3 < 0.45 && calm < 0.3);
           if (leafy) kind = birchy || (edge && r1 < 0.4) ? "birch" : r3 < 0.5 ? "oak-a" : "oak-b";
-          else if (vnoise(x / 36 - 21.7, z / 36 + 13.1) > 0.7 && calm < 0.3) kind = "pine";
+          else if (vnoise(x / 36 - 21.7, z / 36 + 13.1) > 0.7 && !(Math.abs(a) < 120 && v > 100 && v < 236)) kind = "pine";
           else kind = r3 < 0.5 ? "spruce-a" : "spruce-b";
           s = 0.72 + age * 0.62 + r2 * (0.42 - calm * 0.2);
           if (edge) s *= 0.7 + r1 * 0.22;
@@ -153,7 +153,8 @@ export function placeBushes(count: number): Spot[] {
     const bank = se > 0.8 && se < 7 ? 0.75 : 0;
     const ridge = Math.abs(Math.abs(x) - 24) < 9 && Math.abs(z - MID_Z) < 36 ? 0.35 : 0;
     const fringe = cover.wood > 0.04 && cover.wood < 0.7 ? 0.6 : 0;
-    const p = Math.max(0, (clump - 0.5) * 2.4) * (cover.wood > 0.7 ? 0.25 : 1) + bank * Math.max(0, clump - 0.25) * 2 + ridge * clump + fringe * clump;
+    // Between the castles they stand in a few thickets, and the meadow between those is left open.
+    const p = Math.max(0, (clump - 0.6) * 3) * (cover.wood > 0.7 ? 0.25 : 1) + bank * Math.max(0, clump - 0.3) * 2 + ridge * Math.max(0, clump - 0.3) + fringe * clump;
     if (r0 > p || cover.crop > 0.1 || cover.way > 0.75) continue;
     if (routeEdge(x, z) < 1.2 || se < 0.8 || bridgeDistance(x, z) < 2.5 || castleDistance(x, z) < 26 || inYard(x, z)) continue;
     if (landSlope(x, z) > 0.9) continue;
@@ -202,10 +203,10 @@ export function placeReeds(): Spot[] {
   return out;
 }
 
-/** Boulders on crags, ridges and knolls; stones in the grass. */
+/** Boulders on crags, ridges and knolls; stones in the grass; a few the stream breaks on. */
 export function placeRocks(count: number): Spot[] {
   const rng = new Rng(9105).fork("rocks");
-  const out: Spot[] = [];
+  const out: Spot[] = STREAM_STONES.map(([x, z, r], i) => ({ x, y: STREAM.level - r * 0.24, z, yaw: i * 2.1, s: r, tint: (i * 0.37) % 1, variant: (i * 0.53) % 1, near: true, tilt: 0.1 }));
   const cover = newCover();
   let guard = 0;
   while (out.length < count && guard++ < count * 30) {

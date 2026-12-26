@@ -52,6 +52,14 @@ export const PIER_POSTS: Array<[number, number]> = BRIDGES.flatMap((b) => [
   [b.x + (b.width / 2 - 0.35), b.z] as [number, number],
 ]);
 
+/** Stones the stream breaks on: x, z and size (m) of each, clear of the bridges. */
+export const STREAM_STONES: ReadonlyArray<readonly [number, number, number]> = (
+  [
+    [-66, 0.35, 0.8], [-59, -0.5, 0.5], [-38, 0.55, 0.62], [-29.5, -0.3, 0.85], [-27.6, -0.62, 0.45], [-15.5, 0.6, 0.5],
+    [8.5, -0.55, 0.55], [18, 0.4, 0.78], [20.2, 0.68, 0.42], [30, -0.45, 0.6], [38.5, 0.2, 0.9], [57, -0.4, 0.66], [68, 0.5, 0.7],
+  ] as const
+).map(([x, k, r]) => [x, MID_Z + streamOffset(x) + (k * streamWidth(x)) / 2, r] as const);
+
 /** The valley's height at a point: read off the grid the field is drawn from where there is one (a hundredth of the work), worked out beyond it. */
 export function landHeight(x: number, z: number): number {
   const G = VALLEY_GRID;

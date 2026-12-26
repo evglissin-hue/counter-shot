@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { GAME_LAYOUT, MID_Z, ROUTE_HALF, buildLayout, roadX, streamOffset, streamWidth, valleyHeight } from "@keepfall/content";
 import { BLADES_PER_CLUMP, CLUMPS_PER_TILE, HOLD, MAX_TILES, TILE, TileRing, isGrass, placeTile, wallDistance } from "../src/render/grassLogic";
-import { Flock, REACT, SETTLE, UP_MAX, UP_MIN } from "../src/render/flocks";
+import { Flock, REACT, SETTLE, UP_MAX, UP_MIN, makeFlocks } from "../src/render/flocks";
 import { BrazierFires, OUT_DISTANCE, pickBraziers } from "../src/render/brazierLogic";
 
 const valley = valleyHeight;
@@ -207,4 +207,23 @@ test("a brazier goes out when its stone moves more than half a metre, and burns 
   assert.equal(fires.lit[0], false);
   fires.relight();
   assert.ok(fires.lit.every(Boolean));
+});
+
+test("crows walk about on the meadow until the first shot, in sight; in the trees nobody sees them", () => {
+  const flocks = makeFlocks();
+  const down = flocks.filter((f) => f.birds.every((b) => b.shown));
+  assert.equal(down.length, 2, "two flocks begin on the grass");
+  for (const f of down) for (const b of f.birds) {
+    assert.ok(b.sits && Math.abs(b.y - valleyHeight(b.x, b.z)) < 1e-6, "on their feet");
+    assert.ok(Math.abs(b.x) > 5 && wallDistance(b.x, b.z) > 5, "beside the road");
+  }
+  const f = down[0], h = f.here;
+  assert.equal(f.noise(h[0], h[1], h[2], 5), true);
+  const kept = f.capture(5);
+  for (let t = 5; t < 12; t += 1 / 30) f.step(t, 1 / 30, 2, 0);
+  assert.ok(f.birds.every((b) => b.shown && !b.sits && b.y > valleyHeight(b.x, b.z) + 1.5), "all of them up");
+  f.apply(kept, 5);
+  assert.ok(f.birds.every((b) => b.shown && b.sits), "a replay finds them on the grass again");
+  f.rest();
+  assert.ok(f.birds.every((b) => b.shown && b.sits));
 });

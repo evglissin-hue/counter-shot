@@ -44,8 +44,10 @@ export function streamEdgeNode(x: N, z: N): { edge: N; half: N } {
 /**
  * Distances (m) from the centrelines of the three routes, and how far along
  * the valley they run: { road, left, right }. Large away from the routes.
+ * `beside`: the same from the road's middle with its sign (above nought on
+ * the +x side).
  */
-export function routeDistanceNodes(x: N, z: N): { road: N; left: N; right: N } {
+export function routeDistanceNodes(x: N, z: N): { road: N; left: N; right: N; beside: N } {
   const u: N = z.sub(MID_Z);
   const a: N = abs(u);
   const inRange: N = float(1).sub(smoothstep(59.5, 62, a));
@@ -64,7 +66,7 @@ export function routeDistanceNodes(x: N, z: N): { road: N; left: N; right: N } {
   const left: N = abs(x.sub(fx)).div(k);
   const right: N = abs(x.add(fx)).div(k);
   const off: N = far.mul(float(1).sub(inRange));
-  return { road: road.add(off), left: left.add(off), right: right.add(off) };
+  return { road: road.add(off), left: left.add(off), right: right.add(off), beside: x.sub(rx) };
 }
 
 /** Distance to the nearest castle's outer wall square (negative inside). */

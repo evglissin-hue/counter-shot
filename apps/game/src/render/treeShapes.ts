@@ -525,17 +525,19 @@ export function gorse(seed: number, clusters = 7): Soup {
   return s;
 }
 
+/** The share of its clusters a bare tree has lost: the rest are twigs. */
+export const SHED = 0.58;
 /** Which plants stand bare in winter, and the size of the cells their leaves wear (how many the leaf sheet has across and up). */
 export const BARE: Partial<Record<TreeKind["species"], readonly [number, number]>> = { broadleaf: [4, 2], birch: [8, 4] };
 
-/** The same plant in winter: twigs where its leaves were, and only every other cluster of them (the plant material does the same). */
+/** The same plant in winter: twigs where its leaves were, and fewer clusters of them (the plant material does the same). */
 export function inWinter(s: Soup, cells: readonly [number, number]): Soup {
   const uv = s.uv.slice(), off = s.off.slice();
   s.part.forEach((p, i) => {
     if (!p) return;
     [uv[i * 2], uv[i * 2 + 1]] = bareUv([uv[i * 2], uv[i * 2 + 1]], cells);
     const own = s.pos[i * 3] * 7.31 + s.pos[i * 3 + 1] * 3.17 + s.pos[i * 3 + 2] * 5.73;
-    if (own - Math.floor(own) < 0.45) off[i * 2] = off[i * 2 + 1] = 0;
+    if (own - Math.floor(own) < SHED) off[i * 2] = off[i * 2 + 1] = 0;
   });
   return { ...s, uv, off };
 }

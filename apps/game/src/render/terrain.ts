@@ -28,8 +28,12 @@ import {
   color,
   cos,
   dot,
+  exp,
   float,
+  floor,
+  fract,
   fwidth,
+  hash,
   max,
   min,
   mix,
@@ -37,8 +41,10 @@ import {
   normalize,
   positionWorld,
   pow,
+  sign,
   sin,
   smoothstep,
+  step,
   texture,
   transformNormalToView,
   varying,
@@ -52,7 +58,7 @@ import { GORE } from "./blood";
 import { applyCloudShadow } from "./clouds";
 import { bladeEdge, coverNodes, groundNoise, meadowColor, petalColor, swardAt, turfAt } from "./groundPaint";
 import type { Sky } from "./sky";
-import { buildStreamGeometry, makeStreamMaterial } from "./stream";
+import { buildFoamGeometry, buildStreamGeometry, makeFoamMaterial, makeStreamMaterial } from "./stream";
 import type { StylePreset } from "./styles";
 import { N, aaLine, bumpNormal } from "./tslUtils";
 import { routeDistanceNodes, streamEdgeNode, wallDistanceNode } from "./valleyNodes";
@@ -99,6 +105,8 @@ const GZ1 = TG.z0 + (TG.nz - 1) * TG.cell;
 
 /** Depth of the skirts hung under the field's border and round the hole it fills. */
 const SKIRT = 5;
+/** Over how many metres beyond the field the surround's normals go over from the ground's own to those of its coarse faces. */
+const SEAM = 15;
 
 export interface TerrainGeometry {
   geometry: THREE.BufferGeometry;
@@ -163,7 +171,9 @@ function buildOuter(xs: number[], zs: number[]): THREE.BufferGeometry {
       seam[j * nx + i] = inGrid ? 1 : 0;
     }
   }
-  // Normals from the neighbouring vertices (cheap); along the seam from the heights themselves, as the field does.
+  // Normals from the neighbouring vertices (cheap); along the seam from the heights themselves, as the field does, and for some
+  // way beyond it a mixture: a crag must not turn from rock to grass along the line where the fine mesh meets the coarse one.
+  const own = new Float32Array(3);
   const P = (i: number, j: number, c: number) => pos[(j * nx + i) * 3 + c];
   for (let j = 0; j < nz; j++) {
     for (let i = 0; i < nx; i++) {
@@ -185,6 +195,17 @@ function buildOuter(xs: number[], zs: number[]): THREE.BufferGeometry {
         cx = -cx;
         cy = -cy;
         cz = -cz;
+      }
+      const out = Math.max(TG.x0 - pos[o], pos[o] - GX1, TG.z0 - pos[o + 2], pos[o + 2] - GZ1), k = 1 - out / SEAM;
+      if (k > 0) {
+        analyticNormal(pos[o], pos[o + 2], own, 0);
+        cx += (own[0] - cx) * k;
+        cy += (own[1] - cy) * k;
+        cz += (own[2] - cz) * k;
+        const l = Math.hypot(cx, cy, cz);
+        cx /= l;
+        cy /= l;
+        cz /= l;
       }
       nor[o] = cx;
       nor[o + 1] = cy;
@@ -333,46 +354,40 @@ function buildField(): TerrainGeometry {
   return { geometry: g, nx, nz, gi0: 0, gj0: 0 };
 }
 
-/** A ring of distant mountains for a layered horizon. */
+/** The ridges round the horizon, one behind the other: how far off each is (m), how high it climbs, and how jagged it is. */
+const RIDGES = [
+  { away: 2250, high: 250, jag: 0.16 },
+  { away: 2880, high: 350, jag: 0.22 },
+  { away: 3560, high: 880, jag: 0.32 },
+];
+
+/** Three rings of distant hills and mountains, each a plane of its own against the paler one behind it. */
 export function buildMountainGeometry(): THREE.BufferGeometry {
-  const seg = 220;
-  // The first row sits under the terrain's rising rim so there is never a gap.
-  const rows = [1900, 2550, 2850, 3150, 3550];
+  const seg = 260;
   const rng = new Rng(4242).fork("mountains");
-  const peaks: number[] = [];
-  for (let i = 0; i < 24; i++) peaks.push(rng.next());
-  const peaks2: number[] = [];
-  for (let i = 0; i < 61; i++) peaks2.push(rng.next());
-  const periodic = (arr: number[], t: number) => {
-    const n = arr.length;
-    const x = t * n;
-    const i0 = Math.floor(x) % n;
-    const i1 = (i0 + 1) % n;
-    const f = x - Math.floor(x);
-    const u = f * f * (3 - 2 * f);
-    return arr[i0] * (1 - u) + arr[i1] * u;
+  /** Chance round the ring in `n` steps, eased from one to the next. */
+  const round = (n: number) => {
+    const v = Array.from({ length: n }, () => rng.next());
+    return (t: number) => {
+      const x = (t - Math.floor(t)) * n, i = Math.floor(x) % n, f = x - Math.floor(x), u = f * f * (3 - 2 * f);
+      return v[i] * (1 - u) + v[(i + 1) % n] * u;
+    };
   };
-  const pos: number[] = [];
+  const pos: number[] = [], idx: number[] = [];
   const cz = -DIST / 2;
-  for (let r = 0; r < rows.length; r++) {
+  for (const r of RIDGES) {
+    const broad = round(9), peaks = round(27), teeth = round(83), wander = round(31);
+    const base = pos.length / 3;
     for (let i = 0; i <= seg; i++) {
-      const t = i / seg;
-      const a = t * Math.PI * 2;
-      const ridge = periodic(peaks, t) * 0.7 + periodic(peaks2, t) * 0.3;
-      const prof = [0, 0.7, 1.0, 0.75, 0.25][r];
-      const h = r === 0 ? 90 : 120 + (ridge * ridge * 420 + 60) * prof;
-      const rr = rows[r] + (r === 0 ? 0 : (periodic(peaks2, (t + 0.37) % 1) - 0.5) * 300);
-      pos.push(Math.cos(a) * rr, h, cz + Math.sin(a) * rr);
+      const t = i / seg, a = t * Math.PI * 2;
+      const crest = 0.28 + broad(t) * 0.42 + peaks(t) * 0.36 * broad(t + 0.4) + (teeth(t) - 0.5) * r.jag;
+      const away = r.away + (wander(t) - 0.5) * 260;
+      // Its foot lies under the land's own rim, so there is never a gap; behind its crest it falls away unseen.
+      for (const [d, h] of [[-420, 16], [-150, 60 + r.high * crest * 0.62], [0, 60 + r.high * crest], [420, 40]] as const) pos.push(Math.cos(a) * (away + d), h, cz + Math.sin(a) * (away + d));
     }
-  }
-  const idx: number[] = [];
-  for (let r = 0; r < rows.length - 1; r++) {
-    for (let i = 0; i < seg; i++) {
-      const a = r * (seg + 1) + i;
-      const b = a + 1;
-      const c = a + seg + 1;
-      const d = c + 1;
-      idx.push(a, b, c, b, d, c);
+    for (let i = 0; i < seg; i++) for (let k = 0; k < 3; k++) {
+      const o = base + i * 4 + k;
+      idx.push(o, o + 4, o + 1, o + 4, o + 5, o + 1);
     }
   }
   const g = new THREE.BufferGeometry();
@@ -418,6 +433,8 @@ export function makeTerrainMaterial({ style, noise, sky, wind }: TerrainCtx): TH
   /** Earth of a colour, with its crumbs, stones and cracks. */
   const soil = (c: N): N => c.mul(turf.earth.mul(1.3).add(0.27));
   const steep: N = clamp(float(1).sub(up.y), 0.0, 1.0);
+  // Nothing takes root on a crag: the wood's floor ends where it begins.
+  const woods: N = cover.wood.mul(float(1).sub(smoothstep(0.16, 0.34, steep)));
   const { edge: streamEdge } = streamEdgeNode(x, z);
   const aboveWater: N = y.sub(STREAM.level);
   const routes = routeDistanceNodes(x, z);
@@ -432,7 +449,8 @@ export function makeTerrainMaterial({ style, noise, sky, wind }: TerrainCtx): TH
   // Rock strata: tilted, wavering bands broken up by noise, and blocky joints.
   const strataY: N = y.add(x.mul(0.07)).add(z.mul(-0.05)).add(mid.r.sub(0.5).mul(5.0)).add(crag.g.sub(0.5).mul(1.6));
   const strata: N = smoothstep(0.25, 0.75, sin(strataY.mul(1.7)).mul(0.5).add(0.5).mul(0.6).add(crag.r.mul(0.4)));
-  const cracks: N = float(1).sub(smoothstep(0.0, 0.08, texture(noise, vec2(x.add(z.mul(0.3)), y.mul(1.7)).div(4.0)).b));
+  // From afar the joints are lost and the beds are what one sees.
+  const cracks: N = float(1).sub(smoothstep(0.0, 0.08, texture(noise, vec2(x.add(z.mul(0.3)), y.mul(1.7)).div(4.0)).b)).mul(float(1).sub(smoothstep(35.0, 110.0, dist).mul(0.88)));
 
   // Where the grass is worn away, each by its own feet and wheels. The edge of each is a row of blades standing over the earth.
   const edgeNoise: N = mid.g.sub(0.5).mul(1.4).add(fine.r.sub(0.5).mul(0.9));
@@ -452,8 +470,11 @@ export function makeTerrainMaterial({ style, noise, sky, wind }: TerrainCtx): TH
   const field: N = float(1).sub(smoothstep(30.0, 60.0, abs(x))).mul(smoothstep(-160.0, -125.0, z)).mul(float(1).sub(smoothstep(-25.0, 10.0, z)));
   const mudA: N = smoothstep(0.54, 0.68, big.g.mul(0.5).add(mid.r.mul(0.4)).add(float(0.5).sub(cover.open).mul(0.5)).add(float(0.4).sub(sward.high).mul(0.22))).mul(field);
   const earth: N = max(max(worn, road), max(path, way));
+  const lowBank: N = float(1).sub(smoothstep(0.45, 1.05, aboveWater.add(fine.g.sub(0.5).mul(0.3)))).mul(float(1).sub(smoothstep(2.0, 6.0, streamEdge)));
   /** How much of the ground here is standing grass. */
-  const grassy: N = float(1).sub(max(rockMask, earth)).mul(float(1).sub(mudA.mul(0.7))).mul(float(1).sub(smoothstep(0.02, 0.12, crater.abs())));
+  const grassy: N = float(1).sub(max(max(rockMask, earth), max(lowBank, smoothstep(0.32, 0.42, cover.crop)))).mul(float(1).sub(mudA.mul(0.7))).mul(float(1).sub(smoothstep(0.02, 0.12, crater.abs())));
+  // Molehills, and the bare spots where beasts have stood.
+  const moles: N = smoothstep(0.66, 0.78, mid.b).mul(smoothstep(0.25, 0.6, cover.bare));
   // Rows on the hill's fields: the plough's furrows, and hay lying as it was raked.
   const plough: N = smoothstep(0.7, 0.8, cover.crop), mown: N = smoothstep(0.32, 0.42, cover.crop).mul(float(1).sub(plough));
   const across: N = x.mul(0.92).add(z.mul(0.39)).add(mid.r.sub(0.5).mul(1.6));
@@ -462,33 +483,29 @@ export function makeTerrainMaterial({ style, noise, sky, wind }: TerrainCtx): TH
   const colorFn = Fn(() => {
     // Grass, stroke by stroke: darker in the gaps between the tufts, lighter at the tips.
     const c: N = vec3(meadowColor(style, gn, cover, y, turf.dry)).toVar();
-    const strokes: N = mix(float(1.5), float(1.05), smoothstep(20.0, 140.0, dist));
+    const strokes: N = mix(mix(float(2.2), float(1.5), smoothstep(4.0, 20.0, dist)), float(1.05), smoothstep(20.0, 140.0, dist));
     c.mulAssign(turf.light.sub(0.5).mul(strokes).add(1.02));
     // Tussock by tussock: dark down between them, pale on their tops, no two of a tone. Cropped turf shows less of it than hay.
     const stand: N = mix(float(0.62), float(1.0), cover.hay);
     c.mulAssign(mix(float(1), mix(float(0.6), float(1.24), smoothstep(0.16, 0.66, sward.high)).mul(sward.tone.sub(0.5).mul(0.42).add(1)), stand));
     // Drifts of flowers: dabs of their colour among the tufts, one wash of it from afar.
     {
-      const dabs: N = mix(smoothstep(0.62, 0.74, fine.a), smoothstep(0.5, 0.68, mid.a).mul(0.8), smoothstep(24.0, 60.0, dist));
-      const spread: N = cover.flowers.mul(mix(dabs, float(0.34), smoothstep(110.0, 260.0, dist))).mul(smoothstep(7.0, 26.0, dist)).mul(float(1).sub(WEATHER.snow));
-      c.assign(mix(c, petalColor(style, cover.flower).mul(turf.light.mul(0.5).add(0.62)), spread.mul(0.66)));
+      const dabs: N = mix(smoothstep(0.64, 0.76, fine.a), smoothstep(0.56, 0.74, mid.a).mul(0.8), smoothstep(24.0, 60.0, dist));
+      const spread: N = cover.flowers.mul(mix(dabs, float(0.2), smoothstep(110.0, 260.0, dist))).mul(smoothstep(7.0, 26.0, dist)).mul(float(1).sub(WEATHER.snow));
+      c.assign(mix(c, petalColor(style, cover.flower).mul(turf.light.mul(0.5).add(0.6)).mul(WEATHER.grass), spread.mul(cover.flower.lessThan(0.3).select(0.34, 0.5))));
     }
     // A wood's floor: needles, moss and its own shade.
     {
       const floor: N = mix(color(G.grassDark).mul(0.5), color(0x4d3a29).mul(0.62), smoothstep(0.35, 0.75, turf.dry.mul(0.6).add(mid.g.mul(0.5)))).mul(turf.light.mul(0.9).add(0.5));
-      c.assign(mix(c, floor.mul(WEATHER.leaf), bladeEdge(cover.wood, blade, 0.2).mul(0.94)));
+      c.assign(mix(c, floor.mul(WEATHER.leaf), bladeEdge(woods, blade, 0.2).mul(0.94)));
     }
     // The hill's fields.
     c.assign(mix(c, color(G.straw).mul(1.22).mul(WEATHER.grass).mul(rows.mul(0.13).add(turf.light.mul(0.4)).add(0.82)), mown));
     c.assign(mix(c, color(G.dirt).mul(0.82).mul(rows.mul(0.26).add(turf.earth.mul(0.7)).add(0.6)), plough));
-    // Molehills, and the bare spots where beasts have stood.
-    {
-      const hill: N = smoothstep(0.66, 0.78, mid.b).mul(smoothstep(0.25, 0.6, cover.bare));
-      c.assign(mix(c, soil(color(G.dirt)).mul(0.86), bladeEdge(hill, blade, 0.16)));
-    }
+    c.assign(mix(c, soil(color(G.dirt)).mul(0.86), bladeEdge(moles, blade, 0.16)));
     // Steep ground below the rock line: patches of bare soil and grey scree among the grass.
     {
-      const bare: N = smoothstep(0.1, 0.3, steep).mul(smoothstep(0.4, 0.66, mid.g.mul(0.6).add(fine.r.mul(0.4)))).mul(float(1).sub(cover.wood)).mul(float(1).sub(max(plough, mown)));
+      const bare: N = smoothstep(0.1, 0.3, steep).mul(smoothstep(0.4, 0.66, mid.g.mul(0.6).add(fine.r.mul(0.4)))).mul(float(1).sub(woods)).mul(float(1).sub(max(plough, mown)));
       const scree: N = soil(mix(mix(color(G.dirt), color(style.rock), 0.4), color(style.rock), smoothstep(0.4, 0.7, crag.b)));
       c.assign(mix(c, scree, bladeEdge(bare.mul(0.8), blade)));
     }
@@ -585,28 +602,40 @@ export function makeTerrainMaterial({ style, noise, sky, wind }: TerrainCtx): TH
     }
     // L3 wind and clouds: the game's wind runs over the tall grass in pale waves (cropped turf hardly shows it), and a gust's front crosses the land.
     const bank: N = float(1).sub(smoothstep(1.5, 5.0, streamEdge)).mul(float(1).sub(smoothstep(0.3, 1.4, aboveWater)));
-    if (wind) c.assign(applyWindSheen(c, noise, wind, xz, dist, grassy.mul(float(1).sub(bank)).mul(float(1).sub(cover.wood)).mul(cover.hay.mul(0.75).add(0.25)).mul(smoothstep(0.1, 0.55, sward.high).mul(0.7).add(0.3))));
+    if (wind) c.assign(applyWindSheen(c, noise, wind, xz, dist, grassy.mul(float(1).sub(woods)).mul(cover.hay.mul(0.75).add(0.25)).mul(smoothstep(0.1, 0.55, sward.high).mul(0.7).add(0.3))));
     // The nap of the grass: seen along the ground its tips shine, and against a low sun they are lit through.
     {
       const v: N = toEye.div(dist);
       const along: N = pow(float(1).sub(max(dot(up, v), 0)), 3.0);
       const against: N = pow(max(dot(v.negate(), sky.sunDir), 0), 3.0);
-      const nap: N = grassy.mul(float(1).sub(cover.wood)).mul(smoothstep(0.2, 0.75, sward.high)).mul(float(1).sub(WEATHER.snow)).mul(float(1).sub(WEATHER.wet.mul(0.4)));
+      const nap: N = grassy.mul(float(1).sub(woods)).mul(smoothstep(0.2, 0.75, sward.high)).mul(float(1).sub(WEATHER.snow)).mul(float(1).sub(WEATHER.wet.mul(0.4)));
       c.mulAssign(mix(vec3(1), vec3(1.22, 1.16, 0.98), along.mul(nap)));
-      c.mulAssign(mix(vec3(1), vec3(2.3, 1.95, 1.05), against.mul(nap)));
+      c.mulAssign(mix(vec3(1), vec3(1.75, 1.62, 0.8), against.mul(nap)));
     }
-    // Snow: deep and blue in the hollows and in the lee of the tussocks, thin on their tops where straw comes through, worn to slush where feet and wheels go.
+    // Snow: deep and blue in the hollows and in the lee of the tussocks, thin on their tops where straw comes through, worn to
+    // slush where feet and wheels go, blown into a drift along the castles' walls.
     If(WEATHER.snow.greaterThan(0.001), () => {
       const lie: N = smoothstep(0.42, 0.7, up.y.add(fine.g.sub(0.5).mul(0.4)).add(mid.r.sub(0.5).mul(0.3)));
       const thin: N = smoothstep(0.58, 0.86, sward.high.mul(0.72).add(cover.open.mul(0.4)).add(cover.hay.mul(0.16))).mul(0.66);
       const feet: N = max(max(road.mul(0.62), path.mul(0.5)), max(trod.mul(0.85), max(way.mul(0.4), max(worn.mul(0.42), ruts))));
       const slush: N = bladeEdge(feet, turf.earth, 0.3).mul(0.7);
       const edge: N = float(1).sub(smoothstep(0.04, 0.4, aboveWater.add(fine.g.sub(0.5).mul(0.24)))).mul(bank);
+      const drift: N = smoothstep(-0.2, 0.3, dWall).mul(float(1).sub(smoothstep(0.7, 2.4, dWall.add(mid.g.sub(0.5).mul(2.6)))));
       const deep: N = smoothstep(0.25, 0.75, cover.open.mul(0.7).add(sward.high.mul(0.5)));
       const snow: N = mix(vec3(0.6, 0.72, 0.95), vec3(0.93, 0.945, 0.97), deep).mul(turf.light.mul(0.1).add(0.95)).toVar();
       // Under the trees it lies grey, with needles on it.
-      snow.assign(mix(snow, vec3(0.46, 0.52, 0.6), cover.wood.mul(0.6)));
-      c.assign(mix(c, snow, lie.mul(float(1).sub(max(thin.mul(float(1).sub(cover.wood)), max(slush, edge)))).mul(float(1).sub(smoothstep(0.1, 0.4, crater.abs()).mul(0.8))).mul(WEATHER.snow)));
+      snow.assign(mix(snow, vec3(0.46, 0.52, 0.6), woods.mul(0.6)));
+      // A crystal here and there throws the light back as one walks past it: small ones at your feet, a few that carry across the field.
+      const v: N = toEye.div(dist);
+      const spark = (size: number, rare: number, seen: N): N => {
+        const cell: N = floor(xz.mul(size).add(8192)), own: N = hash(cell.x.add(cell.y.mul(331)));
+        const turn: N = fract(own.mul(91.7).add(dot(v, vec3(3.1, 5.3, 4.1))));
+        return step(rare, own).mul(smoothstep(0.86, 0.98, turn)).mul(float(1).sub(smoothstep(0.1, 0.42, fract(xz.mul(size)).sub(0.5).length()))).mul(seen);
+      };
+      const glint: N = max(spark(26, 0.955, float(1).sub(smoothstep(9, 30, dist))), spark(5.5, 0.975, smoothstep(12, 34, dist).mul(float(1).sub(smoothstep(70, 150, dist)))));
+      snow.mulAssign(glint.mul(2.6).add(1));
+      const laid: N = max(lie.mul(float(1).sub(max(thin.mul(float(1).sub(woods)), max(slush, edge)))), drift.mul(0.94));
+      c.assign(mix(c, snow, laid.mul(float(1).sub(smoothstep(0.1, 0.4, crater.abs()).mul(0.8))).mul(WEATHER.snow)));
     });
     return c;
   });
@@ -621,12 +650,14 @@ export function makeTerrainMaterial({ style, noise, sky, wind }: TerrainCtx): TH
     mat.roughnessNode = mix(mix(base, float(0.36), bankWet.mul(0.85)), float(0.38), wetC);
   }
   // Relief. The turf leans the way its tussocks do, more in hay than where it is cropped, hardly at all where it is worn or
-  // under snow; the fields have their rows. On top of that the strata and cracks of the rock, and a fine grain close up.
+  // under snow; the fields have their rows, the road its two ruts. On top of that the strata and cracks of the rock, and a
+  // fine grain close up.
   {
     const body: N = grassy.mul(mix(float(0.27), float(0.52), cover.hay)).mul(float(1).sub(WEATHER.snow.mul(0.45))).add(earth.mul(0.1));
-    const lean: N = sward.slope.mul(body).add(vec2(0.92, 0.39).mul(cos(across.mul(mix(1.5, 3.1, plough))).mul(plough.mul(0.5).add(mown.mul(0.2))).mul(float(1).sub(smoothstep(60.0, 260.0, dist).mul(0.6)))));
+    const sunk: N = routes.road.sub(0.95).add(fine.r.sub(0.5).mul(0.16)).div(0.26);
+    const lean: N = sward.slope.mul(body).add(vec2(0.92, 0.39).mul(cos(across.mul(mix(1.5, 3.1, plough))).mul(plough.mul(0.5).add(mown.mul(0.2))).mul(float(1).sub(smoothstep(60.0, 260.0, dist).mul(0.6))))).add(vec2(sunk.mul(exp(sunk.mul(sunk).negate())).mul(0.62).mul(sign(routes.beside)).mul(road), 0));
     const turned: N = transformNormalToView(normalize(up.sub(vec3(lean.x, 0, lean.y)))) as N;
-    const h: N = rockMask.mul(strata.mul(0.6).sub(cracks.mul(0.8)).add(cragFine.g.mul(0.35))).add(blade.mul(0.32).add(turf.earth.mul(0.2)).mul(close));
+    const h: N = rockMask.mul(strata.mul(0.6).sub(cracks.mul(0.8)).add(cragFine.g.mul(0.35))).add(moles.mul(0.5)).add(blade.mul(0.46).add(turf.earth.mul(0.2)).mul(close));
     mat.normalNode = bumpNormal(h, float(0.35).mul(float(1).sub(smoothstep(30.0, 120.0, dist))), turned);
   }
   return mat;
@@ -648,7 +679,8 @@ export function makeMountainMaterial(style: StylePreset, sky: Sky): THREE.MeshSt
   const dist: N = toFrag.length();
   const dir: N = normalize(vec3(toFrag.x, max(toFrag.y, 0.0).mul(0.2).add(dist.mul(0.012)), toFrag.z));
   const haze: N = mix(sky.hazeColor(dir), sky.skyColor(dir, false), smoothstep(2600.0, 3700.0, dist).mul(0.6).add(0.2));
-  const k: N = clamp(float(style.mountainHaze).add(smoothstep(2500.0, 3700.0, dist).mul(0.25)).sub(smoothstep(150.0, 650.0, y).mul(0.1)), 0.0, 0.95);
+  // Each ridge is a step paler than the one before it, and its foot is lost in the haze between them.
+  const k: N = clamp(float(style.mountainHaze).sub(0.08).add(smoothstep(2100.0, 3700.0, dist).mul(0.34)).add(float(1).sub(smoothstep(40.0, 330.0, y)).mul(0.14)), 0.0, 0.95);
   mat.emissiveNode = haze.mul(k);
   mat.colorNode = mix(color(style.mountain), color(top), snow).mul(float(1).sub(k));
   return mat;
@@ -660,8 +692,9 @@ export class Terrain {
   /** The physics grid at 1 m: crater patches land here. */
   readonly field: THREE.Mesh;
   readonly mountains: THREE.Mesh;
-  /** The stream's water. */
+  /** The stream's water, with the foam round what stands in it. */
   readonly water: THREE.Mesh;
+  private readonly foam: THREE.Mesh;
   private noise: THREE.Texture;
   private sky: Sky;
   private time: N;
@@ -710,6 +743,10 @@ export class Terrain {
     this.water = new THREE.Mesh(buildStreamGeometry());
     this.water.name = "stream";
     this.water.receiveShadow = true;
+    this.foam = new THREE.Mesh(buildFoamGeometry());
+    this.foam.name = "stream-foam";
+    this.foam.receiveShadow = true;
+    this.water.add(this.foam);
   }
 
   setStyle(style: StylePreset) {
@@ -719,6 +756,7 @@ export class Terrain {
     this.field.material = this.ground.material;
     this.mountains.material = makeMountainMaterial(style, this.sky);
     this.water.material = makeStreamMaterial(style, this.sky, this.noise, this.time);
+    this.foam.material = makeFoamMaterial(this.noise, this.time);
   }
 
   /** Write sim height patches into the mesh (positions, normals, crater shading). */
@@ -848,6 +886,7 @@ export class Terrain {
     this.field.geometry.dispose();
     this.mountains.geometry.dispose();
     this.water.geometry.dispose();
-    for (const m of [this.ground, this.mountains, this.water]) (m.material as THREE.Material).dispose();
+    this.foam.geometry.dispose();
+    for (const m of [this.ground, this.mountains, this.water, this.foam]) (m.material as THREE.Material).dispose();
   }
 }

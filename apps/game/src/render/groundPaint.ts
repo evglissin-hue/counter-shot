@@ -83,7 +83,10 @@ export function petalColor(style: StylePreset, n: N): N {
   return mix(mix(color(G.flowerA), color(G.flowerB), step(0.3, n)), mix(color(G.flowerC), color(G.flowerD), step(0.82, n)), step(0.56, n));
 }
 
-/** How the turf stands at a point: which way it leans (its slope along x and z, about -1..1), how high it stands (0 between the tussocks), how light this tussock is. */
+/**
+ * How the turf stands at a point: which way it leans (its slope along x and z, about -1..1), how high it stands
+ * (0 between the tussocks), how light this tussock is. At your feet it is nearly even: there the blades themselves are drawn.
+ */
 export interface Sward {
   slope: N;
   high: N;
@@ -103,8 +106,9 @@ export function swardAt(xz: N, dist: N): Sward {
   const sa: N = a.xy.sub(0.5).mul(2), sb: N = b.xy.sub(0.5).mul(2);
   // The turned sheet's lean, turned back.
   const back: N = vec2(sb.x.mul(SWARD_COS).add(sb.y.mul(SWARD_SIN)), sb.y.mul(SWARD_COS).sub(sb.x.mul(SWARD_SIN)));
-  const near: N = float(1).sub(smoothstep(90, 230, dist).mul(0.8));
-  return { slope: sa.mul(near).add(back.mul(far)), high: mix(a.b, b.b, far.mul(0.55)), tone: mix(a.a, b.a, far.mul(0.6)) };
+  const near: N = smoothstep(4, 24, dist).mul(0.78).add(0.22);
+  const mid: N = near.mul(float(1).sub(smoothstep(90, 230, dist).mul(0.8)));
+  return { slope: sa.mul(mid).add(back.mul(far.mul(near))), high: mix(float(0.42), mix(a.b, b.b, far.mul(0.55)), near), tone: mix(float(0.5), mix(a.a, b.a, far.mul(0.6)), near) };
 }
 
 /** The strokes at a point: how light, how dry, how light the earth is there, how high the grass stands (0..1 each). */

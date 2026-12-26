@@ -60,7 +60,7 @@ export function plantColor(P: PlantColors, part: number, shade: number, value = 
   return mix3([t[0] * w, t[1] * w, t[2] * w], leaf, part);
 }
 
-/** Paint the soup seen from +z (x to the right, y up), `pxHigh` pixels tall; its width is rounded up to a whole number of 32 pixels. */
+/** Paint the soup seen from +z (x to the right, y up), `pxHigh` pixels tall; its width is rounded up to a whole number of 16 pixels. */
 export function rasterCard(soup: Soup, P: PlantColors, pxHigh: number): CardImage {
   const ss = 2;
   const pos = spread(soup);
@@ -71,7 +71,7 @@ export function rasterCard(soup: Soup, P: PlantColors, pxHigh: number): CardImag
   }
   const tall = maxY * 1.02;
   const height = pxHigh;
-  const width = Math.ceil((pxHigh * 2 * maxX * 1.03) / tall / 32) * 32;
+  const width = Math.ceil((pxHigh * 2 * maxX * 1.03) / tall / 16) * 16;
   const halfWidth = (width * tall) / height / 2;
   const W = width * ss, Hh = height * ss;
   const kx = W / (halfWidth * 2), ky = Hh / tall;
@@ -192,31 +192,34 @@ export interface CardSheet {
   cells: Map<string, CardCell>;
 }
 
-/** Lay the pictures side by side in rows (all are of one height, a power of two). */
+/** Lay the pictures side by side in rows, the widest first, each in the first row with room for it (all are of one height, a power of two). */
 export function packCards(pictures: ReadonlyArray<readonly [string, CardImage]>, width = 1024): CardSheet {
-  const row = pictures[0][1].height;
-  const at: Array<{ id: string; img: CardImage; x: number; y: number }> = [];
-  let x = 0, y = 0;
-  for (const [id, img] of pictures) {
-    if (x + img.width > width) (x = 0), (y += row);
-    at.push({ id, img, x, y });
-    x += img.width;
+  const tall = pictures[0][1].height;
+  const at: Array<{ id: string; img: CardImage; x: number; y: number }> = [], rows: number[] = [];
+  for (const [id, img] of [...pictures].sort((a, b) => b[1].width - a[1].width)) {
+    let r = rows.findIndex((used) => used + img.width <= width);
+    if (r < 0) r = rows.push(0) - 1;
+    at.push({ id, img, x: rows[r], y: r * tall });
+    rows[r] += img.width;
   }
-  const height = Math.pow(2, Math.ceil(Math.log2(y + row)));
+  const height = Math.pow(2, Math.ceil(Math.log2(rows.length * tall)));
   const rgba = new Float32Array(width * height * 4);
   const cells = new Map<string, CardCell>();
   for (const { id, img, x, y } of at) {
     for (let j = 0; j < img.height; j++) for (let i = 0; i < img.width * 4; i++) rgba[((y + j) * width + x) * 4 + i] = img.data[j * img.width * 4 + i] / 255;
-    cells.set(id, { u: x / width, v: 1 - (y + img.height) / height, w: img.width / width, h: img.height / height, wide: img.halfWidth * 2, tall: img.tall });
+    // A pixel in from the picture's sides, so that no tree wears the rim of its neighbour.
+    cells.set(id, { u: (x + 1) / width, v: 1 - (y + img.height) / height, w: (img.width - 2) / width, h: (img.height - 1) / height, wide: img.halfWidth * 2 * (1 - 2 / img.width), tall: img.tall * (1 - 1 / img.height) });
   }
   let s: Sheet = { w: width, h: height, rgba };
-  const want = at.map((c) => kept(s, c.x, c.y, c.img.width, c.img.height, 0.5));
+  const want = at.map((c) => kept(s, c.x, c.y, c.img.width, c.img.height, 0.5)), all = kept(s, 0, 0, s.w, s.h, 0.5);
   const levels = [{ width: s.w, height: s.h, data: sheetBytes(s) }];
   while (s.w > 1 || s.h > 1) {
     s = halve(s);
-    const level: Sheet = { w: s.w, h: s.h, rgba: s.rgba.slice() }, k = s.w / width;
-    at.forEach((c, i) => {
-      if (c.img.width * k >= 4) keepCover(level, c.x * k, c.y * k, c.img.width * k, c.img.height * k, want[i]);
+    const k = s.w / width, level: Sheet = { w: s.w, h: s.h, rgba: s.rgba.slice() };
+    // Further down than this a tree is a few pixels: the whole sheet keeps its cover, and no one of them.
+    if (k < 1 / 16) keepCover(level, 0, 0, s.w, s.h, all);
+    else at.forEach((c, i) => {
+      keepCover(level, c.x * k, c.y * k, c.img.width * k, c.img.height * k, want[i]);
     });
     levels.push({ width: s.w, height: s.h, data: sheetBytes(level) });
   }

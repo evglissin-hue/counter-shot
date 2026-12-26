@@ -31,7 +31,7 @@ import {
 } from "three/tsl";
 import { Rng } from "@keepfall/core";
 import { bladeEdge, turfAt } from "./groundPaint";
-import { vnoise } from "./landCover";
+import { shadeUnder, vnoise } from "./landCover";
 import { ownNumber, placeBushes, placeLogs, placeReeds, placeRocks, placeStumps, sowTrees, type Spot, type TreeSpot } from "./planting";
 import { rockPile, rockShape, type RockShape } from "./rockShapes";
 import { SHADOW_BOX } from "./shadows";
@@ -164,7 +164,9 @@ function rockMaterial(style: StylePreset, noise: THREE.Texture): THREE.MeshStand
   const turf = turfAt(vec2(p.x, p.z), float(8));
   const top: N = bladeEdge(smoothstep(0.42, 1.05, n.y.add(broad.g.sub(0.5).mul(0.9)).add(fine.g.sub(0.5).mul(0.3))), turf.blade, 0.12);
   const moss: N = mix(color(style.ground.moss), color(style.ground.grass2), turf.dry).mul(turf.light.mul(1.2).add(0.34)).mul(WEATHER.grass);
-  mat.colorNode = mix(mix(stone, color(style.ground.lichen).mul(0.9), lichen), moss, top.mul(0.9));
+  // Snow is blown up against its foot, on the side away from the wind most (applyCloudShadow lays it on its top).
+  const drift: N = float(1).sub(smoothstep(-0.02, 0.2, base.add(broad.g.sub(0.5).mul(0.34)))).mul(WEATHER.snow);
+  mat.colorNode = mix(mix(mix(stone, color(style.ground.lichen).mul(0.9), lichen), moss, top.mul(0.9)), vec3(0.8, 0.86, 0.95), drift.mul(0.92));
   // Light bounced from the ground: a backlit boulder reads as dark stone, not a hole.
   mat.emissiveNode = stone.mul(0.05);
   applyCloudShadow(mat);
@@ -196,7 +198,7 @@ function throwsShadow(s: Spot): boolean {
 }
 
 /** The pine's needles, bluer than a spruce's, and its red stem. */
-const PINE = { leaf: 0x3c6149, leafLight: 0x748f5c, leafDark: 0x223f35, trunk: 0x9a6242 };
+const PINE = { leaf: 0x3f6349, leafLight: 0x7c965e, leafDark: 0x213c32, trunk: 0x85583f };
 
 /** The tint of one tree's leaves: each stand has its own, no two trees in it are quite alike, and here and there an oak is already turning. */
 function leafTint(species: TreeKind["species"], s: Spot): { r: number; g: number; b: number } {
@@ -235,11 +237,13 @@ export class Scatter {
     this.sunDir = sunDir;
     this.wind = wind;
     this.trees = sowTrees();
-    this.bushes = placeBushes(1500);
+    this.bushes = placeBushes(880);
     this.reeds = placeReeds();
     this.rocks = placeRocks(1500);
     this.logs = placeLogs(34);
     this.stumps = placeStumps(this.logs);
+    // Before the ground's cover is made into a texture (setStyle).
+    shadeUnder(this.trees);
     this.root.name = "scatter";
   }
 
@@ -351,11 +355,12 @@ export class Scatter {
     const mats = new Map<TreeKind["species"], THREE.Material>();
     const pictures: Array<readonly [string, CardImage]> = [];
     const soups = new Map(TREE_KINDS.map((k) => [k.id, k.build()] as const));
-    // In this order they fill the sheet's two rows.
-    for (const id of ["oak-a", "oak-a-bare", "oak-b", "spruce-a", "spruce-b", "young", "pine", "birch", "birch-bare", "dead"]) {
-      const kind = TREE_KINDS.find((k) => id.startsWith(k.id))!, colors = looks[kind.species].colors, soup = soups.get(kind.id)!;
-      const bare = id.endsWith("-bare") ? BARE[kind.species] : undefined;
-      pictures.push([id, bare ? rasterCard(inWinter(soup, bare), { leaf: TWIG, leafLight: 0x8a7c6c, leafDark: 0x322a24, trunk: colors.trunk }, 256) : rasterCard(soup, colors, 256)]);
+    const winter = (species: TreeKind["species"]) => `${species}-bare`;
+    for (const kind of TREE_KINDS) {
+      const colors = looks[kind.species].colors, soup = soups.get(kind.id)!, bare = BARE[kind.species];
+      pictures.push([kind.id, rasterCard(soup, colors, 256)]);
+      // One picture of a bare tree does for all of its species.
+      if (bare && !pictures.some(([id]) => id === winter(kind.species))) pictures.push([winter(kind.species), rasterCard(inWinter(soup, bare), { leaf: TWIG, leafLight: 0x8a7c6c, leafDark: 0x322a24, trunk: colors.trunk }, 256)]);
     }
     const sheet = packCards(pictures), tex = cardTexture(sheet);
     out.textures.push(tex);
@@ -365,7 +370,7 @@ export class Scatter {
       const mat = mats.get(kind.species) ?? plantMaterial({ ...look, visible: modelVisible }, this.wind, this.time, this.sunDir);
       if (!mats.has(kind.species)) out.materials.push(mat);
       mats.set(kind.species, mat);
-      const cell = sheet.cells.get(kind.id)!, bare: CardCell = BARE[kind.species] ? sheet.cells.get(kind.species === "birch" ? "birch-bare" : "oak-a-bare")! : cell;
+      const cell = sheet.cells.get(kind.id)!, bare: CardCell = sheet.cells.get(winter(kind.species)) ?? cell;
       const tree = (s: Spot): PlantSpot => {
         const w = s.s * 1.1;
         return { x: s.x, y: s.y, z: s.z, yaw: s.yaw, w, h: w * (0.9 + s.tint * 0.25), ...leafTint(kind.species, s) };

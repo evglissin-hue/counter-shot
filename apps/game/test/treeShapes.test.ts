@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { MID_Z } from "@keepfall/content";
 import {
+  BARE,
   TREE_FADE,
   TREE_KINDS,
   TREE_NEAR_X,
@@ -11,6 +12,7 @@ import {
   drawsAsModel,
   fallenLog,
   gorse,
+  inWinter,
   shrub,
   spruce,
   stump,
@@ -20,7 +22,7 @@ import {
   type Soup,
   type TreeKind,
 } from "../src/render/treeShapes";
-import { cardStats, plantColor, rasterCard } from "../src/render/treeRaster";
+import { cardStats, packCards, plantColor, rasterCard } from "../src/render/treeRaster";
 
 const PAL = { leaf: 0x24382a, leafLight: 0x3a5238, leafDark: 0x15241a, trunk: 0x2e251d };
 
@@ -155,4 +157,38 @@ test("the near and far split: a model inside the battlefield box, a card beyond 
   }
   // Every tree is drawn as at least one of them: the two ranges overlap, never leave a gap.
   for (let d = 0; d < 600; d += 0.5) assert.ok(drawsAsModel(d) || drawsAsCard(d), `at ${d}`);
+});
+
+test("the far trees' pictures lie side by side on one sheet, and keep their cover as they grow small", () => {
+  const pics = TREE_KINDS.map((k) => [k.id, rasterCard(k.build(), PAL, 64)] as const);
+  const sheet = packCards(pics, 256);
+  assert.equal(sheet.levels[0].data.length, sheet.width * sheet.height * 4);
+  assert.equal(sheet.levels[sheet.levels.length - 1].width, 1);
+  const boxes = [...sheet.cells.values()];
+  assert.equal(boxes.length, TREE_KINDS.length);
+  boxes.forEach((a, i) => {
+    assert.ok(a.u >= 0 && a.v >= -1e-9 && a.u + a.w <= 1 && a.v + a.h <= 1 + 1e-9, "on the sheet");
+    for (const b of boxes.slice(i + 1)) assert.ok(a.u + a.w <= b.u || b.u + b.w <= a.u || a.v + a.h <= b.v + 1e-9 || b.v + b.h <= a.v + 1e-9, "no two overlap");
+  });
+  const cover = (n: number) => {
+    const { width, height, data } = sheet.levels[n];
+    let on = 0;
+    for (let i = 3; i < data.length; i += 4) if (data[i] > 127) on++;
+    return on / (width * height);
+  };
+  for (let n = 1; n < 5; n++) assert.ok(Math.abs(cover(n) - cover(0)) < 0.05, `level ${n}: ${cover(n)} for ${cover(0)}`);
+});
+
+test("in winter a leafy tree is a thing of twigs: the same wood, less in the crown, more sky", () => {
+  for (const k of TREE_KINDS.filter((t) => BARE[t.species])) {
+    const s = k.build(), w = inWinter(s, BARE[k.species]!);
+    assert.deepEqual(w.idx, s.idx);
+    assert.deepEqual(w.pos, s.pos);
+    s.part.forEach((p, i) => {
+      if (p) assert.ok(w.uv[i * 2] >= 0.75 - 1e-6 && w.uv[i * 2] <= 0.875 + 1e-6 && w.uv[i * 2 + 1] <= 0.25 + 1e-6, "it wears the twigs' cell");
+      else assert.equal(w.uv[i * 2], s.uv[i * 2]);
+    });
+    const a = cardStats(rasterCard(s, PAL, 128)), b = cardStats(rasterCard(w, PAL, 128));
+    assert.ok(b.covered < a.covered * 0.8 && b.gaps > a.gaps, `${k.id}: ${b.covered} for ${a.covered}`);
+  }
 });

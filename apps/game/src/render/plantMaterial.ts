@@ -42,7 +42,7 @@ import { ATLAS_H, ATLAS_W, CELLS, leafLevels } from "./leafAtlas";
 import { applyCloudShadow } from "./clouds";
 import { plantLean } from "./plantWind";
 import { RAMP, type PlantColors } from "./treeRaster";
-import type { Soup } from "./treeShapes";
+import { SHED, type Soup } from "./treeShapes";
 import type { N } from "./tslUtils";
 import { WEATHER } from "./weather";
 import { WIND_MAX, type WindField } from "./windField";
@@ -168,8 +168,8 @@ export function plantMaterial(L: PlantLook, wind: WindField, time: N, sun: N): T
   const span: N = max(leaf.xy.length(), 1e-4);
   let off: N = right.mul(ox).add(up.mul(oy)).add(back.mul(span.mul(0.2))).mul(size.x.add(size.y).mul(0.5));
   const winter: N = step(0.5, WEATHER.snow);
-  // Bare, a tree keeps every other cluster, as twigs.
-  if (L.bare) off = off.mul(max(float(1).sub(winter), step(0.45, fract(lp.x.mul(7.31).add(lp.y.mul(3.17)).add(lp.z.mul(5.73))))));
+  // Bare, a tree has lost many of its clusters, and the rest are twigs (treeShapes.inWinter).
+  if (L.bare) off = off.mul(max(float(1).sub(winter), step(SHED, fract(lp.x.mul(7.31).add(lp.y.mul(3.17)).add(lp.z.mul(5.73))))));
   let swell: N = right.mul(leaf.x).add(up.mul(leaf.y)).div(span).mul(0.8);
   if (L.sprays) {
     // A spray: across its branch, square to the line of sight.
@@ -229,7 +229,8 @@ export function plantMaterial(L: PlantLook, wind: WindField, time: N, sun: N): T
   // Light that comes from all round through a crown (leaves in the shade are never black), and a low sun showing through the leaves before it.
   const eye: N = normalize(positionWorld.sub(cameraPosition));
   const through: N = pow(max(dot(eye, sun), 0), 5).mul(L.glow ?? 0);
-  mat.emissiveNode = (mat.colorNode as N).mul(WEATHER.air.mul(0.1).add(WEATHER.sun.mul(through.mul(part)).mul(smoothstep(0.35, 0.95, shade).mul(0.75).add(0.25))));
+  // What comes through a leaf is greener and deeper than what comes back off it.
+  mat.emissiveNode = (mat.colorNode as N).mul(WEATHER.air.mul(0.1).add(WEATHER.sun.mul(vec3(0.72, 0.8, 0.3)).mul(through.mul(part)).mul(smoothstep(0.35, 0.95, shade).mul(0.75).add(0.25))));
   applyCloudShadow(mat, { snow: false });
   return mat;
 }

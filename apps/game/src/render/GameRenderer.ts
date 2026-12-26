@@ -68,6 +68,7 @@ import { Terrain } from "./terrain";
 import { Views } from "./views";
 import { CLOUDS, setCloudNoise, updateClouds } from "./clouds";
 import { WindField } from "./windField";
+import { STREAKS } from "./windSheen";
 import { GrassTufts } from "./grass";
 import { Meadow } from "./meadow";
 import { Landmarks } from "./landmarks";
@@ -2307,6 +2308,7 @@ export class GameRenderer implements GameRendererApi {
     this.scatter.setHalfDensity(t.halfTrees);
     this.grass.setEnabled(t.tufts);
     this.meadow.setShare(t.meadow);
+    STREAKS.value = this.tier === "low" ? 0 : 1;
     setWearChips(t.chips);
     this.smoke.setTier(this.tier);
     this.fineShadows();

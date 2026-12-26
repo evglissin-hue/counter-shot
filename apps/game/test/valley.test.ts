@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { MID_Z, valleyHeight } from "@keepfall/content";
 import { chimneys, farShapes } from "../src/render/farShapes";
 import { Herd, FRIGHT, type SheepPose } from "../src/render/herd";
-import { CHURCH, COVER_CELL, COVER_REACH, COVER_SIZE, FARM, FIELDS, MILL, WAYS, ahead, bothSides, coverAt, landCover, newCover, wayLine } from "../src/render/landCover";
+import { CHURCH, COVER_CELL, COVER_REACH, COVER_SIZE, FARM, FIELDS, MILL, WAYS, ahead, bothSides, coverAt, landCover, newCover, shadeUnder, wayLine } from "../src/render/landCover";
 import { placeBushes, placeRocks, sowTrees } from "../src/render/planting";
 import { SWARD_SIZE, swardSheet } from "../src/render/swardSheet";
 import { bridgeDistance, castleDistance, inFiringLane, landHeight, routeEdge, streamEdge } from "../src/render/valleyWays";
@@ -69,6 +69,15 @@ test("woods stand in woods: trees keep off the roads, the water, the castles, th
     assert.ok(behind.filter((t) => t.kind.startsWith("spruce")).length > behind.length * 0.9);
   }
   for (const b of [...placeBushes(400), ...placeRocks(400)]) assert.ok(routeEdge(b.x, b.z) > 0.5 && castleDistance(b.x, b.z) > 23, "bushes and stones too");
+});
+
+test("a lone tree stands on a dark spot of its own", () => {
+  const c = newCover();
+  let x = 0, z = 0;
+  for (let a = 60; a < 140; a += 3) if (coverAt(a, MID_Z + 200, c).wood === 0) (x = a), (z = MID_Z + 200);
+  assert.ok(x > 0, "there is open land on the hill");
+  shadeUnder([{ x, z, s: 1.2 }]);
+  assert.ok(coverAt(x, z, c).wood > 0.4 && coverAt(x + 8, z, c).wood < 0.1);
 });
 
 test("the turf's relief joins itself on every side and leans no way on the whole", () => {

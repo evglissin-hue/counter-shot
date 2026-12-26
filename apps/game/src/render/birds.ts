@@ -123,7 +123,7 @@ export class Birds {
           D[i * 4] = b.fx;
           D[i * 4 + 1] = b.fz;
           D[i * 4 + 2] = b.phase;
-          D[i * 4 + 3] = f.state === "up" ? b.rate : 0;
+          D[i * 4 + 3] = b.sits ? 0 : b.rate;
         }
         if (b.shown) seen = true;
         i++;

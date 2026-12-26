@@ -123,7 +123,7 @@ export function grassCardMaterial(name: string, style: StylePreset, noise: THREE
     // Dark at the foot, light and a little dry at the tips.
     const c: N = vField.mul(stroke.r.mul(1.85).add(0.16)).mul(mix(vec3(0.94, 1.02, 0.94), vec3(1.12, 1.03, 0.82), stroke.g.mul(vUp))).toVar();
     c.assign(mix(c, vPetal.mul(stroke.r.mul(0.8).add(0.5)), stroke.b.mul(float(1).sub(WEATHER.snow))));
-    c.mulAssign(mix(vec3(1), vec3(2.5, 2.1, 1.1), through.mul(vUp).mul(float(1).sub(stroke.b.mul(0.6)))));
+    c.mulAssign(mix(vec3(1), vec3(2.0, 1.8, 0.8), through.mul(vUp).mul(float(1).sub(stroke.b.mul(0.6)))));
     // In winter what stands is bleached straw.
     c.assign(mix(c, vec3(0.42, 0.36, 0.25).mul(stroke.r.add(0.5)), WEATHER.snow.mul(0.7)));
     // Snow lies round its foot; its tips stand out of it.

@@ -232,7 +232,8 @@ export function landCover(): Cover {
       land[o + 1] = byte(field ? 0 : w);
       land[o + 2] = byte(sky);
       lot[o] = byte(bloom);
-      lot[o + 1] = byte((vnoise(x / 23 - 8.1, z / 23 + 44.3) - 0.18) * 1.7);
+      // Never the red ones: a drift of them would be taken for something else on this field.
+      lot[o + 1] = byte(Math.min(0.8, (vnoise(x / 23 - 8.1, z / 23 + 44.3) - 0.18) * 1.5));
       lot[o + 2] = byte(crop);
       lot[o + 3] = byte(mole);
     }
@@ -253,6 +254,19 @@ export function landCover(): Cover {
   }
   for (const w of WAYS) wear(land, w);
   return (cached = { land, lot });
+}
+
+/** A tree that stands alone has a little of a wood's dark floor under its crown, so that on a far hillside, where no shadow is drawn, it stands on the ground. */
+export function shadeUnder(trees: Iterable<{ x: number; z: number; s: number }>) {
+  const { land } = landCover();
+  for (const t of trees) {
+    const r = 1.5 * t.s + 0.8, fx = (t.x + COVER_REACH) / COVER_CELL - 0.5, fz = (t.z - MID_Z + COVER_REACH) / COVER_CELL - 0.5, n = Math.ceil(r / COVER_CELL) + 1;
+    for (let j = Math.round(fz) - n; j <= Math.round(fz) + n; j++) for (let i = Math.round(fx) - n; i <= Math.round(fx) + n; i++) {
+      if (i < 1 || j < 1 || i > S - 2 || j > S - 2) continue;
+      const shade = 0.62 * (1 - smooth(r * 0.4, r + 1.5, Math.hypot(i - fx, j - fz) * COVER_CELL)), o = (j * S + i) * 4;
+      land[o + 1] = Math.max(land[o + 1], Math.round(shade * 255));
+    }
+  }
 }
 
 /** Draw a way into the maps, before both gunners: how near its middle each texel lies, and nothing tall on it. */
