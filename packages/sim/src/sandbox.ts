@@ -313,6 +313,7 @@ export class SandboxSim {
       ? new Household(this.emplacements, opts.seed, emit, {
           minions: this.minions,
           army: this.army,
+          nav: this.nav,
           castle: this.castle,
           terrain: this.terrain,
           mounts: this.mounts,
