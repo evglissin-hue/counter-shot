@@ -393,9 +393,11 @@ body.front-up #feat-toast { display: none; }
 /* Only the lobby is left of the old menu, and it is a page like the others (pages.css, .fp-sheet). */
 #menu .card > :not(#online), #menu .choices { display: none !important; }
 #online { gap: calc(15 * var(--u)); }
-#online::before { content: "Against a friend"; display: block; font: 400 calc(60 * var(--u))/0.98 var(--display); }
+#online::before { content: "Against a friend"; display: block; font: 400 min(calc(60 * var(--u)), 12vw)/0.98 var(--display); }
 #online .actions { gap: calc(12 * var(--u)) calc(30 * var(--u)); margin: calc(8 * var(--u)) 0; }
-#online .matches { list-style: none; margin: 8px 0 14px; padding: 0; }
+#online .matches { list-style: none; margin: 0; padding: 0; }
+#online .matches li { padding: calc(8 * var(--u)) 0; border: 0; border-top: 1px solid var(--ink-2); border-bottom: 1px solid var(--ink-2); border-radius: 0; background: none; font: 400 max(17px, calc(21 * var(--u)))/1.2 var(--fell); }
+#online .matches li + li { border-top: 0; }
 #online .code { font: 400 26px/1 var(--display); color: var(--wax); letter-spacing: 0.06em; }
 /* Settings and keys: a loose sheet at the right of the page. */
 #help.panel.glass.drawer { z-index: 60; top: calc(16px + var(--safe-t)); bottom: calc(16px + var(--safe-b)); right: calc(18px + var(--safe-r)); width: min(500px, calc(100vw - 36px)); background: var(--grain, none), var(--paper); color: var(--press); border: 0; border-radius: 0; box-shadow: var(--slip), 0 26px 60px rgba(0, 0, 0, 0.45); --ink: #1c1610; --ink-dim: #5e5140; --brass: #a3202a; --line: rgba(28, 22, 16, 0.3); }
@@ -487,6 +489,7 @@ body.touch #photo.moved p { display: none; }
 #book .feats { flex: 1 1 auto; min-height: 0; max-height: none; overflow-y: auto; }
 #book .actions { flex: none; }
 .card.glass h1, .card.glass h2 { text-shadow: none; }
+.card.glass h1::after, .card.glass h2::after { content: none; }
 /* All the numbers: a page of the ledger. */
 #end .endcard { width: min(620px, calc(100vw - 40px)); max-height: calc(100vh - 36px); max-height: calc(100dvh - 36px); padding: 26px 36px 28px; gap: 12px; }
 #end-title, #end-line, #end-news, #end-tiles, #end-tip, #end-again, #end-guided, #end-practice, #end-details > summary { display: none !important; }
