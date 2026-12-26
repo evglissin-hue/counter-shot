@@ -37,30 +37,13 @@ function rgb(hex: number): [number, number, number] {
   return [((hex >> 16) & 255) / 255, ((hex >> 8) & 255) / 255, (hex & 255) / 255];
 }
 
-function mix3(a: [number, number, number], b: [number, number, number], t: number): [number, number, number] {
-  return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
-}
-
 /** How the ramp from a plant's dark to its light colour is read: the baked shade and the stroke's own value (the material uses the same numbers). */
 export const RAMP = { shade: 0.8, value: 1.2, warm: 0.16, dark: [-0.12, 0.52], light: [0.58, 1.3], wood: [0.5, 1.6], stroke: 0.7 } as const;
 
-/** The plant material's colour for a part, a shade and a stroke of the sheet, on the CPU (the same mixes as the material). */
-export function plantColor(P: PlantColors, part: number, shade: number, value = 0.5, warm = 0.5, bloom = 0): [number, number, number] {
-  const k = shade * RAMP.shade + (value - 0.5) * RAMP.value + (warm - 0.5) * RAMP.warm;
-  let leaf = mix3(rgb(P.leafDark), rgb(P.leaf), smooth(RAMP.dark[0], RAMP.dark[1], k));
-  leaf = mix3(leaf, rgb(P.leafLight), smooth(RAMP.light[0], RAMP.light[1], k));
-  const depth = 1 + (value - 0.5) * RAMP.stroke;
-  leaf = [leaf[0] * depth, leaf[1] * depth, leaf[2] * depth];
-  if (bloom > 0) {
-    const f = rgb(P.flower ?? 0xe8c040), b = 0.55 + value * 0.8;
-    leaf = mix3(leaf, [f[0] * b, f[1] * b, f[2] * b], bloom);
-  }
-  const w = (RAMP.wood[0] + value * RAMP.wood[1]) * (shade * 0.6 + 0.5);
-  const t = rgb(P.trunk);
-  return mix3([t[0] * w, t[1] * w, t[2] * w], leaf, part);
-}
-
-/** Paint the soup seen from +z (x to the right, y up), `pxHigh` pixels tall; its width is rounded up to a whole number of 16 pixels. */
+/**
+ * Paint the soup seen from +z (x to the right, y up), `pxHigh` pixels tall; its width is rounded up to a whole number of 16 pixels.
+ * Each pixel's colour is mixed as the plant material mixes it, in plain numbers: the loop runs a few million times at load.
+ */
 export function rasterCard(soup: Soup, P: PlantColors, pxHigh: number): CardImage {
   const ss = 2;
   const pos = spread(soup);
@@ -78,7 +61,6 @@ export function rasterCard(soup: Soup, P: PlantColors, pxHigh: number): CardImag
   const depth = new Float32Array(W * Hh).fill(-1e9);
   const col = new Float32Array(W * Hh * 3);
   const sheet = leafLevels()[0].data;
-  // plantColor in plain numbers: this loop runs a few million times at load.
   const dark = rgb(P.leafDark), mid = rgb(P.leaf), light = rgb(P.leafLight), bloom = rgb(P.flower ?? 0xe8c040), bark = rgb(P.trunk);
   const px = (i: number) => W / 2 + pos[i * 3] * kx;
   const py = (i: number) => Hh - pos[i * 3 + 1] * ky;

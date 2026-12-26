@@ -22,7 +22,7 @@ import {
   type Soup,
   type TreeKind,
 } from "../src/render/treeShapes";
-import { cardStats, packCards, plantColor, rasterCard } from "../src/render/treeRaster";
+import { cardStats, packCards, rasterCard } from "../src/render/treeRaster";
 
 const PAL = { leaf: 0x24382a, leafLight: 0x3a5238, leafDark: 0x15241a, trunk: 0x2e251d };
 
@@ -132,10 +132,21 @@ test("the card painter fills a silhouette, leaves its edge soft and the empty pi
   assert.ok(Math.abs(img.tall - 8.6 * 1.02) < 0.3);
 });
 
-test("plantColor follows the material: dark in the shade, light at the tips, wood is brown", () => {
-  const dark = plantColor(PAL, 1, 0.1), lit = plantColor(PAL, 1, 1.0), wood = plantColor(PAL, 0, 0.6);
-  assert.ok(lit[1] > dark[1]);
-  assert.ok(wood[0] > wood[2]);
+test("a card is painted as the material paints: dark in the shade, light at the tips, wood brown", () => {
+  /** The mean colour of a card's covered pixels. */
+  const mean = (s: Soup) => {
+    const { data } = rasterCard(s, PAL, 64), sum = [0, 0, 0];
+    let n = 0;
+    for (let i = 0; i < data.length; i += 4) if (data[i + 3] > 200) {
+      n++;
+      for (const k of [0, 1, 2]) sum[k] += data[i + k];
+    }
+    return sum.map((v) => v / n);
+  };
+  const s = kind("oak-a").build(), shaded = (k: number) => mean({ ...s, shade: s.shade.map(() => k) });
+  const dark = shaded(0.1), lit = shaded(1), wood = mean(kind("dead").build());
+  assert.ok(lit.every((v, k) => v > dark[k] * 1.2), `${lit} for ${dark}`);
+  assert.ok(wood[0] > wood[2], `${wood}`);
 });
 
 test("the near and far split: a model inside the battlefield box, a card beyond it, both in the fade", () => {
