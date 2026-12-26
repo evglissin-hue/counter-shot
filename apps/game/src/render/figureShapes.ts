@@ -817,6 +817,18 @@ function headAndHat(m: Maker, b: Build, d: Detail) {
       }
     }
   }
+  if (!some) {
+    // From far off: eyes and brows are two dark smudges on the flats of his face, a moustache a third.
+    const smudge = (s: number, x0: number, x1: number, y0: number, y1: number, p: Paint, end0 = y0, end1 = y1) => {
+      const [hx, hz, oz] = coatAt(SKULL, (y0 + y1) / 2), z = (x: number) => oz + hz * (1 - (0.54 * x) / hx) + 0.007;
+      const a: V3 = [x0 * s, y0, z(x0)], b: V3 = [x1 * s, end0, z(x1)], c: V3 = [x1 * s, end1, z(x1)], e: V3 = [x0 * s, y1, z(x0)];
+      return build(s > 0 ? [{ a, b, c, p }, { a, b: c, c: e, p }] : [{ a, b: c, c: b, p }, { a, b: e, c, p }]);
+    };
+    for (const s of [1, -1]) {
+      put(smudge(s, 0.013, 0.059, 0.004, 0.035, sk(0.3, 0.23, 0.21)), BONE.head);
+      put(smudge(s, 0, 0.062, -0.061, -0.043, hair(0.9), -0.049, -0.042), BONE.head, { feature: FEATURE.moustache });
+    }
+  }
   // A full beard, from ear to ear and down to the collar.
   {
     const n = pick(4, 6, 10), faces: Face[] = [], span = 1.62;
