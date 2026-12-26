@@ -167,7 +167,19 @@ interface Planted { on: Body | null; part: number; t: number; p: V; q: Q; p1: V;
 
 /** What a hand is about: nothing; at a wall reaching for a piece, lifting it out, swinging it away; with a boulder bending for it, heaving it up, holding it, winding up and throwing, swinging on. */
 const enum Busy { Free = 0, Reach = 1, Lift = 2, Swing = 3, Stoop = 4, Heave = 5, Hold = 6, Wind = 7, Follow = 8 }
-interface Hand { at: Busy; t: number; id: number; joint: Joint | null; stone: Body | null; groups: number; from: V; to: V }
+interface Hand {
+  at: Busy;
+  t: number;
+  id: number;
+  joint: Joint | null;
+  stone: Body | null;
+  groups: number;
+  from: V;
+  to: V;
+  /** In a throw, how fast the arm is to turn about the shoulder now, and how much faster every second (rad/s, rad/s2). */
+  spin: V;
+  drive: V;
+}
 
 /** What left his hand: an ordinary shot from then on. */
 export interface Hurled { x: number; y: number; z: number; vx: number; vy: number; vz: number; radius: number; mass: number }
@@ -262,7 +274,7 @@ export class Giant {
   // His hands.
   /** The wall he takes apart: a point on its face, and the way through it (null: he has nothing to do with his hands). */
   job: { x: number; z: number; yaw: number } | null = null;
-  readonly hands: Hand[] = [0, 1].map(() => ({ at: Busy.Free, t: 0, id: -1, joint: null, stone: null, groups: 0, from: vec(0, 0, 0), to: vec(0, 0, 0) }));
+  readonly hands: Hand[] = [0, 1].map(() => ({ at: Busy.Free, t: 0, id: -1, joint: null, stone: null, groups: 0, from: vec(0, 0, 0), to: vec(0, 0, 0), spin: vec(0, 0, 0), drive: vec(0, 0, 0) }));
   /** How many pieces he has pulled out. */
   pulled = 0;
   /** The boulder he has in his hand, or has dropped (null: none; the page draws it). */
@@ -720,8 +732,8 @@ export class Giant {
     const st = this.stance, sw = st ? 0 : 1, sg = st ? -1 : 1, S = on[st];
     const W = A.width, ahead = (1 - J) / (E - 1), inside = (W * (1 + J)) / (E + 1), mid = mix(on[0], on[1], 0.5);
     let P = vec(0, 0, 0), share: number[] = [0, 0], fright = 0;
-    // (At a wall he has a hand on it, and braces himself.)
-    const air = this.walking && this.phase >= A.both, braced = this.slim > 0 && !this.walking ? GIANT_HANDS.brace : 1;
+    // (At a wall he has a hand on it, and braces himself; and so he does for a throw.)
+    const air = this.walking && this.phase >= A.both, braced = !this.walking && (this.slim > 0 || this.hands[0].at >= Busy.Wind || this.hands[1].at >= Busy.Wind) ? GIANT_HANDS.brace : 1;
     if (this.walking) {
       const nf = this.heading + this.veer, ff = front(nf), ll = left(ff), speed = dot(cv, ff) * A.step, go = clamp(this.stride, speed - 1, speed + 1);
       // The step after this one as it should be: so far on, so far out, and falling the right way from it; and where this foot would go if all were well.
@@ -803,6 +815,12 @@ export class Giant {
       const y = B.beyond * braced;
       P = add(mix(on[0], on[1], k), add(mul(f, clamp(dot(o, f), -0.5 - y, 0.5 + y)), mul(l, clamp(dot(o, l), -0.28 - y, 0.28 + y))));
       share = [1 - k, k];
+      const lobs = this.hands[0].at === Busy.Wind ? this.hands[0] : this.hands[1];
+      if (lobs.at === Busy.Wind && lobs.t > GIANT_THROW.back) {
+        // In the swing the ground pushes him and the stone on together, by as much as the stone is to have: he stays, and it goes.
+        const d = sub(mad(flat(c), flat(this.asked), -GIANT_THROW.into), mid);
+        P = add(mid, add(mul(f, clamp(dot(d, f), -0.5 - y, 0.5 + y)), mul(l, clamp(dot(d, l), -0.28 - y, 0.28 + y))));
+      }
       if (kneels >= 0 && this.grip[kneels] <= 0) {
         // The knee is not down yet: all of him is on the other foot.
         share[kneels] = 0;
@@ -945,6 +963,15 @@ export class Giant {
         this.arm(i, this.hands[i].to);
         continue;
       }
+      const lobs = this.hands[1 - i];
+      if (lobs.at === Busy.Wind) {
+        // The other arm points the way.
+        const g = i ? -1 : 1, J = i ? Joints.ShoulderR : Joints.ShoulderL, k = smooth(lobs.t / 30) * (1 - smooth((lobs.t - GIANT_THROW.back) / 24));
+        this.pose(J, qmul(qz(g * (0.2 + 0.3 * k)), qx(-1.7 * k - 0.1)));
+        this.bend(J + 1, -0.3);
+        this.pose(J + 2, ONE);
+        continue;
+      }
       const g = i ? -1 : 1, a = sway * amp * g * (1 - out), J = i ? Joints.ShoulderR : Joints.ShoulderL;
       if (this.knee >= 0) {
         // Down on a knee: the arm on that side props him, the other lies on the thigh before him.
@@ -978,9 +1005,11 @@ export class Giant {
    * make, with what arm and stone weigh borne besides, and his chest bears the opposite of it.)
    */
   private arm(i: number, to: V) {
-    const chest = this.q[Limb.Chest], S = this.shoulder(i), d = sub(to, S), D = clamp(len(d), 0.9, UPPER + FORE - 0.03), u = unit(d), out = turned(chest, vec(i ? -0.8 : 0.8, -0.6, -0.35)), b = unit(mad(out, u, -dot(out, u)));
+    const chest = this.q[Limb.Chest], S = this.shoulder(i), d = sub(to, S), D = clamp(len(d), 0.9, UPPER + FORE - 0.03), u = unit(d), hands = this.hands[i], swings = hands.at >= Busy.Wind;
+    // (In a throw the arm goes straight round over the shoulder: the elbow then only out.)
+    const out = turned(chest, swings ? vec(i ? -1 : 1, -0.2, 0) : vec(i ? -0.8 : 0.8, -0.6, -0.35)), b = unit(mad(out, u, -dot(out, u)));
     const ca = clamp((UPPER * UPPER + D * D - FORE * FORE) / (2 * UPPER * D), -1, 1), t = add(mul(u, ca), mul(b, dsqrt(1 - ca * ca))), X = unit(cross(u, b)), Y = mul(t, -1), upper = fromAxes(X, Y, cross(X, Y));
-    const Yf = mul(unit(mad(mul(u, D), t, -UPPER)), -1), fore = fromAxes(X, Yf, cross(X, Yf)), J = i ? Joints.ShoulderR : Joints.ShoulderL, first = i ? Limb.UpperArmR : Limb.UpperArmL, stone = this.hands[i].stone;
+    const Yf = mul(unit(mad(mul(u, D), t, -UPPER)), -1), fore = fromAxes(X, Yf, cross(X, Yf)), J = i ? Joints.ShoulderR : Joints.ShoulderL, first = i ? Limb.UpperArmR : Limb.UpperArmL, stone = hands.stone;
     let T = vec(0, 0, 0), I = 0;
     const bears = (at: V, m: number) => {
       const r = sub(at, S);
@@ -991,8 +1020,10 @@ export class Giant {
     if (stone) bears(stone.translation(), stone.mass());
     let e = qmul(upper, conj(this.q[first]));
     if (e.w < 0) e = { x: -e.x, y: -e.y, z: -e.z, w: -e.w };
-    const H = this.hands[i].at === Busy.Wind ? GIANT_THROW : GIANT_HANDS, w = sub(this.w[first], this.w[Limb.Chest]);
-    T = add(T, mul(sub(mul(vec(e.x, e.y, e.z), 2 * H.stiff), mul(w, 1.8 * dsqrt(H.stiff))), I));
+    const H = hands.at === Busy.Wind ? GIANT_THROW : GIANT_HANDS, w = sub(sub(this.w[first], this.w[Limb.Chest]), hands.spin);
+    // (About its own length an arm turns easily: as much muscle there as for the swing would leave none for the swing.)
+    const bone = turned(this.q[first], UP), pull = add(sub(mul(vec(e.x, e.y, e.z), 2 * H.stiff), mul(w, 1.8 * dsqrt(H.stiff))), hands.drive), own = dot(pull, bone);
+    T = add(T, add(mul(mad(pull, bone, -own), I), mul(bone, own * clamp(I, 0, 4000))));
     const l = len(T), most = H.strength;
     if (l > most) T = mul(T, most / l);
     // (Next to no strength, not none: a motor of no strength at all is a lock to this engine.)
@@ -1125,6 +1156,11 @@ export class Giant {
     return this.whole[Limb.HandR] ? 1 : this.whole[Limb.HandL] ? 0 : -1;
   }
 
+  /** How hard he throws, by what is asked of him (1: all he has). */
+  private get effort(): number {
+    return clamp(len(this.asked) / GIANT_THROW.full, 0.5, 1.1);
+  }
+
   /** Is there a boulder in his hand? And can he throw it this moment? */
   get loaded(): boolean {
     return this.throws >= 0 && this.hands[this.throws].at === Busy.Hold;
@@ -1182,12 +1218,13 @@ export class Giant {
     this.thrown = null;
     if (this.flown > 0) this.flown--;
     let twist = 0, lean = 0, low = 9;
-    if (h && b && h.at >= Busy.Stoop) {
+    if (h && h.at >= Busy.Stoop && (b || h.at === Busy.Follow)) {
       h.t++;
       const f = front(this.heading), l = mul(left(f), i ? -1 : 1), sh = this.shoulder(i), hand = this.p[i ? Limb.HandR : Limb.HandL], g = i ? -1 : 1;
       const put = (out: number, up: number, on: number) => add(sh, add(mul(l, out), add(mul(f, on), vec(0, up, 0))));
-      const held = put(0.5, 0.9, 0.9);
-      if (h.at === Busy.Stoop) {
+      // (On his shoulder, and a little behind it.)
+      const held = put(0.75, 0.75, -0.35), was = unit(sub(h.to, sh));
+      if (b && h.at === Busy.Stoop) {
         const p = b.translation(), top = vec(p.x, p.y + T.radius + 0.3, p.z), k = smooth(h.t / T.stoop), d = sub(hand, top);
         h.to = mix(h.from, top, k);
         low = top.y;
@@ -1204,18 +1241,28 @@ export class Giant {
         low = h.from.y + (4.6 - h.from.y) * clamp(k * 2, 0, 1);
         if (h.t >= T.heave) h.at = Busy.Hold;
       } else if (h.at === Busy.Hold) h.to = held;
-      else if (h.at === Busy.Wind) {
-        // Back over the shoulder, and then over it with all he has.
-        const far = put(0.7, 1.7, -2.4), end = put(-0.1, 2.2, 3.4), k = smooth(h.t / T.back), s = clamp((h.t - T.back) / (T.wind - T.back), 0, 1), over = put(0.3, 4.2, 0.2);
-        h.to = s > 0 ? mix(mix(far, over, s), mix(over, end, s), s) : mix(h.from, far, k);
-        twist = g * (s > 0 ? -0.5 + 1.1 * smooth(s * 1.3) : -0.5 * k);
-        lean = s > 0 ? -0.25 + 0.6 * smooth(s * 1.2) : -0.25 * k;
+      else if (b && h.at === Busy.Wind) {
+        // Drawn back by the side until it hangs behind him; then round over the shoulder, faster and faster, so that it goes the way it is asked to when he lets go.
+        const a = this.asked, on = unit(flat(a)), axis = left(on), stroke = T.stroke * this.effort, end = T.lead - angleOf(a.y / (len(a) + 1e-9)) / 2, start = end - stroke, n = (T.wind - T.back) / HZ, s = past(h.t - T.back) / HZ / n;
+        const at = (turn: number) => add(sh, add(mul(UP, dcos(turn) * T.arm), mul(on, dsin(turn) * T.arm)));
+        if (s <= 0) {
+          const k = smooth(h.t / T.back), side = put(1.3, 0.2, -1.8);
+          h.to = mix(mix(h.from, side, k), mix(side, at(start), k), k);
+          twist = g * 0.45 * k;
+          lean = -0.22 * k;
+        } else {
+          h.to = at(start + stroke * s * s);
+          h.drive = mul(axis, (2 * stroke) / (n * n));
+          twist = g * (0.45 - 0.8 * smooth(s));
+          lean = -0.22 + 0.6 * smooth(s);
+        }
+        h.spin = mul(cross(was, unit(sub(h.to, sh))), HZ);
         if (h.t >= T.wind) this.release(i, b);
       } else {
         const k = smooth(h.t / T.follow);
         h.to = mix(h.from, put(0.2, -2.6, 1.6), k);
-        lean = 0.35 * (1 - k);
-        twist = g * 0.6 * (1 - k);
+        lean = 0.38 * (1 - k);
+        twist = g * -0.35 * (1 - k);
         if (h.t >= T.follow) this.letGo(i);
       }
     }
@@ -1237,8 +1284,9 @@ export class Giant {
 
   /** It leaves his hand: as it was asked to, and a little as his arm really went; what that takes beyond what his arm gave it already pushes him back. */
   private release(i: number, b: Body) {
-    const T = GIANT_THROW, h = this.hands[i], f = front(this.heading), l = mul(left(f), i ? -1 : 1), v = b.linvel(), p = b.translation(), calm = add(mul(l, T.hand[0]), add(mul(f, T.hand[2]), vec(0, T.hand[1], 0)));
-    const out = mad(this.asked, sub(v, calm), T.feel), push = mul(sub(out, v), -T.mass);
+    const T = GIANT_THROW, h = this.hands[i], v = b.linvel(), p = b.translation(), on = unit(this.asked), side = mul(left(unit(flat(on))), i ? -1 : 1), over = unit(mad(UP, on, -on.y));
+    // (Out, up across the way it goes, and along it: his hand as it always goes when nothing disturbs him.)
+    const calm = add(mul(side, T.hand[0]), add(mul(over, T.hand[1]), mul(on, T.hand[2] * this.effort))), out = mad(this.asked, sub(v, calm), T.feel), push = mul(sub(out, v), -T.mass);
     this.thrown = { x: p.x, y: p.y, z: p.z, vx: out.x, vy: out.y, vz: out.z, radius: T.radius, mass: T.mass };
     this.letGo(i, false);
     this.world.removeRigidBody(b);
@@ -1247,7 +1295,8 @@ export class Giant {
     this.bodies[Limb.Pelvis].applyImpulse(mul(push, 0.3), true);
     h.at = Busy.Follow;
     h.t = 0;
-    h.from = { ...h.to };
+    h.from = { ...this.p[i ? Limb.HandR : Limb.HandL] };
+    h.spin = h.drive = vec(0, 0, 0);
     this.flown = 30;
   }
 
@@ -1303,6 +1352,7 @@ export class Giant {
     if (h.stone) h.stone.collider(0).setCollisionGroups((h.groups & ~this.bit) >>> 0);
     h.joint = null;
     h.stone = null;
+    h.spin = h.drive = vec(0, 0, 0);
     if (!done) return;
     h.at = Busy.Free;
     h.id = -1;

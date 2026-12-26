@@ -250,17 +250,24 @@ export const GIANT_THROW = {
   heave: 80,
   /** From the order to the moment it leaves his hand (ticks): always the same. For so much of that he winds up, the rest is the swing. */
   wind: 72,
-  back: 40,
-  /** ... and how long his arm swings on after it. */
-  follow: 46,
-  /** The most his arm gives a stone (m/s), and how far to a side of where he faces he can throw (rad). */
+  back: 28,
+  /** The swing: how far round his shoulder the arm goes (rad), how far it is sent beyond where it should let go (it lags), and how long it is from the shoulder to the hand (m). */
+  stroke: 1.8,
+  lead: 1.2,
+  /** How far behind his middle he stands on the ground in the swing, for every metre a second the stone is to go forward (m): that pushes him and the stone on. */
+  into: 0.073,
+  arm: 3.85,
+  /** ... and how long his arm swings on after it, and he braces himself still. */
+  follow: 75,
+  /** The most his arm gives a stone (m/s), what the swing above gives, and how far to a side of where he faces he can throw (rad). */
   most: 24,
+  full: 22,
   aside: 0.6,
-  /** Where the stone leaves him when all goes well, from the middle between his feet: to his right, up, on (m). */
-  from: [1.1, 8.6, 2.2],
-  /** ... and how fast his hand goes then (m/s, to his right, up, on); of what a blow or a stumble makes of that, so much goes into the throw. */
-  hand: [0, 2, 9],
-  feel: 0.35,
+  /** Where the stone leaves him when all goes well, from the middle between his feet: to the side of the hand he throws with, up, on (m). */
+  from: [1, 8.5, -3.35],
+  /** ... and how fast it goes in his hand then (m/s: out to that side, up across its way, along its way); of what a blow or a stumble makes of that, so much goes into the throw. */
+  hand: [-1.3, 4.5, 19.3],
+  feel: 0.12,
   /** How hard his shoulder drives the arm in a throw, and the most it can (as GIANT_HANDS). */
   stiff: 140,
   strength: 7.0e5,
