@@ -4,9 +4,9 @@
 // whoever breaks in from the gate's side. Clear of the slits, the windows and
 // the places where ladders lean. Pure, so Node can test it.
 
-import { CASTLE_SHAPE, type CastleLayout, type Stone } from "@keepfall/content";
+import { CASTLE_SHAPE, wedgeOf, type CastleLayout, type Stone } from "@keepfall/content";
 import type { Rider } from "./riders";
-import { alongSign, away, faceOf, onFace } from "./trims";
+import { alongSign, faceOf, onFace, outOf } from "./trims";
 
 export interface Hanging extends Rider {
   castle: 0 | 1;
@@ -26,34 +26,53 @@ export interface Hanging extends Rider {
 export function placeHangings(layout: CastleLayout): Hanging[] {
   const S = CASTLE_SHAPE, out: Hanging[] = [];
   for (const castle of [0, 1] as const) {
-    const cz = layout.castleZ[castle], f = castle === 0 ? -1 : 1, kz = cz - f * S.keepZ;
+    const cz = layout.castleZ[castle], f = castle === 0 ? -1 : 1, kz = cz - f * S.keepZ, fort = layout.forts[castle];
     const mine = layout.stones.filter((s) => s.castle === castle);
-    const hang = (part: Stone["part"], from: number, plane: number, nx: number, nz: number, u: number, y: number, w: number, h: number, off: number, shield = false, indoors = false) => {
+    // (Great stones belly out of the wall they are laid in: a cloth hangs clear of them.)
+    const clear = fort === "cairn" ? 0.09 : 0;
+    /** On a flat face: `plane` out from (ox, oz) the way it looks, `u` along it. */
+    const hang = (part: Stone["part"], ox: number, oz: number, plane: number, nx: number, nz: number, u: number, y: number, w: number, h: number, off: number, shield = false, indoors = false) => {
       const at = (along: number) => mine.find((q) => {
-        if (q.part !== part || Math.abs(q.y - y) > S.course / 2) return false;
-        const z = q.z - from, F = faceOf(q, nx, nz, layout.wedge);
-        return Math.abs((nx ? q.x * nx : z * nz) + F.out - plane) < 0.12 && Math.abs((nx ? z : q.x) * alongSign(nx, nz) - along) <= F.half + 0.01;
+        if (q.part !== part || q.shape === "wedge" || Math.abs(q.y - y) > q.hy + 0.004) return false;
+        const x = q.x - ox, z = q.z - oz, F = faceOf(q, nx, nz, layout.wedge);
+        return Math.abs((nx ? x * nx : z * nz) + F.out - plane) < 0.12 && Math.abs((nx ? z : x) * alongSign(nx, nz) - along) <= F.half + 0.01;
       });
       const s = at(u);
       if (!s) return;
-      const F = faceOf(s, nx, nz, layout.wedge), mid = (nx ? s.z - from : s.x) * alongSign(nx, nz);
+      const F = faceOf(s, nx, nz, layout.wedge), mid = (nx ? s.z - oz : s.x - ox) * alongSign(nx, nz);
       const p = onFace(s, nx, nz, u - mid, y - s.y, F.out), end = (side: number) => (shield ? s : (at(u + side * (w / 2 - 0.1)) ?? s)).id;
-      out.push({ stone: s.id, castle, x: p.x, y: p.y, z: p.z, q: [0, p.sy, 0, p.cy], w, h, off, shield, indoors, ends: [end(-1), end(1)] });
+      out.push({ stone: s.id, castle, x: p.x, y: p.y, z: p.z, q: [0, p.sy, 0, p.cy], w, h, off: off + clear, shield, indoors, ends: [end(-1), end(1)] });
+    };
+    /** On a round tower or keep: the stone that looks most nearly that way (from within: the one at your back). */
+    const round = (part: Stone["part"], ox: number, oz: number, nx: number, nz: number, y: number, w: number, h: number, off: number, indoors = false) => {
+      const way = indoors ? -1 : 1;
+      const s = mine.filter((q) => q.part === part && q.shape === "wedge" && Math.abs(q.y - y) <= q.hy + 0.004 && Math.abs(q.x - ox) < S.half / 2 && Math.abs(q.z - oz) < S.half / 2).sort((a, b) => {
+        const [ax, az] = outOf(a), [bx, bz] = outOf(b);
+        return (bx * nx + bz * nz - ax * nx - az * nz) * way;
+      })[0];
+      if (!s) return;
+      const [ox2, oz2] = outOf(s), W = wedgeOf(layout, s), c = Math.cos(W.halfAngle), p = onFace(s, ox2 * way, oz2 * way, 0, y - s.y, way > 0 ? W.rOut * c - W.rc : W.rc - W.rIn * c);
+      out.push({ stone: s.id, castle, x: p.x, y: p.y, z: p.z, q: [0, p.sy, 0, p.cy], w, h, off: off + clear, shield: false, indoors, ends: [s.id, s.id] });
     };
     const wall = S.half + S.wallThick / 2;
-    for (const u of [-3.35, 3.35]) hang("wall", cz, wall, 0, f, u, 6.96, 1.3, 3.8, 0.05);
+    for (const u of [-3.35, 3.35]) hang("wall", 0, cz, wall, 0, f, u, 6.96, 1.3, 3.8, 0.05);
     // On the lintel, under the struts of the gun that stands over the gate.
-    hang("wall", cz, wall, 0, f, 0, 5.72, 0.96, 1.12, 0, true);
-    for (const [nx, nz] of [[0, f], [0, -f], [1, 0], [-1, 0]] as const) hang("keep", kz, S.keepHalf, nx, nz, 0, 15.4, 2.3, 4.0, 0.12);
+    hang("wall", 0, cz, wall, 0, f, 0, fort === "hold" ? 5.3 : 5.72, 0.96, 1.12, 0, true);
+    for (const [nx, nz] of [[0, f], [0, -f], [1, 0], [-1, 0]] as const) {
+      if (fort === "cairn") round("keep", 0, kz, nx, nz, 15.4, 2.1, 4.0, 0.2);
+      else hang("keep", 0, kz, S.keepHalf, nx, nz, 0, 15.4, 2.3, 4.0, 0.12);
+    }
     // Indoors: over the table in the hall, and at the head of his chamber.
-    const board = mine.find((s) => s.part === "storey");
-    if (board) for (const [u, y, w, h] of [[0.4, 11.9, 2.6, 3.9], [1.3, 18.1, 1.5, 2.9]] as const) hang("keep", kz, -(board.hx + 0.004), 0, f, u, y, w, h, 0.05, false, true);
+    if (fort === "cairn") for (const [y, w, h] of [[11.7, 1.9, 3.6], [18.1, 1.3, 2.7]] as const) round("keep", 0, kz, 0, f, y, w, h, 0.05, true);
+    else {
+      const board = mine.find((s) => s.part === "storey");
+      if (board) for (const [u, y, w, h] of [[0.4, 11.9, 2.6, 3.9], [1.3, 18.1, 1.5, 2.9]] as const) hang("keep", 0, kz, -(board.hx + 0.004), 0, f, u, y, w, h, 0.05, false, true);
+    }
     // The front towers, on the side that looks out over the field.
     for (const sx of [-1, 1]) {
-      const s = mine.filter((q) => q.part === "tower" && Math.abs(q.y - 10.45) <= S.course / 2 && Math.sign(q.x) === sx && Math.sign(q.z - cz) === f).sort((a, b) => away(b, cz)[1] * f - away(a, cz)[1] * f)[0];
-      if (!s) continue;
-      const [nx, nz] = away(s, cz), p = onFace(s, nx, nz, 0, 10.45 - s.y, faceOf(s, nx, nz, layout.wedge).out);
-      out.push({ stone: s.id, castle, x: p.x, y: p.y, z: p.z, q: [0, p.sy, 0, p.cy], w: 1.05, h: 3.6, off: 0.08, shield: false, indoors: false, ends: [s.id, s.id] });
+      const tx = sx * S.half, tz = cz + f * S.half;
+      if (fort === "hold") hang("tower", tx, tz, S.towerOut - 0.14, 0, f, 0, 10.45, 1.05, 3.6, 0.05);
+      else round("tower", tx, tz, 0, f, 10.45, 1.05, 3.6, fort === "cairn" ? 0.06 : 0.08);
     }
   }
   return out;

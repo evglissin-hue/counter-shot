@@ -29,6 +29,10 @@ export interface RestStone {
   shape: string;
   plot?: number;
   part?: string;
+  /** 5.3: which of the layout's rings its wedge belongs to, whether it is a great stone, and how many blows it takes. */
+  ring?: number;
+  look?: string;
+  tough?: number;
 }
 
 export const FACE_NEW = 64;
@@ -46,8 +50,13 @@ const HOLD_SECONDS = 6, RISE_SECONDS = 1.5;
 /** The dust (0..1) a stone leaves on those it was laid against when it goes. */
 const DUST_LEFT = 0.3;
 const CELL = 2;
-/** Two wedges of adjacent courses stack when their centres are this close (m) in plan: about half a wedge's width; two of one course stand side by side when theirs are this close. */
-const WEDGE_STACK = 0.6, WEDGE_BESIDE = 1.1;
+/** Two wedges of adjacent courses stack when their centres are this close in plan, against how far apart two of one course are: about half of it; those two stand side by side. */
+const WEDGE_STACK = 0.64, WEDGE_BESIDE = 1.17;
+/** A blow a great stone holds leaves no more than this of a crack on it; one that has split it leaves more (split). */
+const HELD = 0.6;
+
+/** Is it a piece of a castle's own walls, whose neighbours show it when they go? */
+const laid = (s: RestStone): boolean => s.plot === undefined && (s.material === "stone" || s.look === "log");
 
 function rotMat(q: readonly number[], out: Float64Array) {
   const x = q[0], y = q[1], z = q[2], w = q[3];
@@ -89,7 +98,8 @@ export class WearModel {
   /** A pair of stones ended up as a contact list (for the report). */
   contactCount = 0;
 
-  constructor(readonly stones: readonly RestStone[]) {
+  /** `wedges`: the layout's sizes of wedge (without them all are the Square's). */
+  constructor(readonly stones: readonly RestStone[], private readonly wedges: ReadonlyArray<{ rc: number; halfAngle: number }> = []) {
     const n = stones.length;
     this.n = n;
     this.wear = new Float32Array(n * WEAR_STRIDE);
@@ -156,21 +166,21 @@ export class WearModel {
     const lists: Array<number[]> = [];
     for (let i = 0; i < n; i++) lists.push([]);
     let maxR = 0;
-    for (const s of this.stones) if (s.material === "stone" && s.plot === undefined) maxR = Math.max(maxR, s.shape === "wedge" ? 0.8 : Math.hypot(s.hx, s.hy, s.hz));
+    for (const s of this.stones) if (laid(s)) maxR = Math.max(maxR, s.shape === "wedge" ? 0.8 : Math.min(2, Math.hypot(s.hx, s.hy, s.hz)));
     // A coarse grid just for this: cells as wide as two of the biggest stones, so a stone's
     // neighbours are in the 27 cells round its own.
     const cell = 2 * maxR + 0.1;
     const cg = new Map<number, number[]>();
     const ck = (ix: number, iy: number, iz: number) => ((ix + 512) * 1024 + (iz + 512)) * 128 + (iy + 32);
     for (const s of this.stones) {
-      if (s.material !== "stone" || s.plot !== undefined) continue;
+      if (!laid(s)) continue;
       const k = ck(Math.floor(s.x / cell), Math.floor(s.y / cell), Math.floor(s.z / cell));
       let l = cg.get(k);
       if (!l) cg.set(k, (l = []));
       l.push(s.id);
     }
     for (const a of this.stones) {
-      if (a.material !== "stone" || a.plot !== undefined) continue;
+      if (!laid(a)) continue;
       rotMat(a.q, A);
       const cx = Math.floor(a.x / cell), cy = Math.floor(a.y / cell), cz = Math.floor(a.z / cell);
       for (let ix = cx - 1; ix <= cx + 1; ix++)
@@ -189,7 +199,7 @@ export class WearModel {
                 // staggered), and neighbours in one ring, whose sides meet at angles a box test cannot see.
                 // Wedge against box: no contact.
                 if (a.shape === "wedge" && b.shape === "wedge") {
-                  const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z, apart = Math.hypot(dx, dz);
+                  const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z, w = this.wedges[a.ring ?? 0], apart = Math.hypot(dx, dz) / (w ? 2 * w.rc * Math.sin(w.halfAngle) : 0.94);
                   if (apart < WEDGE_STACK && Math.abs(Math.abs(dy) - (a.hy + b.hy)) <= TOUCH_GAP) face = dy > 0 ? 2 : 3;
                   else if (apart < WEDGE_BESIDE && Math.abs(dy) <= TOUCH_GAP) face = dx * A[0] + dz * A[6] > 0 ? 0 : 1;
                 }
@@ -309,7 +319,7 @@ export class WearModel {
       if (this.gone[nb]) continue;
       const f = this.faceToward(nb, id);
       if (f >= 0) this.setBit(nb, f);
-      this.addDust(nb, DUST_LEFT);
+      if (this.stones[nb].material === "stone") this.addDust(nb, DUST_LEFT);
     }
   }
 
@@ -320,7 +330,7 @@ export class WearModel {
     this.wear[o] = FACE_NEW;
     // Timber that was burnt is new timber now.
     if (this.wear[o + 1] > 1) this.wear[o + 1] = 0;
-    if (this.wear[o + 2] > 1) this.wear[o + 2] = 0;
+    if (this.wear[o + 2] > 1 || this.stones[id].look === "boulder") this.wear[o + 2] = 0;
     this.touch(id);
     this.gone[id] = 0;
     this.hold[id] = this.now + HOLD_SECONDS;
@@ -430,10 +440,17 @@ export class WearModel {
 
   private addCrack(id: number, amount: number) {
     const o = id * WEAR_STRIDE + 2;
-    const v = this.wear[o];
-    if (v >= 1) return;
-    this.wear[o] = Math.min(1, v + amount);
+    const v = this.wear[o], most = this.stones[id].look === "boulder" ? HELD : 1;
+    if (v >= most) return;
+    this.wear[o] = Math.min(most, v + amount);
     this.touch(id);
+  }
+
+  /** 5.3: a great stone has taken a blow and is split (EventKind.Cracked): 1 if the next will fetch it out, less if it can take more than one yet. */
+  split(id: number) {
+    const s = this.stones[id];
+    if (s?.look !== "boulder") return;
+    this.setCrack(id, (s.tough ?? 2) > 2 && this.wear[id * WEAR_STRIDE + 2] < 0.7 ? 0.8 : 1);
   }
 
   /** Milestone 3.4's crushing report will drive this; until then cracks come from blows held. */

@@ -73,6 +73,14 @@ body:not(.at-table) .side { display: none; }
 @keyframes strike { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }
 .f-goal.clock { font-variant-numeric: tabular-nums; min-width: 2.4em; }
 .f-goal.late, .f-clock.late { color: #ffb48a; }
+/* A hill to be kept: the flag on it in the colour of whoever has it. */
+.f-goal.hill { position: relative; display: inline-flex; align-items: center; gap: 8px; font-variant-numeric: tabular-nums; padding-bottom: 4px; }
+.f-goal.hill .art { height: 25px; width: auto; filter: var(--edge); }
+.f-goal.hill .flies { fill: var(--lit); }
+.f-goal.hill.theirs .flies { fill: var(--foe, var(--chalk)); }
+.f-goal.hill.nobody .flies { fill: none; stroke: currentColor; stroke-width: 1.3; stroke-dasharray: 2 1.6; }
+.f-goal.hill i { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; border-radius: 2px; opacity: 0; background: linear-gradient(90deg, var(--foe, var(--hot)) calc(var(--s, 0) * 100%), var(--bed) 0); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.6); transition: opacity 0.2s; }
+.f-goal.hill.taking i { opacity: 1; }
 /* A count of many: timbers burnt, men down. */
 .f-goal.share { position: relative; display: inline-flex; align-items: baseline; gap: 6px; font-variant-numeric: tabular-nums; padding-bottom: 6px; }
 .f-goal.share b { font-weight: 400; }
@@ -157,7 +165,10 @@ body:not(.at-table) .side { display: none; }
 /* What the gold goes to first: three words, and under the one he goes by a line that fills as the gold comes in. */
 .f-lines { grid-column: 1 / -1; display: flex; align-items: flex-start; gap: 15px; margin-top: 12px; }
 .field .f-line { font: 400 var(--mid)/1 var(--display); display: grid; gap: 5px; opacity: 0.66; transition: opacity 0.18s ease; }
-.field .f-build[hidden], .field .f-line[hidden], .f-lines[hidden] { display: none; }
+.field .f-build[hidden], .field .f-line[hidden], .f-lines[hidden], .f-purse .f-pay[hidden] { display: none; }
+/* When the next of the pay comes in (at the war table only). */
+.f-purse .f-pay { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; margin-top: 11px; white-space: nowrap; }
+.f-pay .art { width: 21px; height: auto; }
 .field .f-line:hover { opacity: 0.9; }
 .f-line i { height: 3px; border-radius: 2px; background: transparent; position: relative; overflow: hidden; }
 .field .f-line[aria-pressed="true"] { opacity: 1; }
@@ -434,7 +445,7 @@ body.front-up #feat-toast { display: none; }
 .drawer .dfoot { font: 400 13px/1.3 var(--ui); }
 .keygroup.by-touch, body.touch .has-keys, body:not(.touch) .touch-only { display: none; }
 body.touch #help-controls .keygroup { display: none; }
-body.touch #help-controls .keygroup.by-touch { display: block; }
+body.touch #help-controls .keygroup.by-touch, body.touch #help-controls .keygroup.both { display: block; }
 /* Raising the walls: a line of print where the plate will be; over the field, a slip of paper. */
 #loading.center { position: absolute; inset: 0; transform: none; display: grid; place-items: center; z-index: 45; pointer-events: none; }
 #loading.center[hidden] { display: none; }

@@ -5,10 +5,10 @@
 // page sends inputs; the worker tags each with a tick, steps the sim and posts
 // what changed.
 
-import { boxSize, buildLayout, CASTLE_SHAPE, Earn, UNMANNED, GAME_LAYOUT, KEEP_STOREYS, MID_Z, MIX_NAMES, PLOTS, RANGE_EMPLACEMENTS, RANGE_GUNS, REGISTER, ROUTE_NAMES, shotCost, UPGRADE_KINDS, WEAPON_KINDS, type CastleLayout, type Emplacement } from "@keepfall/content";
+import { boxSize, CASTLE_SHAPE, isGiant, SLOTS_PER_CASTLE, Earn, UNMANNED, KEEP_STOREYS, MID_Z, MIX_NAMES, PLOTS, RANGE_EMPLACEMENTS, RANGE_GUNS, REGISTER, ROUTE_NAMES, shotCost, UPGRADE_KINDS, WEAPON_KINDS, layoutFor, type CastleLayout, type Emplacement } from "@keepfall/content";
 import { marchSiege } from "@keepfall/content";
 import { AiPlayer } from "@keepfall/ai";
-import { duelOptions, GUIDED_OPTIONS, Match, Register, siegeOptions, Team, teamOf, TUTOR_TEAM, type MatchInput, type MatchOptions, type RegisterHost } from "@keepfall/rules";
+import { duelOptions, GUIDED_OPTIONS, Match, nationOptions, Register, siegeOptions, Team, teamOf, TUTOR_TEAM, type MatchInput, type MatchOptions, type RegisterHost } from "@keepfall/rules";
 import { CREW_STRIDE, RULES_VERSION, SandboxSim, type HouseholdRoster, type Rapier } from "@keepfall/sim";
 import { BUTTRESS_FACES, ORGAN_KINDS, StationKind, STRUCTURE } from "@keepfall/content";
 import { Lockstep, netHash } from "./lockstep";
@@ -18,6 +18,7 @@ import { LANE_COUNT, laneSummary } from "./threat";
 import { FOOT_COURSES, SECTION_COUNT, sectionOf } from "./minimap";
 import { placeName } from "./marks";
 import { BOX_STRIDE, BOY_STRIDE, EARN_STRIDE, HOUSEHOLD_REPORT, type FromWorker, type MarkInfo, type MatchInfo, type OrganInfo, type StructureInfo, type MatchSetup, type Mode, type NavInfo, type RegisterInfo, type RoadInfo, type ToWorker } from "./protocol";
+import { fortsOf } from "./fortsOf";
 
 /** The page's number for the world being run (init and reset carry it): every message says which world it is from. */
 let gen = 0;
@@ -104,7 +105,7 @@ function build(mode: Mode, seed: number, minions: number, setup: MatchSetup = {}
   if (!R) return;
   sim?.free();
   const t0 = performance.now();
-  layout ??= buildLayout(1, GAME_LAYOUT);
+  layout = layoutFor(fortsOf(mode, setup, replay));
   gateLeaves = [0, 1].map((c) => layout!.stones.filter((st) => st.part === "gate" && st.castle === c).map((st) => st.id)) as [number[], number[]];
   keepBoards = [0, 1].map((c) => KEEP_STOREYS.map((course) => layout!.stones.filter((st) => st.part === "storey" && st.castle === c && st.course === course - 1).map((st) => st.id)));
   sectionOfPiece = Int8Array.from(layout.stones.map(sectionOf));
@@ -167,7 +168,7 @@ function build(mode: Mode, seed: number, minions: number, setup: MatchSetup = {}
   } else if (mode === "versus" || mode === "online") {
     // Someone commands the enemy castle now (the AI, or a friend): no fixed build order, no routes in turn.
     // (Phase 5: or the gunners' duel: the guns, five minutes and nothing else.)
-    opts = setup.duel ? duelOptions(seed) : { seed, plan: false, rotate: false };
+    opts = { ...(setup.duel ? duelOptions(seed) : setup.nations ? nationOptions(seed, setup.nations) : { seed, plan: false, rotate: false }), ...(setup.forts ? { forts: setup.forts } : {}) };
     match = new Match(R, layout, opts);
     sim = match.world;
     if (mode === "versus") ai = new AiPlayer(match, Team.Enemy, setup.difficulty ?? "knight", seed, setup.duel ? { plan: [] } : undefined);
@@ -228,7 +229,7 @@ function matchInfo(): MatchInfo | null {
     result: match.result,
     shots: [match.shots[0], match.shots[1]],
     masonry: ended && !endSent ? [match.masonryDown(0), match.masonryDown(1)] : null,
-    nextWave: match.nextWaveIn(),
+    nextWave: match.nextWaveIn(me),
     waves: [match.waves[0], match.waves[1]],
     route: match.route[me],
     order: army.order[me],
@@ -474,7 +475,9 @@ function estateInfo(m: Match): Pick<MatchInfo, "income" | "earned" | "goldEarned
   const arms = new Int8Array(m.emplacements.length * 2);
   m.emplacements.forEach((e, i) => {
     // (5.2: the gun on a hill is nobody's to use until its castle's men stand by it: an empty place, to the page.)
-    arms[i * 2] = e.empty || m.world.hills?.ready(e.id) === false ? -1 : WEAPON_KINDS.indexOf(e.weapon);
+    // (5.4: nor is a giant's shoulder, while there is none on his way.)
+    if (isGiant(e.weapon)) arms[i * 2] = m.world.giants?.ready(i < SLOTS_PER_CASTLE ? 1 : 0) ? WEAPON_KINDS.indexOf(e.weapon) : -1;
+    else arms[i * 2] = e.empty || m.world.hills?.ready(e.id) === false ? -1 : WEAPON_KINDS.indexOf(e.weapon);
     arms[i * 2 + 1] = e.upgrade ? UPGRADE_KINDS.indexOf(e.upgrade) : -1;
   });
   const tricks = (t: number) => ec.tricks[t].slice(Earn.Ricochet, Earn.KeepHit + 1);
@@ -569,7 +572,7 @@ function tick(advanceMs = -1) {
   // After M5: which guns are knocked out, and for how long yet.
   const out = new Int16Array(sim.emplacements.length * 2);
   sim.mounts.report(sim.tick, out);
-  const transfer: Transferable[] = [out.buffer, frame.stones.buffer, frame.projectiles.buffer, frame.chains.buffer, frame.minions.buffer, frame.parts.buffer, frame.settled.buffer, frame.gone.buffer, frame.events.buffer, frame.ladders.buffer, frame.works.buffer, frame.plots.buffer, frame.kegs.buffer, frame.fires.buffer, frame.engines.buffer, frame.wagons.buffer, frame.wagonBits.buffer, frame.oxen.buffer];
+  const transfer: Transferable[] = [out.buffer, frame.stones.buffer, frame.projectiles.buffer, frame.chains.buffer, frame.minions.buffer, frame.parts.buffer, frame.settled.buffer, frame.gone.buffer, frame.events.buffer, frame.ladders.buffer, frame.works.buffer, frame.plots.buffer, frame.kegs.buffer, frame.fires.buffer, frame.engines.buffer, frame.wagons.buffer, frame.wagonBits.buffer, frame.oxen.buffer, frame.giants.buffer];
   if (frame.smoke) transfer.push(frame.smoke.buffer);
   const info = matchInfo();
   if (info) transfer.push(info.guns.buffer, info.earned.buffer, info.barracks.buffer, info.arms.buffer);
@@ -648,7 +651,7 @@ async function handle(msg: ToWorker) {
       case "init":
         gen = msg.gen;
         await load();
-        layout ??= buildLayout(1, GAME_LAYOUT);
+        layout ??= layoutFor(fortsOf(msg.mode, msg.setup ?? {}, msg.replay));
         rehearse();
         build(msg.mode, msg.seed, msg.minions, msg.setup, msg.replay);
         start();

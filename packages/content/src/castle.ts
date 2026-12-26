@@ -14,6 +14,7 @@ import { BRIDGES, bridgePieces, valleyHeight, type BridgeSite } from "./map";
 import { BUTTRESS, BUTTRESS_FACES, type ButtressFace } from "./buttress";
 import { ORGAN_KINDS, organPieces } from "./organs";
 import { GALLERY, galleryPieces } from "./gallery";
+import { FORTS, type FortName } from "./forts";
 
 export type Shape = "box" | "wedge";
 /** 3.5: "iron" is the bell's (density 7,800). */
@@ -71,6 +72,10 @@ export interface Stone {
   hard?: number;
   /** Blasts (a ball's or a burst's) it takes to break this piece loose; the ones before only crack it (M5). Absent: 1. */
   tough?: number;
+  /** 5.3: a wedge of another size than the Square's towers have (index into layout.wedges; wedgeOf). */
+  ring?: number;
+  /** 5.3: how it is drawn: a great rough stone, or a log along its longest side. Absent: as its material is. */
+  look?: "boulder" | "log";
 }
 
 export interface WedgeSpec {
@@ -86,7 +91,12 @@ export interface WedgeSpec {
 
 export interface CastleLayout {
   stones: Stone[];
+  /** The wedge the Square's towers are laid of (and the first of `wedges`). */
   wedge: WedgeSpec;
+  /** 5.3: every size of wedge in this layout (Stone.ring; wedgeOf). */
+  wedges: WedgeSpec[];
+  /** 5.3: what each castle is built as. */
+  forts: [FortName, FortName];
   /** For each stone: ids of neighbours below it, above it, and beside it (same courses). */
   below: number[][];
   above: number[][];
@@ -186,7 +196,33 @@ export const CASTLE_SHAPE = {
 
 const IDENTITY: Quat = [0, 0, 0, 1];
 
-class Builder {
+/** What a fort's own builder may do (forts.ts): lay pieces, draw from the castle's own random numbers. */
+export interface Mason {
+  add(s: Omit<Stone, "id" | "castle" | "grounded" | "shade">): Stone;
+  rng: Rng;
+}
+
+/** The wedge a piece is (its own size, or the Square's). */
+export const wedgeOf = (layout: Pick<CastleLayout, "wedge" | "wedges">, s: Pick<Stone, "ring">): WedgeSpec => (s.ring === undefined ? layout.wedge : layout.wedges[s.ring]);
+
+const reach = new WeakMap<WedgeSpec, [number, number, number]>();
+/** Half the size of a piece along its own three axes (a wedge's: how far its corners reach). */
+export function halfOf(layout: Pick<CastleLayout, "wedge" | "wedges">, s: Pick<Stone, "shape" | "ring" | "hx" | "hy" | "hz">): readonly [number, number, number] {
+  if (s.shape !== "wedge") return [s.hx, s.hy, s.hz];
+  const w = wedgeOf(layout, s);
+  let r = reach.get(w);
+  if (!r) {
+    r = [0, 0, 0];
+    for (let i = 0; i < 24; i++) {
+      const v = w.points[i] < 0 ? -w.points[i] : w.points[i];
+      if (v > r[i % 3]) r[i % 3] = v;
+    }
+    reach.set(w, r);
+  }
+  return r;
+}
+
+class Builder implements Mason {
   stones: Stone[] = [];
   rng: Rng;
 
@@ -438,12 +474,10 @@ class Builder {
   }
 }
 
-function makeWedge(): WedgeSpec {
-  const rIn = TOWER_R_IN;
-  const rOut = TOWER_R_OUT;
+function makeWedge(rIn = TOWER_R_IN, rOut = TOWER_R_OUT, count = TOWER_N, height = COURSE): WedgeSpec {
   const rc = (rIn + rOut) / 2;
-  const halfAngle = DPI / TOWER_N - GAP / rc;
-  const hy = COURSE / 2 - GAP;
+  const halfAngle = DPI / count - GAP / rc;
+  const hy = height / 2 - GAP;
   const sa = dsin(halfAngle);
   const ca = dcos(halfAngle);
   const pts: number[] = [];
@@ -467,7 +501,7 @@ function rotate(q: Quat, x: number, y: number, z: number): [number, number, numb
   return [x + qw * tx + (qy * tz - qz * ty), y + qw * ty + (qz * tx - qx * tz), z + qw * tz + (qx * ty - qy * tx)];
 }
 
-/** World-space axis-aligned bounds of a stone. */
+/** World-space axis-aligned bounds of a stone (`wedge`: wedgeOf). */
 export function stoneBounds(s: Stone, wedge: WedgeSpec): [number, number, number, number, number, number] {
   let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity;
   const visit = (lx: number, ly: number, lz: number) => {
@@ -507,38 +541,46 @@ function oneCastle(
   organs = false,
   castle: 0 | 1 = 0,
   galleries = false,
+  fort: FortName = "square",
 ): { stones: Stone[]; bannerId: number; platformTop: number; plots: PlotRange[]; buttresses: ButtressRange[]; organs: OrganRange[]; bays: BayRange[] } {
   const b = new Builder(seed);
-  const e = TOWER_R_OUT - 0.13; // wall ends just inside the tower's skin
-  // Front wall (z = -T) with the gate, back wall, and the two side walls.
-  b.run("wall", "x", -T + e, -GATE_HALF, -T, WALL_THICK, 0, GATE_COURSES);
-  b.run("wall", "x", GATE_HALF, T - e, -T, WALL_THICK, 0, GATE_COURSES);
-  b.run("wall", "x", -T + e, T - e, -T, WALL_THICK, GATE_COURSES, WALL_COURSES);
-  b.run("wall", "x", -T + e, T - e, T, WALL_THICK, 0, WALL_COURSES);
-  b.run("wall", "z", -T + e, T - e, -T, WALL_THICK, 0, WALL_COURSES);
-  b.run("wall", "z", -T + e, T - e, T, WALL_THICK, 0, WALL_COURSES);
-  b.merlons("x", -T + e, T - e, -T, WALL_THICK, -1, WALL_COURSES);
-  b.merlons("x", -T + e, T - e, T, WALL_THICK, 1, WALL_COURSES);
-  b.merlons("z", -T + e, T - e, -T, WALL_THICK, -1, WALL_COURSES);
-  b.merlons("z", -T + e, T - e, T, WALL_THICK, 1, WALL_COURSES);
-  // Gate leaves.
-  for (const side of [-1, 1]) {
-    b.add({
-      part: "gate",
-      material: "wood",
-      shape: "box",
-      hx: GATE_HALF / 2 - GAP,
-      hy: (GATE_COURSES * COURSE) / 2 - GAP,
-      hz: 0.15,
-      x: side * (GATE_HALF / 2),
-      y: (GATE_COURSES * COURSE) / 2,
-      z: -T - 0.4,
-      q: IDENTITY,
-      course: 0,
-    });
+  let platformTop: number;
+  if (fort === "square") {
+    const e = TOWER_R_OUT - 0.13; // wall ends just inside the tower's skin
+    // Front wall (z = -T) with the gate, back wall, and the two side walls.
+    b.run("wall", "x", -T + e, -GATE_HALF, -T, WALL_THICK, 0, GATE_COURSES);
+    b.run("wall", "x", GATE_HALF, T - e, -T, WALL_THICK, 0, GATE_COURSES);
+    b.run("wall", "x", -T + e, T - e, -T, WALL_THICK, GATE_COURSES, WALL_COURSES);
+    b.run("wall", "x", -T + e, T - e, T, WALL_THICK, 0, WALL_COURSES);
+    b.run("wall", "z", -T + e, T - e, -T, WALL_THICK, 0, WALL_COURSES);
+    b.run("wall", "z", -T + e, T - e, T, WALL_THICK, 0, WALL_COURSES);
+    b.merlons("x", -T + e, T - e, -T, WALL_THICK, -1, WALL_COURSES);
+    b.merlons("x", -T + e, T - e, T, WALL_THICK, 1, WALL_COURSES);
+    b.merlons("z", -T + e, T - e, -T, WALL_THICK, -1, WALL_COURSES);
+    b.merlons("z", -T + e, T - e, T, WALL_THICK, 1, WALL_COURSES);
+    // Gate leaves.
+    for (const side of [-1, 1]) {
+      b.add({
+        part: "gate",
+        material: "wood",
+        shape: "box",
+        hx: GATE_HALF / 2 - GAP,
+        hy: (GATE_COURSES * COURSE) / 2 - GAP,
+        hz: 0.15,
+        x: side * (GATE_HALF / 2),
+        y: (GATE_COURSES * COURSE) / 2,
+        z: -T - 0.4,
+        q: IDENTITY,
+        course: 0,
+      });
+    }
+    for (const [tx, tz] of [[-T, -T], [T, -T], [-T, T], [T, T]] as const) b.tower(tx, tz, wedge);
+    platformTop = b.keep(floors, keep).platformTop;
+  } else {
+    // 5.3: another castle on the same ground: the same yard, walls, towers and keep to the same heights, of something else.
+    FORTS[fort].build(b);
+    platformTop = KEEP_COURSES * COURSE - GAP;
   }
-  for (const [tx, tz] of [[-T, -T], [T, -T], [-T, T], [T, T]] as const) b.tower(tx, tz, wedge);
-  const { platformTop } = b.keep(floors, keep);
   // 3.4: the keep's buttresses, withdrawn by the sim until bought.
   const butt = buttresses ? b.buttresses(keep.footHard ?? keep.hard) : [];
   const ranges: PlotRange[] = [];
@@ -625,6 +667,8 @@ export interface LayoutOptions {
   organs?: boolean;
   /** 3.7: a timber gallery laid out along each castle's front wall (gallery.ts), withdrawn unless a siege has it. Off in the lab, whose reference hash predates it. */
   galleries?: boolean;
+  /** 5.3: what each castle is built as (the enemy's, yours). Absent: both the Square. */
+  forts?: [FortName, FortName];
 }
 
 /** How a keep is built (M5). Everything absent is the old keep. */
@@ -645,15 +689,32 @@ export const MATCH_KEEP: KeepOptions = { thick: 2.0, hard: 2, storeyHits: 2, foo
 /** The game's world (practice range and matches): wedges mirrored properly, timber floors in the keeps, the valley's bridges, the courtyards' plots, the sturdy keep, the keep's buttresses (3.4), the organs (3.5), the timber galleries a siege may put up (3.7). */
 export const GAME_LAYOUT: LayoutOptions = { mirrorWedges: true, keepFloors: true, bridges: BRIDGES, plots: true, keep: MATCH_KEEP, buttresses: true, organs: true, galleries: true };
 
+const laid = new Map<string, CastleLayout>();
+/** 5.3: the game's world with these two castles in it (the enemy's, yours; absent: two Squares). Built once each, and the same everywhere. */
+export function layoutFor(forts?: readonly [FortName, FortName]): CastleLayout {
+  const key = forts ? `${forts[0]}/${forts[1]}` : "square/square";
+  let l = laid.get(key);
+  if (!l) {
+    // A phone need not hold more than the last few.
+    if (laid.size >= 3) laid.delete(laid.keys().next().value!);
+    laid.set(key, (l = buildLayout(1, forts ? { ...GAME_LAYOUT, forts: [forts[0], forts[1]] } : GAME_LAYOUT)));
+  }
+  return l;
+}
+
 export function buildLayout(seed = 1, opts: LayoutOptions = {}): CastleLayout {
   const wedge = makeWedge();
+  const forts: [FortName, FortName] = opts.forts ?? ["square", "square"];
+  // The Square's wedge first, then whatever the other castles need.
+  const wedges = [wedge];
+  for (const f of [...new Set(forts)]) for (const w of FORTS[f].rings) if (!wedges[w.ring]) wedges[w.ring] = makeWedge(w.rIn, w.rOut, w.count, w.height);
   const floors = opts.keepFloors === true;
   const withPlots = opts.plots === true;
   const butt = opts.buttresses === true;
   const withOrgans = opts.organs === true;
   const withGalleries = opts.galleries === true;
-  const enemy = oneCastle(seed, wedge, floors, withPlots, opts.keep, butt, withOrgans, 0, withGalleries);
-  const player = oneCastle(seed + 1, wedge, floors, withPlots, opts.keep, butt, withOrgans, 1, withGalleries);
+  const enemy = oneCastle(seed, wedge, floors, withPlots, opts.keep, butt, withOrgans, 0, withGalleries, forts[0]);
+  const player = oneCastle(seed + 1, wedge, floors, withPlots, opts.keep, butt, withOrgans, 1, withGalleries, forts[1]);
   const stones: Stone[] = [];
   for (const s of enemy.stones) stones.push({ ...s, id: stones.length, castle: 0 });
   const offset = stones.length;
@@ -680,7 +741,7 @@ export function buildLayout(seed = 1, opts: LayoutOptions = {}): CastleLayout {
 
   // Neighbour graph from bounds overlap.
   const n = stones.length;
-  const bounds = stones.map((s) => stoneBounds(s, wedge));
+  const bounds = stones.map((s) => stoneBounds(s, s.ring === undefined ? wedge : wedges[s.ring]));
   for (let i = 0; i < n; i++) stones[i].grounded = bounds[i][1] < 0.02;
   // Bridge pieces stand on the valley's ground, not on y = 0: a pier cap over the water is held up by its posts.
   for (const b of bridges) {
@@ -745,6 +806,8 @@ export function buildLayout(seed = 1, opts: LayoutOptions = {}): CastleLayout {
   return {
     stones,
     wedge,
+    wedges,
+    forts,
     below,
     above,
     side,

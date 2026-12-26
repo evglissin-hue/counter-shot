@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { dailyId, dailySiege, DRY, LEAN, EVERY_SIEGE, honourHeld, SIEGES } from "@keepfall/content";
+import { dailyId, dailySiege, DRY, LEAN, EVERY_SIEGE, honourHeld, SIEGES, TALL } from "@keepfall/content";
 import { readingTime, reword, talkOf, Voice } from "../src/march/voice";
 import { BEATS, Beats, muted, pressWords, type BeatCtx, type Fall } from "../src/march/beats";
 import { Hints, type HintCtx } from "../src/march/hints";
@@ -237,13 +237,15 @@ test("each road opens where the one before it ends, and the last castle stays th
   }
   assert.ok(walked(m, 0) && !walked(m, 1) && unlocked(m, "timber") && !unlocked(m, "ninepins"));
   assert.deepEqual([nextSiege(m), sealsWon(m), sealsWon(m, 0), sealsWon(m, 1)], ["timber", 24, 24, 0]);
-  assert.deepEqual([siegeAfter("toll"), siegeAfter("keepfall"), siegeAfter("ember"), siegeAfter("stones"), siegeAfter("seat"), siegeAfter("daily:1")], ["ford", "timber", "patience", "pay", null, null]);
+  assert.deepEqual([siegeAfter("toll"), siegeAfter("keepfall"), siegeAfter("ember"), siegeAfter("stones"), siegeAfter("seat"), siegeAfter(TALL[TALL.length - 1].id), siegeAfter("daily:1")], ["ford", "timber", "patience", "pay", "logs", null, null]);
   assert.deepEqual([roadOf("keepfall"), roadOf("timber"), roadOf("bucket")], [0, 1, 2]);
   assert.ok(!roadOpen(m, 2));
   for (const s of DRY) win(s.id);
   assert.deepEqual([nextSiege(m), sealsWon(m), walked(m, 1), roadOpen(m, 2)], ["patience", 39, true, true]);
   for (const s of LEAN) win(s.id);
-  assert.deepEqual([nextSiege(m), sealsWon(m), walked(m, 2)], ["seat", 54, true]);
+  assert.deepEqual([nextSiege(m), sealsWon(m), walked(m, 2), roadOpen(m, 3)], ["logs", 54, true, true]);
+  for (const s of TALL) win(s.id);
+  assert.deepEqual([nextSiege(m), sealsWon(m), walked(m, 3)], [TALL[TALL.length - 1].id, EVERY_SIEGE.length * 3, true]);
   assert.deepEqual([1, 4, 8, 9, 12].map(numeral), ["I", "IV", "VIII", "IX", "XII"]);
   // Somebody who had walked the first road before there was a second keeps every seal, and finds it open.
   const s = store();
@@ -263,7 +265,8 @@ test("somebody who knows his guns may ride ahead to the second road: it stays op
   for (const s of DRY) fight(s.id, true);
   assert.deepEqual([walked(m, 1), nextSiege(m)], [true, "patience"], "and on to the third, which that one opens");
   for (const s of LEAN) fight(s.id, true);
-  assert.deepEqual([walked(m, 2), nextSiege(m)], [true, "ford"], "and then back to the first");
+  for (const s of TALL) fight(s.id, true);
+  assert.deepEqual([walked(m, 3), nextSiege(m)], [true, "ford"], "and then back to the first");
 });
 
 test("the dry year: he teaches each new thing and says nothing of it before", () => {

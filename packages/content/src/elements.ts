@@ -14,8 +14,9 @@ import type { WeaponKind } from "./weapons";
 export type Tinder = "wood" | "plaster" | "roof" | "storey" | "gate";
 
 /** What a piece is to a fire, or null if it does not burn (stone, iron, a banner). */
-export function tinder(s: Pick<Stone, "part" | "material">): Tinder | null {
-  if (s.part === "storey") return "storey";
+export function tinder(s: Pick<Stone, "part" | "material" | "look">): Tinder | null {
+  // (5.3: in a keep of logs the floors are no safer than the walls.)
+  if (s.part === "storey") return s.look === "log" ? "wood" : "storey";
   if (s.part === "gate") return "gate";
   return s.material === "wood" || s.material === "plaster" || s.material === "roof" ? s.material : null;
 }
@@ -120,7 +121,7 @@ export const SMOKE = {
   /** What counts of it, times the metres of it a look goes through, from which nothing is seen: about 8 m at 150. */
   blind: 950,
   /** What a gun leaves before its muzzle, and what a burst leaves (a shell's: a wider one more, by its radius, `most` at the most), once. */
-  muzzle: { longGun: 34, mortar: 38, chainShot: 30, swivel: 14, trebuchet: 0, catapult: 0 } as Record<WeaponKind, number>,
+  muzzle: { longGun: 34, mortar: 38, chainShot: 30, swivel: 14, trebuchet: 0, catapult: 0, giant: 0 } as Record<WeaponKind, number>,
   burst: 60,
   most: 200,
   /** Stone that comes down with a tower or a keep and goes to dust: so much a cubic metre, and how dark it is (0 pale, 1 soot). */

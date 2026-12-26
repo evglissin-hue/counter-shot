@@ -44,7 +44,7 @@ import {
   type FigureSink,
 } from "./minionRig";
 import { applyCloudShadow } from "./clouds";
-import { TEAM_RGB } from "./teams";
+import { TEAM_NATION, TEAM_RGB, livery } from "./teams";
 import type { N } from "./tslUtils";
 
 /** Figures taken from a frame at most (upright; the sim keeps at most 240 bodies besides). */
@@ -58,13 +58,15 @@ const MAX_TOOLS = 160;
 const MAX_KIT = 200;
 /** Things dropped by the fallen (pikes, muskets, axes, mallets, unlit kegs, hats). */
 const MAX_DROPS = 224;
+/** How long a pike is (m), and a hill man's spear against it. */
+const PIKE = 4.52, SPEAR = 0.92;
 /** Seconds a falling man takes to go from his last pose to the ragdoll's. */
 const HANDOFF = 0.3;
 /** Seconds what was dropped lies on the field before it sinks away (sooner if its owner's body goes). */
 const DROP_LIFE = 150;
 const DROP_PIKE = 0, DROP_MUSKET = 1, DROP_AXE = 2, DROP_MALLET = 3, DROP_KEG = 4, DROP_HAT = 5;
 /** The pieces that sit on a man's head and may fall off it. */
-const HATS = (1 << FEATURE.morion) | (1 << FEATURE.pot) | (1 << FEATURE.hat) | (1 << FEATURE.cap) | (1 << FEATURE.plume);
+const HATS = (1 << FEATURE.morion) | (1 << FEATURE.pot) | (1 << FEATURE.hat) | (1 << FEATURE.cap) | (1 << FEATURE.plume), IRON_CAP = 1 << (FEATURE.iron - 24);
 
 /** Linear RGB of an sRGB hex colour (what setColorAt would store). */
 function lin(hex: number): [number, number, number] {
@@ -223,6 +225,7 @@ export class Minions implements FigureSink {
 
   constructor(time: N) {
     this.root.name = "minions";
+    this.rig.people = TEAM_NATION;
     this.colours = new Colours(time);
     this.root.add(this.figures.root, this.colours.mesh);
     const kit = kitMaterial("minion-kit");
@@ -506,7 +509,8 @@ export class Minions implements FigureSink {
     }
     if (shows & SHOW_TOOL) this.drop(DROP_AXE, b.id, X, xo + XF_TOOL, vx, vz);
     // His hat (mostly).
-    if (this.dressOf(b.id, unit).mask & HATS && hash01(b.id, 33) < 0.72) this.drop(DROP_HAT, b.id, X, xo + BONE.hat * XF_STRIDE, vx, vz);
+    const dress = this.dressOf(b.id, unit);
+    if ((dress.mask & HATS || dress.more & IRON_CAP) && hash01(b.id, 33) < 0.72) this.drop(DROP_HAT, b.id, X, xo + BONE.hat * XF_STRIDE, vx, vz);
     if (shows & SHOW_KEG && (unit === SAPPER || unit === POWDER_BOY)) {
       let burst = false;
       const ev = f.events, ne = f.eventCount ?? 0;
@@ -533,7 +537,7 @@ export class Minions implements FigureSink {
     d.age = 0;
     d.still = 0;
     d.sinkAt = -1;
-    d.len = kind === DROP_PIKE ? 4.52 : kind === DROP_MUSKET ? 1.43 : kind === DROP_AXE ? 0.74 : kind === DROP_MALLET ? 0.42 : kind === DROP_HAT ? 0.26 : 0.46;
+    d.len = kind === DROP_PIKE ? PIKE : kind === DROP_MUSKET ? 1.43 : kind === DROP_AXE ? 0.74 : kind === DROP_MALLET ? 0.42 : kind === DROP_HAT ? 0.26 : 0.46;
     d.r = kind === DROP_KEG ? 0.22 : kind === DROP_MUSKET ? 0.04 : kind === DROP_MALLET ? 0.05 : kind === DROP_HAT ? 0.07 : 0.028;
     _q.set(X[o + 3], X[o + 4], X[o + 5], X[o + 6]);
     if (kind === DROP_MUSKET || kind === DROP_HAT) _d.set(0, 0, 1);
@@ -619,16 +623,21 @@ export class Minions implements FigureSink {
   private dressOf(id: number, unit: number): Dress {
     let d = this.dresses.get(id);
     if (!d) {
-      d = dressMan(id, unit, TEAM_RGB[(this.teamOf.get(id) ?? 0) & 1], newDress());
-      if (this.hatless.has(id)) d.mask &= ~HATS;
+      const team = (this.teamOf.get(id) ?? 0) & 1;
+      d = dressMan(id, unit, TEAM_RGB[team], newDress(), TEAM_NATION[team]);
+      if (this.hatless.has(id)) {
+        d.mask &= ~HATS;
+        d.more &= ~IRON_CAP;
+      }
       this.dresses.set(id, d);
     }
     return d;
   }
-  /** Another battle's colours: everybody is dressed again. */
+  /** Another battle's colours, or other people: everybody is dressed again. */
   private dressAnew() {
-    const now = `${TEAM_RGB[0].join()},${TEAM_RGB[1].join()}`;
+    const now = livery();
     if (now === this.dressedIn) return;
+    this.rig.measureAll();
     this.dressedIn = now;
     this.dresses.clear();
     this.frozenDirty = true;
@@ -643,7 +652,7 @@ export class Minions implements FigureSink {
     if (shows & SHOW_KIT) {
       const k = o + XF_KIT;
       if (unit === PIKEMAN) {
-        if (this.nPike < MAX_PIKES) writeXf(this.pike.instanceMatrix.array as Float32Array, this.nPike++, X, k);
+        if (this.nPike < MAX_PIKES) this.putPike(team, X[k], X[k + 1], X[k + 2], X[k + 3], X[k + 4], X[k + 5], X[k + 6]);
         if (leads(id, unit)) this.fly(team, id, X, k, this.rig.svx[s], this.rig.svz[s]);
       } else if (unit === MUSKETEER) {
         if (this.nMusket < MAX_KIT) writeXf(this.musket.instanceMatrix.array as Float32Array, this.nMusket++, X, k);
@@ -656,10 +665,21 @@ export class Minions implements FigureSink {
     if (shows & SHOW_ROD && this.nRod < MAX_KIT) writeXf(this.rod.instanceMatrix.array as Float32Array, this.nRod++, X, o + XF_ROD);
   }
 
+  /** A pike; the hill people's is a spear, shorter in the shaft and stouter, with a leaf as broad as a hand. */
+  private putPike(team: number, x: number, y: number, z: number, qx: number, qy: number, qz: number, qw: number) {
+    const spear = TEAM_NATION[team & 1] === "graniteborn", thick = spear ? 1.22 : 1;
+    writeMat(this.pike.instanceMatrix.array as Float32Array, this.nPike++, x, y, z, qx, qy, qz, qw, thick, spear ? SPEAR : 1, thick);
+  }
+
   /** The company's colours on the pike at X[k]. */
   private fly(team: number, id: number, X: Float32Array, k: number, vx: number, vz: number) {
     const qx = X[k + 3], qy = X[k + 4], qz = X[k + 5], qw = X[k + 6];
-    this.colours.add(team, hash01(id, 34), X[k], X[k + 1], X[k + 2], 2 * (qx * qy - qw * qz), 1 - 2 * (qx * qx + qz * qz), 2 * (qy * qz + qw * qx), vx, vz);
+    this.unfurl(team, id, X[k], X[k + 1], X[k + 2], 2 * (qx * qy - qw * qz), 1 - 2 * (qx * qx + qz * qz), 2 * (qy * qz + qw * qx), vx, vz, false);
+  }
+  /** (Lower on a spear: under the leaf.) */
+  private unfurl(team: number, id: number, x: number, y: number, z: number, dx: number, dy: number, dz: number, vx: number, vz: number, down: boolean) {
+    const low = TEAM_NATION[team & 1] === "graniteborn" ? PIKE * (1 - SPEAR) : 0;
+    this.colours.add(team, hash01(id, 34), x - dx * low, y - dy * low, z - dz * low, dx, dy, dz, vx, vz, down);
   }
 
   /** Falling bodies, carried on along their motion between sim frames; for a man just knocked down, eased out of his last pose. */
@@ -763,7 +783,7 @@ export class Minions implements FigureSink {
         _blood[p] = Math.min(1, blood);
       }
     }
-    B[XF_SCALE] = sizeOf(id, unit);
+    B[XF_SCALE] = sizeOf(id, unit, TEAM_NATION[(this.teamOf.get(id) ?? 0) & 1]);
     follow(B, 0, this.rig.skeleton, own, w);
     const hat = this.hats.get(id);
     if (hat) hatLies(hat, B, BONE.hat * XF_STRIDE);
@@ -881,9 +901,12 @@ export class Minions implements FigureSink {
       const n = d.kind === DROP_PIKE ? this.nPike++ : d.kind === DROP_MUSKET ? this.nMusket++ : d.kind === DROP_AXE ? this.nAxe++ : d.kind === DROP_MALLET ? this.nMallet++ : this.nKeg++;
       const cap = d.kind === DROP_PIKE ? MAX_PIKES : d.kind === DROP_AXE || d.kind === DROP_MALLET ? MAX_TOOLS : MAX_KIT;
       if (n >= cap) continue;
-      writeMat(mesh.instanceMatrix.array as Float32Array, n, ox, oy, oz, _q.x, _q.y, _q.z, _q.w, 1, 1, 1);
+      if (d.kind === DROP_PIKE) {
+        this.nPike--;
+        this.putPike(this.teamOf.get(d.owner) ?? 0, ox, oy, oz, _q.x, _q.y, _q.z, _q.w);
+      } else writeMat(mesh.instanceMatrix.array as Float32Array, n, ox, oy, oz, _q.x, _q.y, _q.z, _q.w, 1, 1, 1);
       // The colours lie with the pike they were on.
-      if (d.kind === DROP_PIKE && leads(d.owner, this.unitOf.get(d.owner) ?? 0)) this.colours.add(this.teamOf.get(d.owner) ?? 0, hash01(d.owner, 34), ox, oy + 0.03, oz, dx, dy, dz, 0, 0, Math.abs(dy) < 0.4);
+      if (d.kind === DROP_PIKE && leads(d.owner, this.unitOf.get(d.owner) ?? 0)) this.unfurl(this.teamOf.get(d.owner) ?? 0, d.owner, ox, oy + 0.03, oz, dx, dy, dz, 0, 0, Math.abs(dy) < 0.4);
     }
     this.nPike = Math.min(this.nPike, MAX_PIKES);
     this.nMusket = Math.min(this.nMusket, MAX_KIT);

@@ -22,7 +22,10 @@ import {
   ROUTE_NAMES,
   UPGRADES,
   upgradesFor,
+  priceOf,
+  sayOf,
   WAVE_MIXES,
+  type Nation,
   WEAPON_COST,
   WEAPONS,
   SLOTS_PER_CASTLE, type BuildingKind,
@@ -43,7 +46,7 @@ const EMPTY = 0, RISING = 1, STANDING = 2, RUINED = 3;
 const SHORT_NAME: Record<BuildingKind, string> = { mill: "Mill", barracks: "Barracks", foundry: "Foundry", magazine: "Magazine", spotter: "Spotter" };
 /** The sign of each kind of building (on its row and on its plot), and of each gun. */
 const BUILD_ICON: Record<BuildingKind, IconName> = { mill: "wheel", barracks: "pikes", foundry: "flame", magazine: "magazine", spotter: "tower" };
-const WEAPON_ICON: Record<WeaponKind, IconName> = { longGun: "gun", mortar: "mortar", chainShot: "chain", swivel: "swivel", trebuchet: "trebuchet", catapult: "catapult" };
+const WEAPON_ICON: Record<WeaponKind, IconName> = { longGun: "gun", mortar: "mortar", chainShot: "chain", swivel: "swivel", trebuchet: "trebuchet", catapult: "catapult", giant: "tower" };
 /** The headers of the menu's first page, in order. */
 type Section = "Buildings" | "Supplies" | "Guns" | "Works";
 const esc = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -114,6 +117,8 @@ export interface WheelState {
   powder?: { stock: number; cap: number; magazine: number } | null;
   /** 3.4: your keep's four faces (BUTTRESS_FACES order): 0 bare, 1 rising, 2 up. */
   buttresses?: number[];
+  /** 5.4: your nation: its prices and who walks in its companies. */
+  nation?: Nation | null;
 }
 
 export class BuildWheel {
@@ -383,14 +388,14 @@ export class BuildWheel {
       for (const k of BUILDING_KINDS as BuildingKind[]) {
         if (!allowedOn(k, i)) continue; // 3.5: a plot's page offers only the kinds that may stand there
         const b = BUILDINGS[k];
-        const secs = Math.round(b.buildTicks / 60);
-        out.push({ label: b.name, icon: BUILD_ICON[k], detail: b.blurb, title: `${b.blurb}; ${secs} s to build`, secs, cost: b.cost, ok: s.gold >= b.cost, short: s.gold < b.cost, input: { kind: "build", plot: i, building: k } });
+        const secs = Math.round(b.buildTicks / 60), price = priceOf(s.nation, k);
+        out.push({ label: b.name, icon: BUILD_ICON[k], detail: sayOf(s.nation, k), title: `${sayOf(s.nation, k)}; ${secs} s to build`, secs, cost: price, ok: s.gold >= price, short: s.gold < price, input: { kind: "build", plot: i, building: k } });
       }
       return out;
     }
     if (v.state === RUINED) {
       const k = BUILDING_KINDS[v.kind];
-      const cost = Math.round(BUILDINGS[k].cost * BUILDING_REBUILD);
+      const cost = Math.round(priceOf(s.nation, k) * BUILDING_REBUILD);
       out.push({ label: `Rebuild the ${BUILDINGS[k].name}`, icon: BUILD_ICON[k], detail: `${Math.round(v.health * 100)}% stands; half price`, cost, ok: s.gold >= cost, short: s.gold < cost, input: { kind: "build", plot: i, building: k } });
       return out;
     }
@@ -399,7 +404,7 @@ export class BuildWheel {
       const mix = b ? MIX_NAMES[b[i * 2]] : "pikemen";
       const route = b ? ROUTE_NAMES[b[i * 2 + 1]] : "centre";
       for (const m of MIX_NAMES as MixName[]) {
-        const units = WAVE_MIXES[m].units;
+        const units = s.nation?.companies[m] ?? WAVE_MIXES[m].units;
         const count = (u: string) => units.filter((x) => x === u).length;
         const parts = [`${count("pikeman")} pikemen`];
         if (count("sapper")) parts.push(`${count("sapper")} sappers`);
@@ -424,7 +429,7 @@ export class BuildWheel {
     this.plots.forEach((v, i) => {
       if (v.state !== RUINED || v.kind < 0) return;
       const k = BUILDING_KINDS[v.kind];
-      const cost = Math.round(BUILDINGS[k].cost * BUILDING_REBUILD);
+      const cost = Math.round(priceOf(s.nation, k) * BUILDING_REBUILD);
       out.push({ label: `Rebuild the ${BUILDINGS[k].name}`, icon: BUILD_ICON[k], group: "Buildings", detail: `Plot ${i + 1}, ${plotName(s.team, i)}; half price`, cost, ok: s.gold >= cost, short: s.gold < cost, plot: i, input: { kind: "build", plot: i, building: k } });
     });
     const freeFor = (k: BuildingKind) => PLOT_ORDER.find((p) => this.plots[p].state === EMPTY && allowedOn(k, p));
@@ -435,14 +440,14 @@ export class BuildWheel {
       const b = BUILDINGS[k];
       if ((k === "magazine" || k === "mill") && s.powder === null) continue; // a match without powder has no use for either
       const one = k === "magazine" && hasMagazine;
-      const free = freeFor(k);
-      const ok = free !== undefined && s.gold >= b.cost && !one;
+      const free = freeFor(k), price = priceOf(s.nation, k);
+      const ok = free !== undefined && s.gold >= price && !one;
       const secs = Math.round(b.buildTicks / 60);
       const plotsChip = b.plots.length < PLOTS.length ? plotsText(b.plots) : undefined;
-      const detail = one ? "You have one" : free === undefined ? `No free plot: it takes ${plotsText(b.plots).toLowerCase()}` : b.blurb;
-      const title = one || free === undefined ? detail : `${b.blurb}; ${secs} s to build${plotsChip ? `. ${plotsChip}` : ""}`;
+      const detail = one ? "You have one" : free === undefined ? `No free plot: it takes ${plotsText(b.plots).toLowerCase()}` : sayOf(s.nation, k);
+      const title = one || free === undefined ? detail : `${sayOf(s.nation, k)}; ${secs} s to build${plotsChip ? `. ${plotsChip}` : ""}`;
       const can = free !== undefined && !one;
-      out.push({ label: b.name, icon: BUILD_ICON[k], group: "Buildings", detail, title, secs, plotsChip, cost: b.cost, ok, short: can && s.gold < b.cost, kind: can ? k : undefined, input: can ? { kind: "build", plot: free, building: k } : null });
+      out.push({ label: b.name, icon: BUILD_ICON[k], group: "Buildings", detail, title, secs, plotsChip, cost: price, ok, short: can && s.gold < price, kind: can ? k : undefined, input: can ? { kind: "build", plot: free, building: k } : null });
     }
     // Powder: bought at once at the working magazine.
     if (s.powder !== null) {

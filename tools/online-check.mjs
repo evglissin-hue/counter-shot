@@ -70,6 +70,11 @@ await host.waitForSelector("#online-wait:not([hidden])", { state: "attached", ti
 const code = await host.textContent("#online-code");
 console.log(`host is waiting in match ${code}`);
 await guest.waitForSelector("#online-list li button:not([disabled])", { state: "attached", timeout: 60000 });
+// 5.4: the guest has never chosen a shield: his card shows the nation the host does not have. He turns it over: both have a long gun in the first place, which the rest of this check aims.
+const card = () => guest.evaluate(() => document.querySelector("#online .shields button").dataset.nation);
+if ((await card()) !== "graniteborn") fail(`the guest's card shows ${await card()} before he has chosen, expected graniteborn`);
+await click(guest, "#online .shields button");
+if ((await card()) !== "ashwright") fail(`the guest's card shows ${await card()} once turned over, expected ashwright`);
 // (the list redraws now and then: a click that finds no button tries again)
 await guest.evaluate(() => new Promise((done) => { const t = setInterval(() => { if (window.__sandbox.mode === "online") { clearInterval(t); done(); } else document.querySelector("#online-list li button:not([disabled])")?.click(); }, 700); }));
 await host.waitForFunction(() => window.__sandbox.mode === "online" && !!window.__sandbox.match, null, { timeout: 120000 });
@@ -77,6 +82,10 @@ await guest.waitForFunction(() => window.__sandbox.mode === "online" && !!window
 const [a0, b0] = [await state(host), await state(guest)];
 console.log("started", JSON.stringify(a0), JSON.stringify(b0));
 if (a0.team !== 1 || b0.team !== 0) fail(`teams ${a0.team} and ${b0.team}, expected 1 (host) and 0 (guest)`);
+for (const [who, page] of [["host", host], ["guest", guest]]) {
+  const n = await page.evaluate(() => window.__sandbox.nations.join());
+  if (n !== "ashwright,ashwright") fail(`${who}: the nations are ${n}, expected the guest's ashwright and the host's`);
+}
 
 // Each rides its long gun and fires at the other's keep; the guest builds a mill; both change their routes.
 const aimFire = (page, yawOff) =>
@@ -89,16 +98,16 @@ const aimFire = (page, yawOff) =>
   }, yawOff);
 await sleep(4000);
 // 3.2: each side marks where its own shot lands and orders fire for effect at it (through the lockstep); neither sees the other's marks, and the hash check below must stay quiet.
-// (The match's gun ids: the host's long gun is 0, the guest's 10: ten places a castle.)
+// (The match's gun ids: the host's long gun is 0, the guest's 11: eleven places a castle.)
 const markShot = async (page, x, z) => {
   await page.evaluate(([x, z]) => { window.__sandbox.select(0); if (!window.__sandbox.aimAtPoint(0, x, 0, z)) throw new Error("out of reach"); }, [x, z]);
-  await page.waitForFunction(() => window.__sandbox.reload[window.__sandbox.match.team === 1 ? 0 : 10] === 0, null, { timeout: 90000, polling: 200 });
+  await page.waitForFunction(() => window.__sandbox.reload[window.__sandbox.match.team === 1 ? 0 : 11] === 0, null, { timeout: 90000, polling: 200 });
   // An earlier shot's landing may still be markable: let that window pass, so the mark is this shot's.
   await page.waitForFunction(() => window.__sandbox.register.canMark.length === 0, null, { timeout: 30000, polling: 100 });
   await page.evaluate(() => window.__sandbox.fire());
   // The page marks the landing itself the moment it may be marked (a round trip here can outlast the 5 s window on a slow machine).
   try {
-  await page.waitForFunction(() => { const s = window.__sandbox; if (s.register.marks.length === 1) return true; if (s.register.canMark.some((id) => id === 0 || id === 10)) s.markHere(); return false; }, null, { timeout: 120000, polling: 50 });
+  await page.waitForFunction(() => { const s = window.__sandbox; if (s.register.marks.length === 1) return true; if (s.register.canMark.some((id) => id === 0 || id === 11)) s.markHere(); return false; }, null, { timeout: 120000, polling: 50 });
   } catch (e) { console.log('mark wait failed', JSON.stringify(await page.evaluate(() => ({ can: window.__sandbox.register.canMark, nm: window.__sandbox.register.marks.length, view: window.__sandbox.view, reload: window.__sandbox.reload.slice(0, 10), team: window.__sandbox.match.team, tick: window.__sandbox.match.tick, shots: window.__sandbox.match.shots }))).slice(0, 700)); throw e; }
 };
 // 3.5: with no spotter's tower a mark serves only the gun that made it, so the long gun alone fires for effect: its marks
@@ -111,7 +120,7 @@ console.log("marks", JSON.stringify(hm), JSON.stringify(gm));
 if (hm.length !== 1 || gm.length !== 1) fail(`each side should hold its own one mark, got ${hm.length} and ${gm.length}`);
 else if (Math.abs(hm[0].z - gm[0].z) < 10) fail(`the two sides' marks are the same place (${hm[0].z}, ${gm[0].z}): one side sees the other's`);
 for (const page of [host, guest]) {
-  await page.waitForFunction(() => window.__sandbox.reload[window.__sandbox.match.team === 1 ? 0 : 10] === 0 && window.__sandbox.register.marks[0].bear > 0 && window.__sandbox.register.salvoReady === 0, null, { timeout: 90000, polling: 200 });
+  await page.waitForFunction(() => window.__sandbox.reload[window.__sandbox.match.team === 1 ? 0 : 11] === 0 && window.__sandbox.register.marks[0].bear > 0 && window.__sandbox.register.salvoReady === 0, null, { timeout: 90000, polling: 200 });
   await page.evaluate(() => window.__sandbox.orderSalvo(1));
 }
 for (const [who, page] of [["host", host], ["guest", guest]]) {
@@ -204,7 +213,8 @@ const v = await vs.evaluate(() => {
   return { tick: m.tick, shots: m.shots, spent: m.goldSpent, waves: m.waves, gold: m.gold, note: document.getElementById("mode-name")?.textContent };
 });
 console.log("versus", JSON.stringify(v));
-if (!(v.shots[0] >= 4)) fail(`the Knight fired ${v.shots[0]} shots by hand in 50 s`);
+// (He is one of the Graniteborn, who have few guns and slow ones.)
+if (!(v.shots[0] >= 2)) fail(`the Knight fired ${v.shots[0]} shots by hand in 50 s`);
 if (!(v.spent[0] >= 150)) fail(`the Knight spent ${v.spent[0]} gold in 50 s`);
 await vs.evaluate(() => window.__sandbox.look({ x: 8, y: 14, z: -6, tx: 0, ty: 12, tz: -15, fov: 45 }));
 await sleep(2500);

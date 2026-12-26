@@ -38,6 +38,9 @@ test("the gun on the hill is 9 in a match, once there are men at it", () => {
   const open = armed(0, 1, 2, 3, 4, 5, 6, 7, 9);
   assert.equal(numberOf(9, open), 9);
   assert.equal(placeOf(9, open), 9);
+  // The Ashwright may buy a trebuchet as well: then the hill's is the tenth, on the key 0.
+  const all = armed(0, 1, 2, 3, 4, 5, 6, 7, 8, 9);
+  assert.deepEqual([numberOf(8, all), numberOf(9, all), placeOf(9, all), placeOf(10, all)], [9, 10, 8, 9]);
 });
 
 test("a number past the last gun finds nothing", () => {

@@ -1,5 +1,5 @@
 // The pages in front of the battle: the title, the roads with their sieges
-// (the march, the dry year and the lean year after it), a siege's order before you take the field, how it ended, the
+// (the march and the three years after it), a siege's order before you take the field, how it ended, the
 // skirmish, and the pause card. They lie as printed text over the live valley,
 // which the renderer draws as an engraving behind them (render/ink.ts). This
 // file only draws pages and says which button was pressed; main.ts does it.
@@ -219,7 +219,7 @@ export class Front {
       "road",
       `<div class="fp-map">
         <header><h2>${S.name}</h2><p>${all ? S.over : sealsWon(m, k) > 0 ? `${sealsWon(m, k)} of ${road.length * 3} seals so far` : S.begin}</p>
-          <nav class="fp-sheets" aria-label="Roads">${SHEETS.map((q, i) => `<button data-do="sheet" data-v="${i}" aria-pressed="${i === k}">${q.name}</button>`).join("")}</nav></header>
+          <nav class="fp-sheets" aria-label="Roads">${SHEETS.map((q, i) => `<button data-do="sheet" data-v="${i}" aria-pressed="${i === k}">${capital(q.name.replace(/^The /, ""))}</button>`).join("")}</nav></header>
         <div class="map-road" aria-hidden="true"><svg></svg></div>
         <div class="map-sheet">${stops}</div>
         <footer><button class="quiet" data-do="title">Back</button>${roadOpen(m, k) ? "" : `<p class="fp-ahead"><span>This road begins where the one before it ends.</span> <button class="quiet" data-do="siege" data-v="${road[0].id}">Ride ahead all the same</button></p>`}</footer>
@@ -250,7 +250,9 @@ export class Front {
 
   /** What a page of a siege begins with: its number (or the day), and its lord's arms. */
   private head(s: MarchSiege | null, date: string | null): string {
-    return s ? `<p class="fp-num${date ? " fp-date" : ""}">${date ?? numeral(s.n)}${armsHtml(s.lord.name, s.lord.cloth)}</p>` : "";
+    // (--w: about how wide the numeral is, in ems: a long one is set smaller, so that the engraving beside it has its room.)
+    const wide = [...numeral(s?.n ?? 0)].reduce((w, c) => w + (c === "I" ? 0.4 : c === "V" ? 0.75 : 0.8), 0.2);
+    return s ? `<p class="fp-num${date ? " fp-date" : ""}" style="--w:${date ? 0.1 : wide.toFixed(2)}">${date ?? numeral(s.n)}${armsHtml(s.lord.name, s.lord.cloth)}</p>` : "";
   }
 
   brief(s: MarchSiege, m: March, today: TodayPage | null = null) {
@@ -298,8 +300,9 @@ export class Front {
     return this.duelling ? DUEL.blurbs[this.level] : AI_LEVELS[this.level].blurb;
   }
 
-  /** A match against a castle of your choosing: the full one, or (phase 5) the gunners' duel. */
-  skirmish(level: Difficulty, records: Record<string, string>, duel = false) {
+  /** A match against a castle of your choosing: the full one, between two nations (`shields`: the cards they are chosen with), or (phase 5) the gunners' duel. */
+  skirmish(level: Difficulty, records: Record<string, string>, shields: HTMLElement | null) {
+    const duel = !shields;
     this.level = level;
     this.duelling = duel;
     const lights: Array<[string, string]> = [["day", "As the day turns"], ...MOOD_IDS.map((id) => [id, MOODS[id].name] as [string, string])];
@@ -307,7 +310,7 @@ export class Front {
       "skirmish",
       `<div class="fp-sheet">
         <h2>${duel ? "A duel" : "Skirmish"}</h2>
-        <p class="fp-story">${duel ? "Four guns each and five minutes. No gold, no companies, and nobody to mend anything. The first banner down has lost; at the bell it is the lower keep." : "Their castle against yours, with everything allowed. Topple the keep or hold their courtyard."}</p>
+        ${duel ? '<p class="fp-story">Four guns each, five minutes; no gold, men or masons. The first banner down has lost; at the bell, the lower keep.</p>' : ""}
         <h3>Who holds the other castle</h3>
         <div class="fp-pick">${DIFFICULTIES.map((d) => `<button data-do="level" data-v="${d}" aria-pressed="${d === level}">${AI_LEVELS[d].name}${records[d] ? `<small>${records[d]}</small>` : ""}</button>`).join("")}</div>
         <p class="fp-blurb">${this.blurb()}</p>
@@ -316,6 +319,7 @@ export class Front {
         <p class="fp-go"><button class="big" data-do="fight" data-first>Take the field</button><button class="quiet" data-do="title">Back</button></p>
       </div>`,
     );
+    if (shields) this.root.querySelector("h2")!.after(shields);
   }
 
   pause(o: { siege: MarchSiege | null; online: boolean; range: boolean; watching: boolean; canYield: boolean }) {

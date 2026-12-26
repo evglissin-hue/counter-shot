@@ -2,12 +2,12 @@
 // can never be given one hands its number on: 3 takes the gun in the third place, or the next one after it. The first four
 // places are the same four guns in every battle and keep their own numbers; one farther along is shown under the lowest
 // that reaches it (a duel's trebuchet, in the ninth place, is 4; the gun on the hill, in the tenth, is 9 where every other
-// place but the engine's may have a gun).
+// place but the engine's may have a gun, and 10, on the key 0, where that one may too).
 
 /** The first places, whose guns are known by their numbers. */
 const KNOWN = 4;
 
-/** The place a number (1 to 9) takes you to: `open` says which hold a gun, or can be given one. -1: none. */
+/** The place a number (1 to 10) takes you to: `open` says which hold a gun, or can be given one. -1: none. */
 export function placeOf(n: number, open: readonly boolean[]): number {
   const at = n - 1;
   if (at < 0) return -1;

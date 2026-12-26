@@ -1,7 +1,7 @@
 // Standing orders (V3): switches the page holds until told otherwise (reset each
 // match). Each acts through the same inputs a key would send.
 
-import { BUILDINGS, BUILDING_KINDS, BUILDING_REBUILD, type RepairKind } from "@keepfall/content";
+import { BUILDINGS, BUILDING_KINDS, BUILDING_REBUILD, priceOf, type Nation, type RepairKind } from "@keepfall/content";
 import type { MatchInput } from "@keepfall/rules";
 import { STANDING_ORDERS, type StandingId } from "@keepfall/orders";
 import { POWDER_INPUT, wantsPowder } from "./powder";
@@ -15,6 +15,8 @@ export interface StandingCtx {
   plots: Array<{ kind: number; state: number }>;
   /** 3.3: your store (charges, what it holds, the plot of the working magazine or -1), or null in a match without powder. */
   powder?: { stock: number; cap: number; magazine: number } | null;
+  /** 5.4: your nation, whose prices these are. */
+  nation?: Nation | null;
 }
 
 export interface StandingHooks {
@@ -95,7 +97,7 @@ export class Standing {
       const p = ctx.plots[i];
       if (p.state !== 3 || p.kind < 0) continue;
       const kind = BUILDING_KINDS[p.kind];
-      const cost = Math.round(BUILDINGS[kind].cost * BUILDING_REBUILD);
+      const cost = Math.round(priceOf(ctx.nation, kind) * BUILDING_REBUILD);
       if (ctx.gold < cost) continue;
       const at = this.lastRebuild.get(i);
       if (at !== undefined && now - at < RETRY_MS) continue;

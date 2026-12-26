@@ -11,10 +11,10 @@ import {
   allowedOn,
   BUILDING_KINDS,
   BUILDING_REBUILD,
-  BUILDINGS,
   BUTTRESS,
   BUTTRESS_FACES,
   PLOT_ORDER,
+  priceOf,
   POWDER,
   PURSE,
   PURSE_LINES,
@@ -24,6 +24,7 @@ import {
   WEAPONS,
   type BuildingKind,
   type Emplacement,
+  type Nation,
   type PurseLine,
   type RepairKind,
   type UpgradeKind,
@@ -51,6 +52,8 @@ export interface PurseView {
   /** Your barracks send companies here. */
   men: boolean;
   repairs: Readonly<Record<RepairKind, boolean>>;
+  /** 5.4: your nation, whose own list and prices these are (none: the ordinary ones). */
+  nation?: Nation | null;
 }
 
 /** The next thing to buy. */
@@ -70,7 +73,7 @@ const THING: Record<BuildingKind, [string, string]> = {
   magazine: ["a magazine", "the magazine again"],
   spotter: ["a spotter's tower", "the spotter's tower again"],
 };
-const GUN: Record<WeaponKind, string> = { longGun: "another long gun", mortar: "a second mortar", chainShot: "another chain shot", swivel: "another swivel", trebuchet: "a trebuchet", catapult: "a catapult" };
+const GUN: Record<WeaponKind, string> = { longGun: "another long gun", mortar: "a second mortar", chainShot: "another chain shot", swivel: "another swivel", trebuchet: "a trebuchet", catapult: "a catapult", giant: "a giant" };
 const BETTER: Record<UpgradeKind, string> = {
   heavyShot: "heavy shot",
   rifled: "a rifled barrel",
@@ -90,9 +93,9 @@ function errandFor(w: Wish, v: PurseView): Errand | "had" | null {
     const mine = v.plots.map((p, i) => ({ ...p, i })).filter((p) => p.kind === kind);
     if (mine.filter((p) => p.state === RISING || p.state === STANDING).length >= w.n) return "had";
     const ruin = mine.find((p) => p.state === RUINED);
-    if (ruin) return { what: THING[k][1], cost: Math.round(BUILDINGS[k].cost * BUILDING_REBUILD), input: { kind: "build", plot: ruin.i, building: k }, said: "" };
+    if (ruin) return { what: THING[k][1], cost: Math.round(priceOf(v.nation, k) * BUILDING_REBUILD), input: { kind: "build", plot: ruin.i, building: k }, said: "" };
     const plot = PLOT_ORDER.find((i) => v.plots[i]?.state === EMPTY && allowedOn(k, i));
-    return plot === undefined ? null : { what: THING[k][0], cost: BUILDINGS[k].cost, input: { kind: "build", plot, building: k }, said: "" };
+    return plot === undefined ? null : { what: THING[k][0], cost: priceOf(v.nation, k), input: { kind: "build", plot, building: k }, said: "" };
   }
   if ("gun" in w) {
     if (v.guns.filter((e) => !e.empty && e.weapon === w.gun).length >= w.n) return "had";
@@ -119,7 +122,7 @@ const cap = (t: string) => t[0].toUpperCase() + t.slice(1);
 
 /** The next errand of a line, or null when the castle has everything (or can have no more of it now). `pass`: errands to leave alone for now. */
 export function nextErrand(line: PurseLine, v: PurseView, pass: (e: Errand) => boolean = () => false): Errand | null {
-  for (const w of PURSE[line]) {
+  for (const w of (v.nation?.purse ?? PURSE)[line]) {
     const e = errandFor(w, v);
     if (e && e !== "had" && !pass(e)) return e;
   }

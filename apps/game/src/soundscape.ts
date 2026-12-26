@@ -8,10 +8,11 @@
 // buildings rising and falling, masons' ropes, and your castle's alarms.
 
 import { BRIDGES, CRANE, hillAt, MID_Z, ORGAN_KINDS, STREAM, plotCentre, streamOffset, streamWidth, valleyHeight, type CastleLayout, type WeaponKind } from "@keepfall/content";
-import { CartNews, CartState, EVENT_STRIDE, EventKind, FIRE_STRIDE, HillNews, KEG_STRIDE, MINION_STRIDE, PART_STRIDE, PLOT_STRIDE, WAGON_STRIDE, WORKS_STRIDE, type FrameData } from "@keepfall/sim";
+import { CartNews, CartState, EVENT_STRIDE, EventKind, FIRE_STRIDE, GiantNews, HillNews, KEG_STRIDE, MINION_STRIDE, PART_STRIDE, PLOT_STRIDE, WAGON_STRIDE, WORKS_STRIDE, type FrameData } from "@keepfall/sim";
 import type { Listener } from "./render/api";
 import { organWatch } from "./organWatch";
 import type { Sound } from "./sound";
+import { giantPart } from "./march/tallWatch";
 
 export type Material = "stone" | "wood" | "earth" | "water";
 
@@ -54,7 +55,7 @@ export class Soundscape {
   private shoutDebt = 0;
   private crowIn = 18 + Math.random() * 25;
   /** Gate leaves (centres), which are timber. */
-  private gates: Array<[number, number, number]>;
+  private gates: Array<[number, number, number]> = [];
   /** Which castle is yours and which the enemy's (set by match()). */
   private me = 1;
   private foe = 0;
@@ -85,10 +86,19 @@ export class Soundscape {
   /** The side of the stream each marching man was last seen on (+1 towards +z), to tell one crossing. */
   private sides = new Map<number, number>();
 
+  private layout!: CastleLayout;
+
   constructor(
     private sound: Sound,
-    private layout: CastleLayout,
+    layout: CastleLayout,
   ) {
+    this.setLayout(layout);
+  }
+
+  /** The castles that stand there (5.3: a match may bring others). */
+  setLayout(layout: CastleLayout) {
+    this.layout = layout;
+    this.keepsSet = false;
     this.gates = layout.stones.filter((s) => s.part === "gate").map((s) => [s.x, s.y, s.z]);
     for (const o of layout.organs ?? []) {
       const kind = ORGAN_KINDS[o.organ];
@@ -149,7 +159,7 @@ export class Soundscape {
   landed(x: number, y: number, z: number, weapon: WeaponKind | null) {
     // Only a touch at the ground itself: a ball that first meets a man has its thud already.
     if (y - valleyHeight(x, z) > 0.45 || this.material(x, y, z) !== "earth") return;
-    const s = weapon === "trebuchet" ? 1.4 : weapon === "swivel" || weapon === "catapult" ? 0.3 : weapon === "chainShot" ? 0.6 : weapon === "mortar" ? 0.7 : 0.85;
+    const s = weapon === "trebuchet" || weapon === "giant" ? 1.4 : weapon === "swivel" || weapon === "catapult" ? 0.3 : weapon === "chainShot" ? 0.6 : weapon === "mortar" ? 0.7 : 0.85;
     this.sound.earthHit(x, y, z, s);
   }
 
@@ -360,6 +370,19 @@ export class Soundscape {
           this.sound.low(c, y, d);
         } else if (news === CartNews.Held || news === CartNews.Taken || news === CartNews.Back) this.sound.low(c, y, d);
         else if (news === CartNews.Home || news === CartNews.Robbed) this.sound.creak(c, y + 4, d, 1.6);
+      } else if (kind === EventKind.Giant) {
+        // 5.4: a giant: his feet, what he has to say, what hits him, and all of him coming down at once.
+        const news = b & 31, at = news === GiantNews.Struck ? giantPart(f, a, b >> 5) : null, y = valleyHeight(c, d);
+        if (news === GiantNews.Step) this.sound.giantStep(c, y, d);
+        else if (news === GiantNews.Comes) this.sound.giantVoice(c, y + 6, d, "wake");
+        else if (at) {
+          if (this.every(`giant-hit-${a}`, 0.12)) this.sound.giantHit(at.x, at.y, at.z, c / 40);
+          if (c > 12 && this.every(`giant-hurt-${a}`, 2.5)) this.sound.giantVoice(at.x, at.y, at.z, "hurt");
+        } else if (news === GiantNews.Knee) {
+          this.sound.giantVoice(c, y + 5, d, "kneel");
+          this.sound.giantStep(c, y, d);
+        } else if (news === GiantNews.Falls) this.sound.giantVoice(c, y + 6, d, "fall");
+        else if (news === GiantNews.Lies) this.sound.structureFall(c, y, d, 0.2);
       } else if (kind === EventKind.Hill) {
         if ((b | 0) === HillNews.Taken) {
           const h = hillAt(a | 0);

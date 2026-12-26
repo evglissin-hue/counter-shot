@@ -1,7 +1,7 @@
 // The adapter from what the page knows each frame to the orders package's view.
 // A pure function over plain data, so it can be tested without the page.
 
-import { BUILDING_KINDS, MIX_NAMES, ROUTE_NAMES, type Emplacement, type RepairKind, type RouteName } from "@keepfall/content";
+import { BUILDING_KINDS, MIX_NAMES, ROUTE_NAMES, type Emplacement, type Nation, type RepairKind, type RouteName } from "@keepfall/content";
 import type { GunView, OrdersView, PlotView, StandingId } from "@keepfall/orders";
 
 const STATES: PlotView["state"][] = ["empty", "rising", "standing", "ruined"];
@@ -28,6 +28,8 @@ export interface ViewData {
   powder?: { stock: number; cap: number; magazine: number } | null;
   /** 3.4: your keep's four faces (BUTTRESS_FACES order): 0 bare, 1 rising, 2 up. */
   buttresses?: number[];
+  /** 5.4: your nation, whose prices these are. */
+  nation?: Nation | null;
 }
 
 export function buildView(d: ViewData): OrdersView {
@@ -47,5 +49,5 @@ export function buildView(d: ViewData): OrdersView {
     const mix = MIX_NAMES[d.barracks[i * 2]], route = ROUTE_NAMES[d.barracks[i * 2 + 1]];
     return mix && route ? { mix, route } : null;
   });
-  return { team: d.team, gold: d.gold, plots, guns, foundry: d.foundry, barracks, repairs: { ...d.repairs }, order: d.order, route: d.route, riding: d.riding, standing: d.standing, powder: d.powder ?? null, buttresses: d.buttresses?.map((b) => STATES_BUTTRESS[b] ?? "empty") };
+  return { team: d.team, nation: d.nation ?? null, gold: d.gold, plots, guns, foundry: d.foundry, barracks, repairs: { ...d.repairs }, order: d.order, route: d.route, riding: d.riding, standing: d.standing, powder: d.powder ?? null, buttresses: d.buttresses?.map((b) => STATES_BUTTRESS[b] ?? "empty") };
 }

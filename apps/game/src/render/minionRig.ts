@@ -18,7 +18,7 @@
 // Pure maths and typed arrays, allocation free per frame, testable in Node.
 
 import { haulHands, HAUL_TICKS } from "./powderLogic";
-import { FIRE } from "@keepfall/content";
+import { FIRE, type NationName } from "@keepfall/content";
 import { BONE, MAN } from "./figureShapes";
 import {
   KM_BACK,
@@ -64,6 +64,7 @@ import {
   XF_KIT,
   XF_N,
   XF_ROD,
+  XF_SCALE,
   XF_STRIDE,
   XF_TOOL,
   euler,
@@ -113,9 +114,9 @@ const REACH = [2.6, 0, 1.7, 1.3, 1.4];
 /** A musketeer's shot: the kick, then the reload (MUSKET.reloadMin is 255 ticks, then 30 of aiming). */
 const RECOIL = 14;
 
-/** Per-figure variety, from its id: [scale, stride, arm swing, lean, stance width, lead foot, idle style, seed a, seed b, seed c, his place in the step, slouch, toes out, how long his pastimes are]. */
-const VAR_N = 14;
-const V_SCALE = 0, V_STRIDE = 1, V_ARMS = 2, V_LEAN = 3, V_WIDTH = 4, V_LEAD = 5, V_STYLE = 6, V_SA = 7, V_SB = 8, V_SC = 9, V_STEP = 10, V_SLOUCH = 11, V_TOES = 12, V_SPELL = 13;
+/** Per-figure variety, from its id: [scale, stride, arm swing, lean, stance width, lead foot, idle style, seed a, seed b, seed c, his place in the step, slouch, toes out, how long his pastimes are, how broad he is]. */
+const VAR_N = 15;
+const V_SCALE = 0, V_STRIDE = 1, V_ARMS = 2, V_LEAN = 3, V_WIDTH = 4, V_LEAD = 5, V_STYLE = 6, V_SA = 7, V_SB = 8, V_SC = 9, V_STEP = 10, V_SLOUCH = 11, V_TOES = 12, V_SPELL = 13, V_BROAD = 14;
 
 /** Level of detail by distance (metres, scaled by the camera's zoom): idle life and the pike's sway only near. */
 const NEAR = 34;
@@ -309,6 +310,8 @@ export class Rig {
   private blows = new Int32Array(64);
   private nBlows = 0;
   readonly skeleton = new Skeleton(MAN);
+  /** Whose men each side's are (teams.ts TEAM_NATION): their bodies differ. */
+  people: readonly [NationName | null, NationName | null] = [null, null];
 
   // The figure being posed.
   private P = new Float32Array(POSE_N);
@@ -335,6 +338,8 @@ export class Rig {
   private cZ = 0;
   private cYaw = 0;
   private readonly past: Pastime = { kind: 0, e: 0, t: 0 };
+  /** How broad the figure being posed is (1: as a man is built): what is beside him stands off by it. */
+  private broad = 1;
 
   constructor() {
     for (let i = 0; i < MAX_SLOTS; i++) this.freeList[i] = MAX_SLOTS - 1 - i;
@@ -390,7 +395,6 @@ export class Rig {
       this.sp[sp] = this.sp[sp + 1] = this.sp[sp + 2] = this.sp[sp + 3] = 0;
       const v = s * VAR_N;
       const V = this.vars;
-      V[v + V_SCALE] = sizeOf(id, unit);
       V[v + V_STRIDE] = 0.95 + hash01(id, 3) * 0.1;
       V[v + V_ARMS] = 0.75 + hash01(id, 4) * 0.5;
       V[v + V_LEAN] = (hash01(id, 5) - 0.5) * 0.09;
@@ -404,6 +408,7 @@ export class Rig {
       V[v + V_SLOUCH] = hash01(id, 16);
       V[v + V_TOES] = 0.12 + hash01(id, 17) * 0.24;
       V[v + V_SPELL] = 6 + hash01(id, 18) * 5;
+      this.measure(s, id, unit, team);
     } else {
       const gap = this.seen[s] !== this.frame - 1;
       const dx = x - this.px[s], dy = y - this.py[s], dz = z - this.pz[s];
@@ -511,6 +516,16 @@ export class Rig {
     this.cheerAt[1] = cheers[1];
   }
 
+  private measure(s: number, id: number, unit: number, team: number) {
+    const people = this.people[team & 1], v = s * VAR_N;
+    this.vars[v + V_SCALE] = sizeOf(id, unit, people);
+    this.vars[v + V_BROAD] = breadthOf(id, unit, people);
+  }
+  /** Whose men they are has changed: everybody is measured again. */
+  measureAll() {
+    for (const s of this.live()) this.measure(s, this.id[s], this.unit[s], this.team[s]);
+  }
+
   /** Let go of figures not seen in the last frame. */
   sweep() {
     for (let s = 0; s < MAX_SLOTS; s++) {
@@ -588,6 +603,7 @@ export class Rig {
     this.a = this.action[s];
     this.cVar = s * VAR_N;
     const V = this.vars, vo = this.cVar;
+    this.broad = this.skeleton.broad = V[vo + V_BROAD];
     // Speed, in the figure's own frame.
     const vx = this.svx[s], vz = this.svz[s];
     const sy = Math.sin(yaw), cy = Math.cos(yaw);
@@ -781,8 +797,8 @@ export class Rig {
 
   /** Both feet flat: left and right ankles at (x, z), toes turned out. */
   private feet(P: Float32Array, lx: number, lz: number, rx: number, rz: number, ly = 0.15, ry = -0.35) {
-    this.set3(P, P_ANK_L, lx, ANKLE, lz);
-    this.set3(P, P_ANK_R, rx, ANKLE, rz);
+    this.set3(P, P_ANK_L, lx * this.broad, ANKLE, lz);
+    this.set3(P, P_ANK_R, rx * this.broad, ANKLE, rz);
     P[P_FOOT_L] = P[P_FOOT_R] = 0;
     P[P_FOOT_L + 1] = ly;
     P[P_FOOT_R + 1] = ry;
@@ -799,7 +815,7 @@ export class Rig {
 
   /** Hips no higher than a leg that stands can reach. */
   private reach(P: Float32Array, y: number, side: number, k = 0.045): number {
-    const i = side > 0 ? P_ANK_L : P_ANK_R, dx = P[P_PEL] + side * MAN.hipX - P[i], dz = P[P_PEL + 2] - P[i + 2], r = LEG * 0.992;
+    const i = side > 0 ? P_ANK_L : P_ANK_R, dx = P[P_PEL] + side * MAN.hipX * this.broad - P[i], dz = P[P_PEL + 2] - P[i + 2], r = LEG * 0.992;
     return smin(y, P[i + 1] + Math.sqrt(Math.max(0.01, r * r - dx * dx - dz * dz)) + HIP_DROP, k);
   }
 
@@ -869,7 +885,7 @@ export class Rig {
     const V = this.vars, vo = this.cVar, s = this.s, u = this.u;
     const v = this.cV, ph = this.phase[s], L = this.cL;
     const beta = mix(0.62, 0.4, run), dirx = v > 0.05 ? this.cVs / v : 0, dirz = v > 0.05 ? this.cVf / v : 1, away = this.cVf < -0.1;
-    const wide = mix(0.085, 0.06, run) + V[vo + V_WIDTH] * 0.4;
+    const wide = (mix(0.085, 0.06, run) + V[vo + V_WIDTH] * 0.4) * this.broad;
     const c = Math.cos(TAU * ph), n = Math.sin(TAU * ph);
     const heavy = this.loaded() ? 1 : 0, pike = u === PIKEMAN ? 1 : 0;
     P[P_PEL] = 0.024 * n * (1 - run * 0.5);
@@ -927,7 +943,7 @@ export class Rig {
     const w = near ? Math.sin((t * TAU) / (15 + 9 * V[vo + V_SLOUCH]) + V[vo + V_SB]) : lead, q = clamp(w * 4, -1, 1) * (1 - 0.6 * heavy);
     for (let side = 1; side >= -1; side -= 2) {
       const slack = Math.max(0, -side * q), a = side > 0 ? P_ANK_L : P_ANK_R, f = side > 0 ? P_FOOT_L : P_FOOT_R;
-      this.set3(P, a, side * (0.125 + V[vo + V_WIDTH] + 0.045 * slack), ANKLE, (side === lead ? 0.03 : -0.03) + 0.1 * slack);
+      this.set3(P, a, side * (0.125 + V[vo + V_WIDTH] + 0.045 * slack) * this.broad, ANKLE, (side === lead ? 0.03 : -0.03) + 0.1 * slack);
       P[f] = 0;
       P[f + 1] = side * (V[vo + V_TOES] + 0.25 * slack);
     }
@@ -1004,14 +1020,14 @@ export class Rig {
 
   /** A hand on his hip, the elbow out. */
   private onHip(P: Float32Array, side: number) {
-    this.hand(P, side, P[P_PEL] + side * 0.195, P[P_PEL + 1] + 0.1, 0.035, side, 0.0, -0.45);
+    this.hand(P, side, P[P_PEL] + side * 0.195 * this.broad, P[P_PEL + 1] + 0.1, 0.035, side, 0.0, -0.45);
     this.grip(P, side, 0, -0.5, 0.86, 0.55);
     P[side > 0 ? P_GRIP_L + 3 : P_GRIP_R + 3] = 0.7;
   }
 
   /** His left hand on his sword's hilt. */
   private onHilt(P: Float32Array) {
-    this.hand(P, 1, P[P_PEL] + 0.215, P[P_PEL + 1] + 0.125, 0.085, 0.8, -0.3, -0.7);
+    this.hand(P, 1, P[P_PEL] + 0.215 * this.broad, P[P_PEL + 1] + 0.125, 0.085, 0.8, -0.3, -0.7);
     this.grip(P, 1, 0.1, 0.72, 0.68, 0.7);
   }
 
@@ -1070,6 +1086,9 @@ export class Rig {
       ty = sy - 0.24;
       tz = sz + 0.19;
     }
+    // (Its foot is beside him, however broad he is.)
+    bx *= this.broad;
+    bz *= this.broad;
     const dx = tx - bx, dz = tz - bz, l = Math.sqrt(dx * dx + ty * ty + dz * dz), ax = dx / l, ay = ty / l, az = dz / l;
     this.kit(P, KM_FREE, bx, 0, bz, ax, ay, az);
     this.hand(P, -1, tx + ax * slip, ty + ay * slip, tz + az * slip, -0.8, -1, -0.2);
@@ -1293,7 +1312,7 @@ export class Rig {
     P[P_SHRUG_L] = P[P_SHRUG_R] = 0.012 + 0.015 * wind;
     P[P_SKIRT] = 0.06 * out;
     // The back hand drives; the front one guides. The point is kept at his enemy's breast.
-    const push = drive * 0.42, rx = -0.2 + 0.08 * out, ry = 1.05 - drop * 0.5 + 0.09 * out + 0.03 * wind, rz = z - 0.12 + push;
+    const push = drive * 0.42, rx = (-0.2 + 0.08 * out) * this.broad, ry = 1.05 - drop * 0.5 + 0.09 * out + 0.03 * wind, rz = z - 0.12 + push;
     const fx = 0.02 + 0.03 * weave, fy = ry + 0.075 + 0.02 * weave - 0.03 * out, fz = z + (musket ? 0.35 : 0.42) + drive * 0.12;
     const dx = fx - rx, dy = fy - ry, dz = fz - rz, l = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1;
     // (On guard the point looks past his enemy's shoulder; it comes in as he drives it home. A pike is held near its middle at this distance.)
@@ -1705,7 +1724,7 @@ export class Rig {
 
   /** The pose into the world: every bone (the skeleton's work), then what he carries. */
   private solve(s: number, x: number, y: number, z: number, yaw: number) {
-    const P = this.pose, o = s * POSE_N, X = this.xf, xo = s * XF_N, K = this.skeleton, u = this.unit[s];
+    const P = this.pose, o = s * POSE_N, X = this.xf, xo = s * XF_N, K = this.skeleton, u = this.unit[s], broad = this.broad;
     K.solve(P, o, x, y, z, yaw, X, xo);
     let shows = 0;
     const mode = P[o + P_KIT_M], long = u === PIKEMAN || u === MUSKETEER;
@@ -1716,12 +1735,12 @@ export class Rig {
       shows |= tool ? SHOW_TOOL : SHOW_KIT;
     } else if (mode === KM_HAND) {
       // Out of the fist past the thumb, tilted at the wrist.
-      const h = xo + BONE.handR * XF_STRIDE, k = xo + XF_KIT, g = MAN.handSize * X[xo + XF_N - 1];
+      const h = xo + BONE.handR * XF_STRIDE, k = xo + XF_KIT, g = MAN.handSize * X[xo + XF_SCALE];
       K.qx = X[h + 3];
       K.qy = X[h + 4];
       K.qz = X[h + 5];
       K.qw = X[h + 6];
-      K.rot(0.034 * g, -0.052 * g, -0.05);
+      K.rot(0.034 * g * broad, -0.052 * g, -0.05);
       X[k] = X[h] + K.rx;
       X[k + 1] = X[h + 1] + K.ry;
       X[k + 2] = X[h + 2] + K.rz;
@@ -1734,7 +1753,7 @@ export class Rig {
     } else if (mode === KM_BELT && !long) {
       // Hanging at the right hip, head up, following the hips.
       euler(P[o + P_PEL_A], P[o + P_PEL_A + 1], P[o + P_PEL_A + 2], K);
-      K.rot(-0.2, -0.4, 0.0);
+      K.rot(-0.2 * broad, -0.4, 0.0);
       const bx = P[o + P_PEL] + K.rx, by = P[o + P_PEL + 1] + K.ry, bz = P[o + P_PEL + 2] + K.rz;
       K.rot(0.0, 1, 0.14);
       this.along(false, K.rx, K.ry, K.rz);
@@ -1746,7 +1765,8 @@ export class Rig {
       const musket = u === MUSKETEER;
       euler(P[o + P_CHE_A], P[o + P_CHE_A + 1], P[o + P_CHE_A + 2], K);
       const cx = P[o + P_PEL], cy = P[o + P_PEL + 1] + 0.3, cz = P[o + P_PEL + 2] + Math.sin(P[o + P_TOR_A + 2]) * 0.3;
-      K.rot(musket ? -0.27 : -0.42, musket ? -0.45 : -0.95, -0.215);
+      // (Behind his shield, if his people carry one there.)
+      K.rot(musket ? -0.27 : -0.42, musket ? -0.45 : -0.95, this.people[this.team[s] & 1] === "graniteborn" ? -0.34 : -0.215);
       const bx = cx + K.rx, by = cy + K.ry, bz = cz + K.rz;
       K.rot(0.32, 0.94, -0.06);
       this.along(musket, K.rx, K.ry, K.rz);
@@ -1780,7 +1800,22 @@ export class Rig {
   }
 }
 
-/** How tall a man is against the others, by his id (a powder boy is a boy). */
-export function sizeOf(id: number, unit: number): number {
-  return (0.93 + hash01(id, 1) * 0.075 + hash01(id, 19) * 0.065) * (unit === POWDER_BOY ? 0.86 : 1);
+/** Whether it is a woman: some of both nations' people are (and nobody was before there were nations; a powder boy is a boy). */
+export function isWoman(id: number, unit: number, people: NationName | null): boolean {
+  return people !== null && unit !== POWDER_BOY && hash01(id, 41) < 0.28;
+}
+
+/** How tall a man is against the others, by his id (a powder boy is a boy): the Ashwright are tall, the hill people short. */
+export function sizeOf(id: number, unit: number, people: NationName | null = null): number {
+  const h = hash01(id, 1) * 0.075 + hash01(id, 19) * 0.065, boy = unit === POWDER_BOY ? 0.86 : 1;
+  if (!people) return (0.93 + h) * boy;
+  return (people === "ashwright" ? 0.985 + h * 0.7 : 0.865 + h * 0.65) * boy * (isWoman(id, unit, people) ? 0.955 : 1);
+}
+
+/** How broad he is for his height (1: as a man is built; the shader and the skeleton draw him out sideways and front to back by it): the Ashwright are lean, the hill people as broad as their doors. */
+export function breadthOf(id: number, unit: number, people: NationName | null): number {
+  if (!people) return 1;
+  const h = hash01(id, 42), woman = isWoman(id, unit, people);
+  if (people === "ashwright") return (woman ? 0.9 : 0.94) + 0.07 * h;
+  return (woman ? 1.13 : 1.24) + 0.11 * h;
 }

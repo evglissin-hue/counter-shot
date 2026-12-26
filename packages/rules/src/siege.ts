@@ -6,8 +6,8 @@
 // The enemy's castle is 0 and yours 1, as in Versus AI. It reads the match and
 // spawns the script's companies; it draws no random numbers of its own.
 
-import { BARREL, Earn, Load, MATCH_EMPLACEMENTS, ORGAN_KINDS, ruinPieces, SLOTS_PER_CASTLE, UNIT_NUMBER, ROUTE_NAMES, WEAPON_KINDS, type CastleLayout, type Emplacement, type SiegeRules, type WeaponKind } from "@keepfall/content";
-import { MinionState, Order, StaticState } from "@keepfall/sim";
+import { BARREL, Earn, Limb, Load, MATCH_EMPLACEMENTS, ORGAN_KINDS, ruinPieces, SLOTS_PER_CASTLE, UNIT_NUMBER, ROUTE_NAMES, WEAPON_KINDS, type CastleLayout, type Emplacement, type SiegeRules, type WeaponKind } from "@keepfall/content";
+import { GiantPhase, MinionState, Order, StaticState } from "@keepfall/sim";
 import type { Match, MatchOptions, MatchResult } from "./match";
 
 /** The places of both castles with these guns in them (by castle, then by slot; null or left out: empty). */
@@ -42,6 +42,8 @@ export function siegeOptions(rules: SiegeRules, seed: number, layout: CastleLayo
     sound: rules.sound,
     keen: rules.keen ?? [1, 1],
     stones: rules.stones,
+    ...(rules.forts ? { forts: rules.forts } : {}),
+    ...(rules.nations ? { nations: rules.nations } : {}),
     siege: rules,
   };
 }
@@ -77,7 +79,7 @@ export class Siege {
   /** Enemy guns that have been knocked out at least once, by slot. */
   readonly silenced = new Uint8Array(SLOTS_PER_CASTLE);
   /** Shots you fired by hand with each kind of gun. */
-  readonly fired: Record<WeaponKind, number> = { longGun: 0, mortar: 0, chainShot: 0, swivel: 0, trebuchet: 0, catapult: 0 };
+  readonly fired: Record<WeaponKind, number> = { longGun: 0, mortar: 0, chainShot: 0, swivel: 0, trebuchet: 0, catapult: 0, giant: 0 };
   /** Volleys you ordered that found a mark to fire at. */
   volleys = 0;
   private sent = 0;
@@ -86,6 +88,11 @@ export class Siege {
   private towersDown = 0;
   /** A tower knocked down to a stump has come down, whatever still stands of it (by structure). */
   private stump = [false, false, false, false, false];
+  /** 5.4: giants the script has sent; one of theirs has laid a hand on your wall; one has lost his head. */
+  private rose = 0;
+  private touched = false;
+  private headless = false;
+  private tall: NonNullable<SiegeRules["giants"]>;
   /** They have stood in your courtyard. */
   private entered = false;
   /** 5.2: wagons the script has sent, and has your hill been taken from you? */
@@ -107,6 +114,7 @@ export class Siege {
     this.gateLeaves = m.world.castle.layout.stones.filter((s) => s.castle === 1 && s.part === "gate").map((s) => s.id);
     this.theirGate = m.world.castle.layout.stones.filter((s) => s.castle === 0 && s.part === "gate").map((s) => s.id);
     this.waves = [...rules.waves].sort((a, b) => a.at - b.at);
+    this.tall = [...(rules.giants ?? [])].sort((a, b) => a.at - b.at);
     this.whole = [1, 2, 3, 4].filter((t) => !rules.ruins.some((r) => r.castle === 0 && "tower" in r && r.tower === t));
   }
 
@@ -121,6 +129,10 @@ export class Siege {
       const w = this.waves[this.sent++];
       this.m.army.spawnMix(w.team, ROUTE_NAMES.indexOf(w.route), w.units.map((u) => UNIT_NUMBER[u]), w.offset ?? 0, undefined, { ladder: w.ladder === true, file: w.file });
       this.m.waves[w.team]++;
+    }
+    while (this.rose < this.tall.length && this.tall[this.rose].at * 60 <= tick) {
+      const t = this.tall[this.rose++];
+      this.m.world.giants?.send(t.team, ROUTE_NAMES.indexOf(t.route), tick, t.on ?? 0);
     }
     const W = this.rules.wagons;
     if (W) while (this.rolled < W.at.length && W.at[this.rolled] * 60 <= tick) {
@@ -144,6 +156,11 @@ export class Siege {
     this.gunsLost = m.economy.silenced[0];
     if (m.army.attackers[1] > 0) this.entered = true;
     if (w.hills && w.hills.status(1).holder === 0) this.evicted = true;
+    if (w.giants) for (const t of w.giants.list) {
+      if (t.team !== 0) continue;
+      if (t.phase >= GiantPhase.Wall && t.phase < GiantPhase.Dead) this.touched = true;
+      if (t.g.torn & (1 << Limb.Head)) this.headless = true;
+    }
     if (!this.gateOpen) this.gateOpen = this.theirGate.some((id) => w.castle.dynamic[id] === 1);
     if (w.organs) for (let k = 0; k < ORGAN_KINDS.length; k++) if (!w.organs.working(0, k)) this.bellDown[k] = true;
     if (w.statics) {
@@ -167,6 +184,8 @@ export class Siege {
       case "towers":
         this.done = this.towersDown;
         won = this.done >= g.count;
+        // 5.4: with nothing but giants to do it, and none left.
+        spent = w.giants !== null && this.rose >= this.tall.length && w.giants.alive(1) === 0 && this.rules.guns[1].every((k) => !k);
         break;
       case "guns": {
         let n = 0;
@@ -204,6 +223,12 @@ export class Siege {
         spent = W.at.length - n.home[W.castle] < g.count;
         break;
       }
+      case "giants":
+        this.done = Math.min(g.count, w.giants?.fallen[0] ?? 0);
+        won = this.done >= g.count;
+        // One of them is through the wall: after him comes everybody else.
+        spent = w.giants?.list.some((t) => t.team === 0 && t.phase >= GiantPhase.Yard && t.phase < GiantPhase.Dead) ?? false;
+        break;
       case "hill": {
         const holder = w.hills?.status(1).holder ?? -1;
         this.done = Math.min(g.seconds, Math.floor(tick / 60));
@@ -270,6 +295,20 @@ export class Siege {
         case "hill":
           broken = this.evicted;
           break;
+        case "untouched":
+          broken = this.touched;
+          break;
+        case "headless":
+          needs = true;
+          reached = this.headless;
+          break;
+        case "spared":
+          broken = (m.world.giants?.fallen[1] ?? 0) > 0;
+          break;
+        case "felled":
+          needs = true;
+          reached = (m.world.giants?.fallen[0] ?? 0) >= h.min;
+          break;
         case "bucket":
           needs = true;
           reached = m.economy.bucket[1] >= h.min;
@@ -323,7 +362,7 @@ export class Siege {
   }
 
   hashInto(out: number[]) {
-    out.push(this.sent, this.done, ...this.honours, ...this.silenced, this.volleys, this.gunsLost, this.towersDown, this.entered ? 1 : 0, this.gateOpen ? 1 : 0, this.rolled, this.evicted ? 1 : 0);
+    out.push(this.sent, this.done, ...this.honours, ...this.silenced, this.volleys, this.gunsLost, this.towersDown, this.entered ? 1 : 0, this.gateOpen ? 1 : 0, this.rolled, this.evicted ? 1 : 0, this.rose, this.touched ? 1 : 0, this.headless ? 1 : 0);
     for (const k of WEAPON_KINDS) out.push(this.fired[k]);
     for (const b of this.bellDown) out.push(b ? 1 : 0);
   }

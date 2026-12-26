@@ -1,4 +1,4 @@
-import type { BuildingKind, MixName, RepairKind, RouteName, UpgradeKind, WeaponKind } from "@keepfall/content";
+import type { BuildingKind, MixName, Nation, RepairKind, RouteName, UpgradeKind, WeaponKind } from "@keepfall/content";
 import type { MatchInput } from "@keepfall/rules";
 
 /** One of the player's plots (index 0 to 7, PLOTS order), as the page last saw it. */
@@ -45,6 +45,8 @@ export interface OrdersView {
   buttresses?: Array<"empty" | "rising" | "standing">;
   /** 3.3: the team's powder store (charges, what it holds now, the plot of the working magazine or -1); absent or null in a match without powder. */
   powder?: { stock: number; cap: number; magazine: number } | null;
+  /** 5.4: the team's nation, whose prices these are; absent or null where there are none. */
+  nation?: Nation | null;
 }
 
 /** Standing orders (V3): rules the page keeps until told otherwise. */

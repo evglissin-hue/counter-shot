@@ -40,7 +40,7 @@
 // Deterministic: structures and stones in a fixed order, + - * / and
 // comparisons, @keepfall/core's dsin, dcos and dsqrt. Its state is hashed.
 
-import { BUDGET, STRUCTURE, structureList, type CastleLayout, type StructureDef } from "@keepfall/content";
+import { BUDGET, STRUCTURE, structureList, wedgeOf, halfOf, type CastleLayout, type StructureDef } from "@keepfall/content";
 import { dcos, dsin, dsqrt } from "@keepfall/core";
 import { DENSITY, type CastleSim } from "./castleSim";
 import { EventKind } from "./frame";
@@ -329,15 +329,8 @@ export class Statics {
 
   private buildBounds() {
     const layout = this.castle.layout;
-    const wp = layout.wedge.points;
-    let wx = 0, wy = 0, wz = 0;
-    for (let i = 0; i < 8; i++) {
-      wx = Math.max(wx, Math.abs(wp[i * 3]));
-      wy = Math.max(wy, Math.abs(wp[i * 3 + 1]));
-      wz = Math.max(wz, Math.abs(wp[i * 3 + 2]));
-    }
     for (const s of layout.stones) {
-      const hx = s.shape === "wedge" ? wx : s.hx, hy = s.shape === "wedge" ? wy : s.hy, hz = s.shape === "wedge" ? wz : s.hz;
+      const [hx, hy, hz] = halfOf(layout, s);
       this.lh[s.id * 3] = hx;
       this.lh[s.id * 3 + 1] = hy;
       this.lh[s.id * 3 + 2] = hz;
@@ -374,8 +367,6 @@ export class Statics {
   private build(def: StructureDef): Struct {
     const layout = this.castle.layout;
     const n = def.stones.length;
-    const wedge = layout.wedge;
-    const wedgeArea = (wedge.rOut * wedge.rOut - wedge.rIn * wedge.rIn) * wedge.halfAngle;
     const course = new Int32Array(n), mass = new Float64Array(n), area = new Float64Array(n);
     const px = new Float64Array(n), py = new Float64Array(n), pz = new Float64Array(n);
     const carry = new Uint8Array(n), butt = new Uint8Array(n), storey = new Uint8Array(n);
@@ -389,8 +380,8 @@ export class Statics {
       px[k] = s.x;
       py[k] = s.y;
       pz[k] = s.z;
-      const wedgy = s.shape === "wedge";
-      const a = wedgy ? wedgeArea : 4 * s.hx * s.hz;
+      const wedgy = s.shape === "wedge", wedge = wedgeOf(layout, s);
+      const a = wedgy ? (wedge.rOut * wedge.rOut - wedge.rIn * wedge.rIn) * wedge.halfAngle : 4 * s.hx * s.hz;
       area[k] = a;
       mass[k] = DENSITY[s.material] * (wedgy ? a * 2 * s.hy : 8 * s.hx * s.hy * s.hz);
       carry[k] = s.part === "keep" || s.part === "tower" || s.part === "buttress" ? 1 : 0;

@@ -25,6 +25,8 @@ export const JOLT: Record<WeaponKind, JoltWeight> = {
   // The engines are watched from beside them: the ground jumps as the arm comes up against its beam, or the box fetches up.
   trebuchet: { back: 0, up: 0.05, pitch: 0.25, fov: 0.8 },
   catapult: { back: 0, up: 0.04, pitch: 0.3, fov: 0.8 },
+  // (He moves enough by himself.)
+  giant: { back: 0, up: 0, pitch: 0, fov: 0 },
 };
 
 /** Envelope timing (s): rises in RISE, decays with time constant TAU, exactly zero from END on. */

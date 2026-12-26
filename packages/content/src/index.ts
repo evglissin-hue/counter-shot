@@ -1,4 +1,5 @@
 export * from "./castle";
+export * from "./forts";
 export * from "./map";
 export * from "./economy";
 export * from "./road";
@@ -20,7 +21,11 @@ export * from "./march";
 export * from "./daily";
 export * from "./dry";
 export * from "./lean";
+export * from "./tall";
 export * from "./purse";
 export * from "./wounds";
 export * from "./engines";
 export * from "./duel";
+export * from "./giants";
+export * from "./nations";
+export * from "./giantDuty";

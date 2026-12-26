@@ -12,7 +12,7 @@
 
 import * as THREE from "three/webgpu";
 import type { CastleLayout, Emplacement, WeaponKind } from "@keepfall/content";
-import { HILL_SLOT, SLOTS_PER_CASTLE, WEAPONS, isEngine, stoneBounds } from "@keepfall/content";
+import { HILL_SLOT, SLOTS_PER_CASTLE, WEAPONS, isEngine, isGiant, stoneBounds } from "@keepfall/content";
 import { Breeching, barrelGeos, batteryGeos, carriageGeos, cyl, glowGeometry, glowMaterial, kegGeometry, makeFinely, merge, mortarBedGeos, platformGeos, propsFor, quoinGeo, towerDeck, yokeGeos, type BarrelSpec } from "./gunModel";
 import { GUN_NAMES } from "./castSheet";
 import { fineBarrel, fineCarriage, fineSwivel } from "./gunFine";
@@ -349,6 +349,8 @@ export class Guns {
     if (em.empty || !this.layout) return;
     const layout = this.layout;
     const sup = supportHeight(layout, em.x, em.y, em.z);
+    // (5.4: a giant is no gun; the page does not even ask.)
+    if (isGiant(em.weapon)) return;
     if (isEngine(em.weapon)) {
       // Phase 5: engines.ts draws it; its crew and its reload are kept here with the guns'. (On a tower: the deck it stands on.)
       if (sup.ring - sup.under > 1.5) {

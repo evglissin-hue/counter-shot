@@ -4,11 +4,11 @@
 // world enters as an input tagged with its tick, so a session is just its
 // inputs and replays the same on every machine.
 
-import { BUDGET, BUILDING_KINDS, castleOfEmp, FIRE, HEAP, HILL_SLOT, isEngine, MID_Z, PLOTS, roundDef, SLOTS_PER_CASTLE, sectionOf, GUN_HITS, HOUSEHOLD, isKeepPiece, MATCH_EMPLACEMENTS, PRACTICE_BUILDINGS, SKIP, SMOKE, STREAM, TURF, WAGON_HITS, WEAPONS, weaponOf, type BuildingKind, type BurstDef, type CastleLayout, type Emplacement, type Round, type WeaponDef } from "@keepfall/content";
+import { BUDGET, BUILDING_KINDS, castleOfEmp, FIRE, HEAP, HILL_SLOT, isEngine, isGiant, MID_Z, PLOTS, roundDef, SLOTS_PER_CASTLE, sectionOf, GUN_HITS, HOUSEHOLD, isKeepPiece, MATCH_EMPLACEMENTS, PRACTICE_BUILDINGS, SKIP, SMOKE, STREAM, TURF, WAGON_HITS, WEAPONS, weaponOf, type BuildingKind, type BurstDef, type CastleLayout, type Emplacement, type Round, type WeaponDef } from "@keepfall/content";
 import { dsqrt, hashBytes, hashString, hex8, Rng } from "@keepfall/core";
 import { aimDir, clampAim, muzzle } from "./aim";
 import { Army } from "./army";
-import { CastleSim, DEFAULT_SIM, type Rapier } from "./castleSim";
+import { CastleSim, DEFAULT_SIM, RUBBLE_GROUPS, type Rapier } from "./castleSim";
 import { flightCoef, flightDv, type FlightCoef } from "./flight";
 import {
   CHAIN_STRIDE,
@@ -45,6 +45,7 @@ import { Organs } from "./organs";
 import { SWEEP, sweptMen, type ChainMove } from "./sweep";
 import { Household } from "./household";
 import { Hills } from "./hills";
+import { GIANT_STRIDE, Giants } from "./giants";
 import { BIT_STRIDE, OX_STRIDE, WAGON_STRIDE, Wagons } from "./wagons";
 import { Terrain } from "./terrain";
 import { Wind } from "./wind";
@@ -52,7 +53,7 @@ import { Gangs } from "./gangs";
 import { Works } from "./works";
 
 /** Bump whenever the same inputs would play out differently. */
-export const RULES_VERSION = 24;
+export const RULES_VERSION = 25;
 
 /** M3: what is known about a shot, for bounties and trick shots: whose gun, fired by hand or not, did it glance off stone first, did it strike a keep. */
 export interface ShotInfo {
@@ -119,6 +120,11 @@ interface Shot {
   still: number;
 }
 
+/** 5.4: ticks from one throw of a giant's to the next at the soonest. */
+const SHOULDER_RELOAD = WEAPONS.giant.reload;
+/** Whose a giant's shoulder is: by its number, for it goes all over the field. */
+const riderOf = (e: Emplacement): 0 | 1 => (e.id < SLOTS_PER_CASTLE ? 1 : 0);
+
 export interface SandboxOptions {
   seed: number;
   minions: number;
@@ -143,6 +149,8 @@ export interface SandboxOptions {
   stones?: [number, number];
   /** 5.2: pay comes by road (a match): there are wagons to send (Wagons). The gun hills are there wherever a gun stands on one (HILL_SLOT). */
   pay?: boolean;
+  /** 5.4: giants may come (Giants.send). */
+  giants?: boolean;
 }
 
 const MAX_STONES = 12000;
@@ -196,6 +204,8 @@ export class SandboxSim {
   /** 5.2: the wagons on the pay roads, and the gun hills (matches that have them). */
   readonly wagons: Wagons | null;
   readonly hills: Hills | null;
+  /** 5.4: the giants (matches whose nations have any: SandboxOptions.giants). */
+  readonly giants: Giants | null;
   /** Where each ball slot was before the last step (a shot's path through a gun, a chain's sweep). */
   private prevPos = new Float64Array(64 * 3);
   /** M3: which shot each ball slot carries now, what is known about each shot, and keep hits ([shot, castle] pairs) for the match to read. */
@@ -234,6 +244,7 @@ export class SandboxSim {
     fires: new Float32Array(640 * FIRE_STRIDE),
     engines: new Float32Array(4 * ENGINE_STRIDE),
     wagons: new Float32Array(12 * WAGON_STRIDE),
+    giants: new Float32Array(10 * GIANT_STRIDE),
     bits: new Float32Array(96 * BIT_STRIDE),
     oxen: new Float32Array(24 * OX_STRIDE),
   };
@@ -280,7 +291,8 @@ export class SandboxSim {
     const emit = (k: EventKind, a: number, b: number, c: number, d: number) => this.event(k, a, b, c, d);
     this.mounts = new Mounts(this.castle, this.emplacements, emit);
     this.counted = opts.stones !== undefined;
-    this.engines = this.emplacements.some((e) => isEngine(e.weapon) && !e.empty) ? new Engines(R, layout, this.emplacements, this.terrain, emit, opts.stones) : null;
+    // (Or where one may be bought later.)
+    this.engines = this.emplacements.some((e) => (isEngine(e.weapon) && !e.empty) || e.allowed?.some(isEngine)) ? new Engines(R, layout, this.emplacements, this.terrain, emit, opts.stones) : null;
     if (this.engines) {
       const en = this.engines;
       this.mounts.floor = (emp) => en.floor(emp);
@@ -342,6 +354,7 @@ export class SandboxSim {
     // 5.2: the pay roads and the gun hills.
     this.wagons = this.army && opts.pay ? new Wagons(R, this.castle.world, this.minions, this.nav, this.army, emit, (x, y, z, burst, shot) => this.explode(x, y, z, burst, shot)) : null;
     this.hills = this.army && this.emplacements.some((e) => !e.empty && e.id % SLOTS_PER_CASTLE === HILL_SLOT) ? new Hills(this.minions, this.army, this.nav, this.mounts, this.emplacements, emit) : null;
+    this.giants = this.army && opts.giants ? new Giants(R, this.castle, this.minions, this.terrain, emit) : null;
     if (this.army) {
       this.army.wagons = this.wagons;
       this.army.hills = this.hills;
@@ -410,8 +423,13 @@ export class SandboxSim {
     }
     this.terrain.rebuild();
     this.notePositions();
+    if (this.giants) {
+      this.giants.before();
+      for (const t of this.giants.flung()) this.thrown(t);
+    }
     this.castle.step();
     this.afterStep();
+    this.giants?.after(tick);
     this.specialists?.afterStep(tick);
     this.fire?.step(tick);
     this.smoke?.step(tick);
@@ -439,10 +457,19 @@ export class SandboxSim {
       return;
     }
     if (input.kind === "loose") {
-      this.engines?.loose(input.emplacement, input.at);
+      // (5.4: said to a giant, it means: stand, we want something thrown that way.)
+      const g = this.emplacements[input.emplacement];
+      if (g && isGiant(g.weapon)) this.giants?.halt(riderOf(g), input.at);
+      else this.engines?.loose(input.emplacement, input.at);
       return;
     }
     const e = this.emplacements[input.emplacement];
+    if (e && isGiant(e.weapon)) {
+      // 5.4: he throws when he can: he turns first, and has his own way of doing it.
+      if (this.reload[e.id] > 0 || !this.giants?.ask(riderOf(e), input.yaw, input.charge < 0 ? 0 : input.charge > 1 ? 1 : input.charge)) return;
+      this.reload[e.id] = SHOULDER_RELOAD;
+      return;
+    }
     if (!e || e.empty || this.reload[e.id] > 0) return;
     // After M5: a knocked-out gun cannot fire until its crew has it back on its mount.
     if (!this.mounts.up(e.id)) return;
@@ -516,12 +543,12 @@ export class SandboxSim {
     this.firingRound = 0;
     this.shotInfo.set(id, { emplacement: e.id, auto: t.auto, glanced: false, skips: 0, ended: -1 });
     this.event(EventKind.Muzzle, e.id, id, t.auto ? 1 : 0, 0);
-    const one = e.weapon === "trebuchet";
+    const one = e.weapon !== "catapult";
     const slots: number[] = [];
     for (const b of t.bits) {
       // (A catapult's stones do not leave the cup in step.)
       const side = one ? 0 : w.spread * (this.pelletRng.next() * 2 - 1);
-      const slot = this.castle.fire(b.x, b.y, b.z, b.vx + b.vz * side, b.vy, b.vz - b.vx * side, { radius: p.radius, density: p.density, restitution: p.restitution, blast: p.blast, ricochet: true, gravity: p.gravity, power: p.power, life: one ? 60 * 40 : 60 * 8, groups: one ? undefined : PELLET_GROUPS, heavy: one });
+      const slot = this.castle.fire(b.x, b.y, b.z, b.vx + b.vz * side, b.vy, b.vz - b.vx * side, { radius: p.radius, density: p.density, restitution: p.restitution, blast: p.blast, ricochet: true, gravity: p.gravity, power: p.power, life: one ? 60 * 40 : 60 * 8, groups: !one ? PELLET_GROUPS : t.past ? ((this.castle.layout.keepFloors ? RUBBLE_GROUPS : 0xffffffff) & ~t.past) >>> 0 : undefined, heavy: one });
       if (slot >= 0) slots.push(slot);
     }
     if (slots.length) this.addShot({ id, emplacement: e.id, kind: one ? ProjectileKind.Boulder : ProjectileKind.Stones, slots, coef: flightCoef(p), spin: false, fuseAt: -1, landed: false, joint: null, auto: t.auto, ...this.fresh() });
@@ -734,6 +761,8 @@ export class SandboxSim {
       const mid = this.minions.of(handle);
       const ball = castle.balls[bi];
       if (mid === undefined) {
+        // 5.4: a giant takes it as it comes.
+        if (this.giants?.ball(bi, handle)) continue;
         // A ladder against a wall: a shot knocks it off (a ball that left the world this step is gone).
         if (ball && ball.alive && this.ladders && this.ladders.isLadder(handle)) this.ladders.hitByBall(handle, ball.vx, ball.vy, ball.vz, ball.body.mass(), this.tick);
         else if (ball && ball.alive && this.wagons) {
@@ -1003,6 +1032,7 @@ export class SandboxSim {
     this.mounts.burst(x, y, z, E.radius, shot, this.tick);
     this.ladders?.blast(x, y, z, E.knock * 0.5, this.tick);
     this.wagons?.blast(x, y, z, E, shot, this.tick);
+    this.giants?.burst(x, y, z, E.radius / SHELL_BURST.radius);
     // M3: kegs set within its reach go off with it.
     this.specialists?.burstNear(x, y, z, E.radius * 1.3, shot, this.tick);
     // 3.3: a powder boy's keg within its radius is lit (it goes off if the burst throws him down).
@@ -1077,6 +1107,7 @@ export class SandboxSim {
     const wagonCount = this.wagons ? this.wagons.collect(b.wagons) : 0;
     const bitCount = this.wagons ? this.wagons.collectBits(b.bits) : 0;
     const oxCount = this.wagons ? this.wagons.collectOxen(b.oxen) : 0;
+    const giantCount = this.giants ? this.giants.collect(b.giants) : 0;
     const smoke = this.smoke && this.smoke.version !== this.smokeSent ? this.smoke.collect() : null;
     if (smoke) this.smokeSent = this.smoke!.version;
     return {
@@ -1094,6 +1125,8 @@ export class SandboxSim {
       wagonBitCount: bitCount,
       oxen: b.oxen.slice(0, oxCount * OX_STRIDE),
       oxCount,
+      giants: b.giants.slice(0, giantCount * GIANT_STRIDE),
+      giantCount,
       smoke,
       tick: this.tick,
       stones: b.stones.slice(0, stoneCount * STONE_STRIDE),
@@ -1150,6 +1183,7 @@ export class SandboxSim {
     this.engines?.hashInto(extra);
     this.wagons?.hashInto(extra);
     this.hills?.hashInto(extra);
+    this.giants?.hashInto(extra);
     this.household?.hashInto(extra);
     this.fire?.hashInto(extra);
     this.smoke?.hashInto(extra);

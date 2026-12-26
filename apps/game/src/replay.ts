@@ -169,6 +169,11 @@ export class ReplayPlayer {
     this.tl = new Timeline(host.layout);
   }
 
+  /** 5.3: other castles stand there now: what was recorded of the old ones is no use. */
+  setLayout() {
+    this.tl.setLayout(this.host.layout);
+  }
+
   get playing(): boolean {
     return this.phase !== "idle";
   }

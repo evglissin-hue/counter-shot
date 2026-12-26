@@ -19,6 +19,7 @@ function fake(list: object[]) {
     army: { order: [Order.Advance, Order.Advance], flow: { at: () => (st.open ? 0 : FLOW_INF) } },
     repairs: [{ gate: true, walls: true, towers: true, keep: true }, { gate: true, walls: true, towers: true, keep: true }],
     gold: [0, 0],
+    nations: [null, null],
   };
   return { m: m as unknown as Match, st };
 }

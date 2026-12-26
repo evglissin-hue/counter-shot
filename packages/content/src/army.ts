@@ -408,6 +408,7 @@ export const UNMANNED: Record<WeaponKind, UnmannedDef | null> = {
   // Nobody pulls the pin of an engine but its gunner.
   trebuchet: null,
   catapult: null,
+  giant: null,
   chainShot: { minRange: 45, maxRange: 140, clearOwn: 4, clearBridge: 4, overshoot: 60, reload: 3, errBase: 3, errPerM: 0.1 },
   swivel: { minRange: 15, maxRange: 60, clearOwn: 3, clearBridge: 3, overshoot: 30, reload: 2.5, errBase: 2, errPerM: 0.08 },
 };

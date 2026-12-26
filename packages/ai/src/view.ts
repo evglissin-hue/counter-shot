@@ -3,7 +3,7 @@
 // banner stands, which gate and buildings still stand, whether there is a way
 // in). Read only: the AI changes the match through inputs alone.
 
-import { BUTTRESS_FACES, StationKind, CASTLE_SHAPE, DEFEND, KEEP_STOREYS, MID_Z, mirrorZ, MUSTER, PLOTS, plotCentre, ROUTE_NAMES, BRIDGES, inCourtyard, weaponOf, type ButtressFace, type CastleLayout, type Emplacement } from "@keepfall/content";
+import { BUTTRESS_FACES, StationKind, CASTLE_SHAPE, DEFEND, halfOf, KEEP_STOREYS, MID_Z, mirrorZ, MUSTER, PLOTS, plotCentre, ROUTE_NAMES, BRIDGES, inCourtyard, weaponOf, type ButtressFace, type CastleLayout, type Emplacement } from "@keepfall/content";
 import { dsqrt } from "@keepfall/core";
 import { aimDir, breachField, flightCoef, flightDv, FLOW_INF, G, isWorker, MinionState, muzzle, PlotState, Role, SeatState } from "@keepfall/sim";
 import type { Match } from "@keepfall/rules";
@@ -240,16 +240,9 @@ const BOUNDS = new WeakMap<CastleLayout, Float32Array>();
 function boundsOf(layout: CastleLayout): Float32Array {
   const hit = BOUNDS.get(layout);
   if (hit) return hit;
-  const wp = layout.wedge.points;
-  let wx = 0, wy = 0, wz = 0;
-  for (let i = 0; i < 8; i++) {
-    wx = Math.max(wx, Math.abs(wp[i * 3]));
-    wy = Math.max(wy, Math.abs(wp[i * 3 + 1]));
-    wz = Math.max(wz, Math.abs(wp[i * 3 + 2]));
-  }
   const out = new Float32Array(layout.stones.length * 6);
   for (const s of layout.stones) {
-    const hx = s.shape === "wedge" ? wx : s.hx, hy = s.shape === "wedge" ? wy : s.hy, hz = s.shape === "wedge" ? wz : s.hz;
+    const [hx, hy, hz] = halfOf(layout, s);
     const [qx, qy, qz, qw] = s.q;
     const xx = qx * qx, yy = qy * qy, zz = qz * qz, xy = qx * qy, xz = qx * qz, yz = qy * qz, wxq = qw * qx, wyq = qw * qy, wzq = qw * qz;
     const ex = Math.abs(1 - 2 * (yy + zz)) * hx + Math.abs(2 * (xy - wzq)) * hy + Math.abs(2 * (xz + wyq)) * hz;

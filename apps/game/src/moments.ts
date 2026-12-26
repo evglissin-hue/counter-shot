@@ -233,14 +233,20 @@ export class Moments {
   private prevMatch: MatchView | null = null;
   private lastKeeps: [number, number] = [3, 3];
   private ended = false;
-  private readonly sectionOf: Int16Array;
-  private readonly sectionStones: number[];
-  private readonly sectionKind: string[];
+  private sectionOf!: Int16Array;
+  private sectionStones!: number[];
+  private sectionKind!: string[];
   private readonly gateAt: Array<[number, number, number]> = [];
   private readonly keepAt: Array<[number, number, number]> = [];
   private readonly yardAt: Array<[number, number, number]> = [];
 
   constructor(private o: MomentsOptions) {
+    this.survey();
+  }
+
+  /** What stands where in the castles there are (again when a match brings others: 5.3). */
+  survey() {
+    const o = this.o;
     this.sectionOf = sectionOf(o.layout);
     const secs = repairSections(o.layout);
     this.sectionStones = secs.map((s) => s.stones.length);

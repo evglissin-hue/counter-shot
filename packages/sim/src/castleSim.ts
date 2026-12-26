@@ -21,7 +21,7 @@
 // same collapse on every machine when used with the deterministic build.
 
 import type RAPIER_NS from "@dimforge/rapier3d-deterministic-compat";
-import { CASTLE_SHAPE, keepStructure, structureList, tinder, type CastleLayout, type Stone } from "@keepfall/content";
+import { CASTLE_SHAPE, keepStructure, structureList, tinder, wedgeOf, type CastleLayout, type Stone } from "@keepfall/content";
 import { aim } from "./ballistics";
 import { dsqrt, hashBytes, hex8 } from "@keepfall/core";
 
@@ -140,6 +140,8 @@ export interface Impact {
 const HEAVY = { floor: 11, throughFloor: 0.5, through: 0.95, hard: 0.35, stops: 0.1, sweep: 0.7, shove: 0.2 } as const;
 /** Contact force (N) that breaks a keep storey board: far above any falling rubble. */
 const STOREY_BREAK = 8_000_000;
+/** 5.3: how much more it takes to knock a great stone loose by leaning on it (a multiple of breakForce). */
+const TOUGH_BREAK = 12;
 /**
  * Collision groups (membership << 16 | filter) for layouts with keep floors.
  * Intact keep walls and storeys carry the STRUCTURE bit and lose it when they
@@ -150,7 +152,7 @@ const STRUCTURE = 0x0010;
 const BANNER = 0x0008;
 const STRUCTURE_GROUPS = 0xffffffff;
 /** Rubble and shots: everything but the structure bit (3.4: and the banner's bit, which only a tipping part filters on). */
-const RUBBLE_GROUPS = (((0xffff & ~STRUCTURE & ~BANNER) << 16) | 0xffff) >>> 0;
+export const RUBBLE_GROUPS = (((0xffff & ~STRUCTURE & ~BANNER) << 16) | 0xffff) >>> 0;
 const BANNER_GROUPS = ((BANNER << 16) | STRUCTURE) >>> 0;
 /**
  * 3.4: a part tipping about its hinge (kinematic) touches only the banner riding on it: it passes through loose
@@ -357,7 +359,6 @@ export class CastleSim {
       this.world.createCollider(R.ColliderDesc.cuboid(160, 1, 220).setFriction(0.85), ground);
     }
 
-    const wedgePts = layout.wedge.points;
     for (const s of layout.stones) {
       const loose = s.part === "banner"; // the banner pole is a free body from the start
       const desc = (loose ? R.RigidBodyDesc.dynamic() : R.RigidBodyDesc.fixed())
@@ -367,13 +368,14 @@ export class CastleSim {
       // there, rolled out through a breach, and the keep was lost with two floors standing). It leans only with a keep that goes over.
       if (loose && layout.keepFloors) desc.lockRotations();
       const body = this.world.createRigidBody(desc);
-      const cd = s.shape === "wedge" ? R.ColliderDesc.convexHull(wedgePts)! : R.ColliderDesc.cuboid(s.hx, s.hy, s.hz);
+      const cd = s.shape === "wedge" ? R.ColliderDesc.convexHull(wedgeOf(layout, s).points)! : R.ColliderDesc.cuboid(s.hx, s.hy, s.hz);
       cd.setDensity(DENSITY[s.material]).setFriction(FRICTION[s.material]).setRestitution(0.02);
       if (layout.keepFloors) cd.setCollisionGroups(s.part === "banner" ? BANNER_GROUPS : s.part === "keep" || s.part === "storey" ? STRUCTURE_GROUPS : RUBBLE_GROUPS);
       if (!loose) {
         // Keep floors carry falling rubble: only a burst or a direct hit breaks a storey board.
         // M5: hard masonry (the match keep) takes heavier falling rubble before it breaks.
-        const threshold = s.part === "storey" ? STOREY_BREAK : opts.breakForce * (s.hard ?? 1);
+        // 5.3: a stone that takes two blows takes them from shot and shell: only one of its own kind falling on it does as much.
+        const threshold = s.part === "storey" ? STOREY_BREAK : opts.breakForce * (s.hard ?? 1) * (s.tough !== undefined ? TOUGH_BREAK : 1);
         cd.setActiveEvents(R.ActiveEvents.CONTACT_FORCE_EVENTS).setContactForceEventThreshold(threshold);
       }
       const col = this.world.createCollider(cd, body);
@@ -661,6 +663,12 @@ export class CastleSim {
       if (this.blast(p.x + dx, p.y + dy, p.z + dz, radius, dx, dy, dz, speed, ball.heavy, ball.heavy && !ball.felled && speed > HEAVY.floor)) ball.felled = true;
       // Give the ball its momentum back (minus what breaking the bond cost; hard masonry costs it more, and two tonnes of stone least).
       const met = this.layout.stones[stoneId];
+      // 5.3: a great stone that only cracked has stopped it: the solver's word on the ball stands.
+      if (met.tough !== undefined && met.part !== "storey" && !this.dynamic[stoneId]) {
+        this.impacts.push({ x: p.x, y: p.y, z: p.z, strength: Math.min(1, speed / 80) });
+        changed = true;
+        continue;
+      }
       const keepV = !ball.heavy ? 0.85 / (met.hard ?? 1) : this.dynamic[stoneId] && lay ? HEAVY.through : met.part === "storey" ? HEAVY.throughFloor : HEAVY.through / (1 + ((met.hard ?? 1) - 1) * HEAVY.stops);
       ball.body.setLinvel({ x: ball.vx * keepV, y: ball.vy * keepV, z: ball.vz * keepV }, true);
       this.impacts.push({ x: p.x, y: p.y, z: p.z, strength: Math.min(1, speed / 80) });
@@ -1097,12 +1105,12 @@ export class CastleSim {
   inPlace(id: number, terrain: ReadonlySet<number>): { pieces: number[]; other: number[] } {
     const s = this.layout.stones[id];
     const R = this.R;
-    const key = s.shape === "wedge" ? "wedge" : `${s.hx.toFixed(3)},${s.hy.toFixed(3)},${s.hz.toFixed(3)}`;
+    const key = s.shape === "wedge" ? `wedge${s.ring ?? 0}` : `${s.hx.toFixed(3)},${s.hy.toFixed(3)},${s.hz.toFixed(3)}`;
     let shape = this.slotShapes.get(key);
     if (!shape) {
       if (s.shape === "wedge") {
         // The wedge, shrunk towards its middle by 8%.
-        const p = this.layout.wedge.points, q = new Float32Array(p.length);
+        const p = wedgeOf(this.layout, s).points, q = new Float32Array(p.length);
         let cx = 0, cy = 0, cz = 0;
         for (let i = 0; i < 8; i++) {
           cx += p[i * 3] / 8;

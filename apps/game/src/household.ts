@@ -152,7 +152,7 @@ export class HouseholdBook {
   }
 }
 
-const WEAPON_NOUN: Record<WeaponKind, string> = { longGun: "long gun", mortar: "mortar", chainShot: "chain shot", swivel: "swivel", trebuchet: "trebuchet", catapult: "catapult" };
+const WEAPON_NOUN: Record<WeaponKind, string> = { longGun: "long gun", mortar: "mortar", chainShot: "chain shot", swivel: "swivel", trebuchet: "trebuchet", catapult: "catapult", giant: "giant" };
 
 /** "layer of the long gun", "bell ringer": what a seat is called (content seatTitle's words). */
 function titleOf(k: Known | undefined, weapon: (index: number) => WeaponKind | undefined): string {

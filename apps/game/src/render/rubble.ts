@@ -175,7 +175,7 @@ export class Rubble {
 
   /** A stone that is broken, where it is now. False: there is no room for it here, and it stays a block. */
   take(id: number, x: number, y: number, z: number, qx: number, qy: number, qz: number, qw: number): boolean {
-    this.strew(id, x, y, z);
+    this.litter(id, x, y, z);
     if (y < -500) {
       this.drop(id);
       return true;
@@ -221,8 +221,8 @@ export class Rubble {
     if (f) for (const r of [this.now, this.made]) r.move(f[1], f[0]);
   }
 
-  /** The splinters of a stone: under it once it has come down, or where it stood if it went to dust. */
-  private strew(id: number, x: number, y: number, z: number) {
+  /** The splinters of a stone: under it once it has come down, or where it stood if it went to dust. (All there is of a great stone, which falls in one piece.) */
+  litter(id: number, x: number, y: number, z: number) {
     const s = this.layout.stones[id], dust = y < -500;
     // (A building's rubble is carried off its plot.)
     if (dust && s.plot !== undefined) return this.sweep(id);
@@ -239,7 +239,7 @@ export class Rubble {
     }
     if (!known || (dust && H.data[H.at(k, "iHeap") + 3] < 1)) {
       const look = this.lookOf(id), c = look.color;
-      H.set(k, "iStone", [c[0], c[1], c[2], Math.floor(s.shade * 4096) + 0.5 * (c[3] % 2) + (s.castle === 1 ? 0.25 : 0)]);
+      H.set(k, "iStone", [c[0], c[1], c[2], Math.floor(s.shade * 4096) + (s.look === undefined ? 0.5 * (c[3] % 2) : 0) + (s.castle === 1 ? 0.25 : 0)]);
     }
     const cell = (Math.floor(px) + 512) * 1024 + Math.floor(pz) + 512, was = this.high.get(cell) ?? 0;
     if (!known) this.high.set(cell, Math.min(HEAPED, was + ADDS));

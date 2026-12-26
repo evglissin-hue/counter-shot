@@ -8,7 +8,7 @@
 import type { WeaponKind } from "@keepfall/content";
 
 /** Metres the gun's carriage and barrel roll back on a shot (the mortar's and the swivel's are their own kick, see `kick`). */
-export const RECOIL_BACK: Record<WeaponKind, number> = { longGun: 0.55, chainShot: 0.6, mortar: 0, swivel: 0.12, trebuchet: 0, catapult: 0 };
+export const RECOIL_BACK: Record<WeaponKind, number> = { longGun: 0.55, chainShot: 0.6, mortar: 0, swivel: 0.12, trebuchet: 0, catapult: 0, giant: 0 };
 /** How long the leap back takes (s), eased to a stop; how much farther the ropes let it go as they take it up (m), and for how long. */
 export const LEAP_TIME = 0.07;
 const STRETCH = 0.026, STRETCH_TIME = 0.17;

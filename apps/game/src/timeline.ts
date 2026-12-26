@@ -11,7 +11,8 @@
 // frame and the next one. Slow motion stays smooth for the same reason.
 
 import type { CastleLayout } from "@keepfall/content";
-import { BIT_STRIDE, CHAIN_STRIDE, ENGINE_STRIDE, EnginePhase, OX_STRIDE, PROJECTILE_STRIDE, ProjectileKind, STONE_STRIDE, WAGON_STRIDE, type FrameData } from "@keepfall/sim";
+import { GIANT_PARTS } from "@keepfall/content";
+import { BIT_STRIDE, CHAIN_STRIDE, ENGINE_STRIDE, EnginePhase, GIANT_STRIDE, OX_STRIDE, PROJECTILE_STRIDE, ProjectileKind, STONE_STRIDE, WAGON_STRIDE, type FrameData } from "@keepfall/sim";
 
 /** How far the render clock runs behind the newest frame, in ticks. */
 export const RENDER_DELAY = 2;
@@ -88,6 +89,53 @@ export class Moving {
   }
 }
 
+/** Most giants and heaps of giants in the world at once (sim giants.ts: four that move, five that lie, one that is about to go). */
+export const MOST_GIANTS = 10;
+const GIANT_BODIES = GIANT_PARTS.length, GIANT_STONE = 8 + GIANT_BODIES * 8;
+
+/** 5.4: the giants between two frames: each found again by who he is, every one of his bodies moved and turned part of the way. */
+class Tall {
+  readonly data = new Float32Array(MOST_GIANTS * GIANT_STRIDE);
+  count = 0;
+  private prev = new Float32Array(MOST_GIANTS * GIANT_STRIDE);
+
+  clear() {
+    this.count = 0;
+  }
+
+  note(rows: Float32Array, count: number) {
+    this.count = Math.min(MOST_GIANTS, count);
+    this.prev.set(rows.subarray(0, this.count * GIANT_STRIDE));
+  }
+
+  between(next: Float32Array | null, count: number, a: number) {
+    const S = GIANT_STRIDE, p = this.prev, d = this.data;
+    d.set(p.subarray(0, this.count * S));
+    if (!next || a <= 0) return;
+    for (let i = 0; i < this.count; i++) {
+      const o = i * S;
+      let k = 0;
+      while (k < count && next[k * S] !== p[o]) k++;
+      if (k >= count) continue;
+      for (let b = 0; b < GIANT_BODIES; b++) {
+        const w = o + 8 + b * 7, q = k * S + 8 + b * 7;
+        for (let c = 0; c < 3; c++) d[w + c] = p[w + c] + (next[q + c] - p[w + c]) * a;
+        const dot = p[w + 3] * next[q + 3] + p[w + 4] * next[q + 4] + p[w + 5] * next[q + 5] + p[w + 6] * next[q + 6], s = dot < 0 ? -1 : 1;
+        let len = 0;
+        for (let c = 3; c < 7; c++) {
+          const v = p[w + c] + (s * next[q + c] - p[w + c]) * a;
+          d[w + c] = v;
+          len += v * v;
+        }
+        len = Math.sqrt(len) || 1;
+        for (let c = 3; c < 7; c++) d[w + c] /= len;
+      }
+      const w = o + GIANT_STONE, q = k * S + GIANT_STONE;
+      if (p[w + 3] && next[q + 3]) for (let c = 0; c < 3; c++) d[w + c] = p[w + c] + (next[q + c] - p[w + c]) * a;
+    }
+  }
+}
+
 export class Timeline {
   /** The tick being drawn (continuous). */
   tick = 0;
@@ -99,7 +147,7 @@ export class Timeline {
   private prevProj = new Float32Array(MAX_BALLS * PROJECTILE_STRIDE);
   private prevCount = 0;
   /** Per stone: position and rotation as of the last applied frame (x, y, z, qx, qy, qz, qw). */
-  private stoneNow: Float32Array;
+  private stoneNow!: Float32Array;
   private nextIndex = new Map<number, number>();
   /** No frame applied since the last reset: the clock jumps to the first frames instead of easing. */
   private fresh = true;
@@ -120,11 +168,20 @@ export class Timeline {
   readonly wagons = new Moving(12, WAGON_STRIDE, [5, 6, 7, 12, 14, 16, 17, 18], 8, 19);
   readonly wagonBits = new Moving(96, BIT_STRIDE, [2, 3, 4], 5, -1, 1);
   readonly oxen = new Moving(24, OX_STRIDE, [1, 2, 3, 5], -1, 4);
+  /** 5.4: the giants (GIANT_STRIDE each). */
+  readonly giants = new Tall();
   /** Loose stones to draw between frames now (STONE_STRIDE each). */
-  readonly stones: Float32Array;
+  stones!: Float32Array;
   stoneCount = 0;
+  private layout!: CastleLayout;
 
-  constructor(private layout: CastleLayout) {
+  constructor(layout: CastleLayout) {
+    this.setLayout(layout);
+  }
+
+  /** Other castles stand there now (5.3): forget everything about the old ones. */
+  setLayout(layout: CastleLayout) {
+    this.layout = layout;
     this.stoneNow = new Float32Array(layout.stones.length * 7);
     this.stones = new Float32Array(layout.stones.length * STONE_STRIDE);
     this.reset();
@@ -143,6 +200,7 @@ export class Timeline {
     this.wagons.clear();
     this.wagonBits.clear();
     this.oxen.clear();
+    this.giants.clear();
     this.resetStones();
   }
 
@@ -202,6 +260,7 @@ export class Timeline {
     this.wagons.note(f.wagons, f.wagonCount);
     this.wagonBits.note(f.wagonBits, f.wagonBitCount);
     this.oxen.note(f.oxen, f.oxCount);
+    this.giants.note(f.giants, f.giantCount);
     this.noteStones(f.stones, f.stoneCount);
   }
 
@@ -321,6 +380,7 @@ export class Timeline {
     this.wagons.between(next ? next.wagons : null, next ? next.wagonCount : 0, a);
     this.wagonBits.between(next ? next.wagonBits : null, next ? next.wagonBitCount : 0, a);
     this.oxen.between(next ? next.oxen : null, next ? next.oxCount : 0, a);
+    this.giants.between(next ? next.giants : null, next ? next.giantCount : 0, a);
 
     // Stones moving in the next frame: from where they are now towards where they will be.
     let ns = 0;

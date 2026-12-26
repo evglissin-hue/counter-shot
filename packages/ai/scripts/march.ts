@@ -5,17 +5,18 @@
 //   who=knight  the AI's own Knight in your place (the later sieges)
 // npx rolldown packages/ai/scripts/march.ts --format esm --platform node -o node_modules/.scratch/march.mjs && node node_modules/.scratch/march.mjs [siege=toll] [who=hand] [seeds=1-3] [err=0.005] [wait=1.5] [secs=900] [log=1]
 import RD from "@dimforge/rapier3d-deterministic-compat";
-import { buildLayout, dailyId, ENGINE_SLOT, EVERY_SIEGE, HILL_SLOT, isEngine, GAME_LAYOUT, GALLERY, Load, marchSiege, plotCentre, SLOTS_PER_CASTLE, structureList, tinder, type MarchSiege, type Round } from "@keepfall/content";
+import { dailyId, ENGINE_SLOT, EVERY_SIEGE, GIANT_SLOT, HILL_SLOT, isEngine, GALLERY, layoutFor, Load, marchSiege, plotCentre, SLOTS_PER_CASTLE, structureList, tinder, type MarchSiege, type Round } from "@keepfall/content";
 import { Rng } from "@keepfall/core";
-import { CartState, MinionState, Order, solveAim, Spin, throwAt, type Rapier } from "@keepfall/sim";
+import { CartState, giantAsk, GiantMode, MinionState, Order, solveAim, Spin, throwAt, type Rapier } from "@keepfall/sim";
 import { Match, siegeOptions, Team } from "@keepfall/rules";
 import { AiPlayer, crowdNear } from "@keepfall/ai";
 
 await RD.init();
 const R = RD as unknown as Rapier;
 const arg = (k: string, d: string) => process.argv.find((a) => a.startsWith(k + "="))?.split("=")[1] ?? d;
-const layout = buildLayout(1, GAME_LAYOUT);
-const list = structureList(layout);
+/** The castles of the siege being played. */
+let layout = layoutFor();
+let list = structureList(layout);
 const clock = (tick: number) => `${Math.floor(tick / 3600)}:${String(Math.floor(tick / 60) % 60).padStart(2, "0")}`;
 
 /** Someone who can shoot: aims where the siege asks, corrects nothing, thinks between shots. */
@@ -70,18 +71,45 @@ function hand(m: Match, s: MarchSiege, rng: Rng, err: number, wait: number) {
     if (t < next) return;
     const g = s.rules.goal;
     let shot = false;
-    if (g.kind === "towers") {
+    if (g.kind === "towers" && s.ride === GIANT_SLOT) {
+      // From a giant's shoulder: as soon as he is near enough, at the nearest tower's face, low.
+      const G = m.world.giants!.carrier(1);
+      m.queue(t, Team.Player, { kind: "man", emplacement: GIANT_SLOT });
+      if (G) {
+        const p = G.g.middle, up = [1, 2, 3, 4].map((i) => list[i]).filter((d) => d.stones.filter((id) => !m.world.castle.dynamic[id]).length > d.stones.length * 0.45).sort((q, r) => Math.hypot(q.cx - p.x, q.cz - p.z) - Math.hypot(r.cx - p.x, r.cz - p.z))[0];
+        if (up) {
+          const far = Math.hypot(up.cx - p.x, up.cz - p.z) - 1.5, gauss = () => (rng.next() + rng.next() + rng.next() - 1.5) * 1.1;
+          if (far < 60 && far > 14) {
+            m.queue(t, Team.Player, { kind: "loose", emplacement: GIANT_SLOT, at: Math.atan2(up.cx - p.x, up.cz - p.z) });
+            if (m.world.reload[GIANT_SLOT] === 0) {
+              m.queue(t, Team.Player, { kind: "fire", emplacement: GIANT_SLOT, yaw: Math.atan2(up.cx - p.x, up.cz - p.z) + gauss() * err * 2, pitch: 0, charge: Math.min(1, Math.max(0, giantAsk(far) + gauss() * err * 6)), fuse: 0, spin: Spin.None });
+              shot = true;
+            }
+          }
+        }
+      }
+    } else if (g.kind === "towers") {
       const ruined = s.rules.ruins.flatMap((r) => ("tower" in r ? [r.tower as number] : []));
       const up = [1, 2, 3, 4].filter((i) => !ruined.includes(i)).map((i) => list[i]).filter((d) => d.stones.filter((id) => !m.world.castle.dynamic[id]).length > d.stones.length * 0.45);
       const front = up.find((d) => d.index <= 2), back = up.find((d) => d.index > 2);
       const tower = front ?? back;
       if (s.rules.guns[1][ENGINE_SLOT]) shot = !!tower && sling(ENGINE_SLOT, tower.cx, 5.5, tower.cz - 2.5);
-      else if (front) shot = fire(0, front.cx, 2, front.cz - 3.4);
+      // And the guns beside it, at the foot of the one nearest them.
+      if (!shot && front && s.rules.guns[1][ENGINE_SLOT]) for (const slot of [0, 4, 5]) if (s.rules.guns[1][slot] === "longGun" && fire(slot, front.cx, 2, front.cz - 3.4)) {
+        shot = true;
+        break;
+      }
+      else if (front && !s.rules.guns[1][ENGINE_SLOT]) shot = fire(0, front.cx, 2, front.cz - 3.4);
       // The back towers: over the wall at what shows of them, or a shell at their foot.
       if (!shot && back && !s.rules.guns[1][ENGINE_SLOT]) shot = (m.shots[1] % 3 !== 2 && fire(0, back.cx, 8.6, back.cz - 3.2)) || fire(1, back.cx, 1.5, back.cz - 4.2);
     } else if (g.kind === "magazine") {
       const p = plotCentre(0, s.rules.buildings[0].find((b) => b.kind === "magazine")!.plot);
       shot = fire(1, p.x, 1.5, p.z);
+    } else if (g.kind === "keep" && s.loaded === 1) {
+      // A keep of timber: hot shot into the face of it, here and there, while little of it burns.
+      const K = list[0], F = m.world.fire!;
+      const hot = K.stones.reduce((n, id) => n + (F.burning(id) > 0 && !m.world.castle.dynamic[id] ? 1 : 0), 0);
+      if (hot < 6) shot = fire(0, K.cx + (rng.next() - 0.5) * 7, 6.5 + rng.next() * 9, K.cz - 4.4, 1);
     } else if (g.kind === "keep") {
       if (s.rules.guns[1][ENGINE_SLOT]) {
         // His engine first, while it stands and has hit nothing yet; then down through his keep's floors.
@@ -172,6 +200,16 @@ function hand(m: Match, s: MarchSiege, rng: Rng, err: number, wait: number) {
         W.ahead(c, flight * 60, at);
         shot = fire(0, at[0], T.heightAt(at[0], at[1]) + 0.9, at[1]);
       }
+    } else if (g.kind === "giants") {
+      // The one nearest the wall, at the shins, where he will be; not one who has got in under the guns.
+      const G = m.world.giants!.list.filter((q) => q.team === 0 && q.g.mode < GiantMode.Dead).sort((p, q) => p.g.middle.z - q.g.middle.z)[0];
+      if (G) {
+        const p = G.g.middle, v = G.g.way, lead = Math.hypot(p.x - 10, p.z + 150) / 95, y = m.world.terrain.heightAt(p.x, p.z) + 1.4;
+        for (const slot of [0, 4]) if (fire(slot, p.x + v.x * lead, y, p.z + v.z * lead)) {
+          shot = true;
+          break;
+        }
+      }
     } else if (g.kind === "hill") {
       // From the hill: whoever comes at it in the thickest bunch, led a little.
       const e = m.emplacements[HILL_SLOT], foe = m.world.minions.list.filter((n) => n.team === 0 && n.state === MinionState.Upright && n.wave >= 0 && n.x < 10);
@@ -230,6 +268,8 @@ const [d0, d1] = arg("days", "0-0").split("-").map(Number);
 const all = d0 ? Array.from({ length: d1 - d0 + 1 }, (_, k) => marchSiege(dailyId(d0 + k))!) : EVERY_SIEGE;
 for (const s of all) {
   if (only && !only.split(",").includes(s.id)) continue;
+  layout = layoutFor(s.rules.forts);
+  list = structureList(layout);
   for (let seed = a; seed <= (b || a); seed++) {
     const m = new Match(R, layout, siegeOptions(s.rules, seed, layout));
     const foe = s.ai ? new AiPlayer(m, Team.Enemy, s.ai.name, seed, { level: s.ai.level, plan: s.ai.plan }) : null;
@@ -243,7 +283,7 @@ for (const s of all) {
       act?.();
       m.step();
       if (i === 120) settled = m.masonryDown(0) - loose0;
-      if (arg("log", "") && i % (15 * 60) === 0) console.log(`   ${clock(i)} goal ${m.siege!.done}/${m.siege!.need} honours ${m.siege!.honours} shots ${m.shots} standing ${m.army.standing(0)}/${m.army.standing(1)} storm ${m.storm} down ${m.masonryDown(0) - loose0}/${m.masonryDown(1)} silenced ${m.economy.silenced} alight ${m.world.fire!.alight} ash ${m.world.fire!.ash} out ${m.world.fire!.doused} ball ${m.economy.ball[1]}`);
+      if (arg("log", "") && i % (15 * 60) === 0) console.log(`   ${clock(i)} goal ${m.siege!.done}/${m.siege!.need} honours ${m.siege!.honours} shots ${m.shots} standing ${m.army.standing(0)}/${m.army.standing(1)} storm ${m.storm} down ${m.masonryDown(0) - loose0}/${m.masonryDown(1)} silenced ${m.economy.silenced} alight ${m.world.fire!.alight} ash ${m.world.fire!.ash} out ${m.world.fire!.doused} ball ${m.economy.ball[1]} stands ${list.slice(0, 5).map((d) => { const q = m.world.statics!.status(d.index); return `${q.state}/${q.holds.toFixed(2)}`; }).join(" ")}`);
     }
     if (arg("ends", "")) {
       // How it ended: where each banner is, and what stands of each keep's floors.

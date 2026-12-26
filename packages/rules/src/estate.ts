@@ -34,6 +34,8 @@ import {
   type RouteName,
   type UpgradeKind,
   type WeaponKind,
+  priceOf,
+  type Nation,
 } from "@keepfall/content";
 import { ButtressState, PlotState, type SandboxSim } from "@keepfall/sim";
 import type { Economy } from "./economy";
@@ -61,6 +63,8 @@ export class Estate {
     /** The match's own copies of the emplacements (empty slots fill in as guns are bought). */
     private emplacements: Emplacement[],
     private teamOfEmp: (emp: number) => number,
+    /** 5.4: what nation each team is. */
+    private nations: readonly [Nation | null, Nation | null] = [null, null],
   ) {
     this.barracks = [0, 1].map(() => PLOTS.map(() => ({ mix: "pikemen" as MixName, route: "centre" as RouteName })));
   }
@@ -87,11 +91,11 @@ export class Estate {
       }
     }
     if (s.state === PlotState.Empty) {
-      if (!this.economy.pay(team, BUILDINGS[kind].cost)) return false;
+      if (!this.economy.pay(team, priceOf(this.nations[team], kind))) return false;
       return this.structures.build(team, plot, BUILDING_KINDS.indexOf(kind), tick);
     }
     if (s.state === PlotState.Ruined && BUILDING_KINDS[s.kind] === kind) {
-      if (!this.economy.pay(team, Math.round(BUILDINGS[kind].cost * BUILDING_REBUILD))) return false;
+      if (!this.economy.pay(team, Math.round(priceOf(this.nations[team], kind) * BUILDING_REBUILD))) return false;
       return this.structures.rebuild(team, plot, tick);
     }
     return false;
@@ -195,7 +199,8 @@ export class Estate {
 
   /** A barracks' wave: its mix as the sim's unit numbers. */
   waveUnits(team: number, plot: number): number[] {
-    return WAVE_MIXES[this.barracks[team][plot].mix].units.map((u) => UNIT_NUMBER[u]);
+    const mix = this.barracks[team][plot].mix;
+    return (this.nations[team]?.companies[mix] ?? WAVE_MIXES[mix].units).map((u) => UNIT_NUMBER[u]);
   }
 
   /**

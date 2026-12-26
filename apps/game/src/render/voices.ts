@@ -46,13 +46,13 @@ export const VOICES: Record<Struck, Voice> = {
   iron: { dust: 0x8a857c, stroke: 0x9a9080, star: 0xffe2a8, bits: { shades: [0x34322f, 0x4a4640], shape: [0.5, 0.3, 0.4], size: [0.03, 0.1], spring: 0.35 }, many: 9, sparks: 34, puff: 0.35, as: "brush", strokes: 4, reach: 2.2, fall: 4, veil: false },
 };
 
-/** What a piece of a castle (or a bridge) is to a shot. Yours is of brick, theirs of stone. */
-export function struckPiece(s: Pick<Stone, "material" | "castle" | "part">): Struck {
+/** What a piece of a castle (or a bridge) is to a shot. Yours is of brick, unless it is of great stones; theirs of stone. */
+export function struckPiece(s: Pick<Stone, "material" | "castle" | "part" | "look">): Struck {
   if (s.material === "wood" || s.material === "banner") return "timber";
   if (s.material === "roof") return "tile";
   if (s.material === "plaster") return "plaster";
   if (s.material === "iron") return "iron";
-  return s.castle === 1 ? "brick" : "stone";
+  return s.castle === 1 && s.look !== "boulder" ? "brick" : "stone";
 }
 
 /** How big a blow looks for its strength (0..1 as the simulation has it): a pellet's is a fleck, a round shot's fills its square. */

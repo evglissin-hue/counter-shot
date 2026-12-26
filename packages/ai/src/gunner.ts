@@ -7,9 +7,9 @@
 // marker). The barrel turns at the gun's own rates, it waits for the reload,
 // and it waits to see where a shot came down before it fires again.
 
-import { BRIDGES, BUILDING_KINDS, crewPostXZ, Load, roundDef, SMOKE, keepStructure, MID_Z, ORGAN_KINDS, MUSTER, PLOTS, REGISTER, SLOTS_PER_CASTLE, shotCost, structureList, tinder, WAGON, weaponOf, type AiLevel, type Emplacement, type Round, type WeaponDef, type WeaponKind } from "@keepfall/content";
+import { BRIDGES, BUILDING_KINDS, crewPostXZ, Load, roundDef, SMOKE, keepStructure, MID_Z, ORGAN_KINDS, MUSTER, PLOTS, REGISTER, SLOTS_PER_CASTLE, shotCost, structureList, tinder, WAGON, weaponOf, type AiLevel, type Emplacement, type Round, type WeaponDef, type WeaponKind, GIANT_AIM } from "@keepfall/content";
 import { DPI, dcos, dsin, dsqrt, Rng } from "@keepfall/core";
-import { CartState, clampAim, clearOfCastle, DEFAULT_SIM, solveAim, Spin, StaticState, stepAim, type AimSolution, type AimState } from "@keepfall/sim";
+import { CartState, GiantMode, clampAim, clearOfCastle, DEFAULT_SIM, solveAim, Spin, StaticState, stepAim, type AimSolution, type AimState } from "@keepfall/sim";
 import { firstSlot, type Match, type MatchInput } from "@keepfall/rules";
 import * as V from "./view";
 
@@ -37,12 +37,14 @@ export const enum Aim {
   Gun = 30,
   /** 5.2: a wagon on the enemy's pay road (or one of its own in the enemy's hands). */
   Wagon = 60,
+  /** 5.4: a giant, at his legs: + who he is (by thirties). */
+  Giant = 61,
   /** 3.2: ranging a spot of ground to mark: + the spot's number (see spots()). */
   Range = 100,
 }
 
 /** The kinds of target shots are counted by (for tools): Aim.Raid + plot counts as "raid", Aim.Gun + emplacement as "gun". */
-export const AIM_GROUPS = ["keep", "crowd", "breach", "raid", "masons", "gun", "range", "open", "cut", "bell", "crane", "mast", "veil", "wagon"] as const;
+export const AIM_GROUPS = ["keep", "crowd", "breach", "raid", "masons", "gun", "range", "open", "cut", "bell", "crane", "mast", "veil", "wagon", "giant"] as const;
 
 /** The index in AIM_GROUPS of a target's key. */
 function aimGroup(key: number): number {
@@ -51,6 +53,7 @@ function aimGroup(key: number): number {
   if (key === Aim.Open) return 7;
   if (key >= Aim.Range) return 6;
   if (key === Aim.Wagon) return 13;
+  if (key >= Aim.Giant) return 14;
   if (key >= Aim.Gun) return 5;
   if (key >= Aim.Masons) return 4;
   if (key >= Aim.Raid) return 3;
@@ -615,9 +618,10 @@ export class Gunner {
     if (this.flight) return; // watching a shot come down
     const m = this.m, L = this.L, foe = this.foe;
     const home = MUSTER[this.team];
-    let pick: { e: Emplacement; t: Target } | null = null;
+    // 5.4: one of the tall ones on his way: nothing else is as urgent.
+    let pick: { e: Emplacement; t: Target } | null = m.world.giants ? this.giantPick() : null;
     // 1. A crowd at its own gate or inside: only a shell fired by hand breaks them up there (no gun depresses that far).
-    const crowd = this.guns("mortar").length ? V.crowdNear(m, foe, home.x, home.z, 48, 6, L.crowd, this.team) : null;
+    const crowd = !pick && this.guns("mortar").length ? V.crowdNear(m, foe, home.x, home.z, 48, 6, L.crowd, this.team) : null;
     // Never near a bridge: a shell that falls short or long would cut a route for both sides (the burst's reach and its aim's error).
     // 3.7: nor into smoke it cannot see them in, unless it has the ground marked.
     if (crowd && !V.nearBridge(crowd.x, crowd.z, 4.6 + L.firstErrM + L.noiseM) && (this.marked(crowd.x, crowd.z) || this.sees(this.guns("mortar")[0], crowd.x, m.world.terrain.heightAt(crowd.x, crowd.z) + 1.2, crowd.z))) {
@@ -800,6 +804,30 @@ export class Gunner {
         if (!s || !clearOfCastle(e, s.yaw, s.pitch, s.charge, this.team, x, z)) continue;
         soonest = wait;
         best = { e, t: { key: Aim.Wagon, x, y: gy, z, vx: 0, vz: 0, cart: c.id } };
+      }
+    }
+    return best;
+  }
+
+  /**
+   * 5.4: a giant of the other side's: the one nearest its gate, at his shins, where he will be when the ball gets there; with a
+   * mortar at the ground he comes to. (Before its own wall no gun reaches down to him: that is for its men.)
+   */
+  private giantPick(): { e: Emplacement; t: Target } | null {
+    const m = this.m, home = MUSTER[this.team];
+    let best: { e: Emplacement; t: Target } | null = null, near = Infinity;
+    for (const G of m.world.giants!.list) {
+      if (G.team === this.team || G.g.mode >= GiantMode.Dead) continue;
+      const p = G.g.middle, v = G.g.way, dx = p.x - home.x, dz = p.z - home.z, d = dsqrt(dx * dx + dz * dz);
+      if (d >= near || d > GIANT_AIM.near) continue;
+      const y = m.world.terrain.heightAt(p.x, p.z), key = Aim.Giant + (G.id % 30);
+      for (const kind of ["longGun", "mortar"] as const) {
+        if (kind === "mortar" && d > GIANT_AIM.mortar) continue;
+        const up = kind === "longGun" ? 1.4 : 0.3, e = this.soonest(kind, p.x, y + up, p.z);
+        if (!e || this.readyIn(e) > 7 * 60 || V.ownNear(m, this.team, p.x, p.z, kind === "mortar" ? 6 : 1.5)) continue;
+        best = { e, t: { key, x: p.x, y: y + up, z: p.z, vx: v.x, vz: v.z } };
+        near = d;
+        break;
       }
     }
     return best;

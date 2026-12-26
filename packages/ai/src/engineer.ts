@@ -24,6 +24,8 @@ export const enum Mark {
   Front = 4,
 }
 
+/** So many of its first stones a nation's engineer throws at the other castle's front. */
+const OPENS = 3;
 /** A share of its throws that goes for his engine rather than his keep while there is one to hit. */
 const AT_ENGINE = 0.3;
 /** Ticks between aim inputs while it turns (so the other side sees it move). */
@@ -159,7 +161,9 @@ export class Engineer {
     if (this.rng.next() < AT_ENGINE + this.L.counter) {
       for (const g of m.emplacements) if (!g.empty && isEngine(g.weapon) && castleOfEmp(g) === foe && m.world.mounts.up(g.id)) return { mark: Mark.Engine, x: g.x, y: m.world.engines!.floor(g.id) + 2, z: g.z, vx: 0, vz: 0 };
     }
-    if (this.rng.next() > this.L.focus) {
+    // 5.4: a nation with an army behind its engine breaks the front first, towers and wall, and lets its men in; then the keep.
+    const opens = m.nations[this.team] !== null && this.thrown < OPENS;
+    if (opens || this.rng.next() > this.L.focus) {
       // (A gunner with his mind on it goes for the keep; another for whatever sticks up nearest.)
       const x = this.rng.range(-1, 1) < 0 ? -1 : 1, tower = this.rng.next() < 0.6;
       return { mark: Mark.Front, x: x * (tower ? CASTLE_SHAPE.half : 7), y: tower ? 6 : 5, z: V.frontFaceZ(foe), vx: 0, vz: 0 };

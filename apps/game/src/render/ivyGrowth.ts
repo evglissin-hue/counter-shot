@@ -6,11 +6,11 @@
 // stone and comes down with it. Pure: the layout in, a list out (ivy.ts draws
 // it). For the eye only.
 
-import { CASTLE_SHAPE, type CastleLayout, type Stone } from "@keepfall/content";
+import { CASTLE_SHAPE, wedgeOf, type CastleLayout, type Stone } from "@keepfall/content";
 import { Rng } from "@keepfall/core";
 import { cellUv, readLeaf, type CellName } from "./leafAtlas";
 import type { Rider } from "./riders";
-import { alongSign, away, faceOf, onFace } from "./trims";
+import { alongSign, away, faceOf, onFace, outOf } from "./trims";
 
 export interface IvyPiece extends Rider {
   /** Its size (m), and the part of the leaf sheet on it. */
@@ -90,7 +90,9 @@ export function growIvy(layout: CastleLayout): IvyPiece[] {
     return n / 9;
   };
   for (const castle of [0, 1] as const) {
-    const cz = layout.castleZ[castle], f = castle === 0 ? -1 : 1, kz = cz - f * S.keepZ;
+    // (It finds no hold on peeled logs.)
+    if (layout.forts[castle] === "hold") continue;
+    const cz = layout.castleZ[castle], f = castle === 0 ? -1 : 1, kz = cz - f * S.keepZ, great = layout.forts[castle] === "cairn";
     const rng = new Rng(907 + castle * 31);
     const mine = layout.stones.filter((s) => s.castle === castle && (s.part === "wall" || s.part === "tower" || s.part === "keep"));
     for (const p of patches(castle, f, rng)) {
@@ -103,12 +105,19 @@ export function growIvy(layout: CastleLayout): IvyPiece[] {
       for (const s of mine) {
         if (s.part !== p.part || s.y + s.hy < p.foot || s.y - s.hy > p.foot + p.high) continue;
         let fx = nx, fz = nz, at: number;
-        if (p.part === "tower") {
-          if (Math.abs(s.x - tx) > S.half / 2 || Math.abs(s.z - tz) > S.half / 2) continue;
-          [fx, fz] = away(s, cz);
+        if (p.part === "tower" || s.shape === "wedge") {
+          const keep = p.part === "keep";
+          if (!keep && (Math.abs(s.x - tx) > S.half / 2 || Math.abs(s.z - tz) > S.half / 2)) continue;
+          [fx, fz] = keep ? outOf(s) : away(s, cz);
           let turn = mid - Math.atan2(fz, fx);
           turn = Math.atan2(Math.sin(turn), Math.cos(turn));
-          at = turn * S.towerOut;
+          at = turn * (keep ? S.keepHalf : S.towerOut);
+        } else if (great) {
+          // Two leaves of stones: those whose own face is the wall's.
+          const z = s.z - cz, thick = nx ? s.hx : s.hz, off = (nx ? s.x * nx : z * nz) - S.half;
+          if (Math.abs(p.inner ? off - thick + S.wallThick / 2 : off + thick - S.wallThick / 2) > 0.12) continue;
+          at = (nx ? z : s.x) * alongSign(nx, nz) * (p.inner ? -1 : 1);
+          if (p.inner) [fx, fz] = [-nx, -nz];
         } else {
           const from = p.part === "keep" ? kz : cz, z = s.z - from;
           const plane = p.part === "keep" ? S.keepHalf : S.half;
@@ -121,7 +130,7 @@ export function growIvy(layout: CastleLayout): IvyPiece[] {
             at = -at;
           }
         }
-        const F = faceOf(s, fx, fz, layout.wedge);
+        const F = faceOf(s, fx, fz, wedgeOf(layout, s));
         if (Math.abs(at - p.at) > p.wide / 2 + F.half) continue;
         here.push({ s, at, half: F.half, face: F.out, nx: fx, nz: fz });
       }
@@ -136,7 +145,7 @@ export function growIvy(layout: CastleLayout): IvyPiece[] {
         let cover = 0;
         for (let i = 0; i < 4; i++) cover += thick(s0 + (s1 - s0) * (0.2 + 0.2 * i), t0 + (t1 - t0) * (i & 1 ? 0.7 : 0.3), 0.03) / 4;
         if (cover < 0.03) continue;
-        const lift = 0.035 + (q.s.course === 0 && !p.inner ? 0.19 : 0);
+        const lift = great ? 0.09 : 0.035 + (q.s.course === 0 && !p.inner ? 0.19 : 0);
         const at = onFace(q.s, q.nx, q.nz, (a + b) / 2 - q.at, (lo + hi) / 2 - q.s.y, q.face + lift);
         const U = (s: number) => IVY.u0 + (IVY.u1 - IVY.u0) * s, V = (t: number) => IVY.v0 + (IVY.v1 - IVY.v0) * t;
         out.push({ stone: q.s.id, x: at.x, y: at.y, z: at.z, q: [0, at.sy, 0, at.cy], w: b - a, h: hi - lo, uv: [U(s0), V(t0), U(s1), V(t1)], clump: 0, tone: 0.42 });

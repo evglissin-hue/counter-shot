@@ -11,7 +11,7 @@ export interface Hint {
 export interface HintState {
   view: "sight" | "overview";
   /** The gun's kind, or null for an empty slot. */
-  weapon: "longGun" | "mortar" | "chainShot" | "swivel" | "trebuchet" | "catapult" | null;
+  weapon: "longGun" | "mortar" | "chainShot" | "swivel" | "trebuchet" | "catapult" | "giant" | null;
   /** The mouse is held by the game. */
   locked: boolean;
   usedPad: boolean;

@@ -141,6 +141,8 @@ export const CREW_POSTS: Record<WeaponKind, [[number, number], [number, number]]
   // (At the winch either side of a trebuchet's frame, clear of the arm, the box and the stone; behind a catapult's.)
   trebuchet: [[-3.0, -5.1], [3.0, -5.1]],
   catapult: [[-1.6, -1.7], [1.6, -1.7]],
+  // (Nobody serves a giant.)
+  giant: [[-2, -2], [2, -2]],
 };
 
 /** A gun's post for a seat, in the world (x, z): its frame turned by the emplacement's base yaw. The height is the gun's floor (sim: mountFloor). */
@@ -221,7 +223,7 @@ export function personName(first: number, last: number): string {
 
 /** What a seat is called in a note ("layer of the long gun", "mason", "bell ringer"). `weapon` names a gun's weapon. */
 export function seatTitle(kind: StationKind, seat: number, weapon?: WeaponKind): string {
-  const gun: Record<WeaponKind, string> = { longGun: "the long gun", mortar: "the mortar", chainShot: "the chain shot", swivel: "the swivel", trebuchet: "the trebuchet", catapult: "the catapult" };
+  const gun: Record<WeaponKind, string> = { longGun: "the long gun", mortar: "the mortar", chainShot: "the chain shot", swivel: "the swivel", trebuchet: "the trebuchet", catapult: "the catapult", giant: "the giant" };
   switch (kind) {
     case StationKind.Gun:
       return `${seat === 0 ? "layer" : "loader"} of ${weapon ? gun[weapon] : "a gun"}`;

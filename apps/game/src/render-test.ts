@@ -14,13 +14,14 @@
 //      drawing.
 
 import * as THREE from "three/webgpu";
-import { ASHWRIGHT_EMPLACEMENTS, GAME_LAYOUT, LADDER, Load, MID_Z, PLOTS, valleyHeight, WAGON, WagonBit, WEAPONS, buildLayout, ladderSpots, streamOffset } from "@keepfall/content";
+import { ASHWRIGHT_EMPLACEMENTS, GAME_LAYOUT, GIANT_PARTS, LADDER, Load, MID_Z, PLOTS, valleyHeight, WAGON, WagonBit, WEAPONS, buildLayout, ladderSpots, streamOffset } from "@keepfall/content";
 import {
   BIT_CART,
   BIT_STRIDE,
   CartState,
   CHAIN_STRIDE,
   EVENT_STRIDE,
+  GIANT_STRIDE,
   EventKind,
   KEG_STRIDE,
   LADDER_STRIDE,
@@ -391,9 +392,28 @@ function buildFrame(dt: number): FrameData {
     engines: new Float32Array(0),
     engineCount: 0,
     ...roadFrame(),
+    ...tallFrame(),
     fireCount: 0,
     smoke: null,
   };
+}
+
+/** 5.4: two giants by the road, one as he stands and one who has been hit about (?giants=1). */
+function tallFrame(): Pick<FrameData, "giants" | "giantCount"> {
+  if (!params.has("giants")) return { giants: new Float32Array(0), giantCount: 0 };
+  const g = new Float32Array(2 * GIANT_STRIDE);
+  for (const [i, [x, z, yaw, team, crack]] of ([[4.5, -34, 0.35, 1, 0], [-7.5, -40, -0.3, 0, 0.75]] as const).entries()) {
+    const o = i * GIANT_STRIDE, s = Math.sin(yaw), c = Math.cos(yaw), y = valleyHeight(x, z);
+    g.set([i, team, 0, 0, 0], o);
+    GIANT_PARTS.forEach((p, b) => {
+      const [px, py, pz] = p.at;
+      g.set([x + c * px + s * pz, y + py, z - s * px + c * pz, 0, Math.sin(yaw / 2), 0, Math.cos(yaw / 2)], o + 8 + b * 7);
+      g[o + 8 + GIANT_PARTS.length * 7 + b] = crack * ((b * 7) % 5) * 0.25;
+    });
+    // (A stone at the first one's feet.)
+    if (!i) g.set([x + 2, y + 0.4, z + 2.4, 1], o + 8 + GIANT_PARTS.length * 8);
+  }
+  return { giants: g, giantCount: 2 };
 }
 
 /** 5.2: a wagon of coin on its way across the meadow, one of powder behind it, one being unloaded at the gate, one broken up and one on its side, and oxen on the run. */
@@ -467,6 +487,8 @@ function animFrame(dt: number): FrameData {
     wagonBitCount: 0,
     oxen: new Float32Array(0),
     oxCount: 0,
+    giants: new Float32Array(0),
+    giantCount: 0,
     fireCount: 0,
     smoke: null,
   };
@@ -559,6 +581,7 @@ async function main() {
       const f = buildFrame(dt);
       r.applyFrame(f);
       r.setWagons(f.wagons, f.wagonCount, f.wagonBits, f.wagonBitCount, f.oxen, f.oxCount);
+      r.setGiants(f.giants, f.giantCount);
       r.setHills([0, 1], [false, false]);
     } else t += dt;
     r.setCamera(pose());

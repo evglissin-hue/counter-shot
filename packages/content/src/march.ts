@@ -15,6 +15,9 @@ import { CASTLE_SHAPE } from "./castle";
 import { dailyDay, dailySiege } from "./daily";
 import { DRY } from "./dry";
 import { LEAN } from "./lean";
+import { TALL } from "./tall";
+import type { FortName } from "./forts";
+import type { NationName } from "./nations";
 import type { RouteName } from "./map";
 import type { OrganKind } from "./organs";
 import { structureList } from "./structure";
@@ -45,6 +48,8 @@ export type SiegeGoal =
   | { kind: "wagons"; count: number }
   /** 5.2: have your men on your own hill when so many seconds are up (lost if the other side takes it). */
   | { kind: "hill"; seconds: number }
+  /** 5.4: bring down so many of their giants. */
+  | { kind: "giants"; count: number }
   /** Keep or courtyard, as in a skirmish. */
   | { kind: "match" };
 
@@ -90,11 +95,19 @@ export type SiegeHonour =
   | { kind: "bucket"; min: number }
   /** 5.2: at most so many of their wagons came home; and the hill never taken from your men. */
   | { kind: "wagons"; max: number }
-  | { kind: "hill" };
+  | { kind: "hill" }
+  /** 5.4: no giant of theirs lays a hand on your wall. */
+  | { kind: "untouched" }
+  /** 5.4: take the head off one of them. */
+  | { kind: "headless" }
+  /** 5.4: bring down so many of them. */
+  | { kind: "felled"; min: number }
+  /** 5.4: none of yours is brought down. */
+  | { kind: "spared" };
 
 /** Yours from the start until you break it (a limit to keep), rather than something still to be done. */
 export const honourHeld = (h: SiegeHonour): boolean =>
-  h.kind === "shots" || h.kind === "time" || h.kind === "losses" || h.kind === "gate" || h.kind === "gunsKept" || h.kind === "without" || h.kind === "keepWhole" || h.kind === "court" || h.kind === "unburnt" || h.kind === "wagons" || h.kind === "hill";
+  h.kind === "shots" || h.kind === "time" || h.kind === "losses" || h.kind === "gate" || h.kind === "gunsKept" || h.kind === "without" || h.kind === "keepWhole" || h.kind === "court" || h.kind === "unburnt" || h.kind === "wagons" || h.kind === "hill" || h.kind === "untouched" || h.kind === "spared";
 
 /** A company the script sends: when (seconds), whose, down which road, who is in it. */
 export interface SiegeWave {
@@ -162,6 +175,14 @@ export interface SiegeRules {
   wagons?: { castle: 0 | 1; at: number[] };
   /** 5.2: which castles have men on their gun hill, and the gun dug in, when the siege begins. */
   hills?: [boolean, boolean];
+  /** 5.3: what each castle is built as (the enemy's, yours). Left out: two Squares. */
+  forts?: [FortName, FortName];
+  /** 5.4: giants, each with the time he comes (seconds), whose he is, the road he takes, and how many of the points on it he has behind him already (giantWay). */
+  giants?: Array<{ at: number; team: 0 | 1; route: RouteName; on?: number }>;
+  /** 5.4: which nation each castle is of (its companies, its prices, its giants). Left out: neither is of any. */
+  nations?: [NationName, NationName];
+  /** 5.4: so many seconds before the guns of each castle are loaded for the first time. Left out: they stand loaded. */
+  late?: [number, number];
 }
 
 /** What the page shows of the castle's machinery in this siege: nothing appears before the siege that teaches it. */
@@ -497,7 +518,7 @@ export const SIEGES: MarchSiege[] = [
 ];
 
 /** The roads, in the order they are walked: the march's eight sieges, the dry year's five, then the lean year's. */
-export const ROADS: readonly MarchSiege[][] = [SIEGES, DRY, LEAN];
+export const ROADS: readonly MarchSiege[][] = [SIEGES, DRY, LEAN, TALL];
 /** Every siege on every road. */
 export const EVERY_SIEGE: readonly MarchSiege[] = ROADS.flat();
 
