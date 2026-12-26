@@ -79,7 +79,7 @@ export function lay(S: Sheet, count: number): Lie {
   const stops = Array.from({ length: count }, (_, k): Pt => [side + ((100 - 2 * side) * k) / (count - 1), (k % 2 === 0) === S.high ? b.r(37.5, 41) : b.r(74.5, 77)]);
   const [a, c] = [stops[near - 1], stops[near]], x = (u: number) => a[0] + (c[0] - a[0]) * u, down = a[1] < c[1];
   // (At the top it keeps clear of what is written there, to the left of it and to the right.)
-  return { stops, near, river: [[59, -24], [57, -3], [x(down ? 0.8 : 0.24), 20], [x(down ? 0.66 : 0.12), 41], [x(0.42), 59], [x(down ? 0.12 : 0.7), 80], [x(down ? 0.34 : 0.5), 118]] };
+  return { stops, near, river: [[61.5, -72], [59, -24], [57, -3], [x(down ? 0.8 : 0.24), 20], [x(down ? 0.66 : 0.12), 41], [x(0.42), 59], [x(down ? 0.12 : 0.7), 80], [x(down ? 0.34 : 0.5), 118]] };
 }
 
 /** A castle in the upper half of the sheet has its name over it, where the road does not go. */
