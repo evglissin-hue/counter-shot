@@ -135,7 +135,7 @@ export class Giant {
   // for looking at
   P: V = vec(0, 0, 0); xi: V = vec(0, 0, 0); com: V = vec(0, 0, 0); F: V = vec(0, 0, 0);
   dbg: number[] = [];
-  static EXTRA = 4; static UP = 30; static GIVE = 0; static HELP = 0; static MODE = 1; static OWN = 0.5; static PF = 0.42; static PS = 0.24; static CF = 0.6; static CS = 0.33; static ANK = 1; static ZP = 5; static ZD = 11; static ZUP = 0.8; static SWING = 110; static GYRO = 200000; static WIDE = 0.4; static FIRM = 0.3; static LEVEL = 0.5; static CARE = 0.5; static STEER = 1; static KP = 0.5; static LEARN = 0.12; static DRIVE = 0.45; static LOG = 0; static PLANT = 1; static ALONG = 0.78; static LANDK = 0.2; static STK = 0.15; static ANKL = 0.3; static TWIST = 4;
+  static EXTRA = 4; static UP = 30; static GIVE = 0; static HELP = 0; static MODE = 1; static OWN = 0.5; static PF = 0.42; static PS = 0.24; static CF = 0.6; static CS = 0.33; static ANK = 1; static ZP = 5; static ZD = 11; static ZUP = 0.8; static SWING = 110; static GYRO = 200000; static WIDE = 0.4; static FIRM = 0.3; static LEVEL = 0.5; static CARE = 0.5; static STEER = 1; static LOW = 0.3; static KP = 0.5; static LEARN = 0.12; static DRIVE = 0.45; static LOG = 0; static PLANT = 1; static ALONG = 0.78; static LANDK = 0.2; static STK = 0.15; static ANKL = 0.3; static TWIST = 4;
 
   constructor(private R: Rapier, private world: World, private ground: Ground, x: number, z: number, yaw: number, readonly bit = 0x0020) {
     this.heading = yaw;
@@ -330,7 +330,7 @@ export class Giant {
           const D = sub(sub(sub(mul(xi, Er), mul(p, Er - 1)), mul(sub(flat(feet[sw]), p), Jr)), S);
           return mad(add(S, sub(D, mul(sub(r2, mul(D, J)), 1 / (E - J)))), ff, -this.drive);
         };
-        const miss = sub(land(S), this.seen.fixed ? flat(this.to as V) : uN), kP = (Giant.KP * (E - J)) / E / (Er - 1 - Jr + 0.15), dP = mul(miss, kP);
+        const miss = sub(land(S), this.seen.fixed ? flat(this.to as V) : uN), kP = ((1 - this.tall * (1 - Giant.KP)) * (E - J)) / E / (Er - 1 - Jr + 0.15), dP = mul(miss, kP);
         const p = add(S, add(mul(ux, clamp(dot(dP, ux), t[0] * 0.6 - wide, t[1] * 0.6 + wide)), mul(ul, clamp(dot(dP, ul), t[2] * 0.6 - wide, t[3] * 0.6 + wide))));
         const u = land(p), r = sub(u, S);
         return { P: p, u, f: dot(r, ff), l: dot(r, ll) * -sg };
@@ -361,8 +361,9 @@ export class Giant {
       if ((this.phase >= 1 || (this.phase > 0.82 && len(flat(sub(this.to as V, feet[sw]))) < 0.45)) && (this.grip[sw] > 0 || this.phase > 1.6)) {
         // It is down: that is the foot he stands on now.
         // (Each step costs him some of his way: what he loses he makes good by putting his feet down a little sooner. Learnt from one step to the next.)
-        const made = dot(sub(flat(feet[sw]), S), ff);
-        if (this.rate < 1.2 && this.stride > 0.8) this.drive = clamp(this.drive + (this.stride - made) * Giant.LEARN, -0.25, Giant.DRIVE);
+        const made = dot(sub(flat(feet[sw]), S), ff), bad = clamp(abs(sole[sw].y - sole[st].y) * 1.4 - 0.2 + this.rough * 2, 0, 1);
+        this.care = bad > this.care ? bad : this.care * 0.7;
+        if (this.care < 0.2 && this.rate < 1.2 && this.stride > 0.8) this.drive = clamp(this.drive + (this.stride - made) * Giant.LEARN, -0.25, Giant.DRIVE);
         else this.drive *= 0.7;
         this.stance = sw; this.phase = 0; this.steps++;
         this.heading = this.to.yaw; this.footYaw[sw] = this.to.yaw; this.lies[sw] = this.to.up; this.firm[sw] = this.rough < Giant.FIRM;
@@ -409,8 +410,8 @@ export class Giant {
       const air = this.walking && i !== this.stance && this.phase >= A.both;
       if (air && s < 0.25) continue;
       // (By the time it lands he is that much further on: he falls that way, faster and faster.)
-      const t = air ? ((1 - s) * (1 - A.both) * A.step) / this.rate : 0, hip = mad(mad(add(pel, turned(this.q[Limb.Pelvis], vec(i ? -HIP_X : HIP_X, HIP_Y, 0))), cv, t), sub(c, P), 0.5 * w0 * w0 * t * t);
-      const at = air ? add(vec(this.to.x, this.to.y + ANKLE, this.to.z), mul(front(this.to.yaw), -FOOT_AT.z)) : sub(foot(i), turned(this.q[FEET[i]], FOOT_AT)), d2 = (hip.x - at.x) * (hip.x - at.x) + (hip.z - at.z) * (hip.z - at.z);
+      const t = air ? ((1 - s) * (1 - A.both) * A.step) / this.rate : 0, hip = mad(mad(add(pel, turned(this.q[Limb.Pelvis], vec(i ? -HIP_X : HIP_X, HIP_Y, 0))), cv, t), sub(c, P), this.tall * 0.5 * w0 * w0 * t * t);
+      const at = air ? add(vec(this.to.x, this.to.y + ANKLE, this.to.z), mul(front(this.to.yaw), -FOOT_AT.z * this.tall)) : sub(foot(i), turned(this.q[FEET[i]], FOOT_AT)), d2 = (hip.x - at.x) * (hip.x - at.x) + (hip.z - at.z) * (hip.z - at.z);
       if (!air && share[i] < 0.3) continue;
       const most = at.y + dsqrt(clamp(LEG * LEG - d2, 1.6, LEG * LEG)) - HIP_Y;
       if (most < hips) hips = most;
@@ -495,6 +496,9 @@ export class Giant {
   /** How long the step he is taking is, and how far he turns in it: settled when a foot comes down, and kept to until the next. */
   stride = 0;
   private drive = 0;
+  /** Bad ground: he goes lower and more carefully (0 to 1; it wears off over a few steps). */
+  private care = 0;
+  private get tall(): number { return 1 - clamp(this.care * 3, 0, 1); }
   veer = 0;
   private way = { far: 0, off: 0 };
   /** Where he would like to be going (true: he has reason to take a step). */
@@ -512,22 +516,24 @@ export class Giant {
     this.wish(c);
     const { far, off } = this.way;
     // He picks his way: of a few headings the one whose ground is the least steep, where his left foot goes and where his right one does, if it does not lead him too far off.
-    let to = off, step = 0;
+    let to = off, step = 0, ahead = 0;
     if (far > 3 && Giant.STEER) {
       const want = clamp(off, -0.9, 0.9);
       let best = Infinity;
       for (const d of [0, 0.35, -0.35, 0.7, -0.7, 1.05, -1.05]) {
         const f = front(h + want + d), l = left(f);
-        let cost = abs(d) * 0.6 + abs(want + d) * 0.12, yl = this.floor(c.x + l.x * 0.7, c.z + l.z * 0.7, this.base), yr = this.floor(c.x - l.x * 0.7, c.z - l.z * 0.7, this.base), first = 0;
+        let bad = 0, cost = abs(d) * 0.6 + abs(want + d) * 0.12, yl = this.floor(c.x + l.x * 0.7, c.z + l.z * 0.7, this.base), yr = this.floor(c.x - l.x * 0.7, c.z - l.z * 0.7, this.base), first = 0;
         for (let m = 1.5; m <= 9 && m < far; m += 1.5) {
           const x = c.x + f.x * m, z = c.z + f.z * m, nl = this.floor(x + l.x * 0.7, z + l.z * 0.7, yl), nr = this.floor(x - l.x * 0.7, z - l.z * 0.7, yr);
-          for (const steep of [abs(nl - yl) / 1.5, abs(nr - yr) / 1.5, abs(nl - nr) / 1.4]) if (steep > 0.4) { cost += (steep - 0.4) * 2; if (m < 4) first += steep - 0.4; }
+          for (const steep of [abs(nl - yl) / 1.5, abs(nr - yr) / 1.5, abs(nl - nr) / 1.4]) if (steep > 0.4) { cost += (steep - 0.4) * 2; bad += steep - 0.4; if (m < 4) first += steep - 0.4; }
           yl = nl; yr = nr;
         }
-        if (cost < best) { best = cost; to = want + d; step = first; }
+        if (cost < best) { best = cost; to = want + d; step = first; ahead = bad; }
         if (d === 0 && cost < 0.2) break;
       }
     }
+    // Steep ground near his way: he goes low before he gets there.
+    if (ahead > 0.05) this.care = 1;
     const best = clamp((far - 0.3) * 0.5, 0, A.speed * A.step) * clamp(1.4 - abs(to) * 0.9, 0.2, 1) * (1 - 0.5 * clamp((this.rough - 0.12) * 3, 0, 1)) * (1 - 0.4 * clamp(step * 2, 0, 1));
     this.stride = clamp(best, this.stride - 0.7, this.stride + 0.6);
     // (The foot in the air now can be turned out further than in, across the other.)
