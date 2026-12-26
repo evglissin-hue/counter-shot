@@ -8,8 +8,8 @@
 // Deterministic: giants think in the order they came; + - * / and what the
 // engine says, in the engine's own order.
 
-import { GIANT_DUTY, GIANT_HURT, GIANT_PARTS, GIANT_RIDE, GIANT_SLOT, giantWay, ROUTE_NAMES, SLOTS_PER_CASTLE, WEAPONS, type Emplacement, type GiantWay } from "@keepfall/content";
-import { dcos, dsin } from "@keepfall/core";
+import { GIANT_DUTY, GIANT_HURT, GIANT_PARTS, GIANT_RIDE, GIANT_SLOT, GIANT_THROW, giantWay, ROUTE_NAMES, SLOTS_PER_CASTLE, WEAPONS, type Emplacement, type GiantWay } from "@keepfall/content";
+import { dcos, dsin, dsqrt } from "@keepfall/core";
 import type { CastleSim, Rapier } from "./castleSim";
 import type { Thrown } from "./engines";
 import { EventKind } from "./frame";
@@ -76,6 +76,22 @@ interface Seat {
 
 const SHOULDER = WEAPONS.giant;
 
+/** How far from him a boulder comes down (m) that he throws so hard (0 to 1), onto ground as high as what he stands on, with no wind. */
+export function giantThrows(charge: number): number {
+  const v = SHOULDER.minSpeed + (SHOULDER.speed - SHOULDER.minSpeed) * charge, up = v * dsin(GIANT_RIDE.loft), on = v * dcos(GIANT_RIDE.loft);
+  return (on * (up + dsqrt(up * up + 2 * 9.81 * GIANT_THROW.from[1]))) / 9.81 + GIANT_THROW.from[2];
+}
+/** How hard he has to be asked (0 to 1) for that far (m). */
+export function giantAsk(range: number): number {
+  let a = 0, b = 1;
+  for (let i = 0; i < 24; i++) {
+    const m = (a + b) / 2;
+    if (giantThrows(m) < range) a = m;
+    else b = m;
+  }
+  return (a + b) / 2;
+}
+
 /** Per giant: [id, team, mode, torn, phase, is his captain on his shoulder, has he a boulder in his hand, 1 to spare], fifteen parts of [x, y, z, qx, qy, qz, qw], and how far each is cracked (0 to 1). */
 export const GIANT_STRIDE = 8 + GIANT_PARTS.length * 8;
 
@@ -110,17 +126,18 @@ export class Giants {
     return n;
   }
 
-  /** One of a side's goes down a road (null: there is no room in the world for another now). */
-  send(team: 0 | 1, route: number, tick: number): Tall | null {
+  /** One of a side's goes down a road, `on` of its points behind him already (null: there is no room in the world for another now). */
+  send(team: 0 | 1, route: number, tick: number, on = 0): Tall | null {
     const bit = BITS.find((b) => !this.list.some((t) => t.bit === b));
     if (bit === undefined) return null;
     const road = giantWay(team, ROUTE_NAMES[route] ?? "centre");
-    const g = new Giant(this.R, this.castle.world, this.ground, road.from.x, road.from.z, road.from.yaw, this.castle, bit);
-    g.walk(road.way);
+    const at = on > 0 ? road.way[on - 1] : road.from;
+    const g = new Giant(this.R, this.castle.world, this.ground, at.x, at.z, road.from.yaw, this.castle, bit);
+    g.walk(road.way.slice(on));
     const t: Tall = { id: this.next++, team, g, road, phase: GiantPhase.Way, bit, steps: 0, mode: GiantMode.Up, halted: null, came: tick, fell: -1 };
     this.list.push(t);
     this.sent[team]++;
-    this.emit(EventKind.Giant, t.id, GiantNews.Comes, road.from.x, road.from.z);
+    this.emit(EventKind.Giant, t.id, GiantNews.Comes, at.x, at.z);
     return t;
   }
 

@@ -132,7 +132,7 @@ export class Siege {
     }
     while (this.rose < this.tall.length && this.tall[this.rose].at * 60 <= tick) {
       const t = this.tall[this.rose++];
-      this.m.world.giants?.send(t.team, ROUTE_NAMES.indexOf(t.route), tick);
+      this.m.world.giants?.send(t.team, ROUTE_NAMES.indexOf(t.route), tick, t.on ?? 0);
     }
     const W = this.rules.wagons;
     if (W) while (this.rolled < W.at.length && W.at[this.rolled] * 60 <= tick) {
@@ -184,6 +184,8 @@ export class Siege {
       case "towers":
         this.done = this.towersDown;
         won = this.done >= g.count;
+        // 5.4: with nothing but giants to do it, and none left.
+        spent = w.giants !== null && this.rose >= this.tall.length && w.giants.alive(1) === 0 && this.rules.guns[1].every((k) => !k);
         break;
       case "guns": {
         let n = 0;
@@ -297,6 +299,9 @@ export class Siege {
         case "headless":
           needs = true;
           reached = this.headless;
+          break;
+        case "spared":
+          broken = (m.world.giants?.fallen[1] ?? 0) > 0;
           break;
         case "felled":
           needs = true;

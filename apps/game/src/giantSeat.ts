@@ -1,30 +1,18 @@
 // Riding a giant (phase 5, 5.4): what the page works out for whoever sits up there. How far he throws by how hard he is
 // asked to, which of the giants he is, and where to look out from. Pure: no page and no picture, so Node can test it.
 
-import { GIANT_RIDE, GIANT_THROW, isGiant, Limb, WEAPONS } from "@keepfall/content";
-import { GIANT_STRIDE, GiantMode, GiantPhase } from "@keepfall/sim";
+import { isGiant, Limb } from "@keepfall/content";
+import { GIANT_STRIDE, giantAsk, GiantMode, GiantPhase, giantThrows } from "@keepfall/sim";
 
 /** Seconds from the least to the most of his strength while the button is held, and as long back again. */
 export const WIND_SECONDS = 1.8;
 
-const G = 9.81, W = WEAPONS.giant;
-/** How far from him a boulder comes down (m) that he throws so hard (0 to 1), onto ground as high as what he stands on. */
-export function throwsTo(charge: number): number {
-  const v = W.minSpeed + (W.speed - W.minSpeed) * charge, up = v * Math.sin(GIANT_RIDE.loft), on = v * Math.cos(GIANT_RIDE.loft);
-  return (on * (up + Math.sqrt(up * up + 2 * G * GIANT_THROW.from[1]))) / G + GIANT_THROW.from[2];
-}
 /** The nearest and the farthest he throws (m). */
-export const THROWS = { near: throwsTo(0), far: throwsTo(1) };
+export const THROWS = { near: giantThrows(0), far: giantThrows(1) };
 /** How hard he has to be asked (0 to 1) for this far (m), and how far that is: the needle runs evenly over the distances. */
 export function askFor(n: number): { charge: number; range: number } {
   const range = THROWS.near + (THROWS.far - THROWS.near) * Math.min(1, Math.max(0, n));
-  let a = 0, b = 1;
-  for (let i = 0; i < 24; i++) {
-    const m = (a + b) / 2;
-    if (throwsTo(m) < range) a = m;
-    else b = m;
-  }
-  return { charge: (a + b) / 2, range };
+  return { charge: giantAsk(range), range };
 }
 
 /** The giant a side's captain sits on, or could (his row in the frame's list; -1: there is none). The match picks the same one: the one that is ridden, else the first on his way. */

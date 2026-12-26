@@ -15,7 +15,7 @@ const LINES = {
   theirsWall: ["He is at the wall, and he is taking it apart by hand. No gun of ours reaches him there.", "Another one at the wall. By hand, mind you."],
   theirsThrough: ["He is through the wall! He is in the yard, captain."],
   theirsKeep: ["He has started on the keep. Whatever you have left, captain, now."],
-  ours: ["There goes ours, captain. Nobody has ever asked him to hurry.", "Another of ours has got up. Mind the washing.", "One more of ours on his way. Keep their long guns busy."],
+  ours: ["There goes ours, captain. Climb up on his shoulder if you like: he does not mind, and he throws.", "Another of ours has got up. There is room on his shoulder.", "One more of ours on his way. Keep their long guns busy."],
   oursKnee: ["Ours is down on a knee. He will get up, if they let him.", "They have got him in the leg."],
   oursFalls: ["They have brought him down. He was here before the castle was.", "There goes ours. He will make a good hill."],
   oursWall: ["Ours is at their wall. Listen to that.", "He has got his hands on it."],

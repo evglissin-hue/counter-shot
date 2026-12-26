@@ -101,11 +101,13 @@ export type SiegeHonour =
   /** 5.4: take the head off one of them. */
   | { kind: "headless" }
   /** 5.4: bring down so many of them. */
-  | { kind: "felled"; min: number };
+  | { kind: "felled"; min: number }
+  /** 5.4: none of yours is brought down. */
+  | { kind: "spared" };
 
 /** Yours from the start until you break it (a limit to keep), rather than something still to be done. */
 export const honourHeld = (h: SiegeHonour): boolean =>
-  h.kind === "shots" || h.kind === "time" || h.kind === "losses" || h.kind === "gate" || h.kind === "gunsKept" || h.kind === "without" || h.kind === "keepWhole" || h.kind === "court" || h.kind === "unburnt" || h.kind === "wagons" || h.kind === "hill" || h.kind === "untouched";
+  h.kind === "shots" || h.kind === "time" || h.kind === "losses" || h.kind === "gate" || h.kind === "gunsKept" || h.kind === "without" || h.kind === "keepWhole" || h.kind === "court" || h.kind === "unburnt" || h.kind === "wagons" || h.kind === "hill" || h.kind === "untouched" || h.kind === "spared";
 
 /** A company the script sends: when (seconds), whose, down which road, who is in it. */
 export interface SiegeWave {
@@ -175,8 +177,8 @@ export interface SiegeRules {
   hills?: [boolean, boolean];
   /** 5.3: what each castle is built as (the enemy's, yours). Left out: two Squares. */
   forts?: [FortName, FortName];
-  /** 5.4: giants, each with the time he comes (seconds), whose he is and the road he takes. */
-  giants?: Array<{ at: number; team: 0 | 1; route: RouteName }>;
+  /** 5.4: giants, each with the time he comes (seconds), whose he is, the road he takes, and how many of the points on it he has behind him already (giantWay). */
+  giants?: Array<{ at: number; team: 0 | 1; route: RouteName; on?: number }>;
   /** 5.4: which nation each castle is of (its companies, its prices, its giants). Left out: neither is of any. */
   nations?: [NationName, NationName];
 }
