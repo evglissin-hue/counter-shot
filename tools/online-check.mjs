@@ -70,6 +70,11 @@ await host.waitForSelector("#online-wait:not([hidden])", { state: "attached", ti
 const code = await host.textContent("#online-code");
 console.log(`host is waiting in match ${code}`);
 await guest.waitForSelector("#online-list li button:not([disabled])", { state: "attached", timeout: 60000 });
+// 5.4: the guest has never chosen a shield: his card shows the nation the host does not have. He turns it over: both have a long gun in the first place, which the rest of this check aims.
+const card = () => guest.evaluate(() => document.querySelector("#online .shields button").dataset.nation);
+if ((await card()) !== "graniteborn") fail(`the guest's card shows ${await card()} before he has chosen, expected graniteborn`);
+await click(guest, "#online .shields button");
+if ((await card()) !== "ashwright") fail(`the guest's card shows ${await card()} once turned over, expected ashwright`);
 // (the list redraws now and then: a click that finds no button tries again)
 await guest.evaluate(() => new Promise((done) => { const t = setInterval(() => { if (window.__sandbox.mode === "online") { clearInterval(t); done(); } else document.querySelector("#online-list li button:not([disabled])")?.click(); }, 700); }));
 await host.waitForFunction(() => window.__sandbox.mode === "online" && !!window.__sandbox.match, null, { timeout: 120000 });
@@ -77,6 +82,10 @@ await guest.waitForFunction(() => window.__sandbox.mode === "online" && !!window
 const [a0, b0] = [await state(host), await state(guest)];
 console.log("started", JSON.stringify(a0), JSON.stringify(b0));
 if (a0.team !== 1 || b0.team !== 0) fail(`teams ${a0.team} and ${b0.team}, expected 1 (host) and 0 (guest)`);
+for (const [who, page] of [["host", host], ["guest", guest]]) {
+  const n = await page.evaluate(() => window.__sandbox.nations.join());
+  if (n !== "ashwright,ashwright") fail(`${who}: the nations are ${n}, expected the guest's ashwright and the host's`);
+}
 
 // Each rides its long gun and fires at the other's keep; the guest builds a mill; both change their routes.
 const aimFire = (page, yawOff) =>

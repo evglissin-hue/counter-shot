@@ -3,14 +3,14 @@
 // first siege, burnt down; the third and its trebuchet, thrown by hand; today's siege; a duel; a skirmish with the build menu, the war table's orders by button and by key, the household, pause, settings and a picture; a saved
 // siege watched again; and the same first siege on a phone. Every step is an "ok" or a "FAIL"; exits 1 if anything failed.
 // It takes the place of the old HUD's tools (hud-check, orders-check, guided-check, first-match-shots, overview-shots).
-// Screenshots: tools/.shots/march-*.png. Usage: PORT=5320 node tools/march-check.mjs [only=march,dry,smoke,lean,today,duel,skirmish,replay,phone]
+// Screenshots: tools/.shots/march-*.png. Usage: PORT=5320 node tools/march-check.mjs [only=march,dry,smoke,lean,tall,today,duel,skirmish,replay,phone]
 import { createServer } from "vite";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { mkdirSync } from "node:fs";
 
 const PORT = Number(process.env.PORT) || 5320;
-const only = (process.argv.find((a) => a.startsWith("only=")) ?? "only=march,dry,smoke,lean,today,duel,skirmish,replay,phone").slice(5).split(",");
+const only = (process.argv.find((a) => a.startsWith("only=")) ?? "only=march,dry,smoke,lean,tall,today,duel,skirmish,replay,phone").slice(5).split(",");
 const require = createRequire(import.meta.url);
 const { chromium } = require("playwright");
 const root = fileURLToPath(new URL("../apps/game", import.meta.url));
@@ -201,7 +201,7 @@ if (only.includes("lean")) {
   const stops = () => S(page, () => [...document.querySelectorAll(".stop")].map((b) => (b.disabled ? 0 : 1)).join(""));
   ok("with two roads walked, the title goes on to the third", (await text(page, '.front [data-do="road"] b')) === "The lean year");
   await press(page, "road");
-  ok("three castles, one of them open", (await stops()) === "100", await stops());
+  ok("five castles, one of them open", (await stops()) === "10000", await stops());
   await shot(page, "lean-road");
   await S(page, () => document.querySelector('.stop[data-v="patience"]').click());
   ok("Old Patience's order opens", (await text(page, ".front h2")) === "Old Patience");
@@ -231,6 +231,23 @@ if (only.includes("lean")) {
   await shot(page, "lean-end");
   await press(page, "next");
   ok("onward is the next castle of that road", (await text(page, ".front h2")) === "The Bucket");
+  await page.context().close();
+}
+
+// ---- the fourth road (5.3) ---------------------------------------------------------------------
+if (only.includes("tall")) {
+  const three = JSON.stringify({ ...JSON.parse(both), ...Object.fromEntries(["patience", "bucket", "stones", "pay", "seat"].map((id) => [id, { won: true, seals: [true, false, false], best: 3000, shots: 5, tries: 1 }])) });
+  const page = await open("webgl-low", { "keepfall.march": three });
+  ok("with three roads walked, the title goes on to the fourth", (await text(page, '.front [data-do="road"] b')) === "The tall year");
+  await press(page, "road");
+  const stops = await S(page, () => [...document.querySelectorAll(".stop")].map((b) => (b.disabled ? 0 : 1)).join(""));
+  ok("one of its castles is open", /^10+$/.test(stops), stops);
+  ok("and each has an engraving and a lord's flag over it", await S(page, () => [...document.querySelectorAll(".stop")].every((b) => b.querySelector(".vig .f"))));
+  await shot(page, "tall-road");
+  await S(page, () => document.querySelector('.stop[data-v="logs"]').click());
+  ok("the log pile's order opens", (await text(page, ".front h2")) === "The Log Pile");
+  await fieldReady(page);
+  await shot(page, "tall-brief");
   await page.context().close();
 }
 
@@ -286,10 +303,18 @@ if (only.includes("duel")) {
 if (only.includes("skirmish")) {
   const page = await open("webgl-low");
   await press(page, "skirmish");
+  const cards = () => S(page, () => [...document.querySelectorAll(".front .shields button")].map((b) => b.dataset.nation).join());
+  const turn = (k) => S(page, (k) => document.querySelectorAll(".front .shields button")[k].click(), k);
+  ok("two shields: the shooters against the army", (await cards()) === "ashwright,graniteborn", await cards());
+  await turn(1);
+  ok("a card is turned over by a press", (await cards()) === "ashwright,ashwright", await cards());
+  await turn(1);
+  await shot(page, "shields");
   await S(page, () => { document.querySelector('[data-do="level"][data-v="squire"]').click(); document.querySelector('[data-do="light"][data-v="winter"]').click(); });
   await press(page, "fight");
   await page.waitForFunction(() => window.__sandbox.mode === "versus" && window.__sandbox.match?.tick > 30 && !document.body.classList.contains("unlit"), null, { timeout: 240000 });
   ok("it is fought in the light that was asked for", (await S(page, () => window.__sandbox.renderer.moodNow)) === "winter");
+  ok("and between the two on the shields", (await S(page, () => window.__sandbox.nations.join())) === "graniteborn,ashwright", await S(page, () => window.__sandbox.nations.join()));
   ok("two keeps, a clock and a purse", await matchIs(page, () => [".f-keeps", ".f-purse"].every((q) => document.querySelector(q).getClientRects().length > 0)));
   // The sergeant spends the gold: three words by the purse, and B goes round them.
   const word = () => S(page, () => document.querySelector('.f-line[aria-pressed="true"] span')?.textContent ?? "");

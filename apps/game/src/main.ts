@@ -6386,6 +6386,10 @@ if (hashMode) {
   get match() {
     return matchInfo;
   },
+  /** 5.4: which nation each castle is of (team 0's and team 1's), or null. */
+  get nations() {
+    return nations.map((n) => n?.name ?? null);
+  },
   /** 3.4: the mason's eye: the structures as last reported, the one under the sight or pointer, and the labels showing. */
   get eye() {
     return { list: eyeHud.list, under: eyeHud.under, labels: [...document.querySelectorAll<HTMLElement>(".eye-label:not([hidden])")].map((e) => e.textContent ?? "") };
