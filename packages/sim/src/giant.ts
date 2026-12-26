@@ -1176,8 +1176,9 @@ export class Giant {
     const c = this.middle, near: number[] = [], S = GIANT_CRASH.wades;
     for (const k of castle.dynList) {
       if (castle.shattered[k]) continue;
-      const p = castle.bodies[k].translation();
-      if (abs(p.x - c.x) < S && abs(p.z - c.z) < S) this.passes(castle.bodies[k].collider(0), true);
+      const p = castle.bodies[k].translation(), v = castle.bodies[k].linvel();
+      // (What lies there he wades through up to the hips; what still falls his trunk feels.)
+      if (abs(p.x - c.x) < S && abs(p.z - c.z) < S) this.passes(castle.bodies[k].collider(0), dot(v, v) > 1 || p.y > this.base + 3.5);
     }
     for (let y = 1; y < 9; y += 4) castle.standingNear(c.x, this.base + y, c.z, S, near);
     for (const k of near) if (FRAIL.has(castle.layout.stones[k].part)) this.passes(castle.bodies[k].collider(0), true);
