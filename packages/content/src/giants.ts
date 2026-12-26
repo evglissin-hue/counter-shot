@@ -161,14 +161,28 @@ export const GIANT_POISE = {
  * it holds comes off. Nothing else is counted.
  */
 export const GIANT_HURT = {
-  holds: { pelvis: 150000, chest: 160000, head: 18000, upperArm: 32000, lowerArm: 28000, hand: 20000, thigh: 72000, shin: 48000, foot: 48000 },
+  holds: { pelvis: 150000, chest: 160000, head: 18000, upperArm: 32000, lowerArm: 28000, hand: 20000, thigh: 66000, shin: 66000, foot: 66000 },
   /** Less than this rattles off him. */
   least: 2500,
+  /** Falling masonry of so much (kg) and more cracks him where it lands, if it brings as much as this (N s in a tick). */
+  stone: 900,
+  lands: 4000,
   /** A blow like this on a leg and it gives: he goes down on that knee. */
   buckle: 12000,
-  /** Ticks a struck leg has no strength at all, and how long he stays on his knee before he gets up again, limping. */
+  /**
+   * Men with pikes at a foot he stands on: what each of them chips off that leg in a tick (N s, into its cracks), from how near its
+   * middle (m), and after how much of it the leg gives as from a blow. Four at each foot: some twelve seconds.
+   */
+  hack: 9,
+  pikes: 2.1,
+  wears: 26000,
+  /** Ticks a struck leg has no strength at all; and how long he stays on his knee before he gets up again, limping: the first time a leg gives, and the second. The third time it breaks. */
   numb: 24,
-  kneel: 9 * 60,
+  kneel: [9 * 60, 6 * 60],
+  /** A blow on the knee he is down on keeps him there at least so long yet (ticks). */
+  longer: 3 * 60,
+  /** So long after he has begun to get up a blow throws him back onto that knee (ticks). */
+  rises: 80,
   /** What a limping leg is still good for, and how much shorter his steps are. */
   limp: 0.6,
   /** A burst at his feet or against him: the blow (N s) on a part right beside it, falling to nothing at so many metres, and the share of it that pushes him (the rest only cracks him). */
@@ -192,16 +206,25 @@ export const GIANT_CRASH = {
   speed: 1.2,
   /** The work (J) that knocks an ordinary piece out of a wall, by what a long gun's ball does with its own; harder masonry takes as many times more as a ball's blast reaches less into it. */
   work: 9000,
+  /** An ordinary piece is so big (m3); a smaller one costs less. (A wedge of a round tower counts as whole.) */
+  block: 1.1,
   /** How far from where it struck the pieces come out (m). */
   reach: 2.6,
+  /** How far round him rubble and houses do not hold his feet up (m), and how wide a way he makes through a house (m to each side of him). */
+  wades: 9,
+  wide: 1.8,
 } as const;
 
 /** His hands at a wall: he takes it apart from the top, a piece in each hand by turns, until he can step through. */
 export const GIANT_HANDS = {
   /** How far from the wall's face he stands (his middle, m), how wide a way he makes (to each side of him, m), and how much of it he leaves standing: he steps over that. */
   stand: 1.8,
+  /** ... and how far back he steps to get from one such place to the next (m). */
+  round: 4.5,
   half: 2.1,
   sill: 0.9,
+  /** The highest he takes hold of (its top, m): of a keep he takes the foot away. */
+  top: 9.3,
   /** Ticks to reach for a piece, to lift it out and to swing it round behind him; how far behind his shoulder he lets it go (m); and how long the other hand waits. */
   reach: 52,
   lift: 26,
@@ -238,4 +261,66 @@ export const GIANT_SWEEP = {
   share: 0.9,
   lift: 1.5,
   crush: 0.5,
+} as const;
+
+/** He throws: a boulder out of the ground at his feet, heaved to his shoulder, swung over it. */
+export const GIANT_THROW = {
+  /** The boulder: the trebuchet's stone. */
+  radius: 0.56,
+  mass: 2000,
+  /** Ticks to bend for it, and to heave it to his shoulder. */
+  stoop: 70,
+  heave: 80,
+  /** From the order to the moment it leaves his hand (ticks): always the same. For so much of that he winds up, the rest is the swing. */
+  wind: 72,
+  back: 28,
+  /** The swing: how far round his shoulder the arm goes (rad), how far it is sent beyond where it should let go (it lags), and how long it is from the shoulder to the hand (m). */
+  stroke: 1.8,
+  lead: 1.2,
+  /** How far behind his middle he stands on the ground in the swing, for every metre a second the stone is to go forward (m): that pushes him and the stone on. */
+  into: 0.073,
+  arm: 3.85,
+  /** ... and how long his arm swings on after it, and he braces himself still. */
+  follow: 100,
+  /** The most his arm gives a stone (m/s), what the swing above gives, and how far to a side of where he faces he can throw (rad). */
+  most: 24,
+  full: 22,
+  aside: 0.6,
+  /** Where the stone leaves him when all goes well, from the middle between his feet: to the side of the hand he throws with, up, on (m). */
+  from: [1, 8.5, -3.35],
+  /** ... and how fast it goes in his hand then (m/s: out to that side, up across its way, along its way); of what a blow or a stumble makes of that, so much goes into the throw. */
+  hand: [-1.3, 4.5, 19.3],
+  feel: 0.12,
+  /** How hard his shoulder drives the arm in a throw, and the most it can (as GIANT_HANDS). */
+  stiff: 140,
+  strength: 7.0e5,
+} as const;
+
+/** What he does about men at his feet when he stands: by turns he stamps on one of them and bends down to sweep them away. */
+export const GIANT_TEMPER = {
+  /** So many of them, so near (m), are enough; and how long he bears it between two blows (ticks). */
+  men: 2,
+  near: 4,
+  bears: 130,
+  /** How far aside he puts his foot to tread on one (m). */
+  aside: 0.8,
+  /** Ticks for the sweep of an arm: back, and round before him; how high over the ground the hand goes (m). */
+  back: 34,
+  round: 40,
+  low: 1,
+} as const;
+
+/** His head: it turns to what he goes for, to a burst, to where a blow came from. */
+export const GIANT_GAZE = {
+  /** How far round and how far down (or half as far up) it turns (rad), and how fast (rad a tick). */
+  round: 1.1,
+  down: 0.6,
+  fast: 0.035,
+  /** How long he looks where a blow came from or a shell burst (ticks), and how far off a burst still turns his head (m). */
+  stares: 110,
+  hears: 70,
+  /** Standing idle: how far he shifts his weight from foot to foot (m) and looks about (rad), and how slowly (rad a tick). */
+  shifts: 0.2,
+  about: 0.5,
+  slow: 0.017,
 } as const;
