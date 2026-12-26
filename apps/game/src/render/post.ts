@@ -97,6 +97,9 @@ export function held(scene: N): N {
 const MIDDLE = 0.19;
 const STEEP = 1.05;
 
+/** No colour comes pure off a palette: this much of its own grey is in each. */
+const GREY = 0.07;
+
 /**
  * From light to paint: one S from black to white, straight to what the screen is given (display colours). Taken channel by
  * channel it gives bright things a pale hot heart but bleaches them; taken by the brightest channel alone it keeps every
@@ -104,7 +107,7 @@ const STEEP = 1.05;
  */
 export function film(light: N): N {
   return Fn(() => {
-    const c: N = vec3(light.rgb).toVar();
+    const c: N = mix(light.rgb, vec3(dot(light.rgb, vec3(0.2126, 0.7152, 0.0722))), GREY).toVar();
     const curve = (x: N): N => {
       const p: N = pow(max(x, 1e-5).div(MIDDLE), STEEP);
       return p.div(p.add(1.0)).mul(1.03);

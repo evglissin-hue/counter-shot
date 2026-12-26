@@ -104,8 +104,8 @@ function shine(p: N, n: N, albedo: N): N {
   const stands: N = noiseTex ? smoothstep(0.42, 0.66, texture(noiseTex, p.xz.div(6.5)).r.mul(0.6).add(texture(noiseTex, p.xz.div(1.7)).g.mul(0.4))) : float(0.5);
   const green: N = smoothstep(0.04, 0.2, albedo.g.sub(max(albedo.r, albedo.b)).div(max(albedo.g, 0.01)));
   const flat: N = smoothstep(0.6, 0.97, n.y);
-  const much: N = mix(float(0.16), stands.mul(0.75).add(0.25), flat).mul(float(1).sub(green.mul(0.9)));
-  return mix(WEATHER.low, WEATHER.high, up.sqrt()).mul(pow(slant, 4.0).mul(0.8).add(0.025)).mul(much);
+  const much: N = mix(float(0.12), stands.mul(0.85).add(0.15), flat).mul(float(1).sub(green.mul(0.95)));
+  return mix(WEATHER.low, WEATHER.high, up.sqrt()).mul(pow(slant, 4.0).mul(0.3).add(0.02)).mul(much);
 }
 
 /** Warm light from the fires near a point, on a surface facing n. */
