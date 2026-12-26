@@ -30,6 +30,9 @@ export const ARMS = {
   ladder: 17,
   chest: 18,
   wheel: 19,
+  tree: 20,
+  gun: 21,
+  stones: 22,
 } as const;
 
 /** The lords of the roads by name; anyone else draws a device by the letters of his. */
@@ -52,6 +55,13 @@ const LORDS: Record<string, number> = {
   "Squire Tobias Loft": ARMS.stacks,
   "Master Abel Rung": ARMS.ladder,
   "Dame Hester Mull": ARMS.chest,
+  "Sir Crispin Pence": ARMS.wheel,
+  // The tall year: the wood he cut down, and three stones nobody remembers putting there.
+  "Reeve Alder Twigg": ARMS.tree,
+  "Old Mother Skerry": ARMS.stones,
+  // The nations: what each of them believes in.
+  "The Ashwright": ARMS.gun,
+  "The Graniteborn": ARMS.stones,
 };
 const OTHERS = [ARMS.saltire, ARMS.cross, ARMS.star, ARMS.crescent, ARMS.pale, ARMS.eye, ARMS.key, ARMS.coins, ARMS.chevron, ARMS.waves];
 
@@ -197,6 +207,23 @@ const CHARGE: Shape[] = [
       d = Math.min(d, box(u, v, 0, 0, 0.05, 0.62));
     }
     return d;
+  },
+  // A tree, with its roots.
+  (x, y) => {
+    let d = Math.min(circle(x, y, 0, 0.42, 0.42), circle(Math.abs(x), y, 0.38, 0.12, 0.29), stroke(x, y, 0, -0.78, 0, 0, 0.11, 0.08));
+    d = Math.min(d, stroke(Math.abs(x), y, 0.03, -0.66, 0.36, -0.86, 0.09, 0.04));
+    return Math.max(d, -Math.min(stroke(Math.abs(x), y, 0, 0.06, 0.24, 0.24, 0.035), stroke(x, y, 0, 0.06, 0, 0.46, 0.035)));
+  },
+  // A gun on its carriage.
+  (x, y) => {
+    const barrel = Math.min(stroke(x, y, -0.6, 0.06, 0.74, 0.44, 0.2, 0.13), circle(x, y, -0.84, -0.02, 0.09), stroke(x, y, 0.72, 0.6, 0.8, 0.3, 0.06));
+    const wheel = Math.min(Math.abs(circle(x, y, -0.06, -0.4, 0.34)) - 0.075, circle(x, y, -0.06, -0.4, 0.1), box(x, y, -0.06, -0.4, 0.04, 0.32), box(x, y, -0.06, -0.4, 0.32, 0.04));
+    return Math.min(barrel, wheel, stroke(x, y, -0.3, -0.36, -0.86, -0.74, 0.09));
+  },
+  // Three great stones, one on the other two.
+  (x, y) => {
+    const stone = (cx: number, cy: number, w: number, h: number) => (Math.cbrt(Math.abs((x - cx) / w) ** 3 + Math.abs((y - cy) / h) ** 3) - 1) * Math.min(w, h);
+    return Math.min(stone(-0.43, -0.42, 0.39, 0.38), stone(0.45, -0.44, 0.37, 0.36), stone(0.02, 0.34, 0.44, 0.35));
   },
 ];
 /** How many of the squares are painted. */

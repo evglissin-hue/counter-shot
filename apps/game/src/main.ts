@@ -54,7 +54,7 @@ import { organWatch } from "./organWatch";
 import { Estate } from "./estate-page";
 import { Guide } from "./guide";
 import { Coach } from "./coach";
-import { TEAM_COLORS as CLOTH } from "./render/teams";
+import { TEAM_COLORS as CLOTH, TEAM_DEFAULTS } from "./render/teams";
 import { GUN_STRIDE, Gun, Minimap, roadsAcross, setFoeColour, type MinimapState } from "./minimap";
 import {
   aimDir,
@@ -158,6 +158,7 @@ import { duelOptions, siegeOptions } from "@keepfall/rules";
 import { Field, type GunToken } from "./march/field";
 import { Front, type FrontAct, type TodayPage } from "./march/front";
 import { layPaper } from "./march/paper";
+import { loadShields, saveShields, Shields, type Chosen } from "./march/shields";
 import { bestLine, dateWords, dayLine, loadDays, recordDay, saveDays, shareLine, week } from "./march/today";
 import { reword, talkOf, Voice, type Line } from "./march/voice";
 import { Beats, muted, pressWords, type BeatCtx, type Fall } from "./march/beats";
@@ -3011,7 +3012,7 @@ function startMode(m: Mode, net?: OnlineStart, replay?: ReplayFile, siegeId?: st
   view = m === "watch" ? "overview" : "sight";
   ready = false;
   if (rendererReady) $("loading").hidden = false;
-  const setup: MatchSetup = m === "siege" && siege ? { siege: siege.id } : m === "versus" ? { difficulty, ...(duel ? { duel } : {}) } : m === "online" && net ? { team: net.team, delay: net.delay, ...(duel ? { duel } : {}) } : {};
+  const setup: MatchSetup = m === "siege" && siege ? { siege: siege.id } : m === "versus" ? { difficulty, ...(duel ? { duel } : { nations: [chosen.theirs, chosen.mine] }) } : m === "online" && net ? { team: net.team, delay: net.delay, ...(duel ? { duel } : { nations: net.nations }) } : {};
   const seed = m === "online" && net ? net.seed : m === "watch" && replay ? replay.setup.opts.seed : m === "siege" && siege ? dailyDay(siege.id) ?? SEED + siege.n * 10 + ((march[siege.id]?.tries ?? 0) % 5) : m === "show" ? SEED + 100 + (shows++ % 9) : duel && !FIXED ? SEED + 1000 + Math.floor(Math.random() * 9000) : SEED;
   knockSeed = seed;
   knockShots.fill(0);
@@ -3288,6 +3289,10 @@ const online = new Online(
     code: $("online-code"),
     cancel: $<HTMLButtonElement>("online-cancel"),
     line: $("netline"),
+    nation: () => friendShield.now[0],
+    suggest: (n) => {
+      if (!chosen.friend) friendShield.set(0, n);
+    },
   },
   send,
   (st) => {
@@ -4760,7 +4765,7 @@ function filmAbandon() {
 
 /** Whose castle stands over there. */
 function foeName(): string {
-  return mode === "online" ? friendName : siege ? siege.lord.name : mode === "versus" ? `The ${AI_LEVELS[matchLevel].name}` : "The other castle";
+  return mode === "online" ? friendName : siege ? siege.lord.name : nations[FOE]?.title ?? (mode === "versus" ? `The ${AI_LEVELS[matchLevel].name}` : "The other castle");
 }
 
 /** Watch (or save) the film of the reel. `scale` shrinks its times (tests). */
@@ -5427,6 +5432,20 @@ setInterval(() => {
 
 // ---- the march (src/march): the pages, the sieges, the field HUD and the sergeant --------------------
 const marchStore = browserStore();
+/** 5.4: the shields chosen for a skirmish, and your own against a friend: what they were last time, and the cards to change them. */
+const chosen = loadShields(marchStore);
+const YOURS = TEAM_DEFAULTS[1], THEIRS = TEAM_DEFAULTS[0];
+const turnShield = (c: Partial<Chosen>) => {
+  Object.assign(chosen, c);
+  saveShields(marchStore, chosen);
+  sound.ui("page");
+};
+const shields = new Shields([{ word: "Yours", cloth: YOURS, nation: chosen.mine }, { word: "Theirs", cloth: THEIRS, nation: chosen.theirs }], ([mine, theirs]) => turnShield({ mine, theirs }));
+const friendShield = new Shields([{ word: "Yours, in a full match", cloth: YOURS, nation: chosen.friend ?? "ashwright" }], ([friend]) => {
+  turnShield({ friend });
+  online.offer();
+});
+document.querySelector("#online .actions")!.before(friendShield.root);
 let march = loadMarch(marchStore);
 /** The siege being fought (or looked at before it), null in any other match. */
 let siege: MarchSiege | null = null;
@@ -5574,7 +5593,9 @@ function needsOf() {
 function dress(m: Mode, replay?: ReplayFile) {
   const s = (dressed = siege ?? (replay?.setup.siege ? marchSiege(replay.setup.siege) : null));
   talks = talkOf(s);
-  renderer.setColours(s ? { stone: [s.lord.stone, undefined], cloth: [s.lord.cloth, undefined], arms: [armsOf(s.lord.name), undefined] } : {});
+  // (Between nations each castle bears the arms on its shield.)
+  const bears = (c: 0 | 1) => nations[c] && armsOf(nations[c].title);
+  renderer.setColours(s ? { stone: [s.lord.stone, undefined], cloth: [s.lord.cloth, undefined], arms: [armsOf(s.lord.name), undefined] } : { arms: [bears(0) ?? undefined, bears(1) ?? undefined] });
   document.documentElement.style.setProperty("--foe", setFoeColour(s?.lord.cloth));
   renderer.setMood((s ? s.mood : m === "show" ? plateLight() : m === "versus" && light !== "day" ? light : "gold") as MoodId, 0);
   moodTurned = false;
@@ -5740,7 +5761,7 @@ function onFront(a: FrontAct) {
       const asDuel = a.do === "duel", rec = loadRecords()[asDuel ? "duels" : "levels"];
       const lines: Record<string, string> = {};
       for (const d of DIFFICULTIES) lines[d] = recordLine(rec[d]);
-      front.skirmish(rec.squire.wins > 0 ? difficulty : "squire", lines, asDuel);
+      front.skirmish(rec.squire.wins > 0 ? difficulty : "squire", lines, asDuel ? null : shields.root);
       renderer.setMood(plateLight(), 0.8);
       return engrave(0);
     }

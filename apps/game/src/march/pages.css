@@ -201,6 +201,30 @@ body.unlit .fp-proof { opacity: 0.8; }
 .front .fp-pick.lights button { font-size: max(17px, calc(21 * var(--u))); }
 .fp-blurb { margin-top: calc(9 * var(--u)) !important; font-style: italic; color: var(--press-dim); min-height: 2.84em; max-width: 29em; }
 
+/* The shields of a match between nations (shields.ts): two cards, or one, each with a castle cut small and coloured. The
+   corner of a card is bent up: it can be turned over, and there is another on its back. */
+.shields { --fold: calc(19 * var(--u)); display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: calc(16 * var(--u)); margin: calc(20 * var(--u)) calc(-4 * var(--u)) 0; }
+.front .shields button, #online .shields button {
+  position: relative; display: grid; grid-template-columns: minmax(0, 1fr); justify-items: start; align-content: start; gap: calc(4 * var(--u)); text-align: left; white-space: normal;
+  padding: calc(11 * var(--u)) calc(14 * var(--u)) calc(13 * var(--u)); border: 0; font: max(14.5px, calc(16.5 * var(--u)))/1.22 var(--fell); color: var(--press);
+}
+/* (Its edge, with the corner off; and the corner, showing the back of the card.) */
+.shields button::before { content: ""; position: absolute; inset: 0; pointer-events: none; box-shadow: inset 0 0 0 1.2px var(--ink-1); clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--fold)), calc(100% - var(--fold)) 100%, 0 100%); }
+.shields button::after { content: ""; position: absolute; right: 0; bottom: 0; width: var(--fold); height: var(--fold); pointer-events: none; transform-origin: 100% 100%; background: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 20 20%22 preserveAspectRatio=%22none%22%3E%3Cpath d=%22M20 .6.6 20 1.6 1.6z%22 fill=%22%23e2d4b2%22 stroke=%22%231c1610%22 stroke-opacity=%22.7%22 stroke-width=%221.2%22 stroke-linejoin=%22round%22/%3E%3Cpath d=%22M6 13.6 13.6 6M4.4 9 9 4.4%22 stroke=%22%231c1610%22 stroke-opacity=%22.45%22 fill=%22none%22/%3E%3C/svg%3E") 0 0 / 100% 100% no-repeat; transition: transform 0.18s ease; }
+.shields button:hover::after, .shields button:focus-visible::after { transform: scale(1.35); }
+.shields i { font-size: max(15px, calc(17 * var(--u))); line-height: 1; color: var(--press-dim); }
+.shields .vig { width: calc(168 * var(--u)); max-width: 100%; margin: calc(-6 * var(--u)) auto calc(-2 * var(--u)); }
+.shields .vig .w { opacity: 0.42; }
+.shields b { display: flex; align-items: center; gap: 0.36em; font: 400 max(19px, calc(25 * var(--u)))/1.05 var(--display); white-space: nowrap; }
+.shields .arms { height: calc(30 * var(--u)); width: auto; mix-blend-mode: multiply; }
+.shields span { font-style: italic; color: var(--press-dim); text-wrap: pretty; }
+.shields .turned { animation: turned 0.34s ease-out; }
+@keyframes turned { from { transform: perspective(900px) rotateY(-88deg); } }
+/* A card by itself: its castle beside its words. */
+.shields.one { grid-template-columns: minmax(0, 1fr); }
+#online .shields.one button { grid-template-columns: auto minmax(0, 1fr); column-gap: calc(18 * var(--u)); }
+.shields.one .vig { grid-row: 1 / 4; width: calc(140 * var(--u)); margin: calc(-8 * var(--u)) 0; align-self: center; }
+
 /* ---- the road: a map, with its castles standing along it --------------------------------- */
 .fp-map { position: absolute; inset: 0; box-sizing: border-box; background: var(--grain, none), radial-gradient(120% 100% at 50% 40%, rgba(245, 237, 217, 0.975), rgba(236, 224, 196, 0.99)); display: flex; flex-direction: column; padding: calc(42 * var(--u) + var(--safe-t)) calc(clamp(26px, 4.2vw, 70px) + var(--safe-r)) calc(30 * var(--u) + var(--safe-b)) calc(clamp(26px, 4.2vw, 70px) + var(--safe-l)); transform-origin: 0 50%; animation: turn 0.55s cubic-bezier(0.25, 0.1, 0.25, 1) backwards; }
 .fp-map::after { content: ""; position: absolute; z-index: 2; inset: 0; background: linear-gradient(90deg, rgba(28, 22, 16, 0.1), rgba(28, 22, 16, 0.5)); pointer-events: none; opacity: 0; animation: turn-shade 0.55s ease-out backwards; }
@@ -297,6 +321,14 @@ body.unlit .fp-proof { opacity: 0.8; }
   /* (What is said is worth more here than the small print.) */
   .fp-note:has(~ .fp-tip), .fp-note:has(~ .fp-share), .fp-end .fp-sheet:has(.fp-last) .fp-head { display: none; }
   .fp-sheet h3 { margin: 8px 0 2px !important; }
+  /* (The cards lie flat: a picture and a name.) */
+  .shields { --fold: 13px; gap: 10px; margin-top: 9px; }
+  .front .shields button, #online .shields.one button { grid-template-columns: 62px minmax(0, 1fr); column-gap: 8px; row-gap: 1px; padding: 5px 9px 6px 6px; }
+  .shields .vig, .shields.one .vig { grid-column: 1; grid-row: 1 / 3; width: 62px; margin: 0; align-self: center; }
+  .shields i { grid-column: 2; align-self: end; font-size: 14.5px; }
+  .shields b { grid-column: 2; align-self: start; font-size: 17px; }
+  .shields .arms, .front .shields span { display: none; }
+  .fp-skirmish .fp-sheet:has(.shields) .fp-blurb { display: none; }
   .fp-blurb { margin-top: 4px !important; min-height: 0; }
   .fp-map h2 { font-size: 36px; }
   .fp-map header p { flex-basis: 150px; }
@@ -356,6 +388,16 @@ body.unlit .fp-proof { opacity: 0.8; }
   .fp-note:has(~ .fp-last) { display: none; }
   .fp-week { margin-top: calc(14 * var(--u)) !important; }
   .fp-week li { flex: 1; min-width: 0; }
+  .fp-sheet h3 { margin-top: calc(17 * var(--u)) !important; }
+  .fp-pick { gap: calc(3 * var(--u)) 20px; }
+  .front .fp-pick.lights button { font-size: 16.5px; }
+  .shields { --fold: 17px; gap: 10px; margin-top: calc(13 * var(--u)); }
+  .front .shields button, #online .shields button { padding: calc(9 * var(--u)) 10px calc(11 * var(--u)); font-size: calc(15 * var(--u)); }
+  .shields .vig { width: calc(132 * var(--u)); }
+  .shields b { font-size: min(18.5px, 4.45vw); gap: 6px; }
+  .shields .arms { height: 23px; }
+  #online .shields.one button { column-gap: 12px; }
+  .shields.one .vig { width: calc(112 * var(--u)); }
   /* The road is a strip up the side of the sheet, as in a rider's book of roads: castle after castle down the page. */
   .fp-map { overflow-y: auto; display: block; padding: calc(22px + var(--safe-t)) calc(20px + var(--safe-r)) calc(18px + var(--safe-b)) calc(16px + var(--safe-l)); }
   .fp-map::before { display: none; }

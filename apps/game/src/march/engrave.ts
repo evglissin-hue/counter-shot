@@ -53,7 +53,7 @@ export class Burin {
   }
 
   /** A line through points, never quite straight. */
-  line(kind: Mark, pts: Pt[], closed = false, loose = 0.3): this {
+  line(kind: Mark, pts: readonly Pt[], closed = false, loose = 0.3): this {
     let d = `M${at(pts[0])}`;
     const all = closed ? [...pts, pts[0]] : pts;
     for (let k = 1; k < all.length; k++) {
@@ -68,7 +68,7 @@ export class Burin {
   }
 
   /** A flat shape: bare paper to hide what is behind it, a wash over that, solid black, or cloth. */
-  fill(kind: Mark, pts: Pt[]): this {
+  fill(kind: Mark, pts: readonly Pt[]): this {
     return this.mark(kind, `M${pts.map(at).join("L")}z`);
   }
 
@@ -80,7 +80,7 @@ export class Burin {
   }
 
   /** Lines ruled across a shape at an angle (degrees; 0 level), `gap` apart. They begin at its shaded end and run out before the light: `lit` is the share left bare. */
-  hatch(kind: Mark, shape: Pt[], angle: number, gap: number, lit = 0, ragged = 0.14): this {
+  hatch(kind: Mark, shape: readonly Pt[], angle: number, gap: number, lit = 0, ragged = 0.14): this {
     const a = (angle * Math.PI) / 180, ux = Math.cos(a), uy = Math.sin(a);
     const across = shape.map(([x, y]) => y * ux - x * uy);
     let d = "";

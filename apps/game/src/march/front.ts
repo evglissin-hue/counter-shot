@@ -298,8 +298,9 @@ export class Front {
     return this.duelling ? DUEL.blurbs[this.level] : AI_LEVELS[this.level].blurb;
   }
 
-  /** A match against a castle of your choosing: the full one, or (phase 5) the gunners' duel. */
-  skirmish(level: Difficulty, records: Record<string, string>, duel = false) {
+  /** A match against a castle of your choosing: the full one, between two nations (`shields`: the cards they are chosen with), or (phase 5) the gunners' duel. */
+  skirmish(level: Difficulty, records: Record<string, string>, shields: HTMLElement | null) {
+    const duel = !shields;
     this.level = level;
     this.duelling = duel;
     const lights: Array<[string, string]> = [["day", "As the day turns"], ...MOOD_IDS.map((id) => [id, MOODS[id].name] as [string, string])];
@@ -307,7 +308,7 @@ export class Front {
       "skirmish",
       `<div class="fp-sheet">
         <h2>${duel ? "A duel" : "Skirmish"}</h2>
-        <p class="fp-story">${duel ? "Four guns each and five minutes. No gold, no companies, and nobody to mend anything. The first banner down has lost; at the bell it is the lower keep." : "Their castle against yours, with everything allowed. Topple the keep or hold their courtyard."}</p>
+        ${duel ? '<p class="fp-story">Four guns each and five minutes. No gold, no companies, nobody to mend anything. The first banner down has lost; at the bell, the lower keep.</p>' : ""}
         <h3>Who holds the other castle</h3>
         <div class="fp-pick">${DIFFICULTIES.map((d) => `<button data-do="level" data-v="${d}" aria-pressed="${d === level}">${AI_LEVELS[d].name}${records[d] ? `<small>${records[d]}</small>` : ""}</button>`).join("")}</div>
         <p class="fp-blurb">${this.blurb()}</p>
@@ -316,6 +317,7 @@ export class Front {
         <p class="fp-go"><button class="big" data-do="fight" data-first>Take the field</button><button class="quiet" data-do="title">Back</button></p>
       </div>`,
     );
+    if (shields) this.root.querySelector("h2")!.after(shields);
   }
 
   pause(o: { siege: MarchSiege | null; online: boolean; range: boolean; watching: boolean; canYield: boolean }) {
