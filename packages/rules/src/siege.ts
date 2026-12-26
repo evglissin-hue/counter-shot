@@ -79,7 +79,7 @@ export class Siege {
   /** Enemy guns that have been knocked out at least once, by slot. */
   readonly silenced = new Uint8Array(SLOTS_PER_CASTLE);
   /** Shots you fired by hand with each kind of gun. */
-  readonly fired: Record<WeaponKind, number> = { longGun: 0, mortar: 0, chainShot: 0, swivel: 0, trebuchet: 0, catapult: 0 };
+  readonly fired: Record<WeaponKind, number> = { longGun: 0, mortar: 0, chainShot: 0, swivel: 0, trebuchet: 0, catapult: 0, giant: 0 };
   /** Volleys you ordered that found a mark to fire at. */
   volleys = 0;
   private sent = 0;

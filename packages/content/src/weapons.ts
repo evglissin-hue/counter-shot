@@ -3,7 +3,8 @@
 // positive yaw turns towards +X. Pitch 0 is level, positive is up.
 // Starting numbers for tuning: everything here is data.
 
-export type WeaponKind = "longGun" | "mortar" | "chainShot" | "swivel" | "trebuchet" | "catapult";
+/** (The last is no gun: it is somebody who throws. See isGiant.) */
+export type WeaponKind = "longGun" | "mortar" | "chainShot" | "swivel" | "trebuchet" | "catapult" | "giant";
 
 /**
  * Phase 5: the engines. Machines that throw because of what they weigh or how they are wound (engines.ts): they stand on open
@@ -11,6 +12,8 @@ export type WeaponKind = "longGun" | "mortar" | "chainShot" | "swivel" | "trebuc
  */
 export type EngineKind = "trebuchet" | "catapult";
 export const isEngine = (kind: WeaponKind): kind is EngineKind => kind === "trebuchet" || kind === "catapult";
+/** 5.4: a giant with a boulder and somebody on his shoulder (giantDuty.ts, GIANT_RIDE). */
+export const isGiant = (kind: WeaponKind): kind is "giant" => kind === "giant";
 
 export interface ProjectileDef {
   /** Ball radius in metres (each ball, for chain shot and grapeshot). */
@@ -267,6 +270,33 @@ export const WEAPONS: Record<WeaponKind, WeaponDef> = {
     scatter: { angle: 0.006, speed: 0.01 },
     burst: null,
     fov: [20, 58],
+  },
+  // 5.4: a giant throws a trebuchet's stone as far as you ask him to, up to a third of its way. His elevation is his own.
+  giant: {
+    kind: "giant",
+    name: "Giant",
+    speed: 24,
+    minSpeed: 8,
+    minPitch: 0,
+    maxPitch: 0,
+    restPitch: 0,
+    yawRate: 0.9,
+    pitchRate: 0,
+    fine: 0.3,
+    keys: { rate: 0.7, spinUp: 0.5, coast: 0.4 },
+    reload: 7 * 60,
+    projectile: { radius: 0.56, density: 2719, gravity: 1, cd: 0.47, blast: 1, restitution: 0.1, power: 2.8 },
+    pellets: 1,
+    spread: 0,
+    fuseMin: 0,
+    fuseMax: 0,
+    chainLength: 0,
+    chainSpin: 0,
+    spinRate: 0,
+    arcSeconds: 1.0,
+    scatter: { angle: 0.004, speed: 0.006 },
+    burst: null,
+    fov: [20, 62],
   },
 };
 

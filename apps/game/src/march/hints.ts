@@ -56,7 +56,8 @@ const HINTS: Hint[] = [
   // (The trebuchet's second press: under its dial, main.ts updateDial.)
   { id: "sling", keys: [], text: "", uses: 3, elsewhere: true, when: () => false },
   { id: "wind", keys: ["Hold", "let go"], touchKeys: ["Hold"], touchText: "the red button to wind it, let go to loose", text: "wind the rope, and loose", uses: 2, must: true, when: (c) => c.view === "sight" && c.gun === "catapult" && c.loaded && (c.locked || c.touch || c.keys) },
-  { id: "fire", keys: ["Mouse", "Click"], touchKeys: ["Drag"], touchText: "to aim", text: "aim, and fire", uses: 3, must: true, when: (c) => c.view === "sight" && c.gun !== null && c.gun !== "mortar" && c.gun !== "trebuchet" && c.gun !== "catapult" && c.loaded && (c.locked || c.touch || c.keys) },
+  { id: "heave", keys: ["Hold", "let go"], touchKeys: ["Hold"], touchText: "the red button: he stops and takes a stone; let go to throw it", text: "he stops and takes a stone; let go, and he throws", uses: 2, must: true, when: (c) => c.view === "sight" && c.gun === "giant" && c.loaded && (c.locked || c.touch || c.keys) },
+  { id: "fire", keys: ["Mouse", "Click"], touchKeys: ["Drag"], touchText: "to aim", text: "aim, and fire", uses: 3, must: true, when: (c) => c.view === "sight" && c.gun !== null && c.gun !== "mortar" && c.gun !== "trebuchet" && c.gun !== "catapult" && c.gun !== "giant" && c.loaded && (c.locked || c.touch || c.keys) },
   { id: "guns", keys: ["1", "2", "3"], text: "change guns", uses: 2, when: (c) => c.view === "sight" && c.shows.rack && c.guns > 1 && c.t > 8 && !c.touch },
   { id: "round", keys: ["R"], touchKeys: ["Tap"], touchText: "the gun you are at for its other round", text: "the other round", uses: 2, when: (c) => c.view === "sight" && c.round && c.t > 6 },
   { id: "volley", keys: ["F"], text: "a volley where that fell", uses: 2, when: (c) => c.view === "sight" && c.shows.volley && c.canVolley && !c.touch },

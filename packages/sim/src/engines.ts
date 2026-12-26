@@ -312,6 +312,8 @@ export interface Thrown {
   emplacement: number;
   auto: boolean;
   bits: Flung[];
+  /** 5.4: a giant threw it: it passes by whatever moves in this collision group (himself). */
+  past?: number;
 }
 
 /** Every engine of a battle that has any. */

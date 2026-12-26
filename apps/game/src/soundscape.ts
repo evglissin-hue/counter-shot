@@ -159,7 +159,7 @@ export class Soundscape {
   landed(x: number, y: number, z: number, weapon: WeaponKind | null) {
     // Only a touch at the ground itself: a ball that first meets a man has its thud already.
     if (y - valleyHeight(x, z) > 0.45 || this.material(x, y, z) !== "earth") return;
-    const s = weapon === "trebuchet" ? 1.4 : weapon === "swivel" || weapon === "catapult" ? 0.3 : weapon === "chainShot" ? 0.6 : weapon === "mortar" ? 0.7 : 0.85;
+    const s = weapon === "trebuchet" || weapon === "giant" ? 1.4 : weapon === "swivel" || weapon === "catapult" ? 0.3 : weapon === "chainShot" ? 0.6 : weapon === "mortar" ? 0.7 : 0.85;
     this.sound.earthHit(x, y, z, s);
   }
 

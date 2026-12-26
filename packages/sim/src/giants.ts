@@ -8,8 +8,10 @@
 // Deterministic: giants think in the order they came; + - * / and what the
 // engine says, in the engine's own order.
 
-import { GIANT_DUTY, GIANT_HURT, GIANT_PARTS, giantWay, ROUTE_NAMES, type GiantWay } from "@keepfall/content";
+import { GIANT_DUTY, GIANT_HURT, GIANT_PARTS, GIANT_RIDE, GIANT_SLOT, giantWay, ROUTE_NAMES, SLOTS_PER_CASTLE, WEAPONS, type Emplacement, type GiantWay } from "@keepfall/content";
+import { dcos, dsin } from "@keepfall/core";
 import type { CastleSim, Rapier } from "./castleSim";
+import type { Thrown } from "./engines";
 import { EventKind } from "./frame";
 import { Giant, GiantMode, type Ground } from "./giant";
 import { MinionState, type Minions } from "./minions";
@@ -56,12 +58,25 @@ export interface Tall {
   /** As last told: steps taken, how he stood, how much of the last look at his blows has been told. */
   steps: number;
   mode: GiantMode;
+  /** The rest of his way, while he stands for whoever rides him (null: he is going his own). */
+  halted: Array<{ x: number; z: number }> | null;
   /** When he came, and when he fell (-1). */
   came: number;
   fell: number;
 }
 
-/** Per giant: [id, team, mode, torn, phase, 3 to spare], fifteen parts of [x, y, z, qx, qy, qz, qw], and how far each is cracked (0 to 1). */
+/** Whoever sits on a giant's shoulder (one to a side): which giant that is, or would be; is he up there; where he looks; the throw he has asked for; and for how many ticks yet the giant stands for him. */
+interface Seat {
+  t: Tall | null;
+  on: boolean;
+  yaw: number;
+  asked: { yaw: number; charge: number } | null;
+  stands: number;
+}
+
+const SHOULDER = WEAPONS.giant;
+
+/** Per giant: [id, team, mode, torn, phase, is his captain on his shoulder, has he a boulder in his hand, 1 to spare], fifteen parts of [x, y, z, qx, qy, qz, qw], and how far each is cracked (0 to 1). */
 export const GIANT_STRIDE = 8 + GIANT_PARTS.length * 8;
 
 const BITS = [0x0020, 0x0040, 0x0080, 0x0100];
@@ -77,6 +92,8 @@ export class Giants {
   readonly fallen: [number, number] = [0, 0];
   private next = 0;
   private others: Minions["list"] = [];
+  private readonly seats: [Seat, Seat] = [0, 1].map(() => ({ t: null, on: false, yaw: 0, asked: null, stands: 0 })) as [Seat, Seat];
+  private left: Thrown[] = [];
 
   constructor(
     private R: Rapier,
@@ -100,7 +117,7 @@ export class Giants {
     const road = giantWay(team, ROUTE_NAMES[route] ?? "centre");
     const g = new Giant(this.R, this.castle.world, this.ground, road.from.x, road.from.z, road.from.yaw, this.castle, bit);
     g.walk(road.way);
-    const t: Tall = { id: this.next++, team, g, road, phase: GiantPhase.Way, bit, steps: 0, mode: GiantMode.Up, came: tick, fell: -1 };
+    const t: Tall = { id: this.next++, team, g, road, phase: GiantPhase.Way, bit, steps: 0, mode: GiantMode.Up, halted: null, came: tick, fell: -1 };
     this.list.push(t);
     this.sent[team]++;
     this.emit(EventKind.Giant, t.id, GiantNews.Comes, road.from.x, road.from.z);
@@ -116,11 +133,102 @@ export class Giants {
     return null;
   }
 
+  // ---- Riding one ----
+
+  /** Is there one of this side's that somebody could sit on now? (On his way to the wall, on his feet or on a knee; at work he has no time for it.) */
+  ready(team: 0 | 1): boolean {
+    return this.seats[team].t !== null;
+  }
+
+  /** The one it is (null: none). */
+  carrier(team: 0 | 1): Tall | null {
+    return this.seats[team].t;
+  }
+
+  /** Who sits up there now, and where he looks. The place itself (`e`) goes where the giant goes. */
+  ride(team: 0 | 1, on: boolean, yaw: number, e: Emplacement) {
+    const s = this.seats[team];
+    if (s.t && (s.t.phase !== GiantPhase.Way || s.t.g.mode >= GiantMode.Dead)) s.t = null;
+    if (!s.t) {
+      s.t = this.list.find((t) => t.team === team && t.phase === GiantPhase.Way && t.g.mode < GiantMode.Dead) ?? null;
+      s.asked = null;
+      s.stands = 0;
+    }
+    s.on = on && s.t !== null;
+    s.yaw = yaw;
+    if (!s.t) return;
+    if (!s.on) {
+      s.asked = null;
+      s.stands = 0;
+    }
+    const p = s.t.g.middle;
+    e.x = p.x;
+    e.z = p.z;
+    e.y = this.ground.heightAt(p.x, p.z) + GIANT_RIDE.up;
+  }
+
+  /** His captain has a mind to throw something: he stands, and gets himself a stone. */
+  halt(team: 0 | 1, yaw: number) {
+    const s = this.seats[team];
+    if (!s.t || !s.on) return;
+    s.stands = GIANT_RIDE.stands;
+    s.yaw = yaw;
+  }
+
+  /** His captain says throw: that way, and so hard (0 to 1). False: there is nobody to say it to. */
+  ask(team: 0 | 1, yaw: number, charge: number): boolean {
+    const s = this.seats[team];
+    if (!s.t || !s.on) return false;
+    s.asked = { yaw, charge };
+    s.stands = GIANT_RIDE.stands;
+    s.yaw = yaw;
+    return true;
+  }
+
+  /** What has left a giant's hand in this tick (after `before`). */
+  flung(): Thrown[] {
+    const out = this.left;
+    this.left = [];
+    return out;
+  }
+
+  /** His captain wants something thrown: he stands, turns to where his captain looks, keeps a boulder in his hand and throws it when he is told to. */
+  private carry(t: Tall, s: Seat) {
+    const g = t.g;
+    if (g.mode !== GiantMode.Up) return;
+    if (!t.halted) {
+      // (Where he was going, for later.)
+      t.halted = g.ahead.map((q) => ({ x: q.x, z: q.z }));
+      g.walk([]);
+    }
+    const a = s.asked, want = a ? a.yaw : s.yaw;
+    if (a && g.ready) {
+      const v = SHOULDER.minSpeed + (SHOULDER.speed - SHOULDER.minSpeed) * a.charge, flat = v * dcos(GIANT_RIDE.loft);
+      if (g.hurl(flat * dsin(a.yaw), v * dsin(GIANT_RIDE.loft), flat * dcos(a.yaw))) s.asked = null;
+      else g.face(want);
+    } else if (!g.throwing) {
+      if (!g.loaded && !g.load()) g.face(want);
+      else if (g.loaded) g.face(want);
+    }
+  }
+
   /** Before the world's step: his orders, and everything his muscles do. */
   before() {
     for (const t of this.list) {
-      this.order(t);
+      const s = this.seats[t.team];
+      if (s.t === t && s.on && s.stands > 0) {
+        this.carry(t, s);
+        // (He gives his captain time from when he has a stone to throw, and is not asked for it already.)
+        if (!s.asked && !t.g.throwing && t.g.mode === GiantMode.Up) s.stands--;
+      } else if (t.halted && t.g.mode === GiantMode.Up && !t.g.throwing) {
+        // Nobody has anything more to say: he walks on.
+        t.g.drop();
+        t.g.walk(t.halted);
+        t.halted = null;
+      } else if (!t.halted) this.order(t);
       t.g.before();
+      const h = t.g.thrown;
+      if (h) this.left.push({ emplacement: (t.team === 1 ? 0 : SLOTS_PER_CASTLE) + GIANT_SLOT, auto: false, bits: [{ x: h.x, y: h.y, z: h.z, vx: h.vx, vy: h.vy, vz: h.vz }], past: t.bit | (t.bit << 4) });
     }
   }
 
@@ -221,8 +329,9 @@ export class Giants {
 
   hashInto(out: number[]) {
     out.push(this.next, this.sent[0], this.sent[1], this.fallen[0], this.fallen[1], this.list.length);
+    for (const s of this.seats) out.push(s.t ? s.t.id : -1, s.on ? 1 : 0, s.asked ? 1 : 0, s.asked?.yaw ?? 0, s.asked?.charge ?? 0, s.stands);
     for (const t of this.list) {
-      out.push(t.id, t.team, t.phase, t.bit, t.came, t.fell);
+      out.push(t.id, t.team, t.phase, t.bit, t.came, t.fell, t.halted ? t.halted.length : -1);
       t.g.hashInto(out);
     }
   }
@@ -238,7 +347,9 @@ export class Giants {
       out[o + 2] = t.g.mode;
       out[o + 3] = t.g.torn;
       out[o + 4] = t.phase;
-      out[o + 5] = out[o + 6] = out[o + 7] = 0;
+      out[o + 5] = this.seats[t.team].t === t && this.seats[t.team].on ? 1 : 0;
+      out[o + 6] = t.g.loaded ? 1 : 0;
+      out[o + 7] = 0;
       const at = t.g.collect(out, o + 8);
       for (let i = 0; i < GIANT_PARTS.length; i++) out[at + i] = Math.min(1, t.g.cracks[i] / HOLDS[i]);
       n++;

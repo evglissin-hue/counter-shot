@@ -1535,6 +1535,7 @@ export class GameRenderer implements GameRendererApi {
     // (An engine has no blast: spawnMuzzle never asks.)
     trebuchet: { light: 0, decay: 14, ring: 0, ringScale: 0, back: 0, up: 0 },
     catapult: { light: 0, decay: 14, ring: 0, ringScale: 0, back: 0, up: 0 },
+    giant: { light: 0, decay: 14, ring: 0, ringScale: 0, back: 0, up: 0 },
   };
 
   /** 3.6: the household's report of the crews (CREW_STRIDE numbers per emplacement, men first); null: two men at every gun. */

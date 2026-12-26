@@ -126,6 +126,18 @@ export const PLACES: Record<WeaponKind, Places> = {
     gunnerReady: post("catapult", 0),
     pushZ: 0,
   },
+  // (Nobody serves a giant.)
+  giant: {
+    box: [1.06, -2.65],
+    ammo: [1.95, -1.1],
+    boxAt: [1.62, -2.6],
+    ammoAt: [1.5, -1.5],
+    frontR: [-1.9, -1.6, 0],
+    frontL: [1.9, -1.6, 0],
+    rest: [post("giant", 0), post("giant", 1)],
+    gunnerReady: post("giant", 0),
+    pushZ: 0,
+  },
 };
 
 /** The engines' reload: they watch it swing, wind it down again, load it, stand clear. The page turns the winch and lays the arm by the same table (engines.ts). */

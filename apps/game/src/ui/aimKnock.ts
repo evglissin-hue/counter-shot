@@ -28,6 +28,7 @@ export const KNOCK_DEG: Record<WeaponKind, { yaw: number; pitch: number }> = {
   // Fifteen tonnes of timber stay where they are; a catapult hops.
   trebuchet: { yaw: 0, pitch: 0 },
   catapult: { yaw: 0.9, pitch: 0 },
+  giant: { yaw: 0, pitch: 0 },
 };
 
 /** The most a kind jumps (a kind not in the table jumps as the long gun). */

@@ -17,11 +17,11 @@ export const POWDER = {
   /** Charges in each castle's store when a match starts (its magazine; every gun's box starts full besides). */
   start: 40,
   /** Charges a shot burns, by weapon (guns nobody mans pay the same). */
-  cost: { swivel: 1, chainShot: 3, longGun: 4, mortar: 10, trebuchet: 0, catapult: 0 } as Record<WeaponKind, number>,
+  cost: { swivel: 1, chainShot: 3, longGun: 4, mortar: 10, trebuchet: 0, catapult: 0, giant: 0 } as Record<WeaponKind, number>,
   /** ... and more with these upgrades (heavy shot, a heavy shell). */
   upgradeExtra: { heavyShot: 1, heavyShell: 2 } as Partial<Record<UpgradeKind, number>>,
   /** The ready box beside each gun: the most it holds (charges). A gun fires only if its box holds the shot's cost. */
-  box: { longGun: 12, mortar: 20, chainShot: 9, swivel: 6, trebuchet: 0, catapult: 0 } as Record<WeaponKind, number>,
+  box: { longGun: 12, mortar: 20, chainShot: 9, swivel: 6, trebuchet: 0, catapult: 0, giant: 0 } as Record<WeaponKind, number>,
   /** Charges a second the keep's cellar makes (always, so no castle is ever without powder coming in). */
   cellar: 0.4,
   /** Charges a second each working Powder Mill makes (mills no longer pay gold). */

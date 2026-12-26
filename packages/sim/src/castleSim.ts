@@ -152,7 +152,7 @@ const STRUCTURE = 0x0010;
 const BANNER = 0x0008;
 const STRUCTURE_GROUPS = 0xffffffff;
 /** Rubble and shots: everything but the structure bit (3.4: and the banner's bit, which only a tipping part filters on). */
-const RUBBLE_GROUPS = (((0xffff & ~STRUCTURE & ~BANNER) << 16) | 0xffff) >>> 0;
+export const RUBBLE_GROUPS = (((0xffff & ~STRUCTURE & ~BANNER) << 16) | 0xffff) >>> 0;
 const BANNER_GROUPS = ((BANNER << 16) | STRUCTURE) >>> 0;
 /**
  * 3.4: a part tipping about its hinge (kinematic) touches only the banner riding on it: it passes through loose
