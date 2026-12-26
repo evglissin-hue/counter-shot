@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import { ROUTE_NAMES, holdMarker } from "@keepfall/content";
 import { F_GATE, F_HOLD, F_INSIDE, LANE_STRIDE, L_DIST, L_FLAGS, L_KEGS, L_LADDERS, L_MEN, L_MUSKETS, CELL_MIN, cellColumns, laneSummary, ownRoad, readLanes, type LaneMinion } from "../src/threat";
 import { roadsAcross } from "../src/minimap";
-import { groupMinions } from "../src/overviewMarks";
-import { MINION_STRIDE } from "@keepfall/sim";
+import { groupMinions, withGiants, type Group } from "../src/overviewMarks";
+import { GIANT_STRIDE, GiantMode, MINION_STRIDE } from "@keepfall/sim";
 
 const man = (o: Partial<LaneMinion>): LaneMinion => ({ team: 1, state: 0, role: 0, unit: 0, task: 0, route: 0, action: 0, x: 0, z: -100, ...o });
 const R = (name: string) => ROUTE_NAMES.indexOf(name as never);
@@ -140,4 +140,11 @@ test("the strip's cells line up with the minimap's roads: each spans the part of
     const c = cellColumns(r as [number, number, number], 6, w);
     assert.ok(c.every((x) => x >= 0) && Math.abs(c[0] + c[1] + c[2] - w) < 1e-9, `${r} ${w}: ${c}`);
   }
+});
+
+test("a giant is counted with the men he walks with, or stands on the map by himself; a fallen one is not", () => {
+  const group = (team: number, x: number, z: number): Group => ({ team, n: 12, x, y: 0, z, kegs: 0, ladder: false, vx: 0, vz: 0 });
+  const giant = (team: number, mode: GiantMode, x: number, z: number) => Object.assign(new Array<number>(GIANT_STRIDE).fill(0), { 1: team, 2: mode, 8: x, 10: z });
+  const g = withGiants([group(0, 0, -60), group(1, 4, -64), group(0, 40, -60)], [giant(0, GiantMode.Up, 3, -52), giant(1, GiantMode.Kneel, -30, -90), giant(0, GiantMode.Dead, 40, -58)].flat(), 3);
+  assert.deepEqual(g.map((q) => [q.team, q.n, q.giants ?? 0]), [[0, 12, 1], [1, 12, 0], [0, 12, 0], [1, 0, 1]]);
 });

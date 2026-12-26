@@ -6,7 +6,9 @@
 // the match room carries its lockstep state with a ping, and the friend's
 // echo of it gives the round trip, from which the input delay is set.
 
+import { NATIONS, type NationName } from "@keepfall/content";
 import type { NetState } from "./lockstep";
+import { asNation, nextNation, pairUp } from "./march/shields";
 import { matchCode, NET_VERSION, openLobby, type Friend, type Lobby, type Room } from "./net";
 import type { ToWorker } from "./protocol";
 
@@ -17,6 +19,8 @@ export interface OnlineStart {
   friend: string;
   /** Phase 5: the gunners' duel, not the full match. */
   duel: boolean;
+  /** 5.4: the nations of a full match: team 0's (the guest's) and team 1's. */
+  nations?: [NationName, NationName];
 }
 
 /** Where the lobby draws itself. */
@@ -30,6 +34,9 @@ export interface OnlineUi {
   wait: HTMLElement;
   code: HTMLElement;
   cancel: HTMLButtonElement;
+  /** 5.4: the nation on this player's card; and which one it had better be while he has never chosen himself (the one the friend who waits does not have). */
+  nation(): NationName;
+  suggest(n: NationName): void;
   /** In a match: the line under the match bar (ping, waiting for the friend). */
   line: HTMLElement;
 }
@@ -39,6 +46,9 @@ interface KfPresence {
   role?: "host" | "guest";
   seed?: number;
   duel?: boolean;
+  /** 5.4: the nation of whoever says so; and, from the host once it goes, both: the guest's and his. */
+  nation?: string;
+  nations?: [NationName, NationName];
   go?: boolean;
   open?: string | null;
   paused?: boolean;
@@ -57,6 +67,7 @@ export class Online {
   private code = "";
   private seed = 0;
   private duel = false;
+  private nations: [NationName, NationName] | undefined;
   /** The friend in the match room (their peer label), their name, and the last lockstep state of theirs passed on. */
   private friendPeer: string | null = null;
   private friendName = "";
@@ -136,11 +147,14 @@ export class Online {
       .map((f) => ({ f, kf: (f.presence.kf ?? {}) as KfPresence }))
       .filter(({ kf }) => typeof kf.open === "string" && kf.open.length === 4);
     ui.list.textContent = "";
+    const waits = open.find(({ kf }) => kf.v === NET_VERSION && !kf.duel && asNation(kf.nation));
+    if (waits && !this.role) ui.suggest(nextNation(asNation(waits.kf.nation)!));
     for (const { f, kf } of open) {
       const li = document.createElement("li");
       const label = document.createElement("span");
       const who = (f.by && this.names[f.by]) || "Someone";
-      label.textContent = kf.v === NET_VERSION ? `${who} is waiting for a ${kf.duel === true ? "duel" : "full match"} (${kf.open})` : `${who} is on another version of the game: reload both pages`;
+      const nation = kf.duel === true ? null : asNation(kf.nation);
+      label.textContent = kf.v === NET_VERSION ? `${who} is waiting for a ${kf.duel === true ? "duel" : "full match"}${nation ? ` as ${NATIONS[nation].title.replace(/^The/, "the")}` : ""} (${kf.open})` : `${who} is on another version of the game: reload both pages`;
       const b = document.createElement("button");
       b.textContent = "Join";
       b.className = "primary";
@@ -190,8 +204,13 @@ export class Online {
     }
     this.room = room;
     room.presence({ kf: { v: NET_VERSION, role: "host", seed: this.seed, duel } });
-    this.lobby.lobby.presence({ kf: { v: NET_VERSION, open: this.code, duel } });
+    this.offer();
     room.onChange(() => this.onRoom());
+  }
+
+  /** Say in the lobby that this page waits for a guest, for what kind of match and as whom (again when the card is turned over meanwhile). */
+  offer() {
+    if (this.role === "host" && this.room && !this.friendPeer) this.lobby?.lobby.presence({ kf: { v: NET_VERSION, open: this.code, duel: this.duel, nation: this.ui.nation() } });
   }
 
   /** Join a friend's match by its code. */
@@ -207,7 +226,7 @@ export class Online {
       return;
     }
     this.room = room;
-    room.presence({ kf: { v: NET_VERSION, role: "guest" } });
+    room.presence({ kf: { v: NET_VERSION, role: "guest", nation: this.ui.nation() } });
     room.onChange(() => this.onRoom());
     this.onRoom();
   }
@@ -229,13 +248,16 @@ export class Online {
       if (this.starting || !f || kf.v !== NET_VERSION) return;
       if (this.role === "host" && kf.role === "guest") {
         this.friendPeer = f.peer;
-        room.presence({ kf: { v: NET_VERSION, role: "host", seed: this.seed, duel: this.duel, go: true } });
+        // Both pages begin the match the host has said: the nations are settled here, whatever either of them did not say.
+        this.nations = this.duel ? undefined : pairUp(kf.nation, this.ui.nation());
+        room.presence({ kf: { v: NET_VERSION, role: "host", seed: this.seed, duel: this.duel, nations: this.nations, go: true } });
         this.lobby?.lobby.presence({ kf: { v: NET_VERSION, open: null } });
         void this.begin(1, f);
       } else if (this.role === "guest" && kf.role === "host" && kf.go && typeof kf.seed === "number") {
         this.friendPeer = f.peer;
         this.seed = kf.seed;
         this.duel = kf.duel === true;
+        this.nations = this.duel ? undefined : pairUp(kf.nations?.[0], kf.nations?.[1]);
         void this.begin(0, f);
       }
       return;
@@ -278,7 +300,7 @@ export class Online {
     this.starting = false;
     this.playing = true;
     this.goneSaid = false;
-    this.start({ team, seed: this.seed, delay: this.delay, friend: this.friend, duel: this.duel });
+    this.start({ team, seed: this.seed, delay: this.delay, friend: this.friend, duel: this.duel, nations: this.nations });
     // Whatever the friend's page has said so far is for this match: take it now.
     this.lastLs = null;
     this.onRoom();
@@ -312,7 +334,7 @@ export class Online {
 
   /** Pausing here stops the match for both (the friend's page waits): say so in presence. */
   setPaused(on: boolean) {
-    this.room?.presence({ kf: { v: NET_VERSION, role: this.role ?? undefined, seed: this.seed, duel: this.duel, go: this.role === "host" ? true : undefined, paused: on } });
+    this.room?.presence({ kf: { v: NET_VERSION, role: this.role ?? undefined, seed: this.seed, duel: this.duel, nations: this.nations, go: this.role === "host" ? true : undefined, paused: on } });
   }
 
   /** Is the friend's page paused? */

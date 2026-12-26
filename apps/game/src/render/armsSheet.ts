@@ -1,6 +1,6 @@
 // The arms of the lords, painted once onto one sheet: what flies on a keep,
 // hangs down its walls and is carved over its gate. Twenty-five squares, five
-// a row, not all of them painted. R is the charge (painted in a pale or a dark colour, whichever shows on
+// a row. R is the charge (painted in a pale or a dark colour, whichever shows on
 // the lord's cloth), G where the cloth is dyed darker (a field in two halves,
 // or quartered). Drawn from distances, so edges are smooth; no three.js in
 // here, so Node can test it.
@@ -20,7 +20,7 @@ export const ARMS = {
   tower: 7,
   ring: 8,
   saltire: 9,
-  cross: 10,
+  giant: 10,
   star: 11,
   crescent: 12,
   pale: 13,
@@ -30,6 +30,11 @@ export const ARMS = {
   ladder: 17,
   chest: 18,
   wheel: 19,
+  tree: 20,
+  gun: 21,
+  stones: 22,
+  hill: 23,
+  hand: 24,
 } as const;
 
 /** The lords of the roads by name; anyone else draws a device by the letters of his. */
@@ -52,8 +57,20 @@ const LORDS: Record<string, number> = {
   "Squire Tobias Loft": ARMS.stacks,
   "Master Abel Rung": ARMS.ladder,
   "Dame Hester Mull": ARMS.chest,
+  // And two for the roads round the castles: a cart's wheel, and a hill with somebody else's flag on it.
+  "Sir Crispin Pence": ARMS.wheel,
+  "Lady Maud Overley": ARMS.hill,
+  // The tall year: the wood he cut down, three stones nobody remembers putting there, a hand as large as a door, the key to a gate that will not need one, and whose hand it was.
+  "Reeve Alder Twigg": ARMS.tree,
+  "Old Mother Skerry": ARMS.stones,
+  "Rolf Underhill": ARMS.hand,
+  "Captain Corbel": ARMS.key,
+  "Hollin of the High Cairn": ARMS.giant,
+  // The nations: what each of them believes in.
+  "The Ashwright": ARMS.gun,
+  "The Graniteborn": ARMS.stones,
 };
-const OTHERS = [ARMS.saltire, ARMS.cross, ARMS.star, ARMS.crescent, ARMS.pale, ARMS.eye, ARMS.key, ARMS.coins, ARMS.chevron, ARMS.waves];
+const OTHERS = [ARMS.saltire, ARMS.giant, ARMS.star, ARMS.crescent, ARMS.pale, ARMS.eye, ARMS.key, ARMS.coins, ARMS.chevron, ARMS.waves];
 
 export function armsOf(name: string): number {
   const own = LORDS[name];
@@ -142,7 +159,11 @@ const CHARGE: Shape[] = [
   // Yours: a ring about a ball.
   (x, y) => Math.min(Math.abs(circle(x, y, 0, 0, 0.56)) - 0.085, circle(x, y, 0, 0, 0.24)),
   (x, y) => Math.max(Math.min(Math.abs(x - y), Math.abs(x + y)) * 0.707 - 0.15, Math.max(Math.abs(x), Math.abs(y)) - 0.9),
-  (x, y) => Math.min(box(x, y, 0, 0, 0.17, 0.88), box(x, y, 0, 0.1, 0.78, 0.17)),
+  // One of the tall ones, his head low between his shoulders.
+  (x, y) => {
+    const u = Math.abs(x), body = Math.min(box(u, y, 0, 0.26, 0.66, 0.14), box(u, y, 0, -0.06, 0.38, 0.4), box(u, y, 0.61, -0.12, 0.13, 0.46), box(u, y, 0.22, -0.62, 0.16, 0.26));
+    return Math.min(body - 0.02, circle(x, y, 0, 0.62, 0.21));
+  },
   // A star of six points.
   (x, y) => {
     let d = 9;
@@ -196,6 +217,35 @@ const CHARGE: Shape[] = [
       const [u, v] = turned(x, y, (k * Math.PI) / 4);
       d = Math.min(d, box(u, v, 0, 0, 0.05, 0.62));
     }
+    return d;
+  },
+  // A tree, with its roots.
+  (x, y) => {
+    let d = Math.min(circle(x, y, 0, 0.42, 0.42), circle(Math.abs(x), y, 0.38, 0.12, 0.29), stroke(x, y, 0, -0.78, 0, 0, 0.11, 0.08));
+    d = Math.min(d, stroke(Math.abs(x), y, 0.03, -0.66, 0.36, -0.86, 0.09, 0.04));
+    return Math.max(d, -Math.min(stroke(Math.abs(x), y, 0, 0.06, 0.24, 0.24, 0.035), stroke(x, y, 0, 0.06, 0, 0.46, 0.035)));
+  },
+  // A gun on its carriage.
+  (x, y) => {
+    const barrel = Math.min(stroke(x, y, -0.6, 0.06, 0.74, 0.44, 0.2, 0.13), circle(x, y, -0.84, -0.02, 0.09), stroke(x, y, 0.72, 0.6, 0.8, 0.3, 0.06));
+    const wheel = Math.min(Math.abs(circle(x, y, -0.06, -0.4, 0.34)) - 0.075, circle(x, y, -0.06, -0.4, 0.1), box(x, y, -0.06, -0.4, 0.04, 0.32), box(x, y, -0.06, -0.4, 0.32, 0.04));
+    return Math.min(barrel, wheel, stroke(x, y, -0.3, -0.36, -0.86, -0.74, 0.09));
+  },
+  // Three great stones, one on the other two.
+  (x, y) => {
+    const stone = (cx: number, cy: number, w: number, h: number) => (Math.cbrt(Math.abs((x - cx) / w) ** 3 + Math.abs((y - cy) / h) ** 3) - 1) * Math.min(w, h);
+    return Math.min(stone(-0.43, -0.42, 0.39, 0.38), stone(0.45, -0.44, 0.37, 0.36), stone(0.02, 0.34, 0.44, 0.35));
+  },
+  // A hill with a flag on it.
+  (x, y) => {
+    const mound = Math.max(circle(x, y, 0, -1.42, 1.16), -0.82 - y, Math.abs(x) - 0.86);
+    const t = (x + 0.02) / 0.68, flag = Math.max(-x - 0.02, x - 0.66, Math.abs(y - 0.6) - 0.27 * (1 - t));
+    return Math.min(mound, stroke(x, y, -0.02, -0.3, -0.02, 0.84, 0.06), flag);
+  },
+  // An open hand.
+  (x, y) => {
+    let d = Math.min(box(x, y, 0.02, -0.4, 0.33, 0.32), stroke(x, y, -0.26, -0.46, -0.72, 0.02, 0.15, 0.12));
+    for (const [cx, top] of [[-0.3, 0.5], [-0.09, 0.74], [0.13, 0.7], [0.34, 0.46]]) d = Math.min(d, stroke(x, y, cx * 0.92, -0.16, cx, top, 0.085));
     return d;
   },
 ];

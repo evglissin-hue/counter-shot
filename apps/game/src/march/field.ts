@@ -9,7 +9,7 @@
 // minimap) live on the war table; this file moves the ones it needs.
 
 import { PURSE_LINES, type PurseLine, type Round, type WeaponKind } from "@keepfall/content";
-import { BANNER, COIN, FLAME, GUN_ART, PUFF, TOWER, GIANT, WAGON, WAX } from "./art";
+import { BANNER, COIN, FLAME, GIANT, GUN_ART, HILL, HILL_GUN, PUFF, TOWER, WAGON, WAX } from "./art";
 import type { Line } from "./voice";
 
 export interface GunToken {
@@ -26,6 +26,10 @@ export interface GunToken {
   round: Round | null;
   /** 3.7: its crew would fire, but sees nobody for the smoke. */
   blind: boolean;
+  /** 5.2: it stands on your gun hill. */
+  hill: boolean;
+  /** A gun can be bought for this place. */
+  buy: boolean;
 }
 
 /** The purse in the sergeant's hands (purse.ts): what the gold goes to first, and what it is being put by for. */
@@ -44,8 +48,8 @@ export interface FieldState {
   on: boolean;
   view: "sight" | "overview";
   order: string;
-  /** A mark for each of a few (towers, guns, wagons), a share of time left with its clock, or a count of many (timbers burnt, men down). */
-  goal: { kind: "pips"; of: keyof typeof ONE_OF; done: number; need: number } | { kind: "clock"; left: number; share: number } | { kind: "share"; done: number; need: number; of: "fire" | "men"; /** Alight now: on its way to being done. */ going: number } | null;
+  /** A mark for each of a few (towers, guns, wagons), a share of time left with its clock, a hill to be kept until the bell (whose men have it, and how far others are with taking it), or a count of many (timbers burnt, men down). */
+  goal: { kind: "pips"; of: keyof typeof ONE_OF; done: number; need: number } | { kind: "clock"; left: number; share: number } | { kind: "hill"; left: number; holder: "ours" | "theirs" | "nobody"; taking: number } | { kind: "share"; done: number; need: number; of: "fire" | "men"; /** Alight now: on its way to being done. */ going: number } | null;
   /** Floors under each banner and how sound the top one is (yours first), when a keep is at stake. */
   keeps: Array<{ floors: number; sound: number; name: string }> | null;
   clock: string;
@@ -60,6 +64,8 @@ export interface FieldState {
   income: number;
   /** null: the captain buys by hand (a setting), and the purse opens the ledger. */
   purse: PurseShown | null;
+  /** 5.2: the pay that comes by road, for the war table: seconds to your next wagon, and how many wait in the hills because the enemy is on the road (null: none comes, or you are at a gun). */
+  pay: { next: number; waiting: number } | null;
   /** The volley: none to order, ready, or seconds until it is. */
   volley: "none" | "ready" | number;
   line: Line | null;
@@ -126,10 +132,12 @@ export class Field {
   private purse = el("div", "f-purse");
   private gold = el("b", "");
   private rate = el("small", "");
+  private pay = el("small", "f-pay");
   private build = el("button", "f-build", "Build <kbd>B</kbd>");
   private lines = el("div", "f-lines");
   private lineBtns = new Map<PurseLine, HTMLButtonElement>();
   private hadGold = 0;
+  private holder = "";
   private volley = el("button", "f-volley");
   private menu = el("button", "f-menu", '<i></i><i></i><i></i>');
   private table = el("button", "f-table");
@@ -159,7 +167,7 @@ export class Field {
     }
     this.lines.append(el("kbd", "", "B"));
     this.build.title = "Build, buy guns and upgrades (B)";
-    this.purse.append(this.gold, this.rate, this.lines, this.build);
+    this.purse.append(this.gold, this.rate, this.lines, this.build, this.pay);
     this.volley.innerHTML = "<b>Volley</b><kbd>F</kbd>";
     this.volley.title = "Every gun that can reach it fires where your last shot fell (F)";
     this.menu.title = "Pause (Esc or P)";
@@ -254,6 +262,15 @@ export class Field {
       const m = Math.floor(g.left / 60);
       this.set(this.goal, `${m}:${String(Math.floor(g.left % 60)).padStart(2, "0")}`, true);
       this.goal.className = `f-goal clock${g.left <= 30 ? " late" : ""}`;
+    } else if (g?.kind === "hill") {
+      // Whose flag is on it, the time it has to stay there, and a line under them while others are taking it down.
+      if (this.holder !== g.holder) {
+        this.holder = g.holder;
+        this.stir(this.goal);
+      }
+      this.set(this.goal, `${HILL}<span>${Math.floor(g.left / 60)}:${String(Math.floor(g.left % 60)).padStart(2, "0")}</span><i></i>`, true);
+      this.goal.className = `f-goal hill ${g.holder}${g.taking > 0 ? " taking" : ""}${g.left <= 30 ? " late" : ""}`;
+      this.goal.style.setProperty("--s", String(Math.round(g.taking * 50) / 50));
     } else if (g?.kind === "share") {
       this.set(this.goal, `${g.of === "fire" ? FLAME : ""}<b>${g.done}</b><small>of ${g.need}</small><i></i>`);
       this.goal.className = `f-goal share ${g.of}`;
@@ -292,6 +309,8 @@ export class Field {
           const share = on ? String(Math.round(p.share * 100) / 100) : "0";
           if (b.style.getPropertyValue("--s") !== share) b.style.setProperty("--s", share);
         }
+      this.show(this.pay, !!s.pay);
+      if (s.pay) this.set(this.pay, `${WAGON}${s.pay.waiting > 0 ? `${s.pay.waiting === 1 ? "One wagon waits" : `${s.pay.waiting} wagons wait`} for a clear road` : `the next wagon in 0:${String(Math.min(59, Math.ceil(s.pay.next))).padStart(2, "0")}`}`, true);
       // Gold laid out: the coin turns over.
       if (p && this.hadGold - s.gold >= 50) {
         this.purse.classList.remove("spent");
@@ -349,7 +368,7 @@ export class Field {
       this.seen.clear();
     }
     // Where guns can be bought, one empty place shows: the next.
-    const next = s.gold !== null && !s.purse ? s.guns.findIndex((t) => t.weapon === null) : -1;
+    const next = s.gold !== null && !s.purse ? s.guns.findIndex((t) => t.weapon === null && t.buy) : -1;
     s.guns.forEach((t, i) => {
       const b = this.tokens[i];
       this.show(b, t.weapon !== null || i === next || i === s.current);
@@ -363,7 +382,7 @@ export class Field {
       // 3.7: a flame by a gun that has another round to hand, burning when that is what it is loaded with (a puff of smoke for a smoke shell).
       const flame = t.round !== null && t.weapon ? `<span class="gt-round${t.round === 2 ? " puff" : t.round ? " lit" : ""}">${t.round === 2 ? PUFF : FLAME}</span>` : "";
       const blind = t.blind && t.weapon ? `<span class="gt-blind">${PUFF}</span>` : "";
-      this.set(b, `${t.weapon ? GUN_ART[t.weapon] : '<span class="gt-plus">+</span>'}<span class="gt-load"></span><span class="gt-n">${t.n}</span>${pips ? `<span class="gt-pips">${pips}</span>` : ""}${flame}${blind}<span class="gt-name">${t.name}</span>`);
+      this.set(b, `${t.weapon ? (t.hill ? HILL_GUN : GUN_ART[t.weapon]) : '<span class="gt-plus">+</span>'}<span class="gt-load"></span><span class="gt-n">${t.n % 10}</span>${pips ? `<span class="gt-pips">${pips}</span>` : ""}${flame}${blind}<span class="gt-name">${t.name}</span>`);
       const title = t.weapon ? (t.blind ? `${t.name}: its crew cannot see for smoke` : t.name) : "Empty: buy a gun for this place";
       if (b.title !== title) {
         b.title = title;

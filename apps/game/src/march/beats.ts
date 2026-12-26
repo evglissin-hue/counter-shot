@@ -150,6 +150,42 @@ export const BEATS: Record<string, Beat[]> = {
     { id: "h-many", when: (c) => c.t > 104, prio: 2, say: "Two dozen, one lot behind the other. She is quite upset." },
     { id: "bell", when: (c) => !!siege(c) && siege(c)!.need - done(c) <= 30 && siege(c)!.need - done(c) > 0, prio: 2, say: "Half a minute to the bell." },
   ],
+  // The tall year: a castle that burns, and one that has to be hit twice.
+  logs: [
+    { id: "hello", when: (c) => c.t > 0.6, prio: 2, ms: 6500, say: "Every stick of it is timber, captain, keep and all. She is loaded hot." },
+    { id: "l-wind", when: (c) => c.t > 9 && c.shots === 0, prio: 1, say: "Put it in low, on the side the wind comes from. After that it climbs by itself." },
+    { id: "l-wait", when: (c) => c.shots >= 3 && c.idle > 7, prio: 1, say: "Let it work. You would not poke a stew." },
+    { id: "l-sag", when: (c) => c.keepHolds < 0.7, prio: 2, tone: "good", say: "Hear that? That was something the rest of it was standing on." },
+    { id: "l-spare", when: (c) => c.t > 60, prio: 0, say: "His towers are the same stuff, if you have the iron to spare." },
+    ...RANGING,
+  ],
+  cairn: [
+    { id: "hello", when: (c) => c.t > 0.6, prio: 2, ms: 6500, say: "The first ball cracks a stone and the second fetches it out. So once you are on, do not move the gun." },
+    { id: "k-low", often: true, times: 3, prio: 1, again: 7000, when: (c) => !!c.fall && near(c.fall, 6) && c.fall.y > 6 && done(c) === 0, say: ["Lower. Take one out from under and the rest will come and look.", "You are only dusting the top of it."] },
+    { id: "k-engine", when: (c) => c.t > 24 && c.gun !== "trebuchet", prio: 0, say: "The great engine is loaded too. She throws them back their own size." },
+    { id: "one", when: (c) => done(c) === 1, prio: 3, tone: "good", say: "I felt that one in my teeth. The next, if you please." },
+    ...RANGING,
+    ...TREB,
+  ],
+  // (What the giants are about he says as it happens: tallWatch.ts.)
+  knock: [
+    { id: "hello", when: (c) => c.t > 0.6, prio: 2, say: "It is very quiet over there, captain. I do not care for it." },
+    { id: "g-lead", when: (c) => c.t > 15 && c.shots === 0, prio: 1, ms: 6500, say: "He is slow, but they are long steps. Lay on where the shin is going to be." },
+    { id: "g-pair", when: (c) => c.t > 32 && done(c) === 0, prio: 1, say: "Two guns, captain. One to put him on his knee, and the other while he is there." },
+    { id: "one", when: (c) => done(c) === 1, prio: 2, tone: "good", say: "That is one of them sitting down for good. I am told they come in pairs." },
+  ],
+  boulder: [
+    { id: "hello", when: (c) => c.t > 0.6, prio: 2, say: "Mind your hat up there, captain. He does not always notice branches." },
+    { id: "g-throw", when: (c) => c.t > 18 && c.shots === 0, prio: 1, ms: 6500, say: "Hold on until he has it over his head, and then let go. He likes to be sure you mean it." },
+    { id: "g-near", when: (c) => c.t > 50 && done(c) === 0, prio: 1, say: "He walks while you think about it, and the nearer he is, the harder it lands." },
+    { id: "one", when: (c) => done(c) === 1, prio: 2, tone: "good", say: "A tower, by hand! Our masons have asked me not to tell theirs." },
+  ],
+  tall: [
+    { id: "hello", when: (c) => c.t > 0.6, prio: 2, ms: 6500, say: "All of them at once. It is the same job as ever, captain, only some of it is taller." },
+    { id: "g-swivel", when: (c) => c.t > 42, prio: 1, say: "The small ones you may leave to the swivel. Keep the long guns for the tall ones." },
+    { id: "g-after", when: (c) => c.t > 150, prio: 1, say: "Let ours go first, and send the lads in after him. He is better than a gate." },
+    { id: "g-keep", when: (c) => c.keepHolds < 0.6, prio: 2, tone: "good", say: "His keep is feeling its age. One good stone in the same place." },
+  ],
   daily: [
     // One of these each day, in turn.
     { id: "hello", when: (c) => c.t > 0.6, prio: 2, say: ["One castle, captain, and nobody counting but the whole valley.", "Fewest shots wins. It is our powder, so I would be obliged.", "Everybody in the valley gets this one today. Let us not be last.", "The same castle for everyone, and the same wind. No excuses.", "A short day's work, if you aim it right."] },
