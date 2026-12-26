@@ -39,7 +39,7 @@ export function layPaper() {
     "--grain",
     (x, y) => {
       const v = (fine(x, y) - 0.5) * 0.8 + (speck(x, y) - 0.5) * 0.7 + (broad(x, y) - 0.5) * 0.12;
-      return v < 0 ? [92, 68, 30, -v * 40] : [255, 252, 240, v * 70];
+      return v < 0 ? [92, 68, 30, -v * 32] : [255, 252, 240, v * 56];
     },
     (g) => {
       // Fibres: short, bent, hardly there.

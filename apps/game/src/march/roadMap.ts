@@ -40,8 +40,8 @@ export const SHEETS: readonly Sheet[] = [
     over: "Every castle on this road is ash, or damp. Fight any of them again for the seals you missed.",
     stops: [[10, 45], [29.5, 76], [49, 40], [69, 74], [89, 42]],
     seed: 977,
-    river: [[22, -24], [18.5, -2], [21, 30], [18, 58], [20.5, 82], [17, 118]],
-    near: 1,
+    river: [[60, -24], [57.5, -2], [60.5, 28], [57, 56], [60, 82], [56, 118]],
+    near: 3,
     woods: 0.2,
     dry: true,
   },
@@ -51,7 +51,7 @@ export const SHEETS: readonly Sheet[] = [
     over: "Every castle on this road has been knocked down by its own grandmother's engine, or ours. Fight any of them again for the seals you missed.",
     stops: [[19, 70], [50, 44], [81, 72]],
     seed: 311,
-    river: [[68, -24], [64, -2], [67.5, 30], [63.5, 58], [66.5, 82], [62, 118]],
+    river: [[61, -24], [59.5, -2], [66, 30], [63.5, 58], [66.5, 82], [62, 118]],
     near: 2,
     woods: 0.45,
     dry: false,
@@ -60,6 +60,9 @@ export const SHEETS: readonly Sheet[] = [
 
 const r = (v: number) => Math.round(v * 10) / 10;
 const path = (p: readonly Pt[]) => `M${p.map(([x, y]) => `${r(x)} ${r(y)}`).join("L")}`;
+
+/** A castle in the upper half of the sheet has its name over it, where the road does not go. */
+export const over = (stop: Pt): boolean => stop[1] < 56;
 
 /** The road from off the left edge as far as a castle (`to`: how many of them): level where it passes each. */
 export function wayTo(stops: readonly Pt[], to: number): Pt[] {
@@ -112,7 +115,7 @@ export function roadMap(S: Sheet, W: number, H: number, size: number, won: reado
   });
 
   // The country keeps clear of the castles and their names, of the river and of the road.
-  const put: Array<[number, number, number, number]> = stops.flatMap(([x, y]): Array<[number, number, number, number]> => [[x, y - size * 0.28, size * 0.56, size * 0.42], [x, y + size * 0.27, size * 0.66, size * 0.26]]);
+  const put: Array<[number, number, number, number]> = stops.flatMap(([x, y], k): Array<[number, number, number, number]> => [[x, y - size * 0.28, size * 0.56, size * 0.42], [x, y + size * (over(S.stops[k]) ? -0.86 : 0.27), size * 0.68, size * 0.24]]);
   const near = (line: Pt[], x: number, y: number, rx: number, ry: number) => line.some(([a, c]) => Math.abs(x - a) < rx + 9 && Math.abs(y - ry * 0.4 - c) < ry + 5);
   const want = Math.round((W * H) / 27000);
   for (let k = 0, tries = 0; k < want && tries < 900; tries++) {

@@ -9,7 +9,7 @@ import { MOOD_IDS, MOODS } from "../render/moods";
 import { armsHtml } from "./arms";
 import { CAMP, sealArt } from "./art";
 import { capital, inWords, numeral, nextSiege, roadOf, roadOpen, sealsWon, unlocked, walked, type March, type News } from "./progress";
-import { roadMap, SHEETS } from "./roadMap";
+import { over, roadMap, SHEETS } from "./roadMap";
 import { vignette } from "./vignettes";
 
 export type Page = "title" | "road" | "brief" | "end" | "skirmish" | "pause" | "gone";
@@ -171,7 +171,7 @@ export class Front {
   title(m: March, o: { sound: boolean; today: { line: string; best: string; done: boolean } }) {
     const next = EVERY_SIEGE.find((s) => s.id === nextSiege(m))!;
     const begun = EVERY_SIEGE.some((s) => m[s.id]?.won || (m[s.id]?.tries ?? 0) > 0);
-    const over = EVERY_SIEGE.every((s) => m[s.id]?.won), on = SHEETS[over ? 0 : roadOf(next.id)].name;
+    const done = EVERY_SIEGE.every((s) => m[s.id]?.won), on = SHEETS[done ? 0 : roadOf(next.id)].name;
     const way = (act: string, name: string, note: string) => `<button data-do="${act}"><b>${name}</b><span>${note}</span></button>`;
     this.open(
       "title",
@@ -179,7 +179,7 @@ export class Front {
         <h1 class="fp-mark${this.fallen ? "" : " falls"}">Keepfal<i>l</i></h1>
         <p class="fp-sub">${capital(inWords(EVERY_SIEGE.length))} castles, ${inWords(ROADS.length)} roads, and a great deal of powder</p>
         <nav class="fp-nav">
-          <button data-do="road" data-first><b class="big">${begun ? on : "Begin the march"}</b><span>${over ? `All ${inWords(ROADS.length)} roads, with ${sealsWon(m)} of ${EVERY_SIEGE.length * 3} seals` : begun ? `Next: ${next.name}` : `A campaign in ${inWords(EVERY_SIEGE.length)} short sieges`}</span></button>
+          <button data-do="road" data-first><b class="big">${begun ? on : "Begin the march"}</b><span>${done ? `All ${inWords(ROADS.length)} roads, with ${sealsWon(m)} of ${EVERY_SIEGE.length * 3} seals` : begun ? `Next: ${next.name}` : `A campaign in ${inWords(EVERY_SIEGE.length)} short sieges`}</span></button>
           ${way("today", "Today's siege", o.today.done ? o.today.best : o.today.line)}
           ${way("duel", "A duel", "Five minutes, and nothing but the guns")}
           ${way("skirmish", "Skirmish", "A full match, any castle you like")}
@@ -204,8 +204,7 @@ export class Front {
     const stops = road.map((s, i) => {
       const r = m[s.id], open = unlocked(m, s.id), here = s.id === next && !all;
       const [x, y] = S.stops[i];
-      // (The upper ones have their names over them, where the road does not go.)
-      const cls = `stop${open ? "" : " shut"}${here ? " here" : ""}${won[i] ? " won" : ""}${y < 56 ? " over" : ""}${won[i] && seen && !was[s.id]?.won ? " fresh" : ""}`;
+      const cls = `stop${open ? "" : " shut"}${here ? " here" : ""}${won[i] ? " won" : ""}${over(S.stops[i]) ? " over" : ""}${won[i] && seen && !was[s.id]?.won ? " fresh" : ""}`;
       return `<button class="${cls}" style="left:${x}%;top:${y}%;--cloth:${hex(s.lord.cloth)}" data-do="siege" data-v="${s.id}" title="${s.lord.name}" ${open ? "" : "disabled"} ${here || (all && i === road.length - 1) ? "data-first" : ""}>
         <span class="stop-art">${vignette(s)}${here ? CAMP : ""}</span>
         <span class="stop-name"><i>${numeral(s.n)}</i> ${s.name}</span>
@@ -275,7 +274,7 @@ export class Front {
       "end",
       `<div class="fp-sheet${e.won ? " is-won" : ""}" style="--cloth:${s ? hex(s.lord.cloth) : "#a3202a"}">
         <div class="fp-head">${this.head(s, e.today?.date ?? null)}${s && !e.today ? `<p class="fp-lord">${s.name}</p>` : ""}</div>
-        <h2${e.title.length > 11 ? ' class="long"' : ""}>${e.title}</h2>
+        <h2 class="${e.title.length > 11 ? "long" : e.title.length > 7 ? "mid" : ""}">${e.title}</h2>
         <p class="fp-story">${e.line}</p>
         ${s ? this.seals(s, (k) => e.won && e.honours[k] === 1, { label: "Seals", cls: "stamped", item: (k) => (e.news?.fresh[k] ? " fresh" : "") }) : ""}
         <p class="fp-tally">${figure(e.time, e.best)}${figure(e.shots, e.shots === 1 ? "shot" : "shots")}${down + lost > 0 ? figure(down, `of theirs down, ${lost} of ours`) : ""}</p>
