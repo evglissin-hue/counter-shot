@@ -164,6 +164,9 @@ export const GIANT_HURT = {
   holds: { pelvis: 150000, chest: 160000, head: 18000, upperArm: 32000, lowerArm: 28000, hand: 20000, thigh: 66000, shin: 66000, foot: 66000 },
   /** Less than this rattles off him. */
   least: 2500,
+  /** Falling masonry of so much (kg) and more cracks him where it lands, if it brings as much as this (N s in a tick). */
+  stone: 900,
+  lands: 4000,
   /** A blow like this on a leg and it gives: he goes down on that knee. */
   buckle: 12000,
   /**
@@ -303,4 +306,19 @@ export const GIANT_TEMPER = {
   back: 34,
   round: 40,
   low: 1,
+} as const;
+
+/** His head: it turns to what he goes for, to a burst, to where a blow came from. */
+export const GIANT_GAZE = {
+  /** How far round and how far down (or half as far up) it turns (rad), and how fast (rad a tick). */
+  round: 1.1,
+  down: 0.6,
+  fast: 0.035,
+  /** How long he looks where a blow came from or a shell burst (ticks), and how far off a burst still turns his head (m). */
+  stares: 110,
+  hears: 70,
+  /** Standing idle: how far he shifts his weight from foot to foot (m) and looks about (rad), and how slowly (rad a tick). */
+  shifts: 0.2,
+  about: 0.5,
+  slow: 0.017,
 } as const;

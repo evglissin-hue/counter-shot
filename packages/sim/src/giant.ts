@@ -17,7 +17,7 @@
 // Deterministic: Rapier's own arithmetic, and + - * / with core's sine and
 // square root. What the engine reports is used in the engine's own order.
 
-import { GIANT_CRASH, GIANT_GAIT, GIANT_HANDS, GIANT_HURT, GIANT_JOINTS, GIANT_PARTS, GIANT_POISE, GIANT_SWEEP, GIANT_TEMPER, GIANT_THROW, Joints, Limb } from "@keepfall/content";
+import { GIANT_CRASH, GIANT_GAIT, GIANT_GAZE, GIANT_HANDS, GIANT_HURT, GIANT_JOINTS, GIANT_PARTS, GIANT_POISE, GIANT_SWEEP, GIANT_TEMPER, GIANT_THROW, Joints, Limb } from "@keepfall/content";
 import { DPI, dcos, dsin, dsqrt } from "@keepfall/core";
 import type { CastleSim, Rapier } from "./castleSim";
 import { Cause, MinionState, type Minions } from "./minions";
@@ -276,6 +276,11 @@ export class Giant {
   knee: -1 | 0 | 1 = -1;
   private lost = 0;
   private rest = 0;
+  /** What caught his eye, for how long yet; and how his head is turned (to his left, down). */
+  private sight = vec(0, 0, 0);
+  private stares = 0;
+  private turnsHead = 0;
+  private bowsHead = 0;
   /** How much men have hacked at each leg since it last gave (N s). */
   readonly worn: number[] = [0, 0];
   /** How many of the other side are at his feet, where the nearest is, how long he bears it yet, and what he did last. */
@@ -859,6 +864,7 @@ export class Giant {
         const e = sub(xi, goal);
         if (abs(dot(e, l)) < 0.25 && abs(dot(e, f)) < 0.7 && this.grip[st] > 0) this.step(st, c, A.both);
       }
+      if (kneels < 0 && !restless && !this.job && !this.foes && this.hands[0].at === Busy.Free && this.hands[1].at === Busy.Free) goal = mad(goal, l, GIANT_GAZE.shifts * dsin(this.since * GIANT_GAZE.slow));
       const Pw = add(goal, mul(sub(xi, goal), 2.4)), ab = sub(on[1], on[0]), k = clamp(dot(sub(Pw, on[0]), ab) / (dot(ab, ab) + 1e-6), 0, 1), o = sub(Pw, mix(on[0], on[1], k));
       const y = B.beyond * braced;
       P = add(mix(on[0], on[1], k), add(mul(f, clamp(dot(o, f), -0.5 - y, 0.5 + y)), mul(l, clamp(dot(o, l), -0.28 - y, 0.28 + y))));
@@ -1011,7 +1017,7 @@ export class Giant {
   private upper() {
     const A = GIANT_GAIT, sway = this.walking ? dcos(DPI * clamp(this.phase, 0, 1)) * (this.stance ? -1 : 1) : 0, amp = A.arms * clamp(this.stride / 1.5, 0.25, 1), out = this.fright;
     this.pose(Joints.Waist, qmul(qy(-sway * A.twist + this.twist), qx(0.05 + out * 0.1 + this.bent * GIANT_HANDS.stoop + this.lean)));
-    this.pose(Joints.Neck, qmul(qy(sway * A.twist * 0.8), qx(0.05)));
+    this.gaze(sway * A.twist * 0.8);
     for (const i of [0, 1]) {
       this.bodies[i ? Limb.UpperArmR : Limb.UpperArmL].resetTorques(false);
       if (this.hands[i].at !== Busy.Free) {
@@ -1039,6 +1045,29 @@ export class Giant {
       }
       this.pose(J + 2, ONE);
     }
+  }
+
+  /** He looks at what caught his eye; else at what he is about: the stone he reaches for, the way he throws, the men at his feet, the place he goes to; else about him. */
+  private gaze(turn: number) {
+    const E = GIANT_GAZE, head = this.p[Limb.Head], busy = this.hands[0].at !== Busy.Free ? this.hands[0] : this.hands[1];
+    if (this.stares > 0) this.stares--;
+    const at = this.stares > 0 ? this.sight : busy.at === Busy.Wind ? mad(head, this.asked, 3) : busy.at !== Busy.Free && busy.at !== Busy.Hold ? busy.to : this.foes ? this.foe : this.goal && this.walking ? vec(this.goal.x, this.base + 4, this.goal.z) : null;
+    let round = turn, down = 0.05;
+    if (at) {
+      const d = turned(conj(this.q[Limb.Chest]), sub(at, head)), far = len(d) + 1e-6;
+      // (Behind him: as far round as it goes, on that side.)
+      round = clamp(yawTo(d.x, d.z), -E.round, E.round);
+      down = clamp(-angleOf(d.y / far) / 2, -E.down / 2, E.down);
+    } else if (!this.walking) round = E.about * dsin(this.since * E.slow * 0.6);
+    this.turnsHead += clamp(round - this.turnsHead, -E.fast, E.fast);
+    this.bowsHead += clamp(down - this.bowsHead, -E.fast, E.fast);
+    this.pose(Joints.Neck, qmul(qy(this.turnsHead), qx(this.bowsHead)));
+  }
+
+  /** Something there: he looks. */
+  private notice(at: V) {
+    this.sight = { ...at };
+    this.stares = GIANT_GAZE.stares;
   }
 
   // ---- His hands ----
@@ -1529,15 +1558,14 @@ export class Giant {
 
   /**
    * A leg gives: down on that knee, and up again after a while; the second time for less long; the third time it breaks, and he falls
-   * for good. If it is the leg he had left, down on the other knee, nothing is done about it: he has no strength in it for a moment,
-   * and what comes of that comes of it.
+   * for good. Only a leg he stands up on can give.
    */
   private buckle(i: 0 | 1, part: number) {
     if (this.mode >= GiantMode.Dead) return;
     this.numb[i] = GIANT_HURT.numb;
     for (const k of [0, 1]) this.letGo(k);
-    if (this.mode === GiantMode.Kneel && this.knee === i) {
-      // He is down on it already: it cracks, and keeps him there a little longer.
+    if (this.mode === GiantMode.Kneel) {
+      // He is down already: it cracks, has no strength for a moment, and keeps him there a little longer. (The leg he has left, too: his knee and his fist hold him.)
       if (this.down < GIANT_HURT.longer) this.down = GIANT_HURT.longer;
       return;
     }
@@ -1547,7 +1575,7 @@ export class Giant {
       return;
     }
     const down = GIANT_HURT.kneel[this.gave[i]++];
-    if (this.mode !== GiantMode.Kneel) this.kneel(i, down);
+    this.kneel(i, down);
   }
 
   /** Down on this knee, for so long. */
@@ -1610,6 +1638,7 @@ export class Giant {
   /** A ball has struck a part of him: its speed before the step and after it. What it goes on with: half, through what it takes off; next to nothing from stone that holds. */
   struck(part: number, before: V, now: V, mass: number, at: V): V {
     if (this.flown > 0 && mass > GIANT_THROW.mass / 2) return before;
+    this.notice(mad(at, before, -1));
     const m = len(before) * mass, off = this.cracks[part] + m * 0.55 > HOLDS[part], thin = part !== Limb.Chest && part !== Limb.Pelvis, on = mul(before, off && thin ? 0.45 : thin ? 0.12 : 0.02), torn = this.torn;
     this.strike(part, mul(sub(before, on), mass), at, mul(sub(before, now), mass));
     if (this.torn === torn || !thin) return on;
@@ -1625,8 +1654,9 @@ export class Giant {
 
   /** A burst near him: a blow on every part in reach, away from it, by how near it is. Only the part it strikes hardest gives. */
   burst(x: number, y: number, z: number, strength = 1) {
-    const B = GIANT_HURT.burst, blows: Array<[number, V, V, number]> = [];
+    const B = GIANT_HURT.burst, blows: Array<[number, V, V, number]> = [], c = this.middle;
     if (this.mode === GiantMode.Still) return;
+    if ((x - c.x) * (x - c.x) + (z - c.z) * (z - c.z) < GIANT_GAZE.hears * GIANT_GAZE.hears) this.notice(vec(x, y, z));
     for (let i = 0; i < N; i++) {
       const p = this.bodies[i].translation(), d = GIANT_PARTS[i], r = d.box ? (d.box[0] + d.box[1] + d.box[2]) / 3 : d.round![1], e = vec(p.x - x, p.y - y, p.z - z), far = past(len(e) - r);
       if (far >= B.reach) continue;
@@ -1644,10 +1674,59 @@ export class Giant {
     if (this.mode === GiantMode.Still) return;
     if (this.castle) {
       if (this.slim <= 0 || this.mode === GiantMode.Dead) this.crash(this.castle);
-      if (this.mode < GiantMode.Dead && this.steps && this.since % 5 === 0) this.barge(this.castle);
+      if (this.mode < GiantMode.Dead) {
+        if (this.steps && this.since % 5 === 0) this.barge(this.castle);
+        this.bruise(this.castle);
+        if (this.slim > 0) this.pierced(this.castle);
+      }
     }
     if (this.mode === GiantMode.Dead) this.lie();
     else for (const i of [0, 1]) this.feel(i);
+  }
+
+  /** Masonry that comes down on him: the engine has pushed him already; the stone of him cracks by it. */
+  private bruise(castle: CastleSim) {
+    const H = GIANT_HURT;
+    for (let i = 0; i < N; i++) {
+      if (!this.whole[i]) continue;
+      let n = 0;
+      this.world.contactPairsWith(this.colliders[i], (other) => {
+        const id = castle.stoneOf(other.handle);
+        if (id === undefined || !castle.dynamic[id] || castle.frozen[id] || castle.shattered[id] || castle.bodies[id].mass() < H.stone) return;
+        this.world.contactPair(this.colliders[i], other, (m) => {
+          for (let k = 0; k < m.numContacts(); k++) n += m.contactImpulse(k);
+        });
+      });
+      if (n < H.lands) continue;
+      const J = vec(0, -n, 0);
+      this.strike(i, J, this.bodies[i].translation(), J);
+    }
+  }
+
+  /** At a wall his arms push against nothing, and a ball may be through one between two steps: what crossed an arm in this step has struck it. */
+  private pierced(castle: CastleSim) {
+    for (let slot = 0; slot < castle.balls.length; slot++) {
+      const ball = castle.balls[slot], v = vec(ball.vx, ball.vy, ball.vz);
+      if (!ball.alive || dot(v, v) < 400) continue;
+      const to = ball.body.translation(), way = mul(v, DT), c = this.p[Limb.Chest];
+      if (abs(to.x - c.x) > 8 || abs(to.z - c.z) > 8) continue;
+      for (let k: number = Limb.UpperArmL; k <= Limb.HandR; k++) {
+        if (!this.whole[k] || castle.foreign.some((e) => e[0] === slot && this.own.get(e[1]) === k)) continue;
+        // The nearest that the ball's way in this step comes to the middle line of the part.
+        const d = GIANT_PARTS[k], half = d.round?.[0] ?? 0, r = (d.round?.[1] ?? 0.45) + ball.radius, a = this.p[k], u = turned(this.q[k], UP);
+        let near = 1e9, at = a;
+        for (let s = 0; s <= 8; s++) {
+          const q = mad(to, way, -s / 8), e = sub(q, a), t = clamp(dot(e, u), -half, half), g = sub(e, mul(u, t)), far = dot(g, g);
+          if (far < near) {
+            near = far;
+            at = q;
+          }
+        }
+        if (near > r * r) continue;
+        ball.body.setLinvel(this.struck(k, v, v, ball.body.mass(), at), true);
+        break;
+      }
+    }
   }
 
   /** What leg `i` stands on now. */
@@ -1705,7 +1784,7 @@ export class Giant {
     if (this.firm[i] && w.x * w.x + w.z * w.z < 0.09) this.lies[i] = unit(mix(this.lies[i], turned(b.rotation(), UP), 0.06));
     const stands = !this.walking || (i === this.stance && this.phase < 0.5);
     // (Standing, a foot that was drawn off the ground takes hold again as soon as its leg has some slack.)
-    if (this.spent[i] && !this.walking) {
+    if (this.spent[i] && !this.walking && !this.draw) {
       const P = this.bodies[Limb.Pelvis], d = sub(add(P.translation(), turned(P.rotation(), vec(i ? -HIP.x : HIP.x, HIP.y, HIP.z))), sub(b.translation(), turned(b.rotation(), FOOT_AT)));
       this.spent[i] = dot(d, d) > LEG * LEG;
     }
@@ -1833,7 +1912,7 @@ export class Giant {
   hashInto(out: number[]) {
     const yes = (b: boolean) => (b ? 1 : 0);
     out.push(this.mode, this.since, this.heading, this.stance, this.phase, this.rate, yes(this.walking), yes(this.there), this.steps, this.stride, this.veer, this.drive, this.care, this.base, this.lift, this.rough, this.fright, this.torn, this.mass, this.knee, this.lost, this.rest, this.bent, this.slim, this.pulled, this.broke);
-    out.push(...this.grip, ...this.numb, ...this.footYaw, ...this.gave, this.down, this.draw, this.rose, ...this.firm.map(yes), ...this.spent.map(yes), ...this.cracks, ...this.worn, this.foes, this.foe.x, this.foe.z, this.temper, yes(this.stamped), yes(this.stamps), this.twist, this.lean, this.flown, this.asked.x, this.asked.y, this.asked.z);
+    out.push(...this.grip, ...this.numb, ...this.footYaw, ...this.gave, this.down, this.draw, this.rose, ...this.firm.map(yes), ...this.spent.map(yes), ...this.cracks, ...this.worn, this.foes, this.foe.x, this.foe.z, this.temper, yes(this.stamped), yes(this.stamps), this.stares, this.sight.x, this.sight.y, this.sight.z, this.turnsHead, this.bowsHead, this.twist, this.lean, this.flown, this.asked.x, this.asked.y, this.asked.z);
     for (const h of [this.from, this.to]) out.push(h.x, h.y, h.z, h.yaw, h.up.x, h.up.z);
     for (const s of this.planted) out.push(s ? s.t : -1);
     for (const h of this.hands) out.push(h.at, h.t, h.id, h.to.x, h.to.y, h.to.z);
