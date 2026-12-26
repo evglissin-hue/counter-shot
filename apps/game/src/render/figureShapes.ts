@@ -830,7 +830,7 @@ function headAndHat(m: Maker, b: Build, d: Detail) {
   const rows = SKULL.filter((_r, i) => some || i === 0 || i === 2 || i === 4 || i === 6 || i === 8);
   const seg = pick(6, 8, 14);
   put(
-    loft(rows.map(([y, x, z, oz]) => ({ y, x, z, oz, sq: 0.93, p: sk(1) })), seg, (band, t) => {
+    loft(rows.map(([y, x, z, oz]) => ({ y, x, z, oz, sq: 0.93, p: y > 0.04 ? hair(1) : sk(1) })), seg, (band, t) => {
       const a = Math.abs(t), y = (rows[band][0] + rows[Math.min(rows.length - 1, band + 1)][0]) / 2;
       if (y > 0.066 || (a > 1.75 && y > -0.1) || (a > 1.45 && y > 0.0)) return hair(y > 0.066 ? 1 : 0.85);
       if (y > 0.0) return sk(0.78, 0.76, 0.76);
@@ -940,6 +940,23 @@ function headAndHat(m: Maker, b: Build, d: Detail) {
     BONE.head,
     { feature: FEATURE.hair, fold: 0.6 },
   );
+  // And over the crown, in locks, down to an uneven edge on the brow (thin enough to go under any hat).
+  {
+    const n = pick(6, 10, 18), faces: Face[] = [], top: V3 = [0.004, 0.141, -0.012];
+    const edge = (k: number): V3 => {
+      const a = (k / n) * Math.PI * 2, c = Math.cos(a), up = ease((c + 0.25) / 0.7);
+      return [Math.sin(a) * 0.097, 0.03 + 0.034 * up + (some && k % 2 ? 0.015 : 0), c * 0.112 - 0.002];
+    };
+    const high = (k: number): V3 => {
+      const a = ((k + 0.5) / n) * Math.PI * 2, r = some && k % 2 ? 1.05 : 0.97;
+      return [Math.sin(a) * 0.081 * r, 0.104 + (some && k % 2 ? 0.006 : 0), Math.cos(a) * 0.096 * r - 0.005];
+    };
+    for (let k = 0; k < n; k++) {
+      const p = hair(k % 2 ? 0.78 : 1.08), a = edge(k), b = edge(k + 1), c = high(k), e = high(k + 1);
+      faces.push({ a, b, c, p }, { a: b, b: e, c, p: hair(k % 2 ? 0.92 : 0.84) }, { a: c, b: e, c: top, p });
+    }
+    put(build(faces), BONE.head, { feature: FEATURE.hair, fold: 0.7 });
+  }
   // A bandage round the brow, with a stain, its ends hanging behind.
   if (some) {
     put(
@@ -969,7 +986,7 @@ function headAndHat(m: Maker, b: Build, d: Detail) {
       return loft(rings, pick(3, 4, 6), undefined, { low: true, high: !some });
     };
     for (const s of [1, -1]) m.add(plait([[0.098 * s, H - 0.03, -0.05], [0.12 * s, H - 0.14, -0.02], [0.126 * s, N + 0.012, 0.09], [0.112 * s, S + 0.02, 0.178], [0.1 * s, S - 0.09, 0.204], [0.098 * s, R + 0.02, 0.204]], 0.027), down, { feature: FEATURE.plaits, fold: 0.5 });
-    m.add(plait([[0, H - 0.07, -0.128], [0, N + 0.03, -0.158], [0.012, S - 0.04, -0.172], [-0.006, R, -0.176], [0.004, R - 0.13, -0.166]], 0.031), down, { feature: FEATURE.tail, fold: 0.5 });
+    m.add(plait([[0, H - 0.05, -0.102], [0, N + 0.05, -0.136], [0.012, S - 0.03, -0.168], [-0.006, R, -0.176], [0.004, R - 0.13, -0.166]], 0.031), down, { feature: FEATURE.tail, fold: 0.5 });
   }
   // On his head (made with their foot 5 cm over its middle).
   const top = (s: Shape, o: Made) => put(shift(s, 0, 0.05, 0), BONE.hat, o);
@@ -1137,7 +1154,7 @@ function hillWear(m: Maker, b: Build, d: Detail) {
     const over = build(faces), under = some ? [build(faces.map((f) => ({ a: f.a, b: f.c, c: f.b, p: of(SLOT.felt, 0.36) })))] : [];
     m.add(join(over, ...under), (x, y) => [BONE.chest, x >= 0 ? BONE.upperArmL : BONE.upperArmR, 0.78 * ease((Math.abs(x) / G - 0.17) / 0.13) * ease((S + 0.1 - y) / 0.1), x >= 0 ? J.shoulderL : J.shoulderR], { feature: FEATURE.fur, fold: 1.5 });
     // A bronze pin holds it.
-    if (close) m.add(shift(box(0.021, 0.021, 0.008, BRONZE), -0.115 * G, S - 0.012, 0.176 * G), rigid(BONE.chest), { feature: FEATURE.fur, shine: 1 });
+    if (close) m.add(shift(box(0.02, 0.02, 0.01, BRONZE), -0.158 * G, S - 0.02, 0.166 * G), rigid(BONE.chest), { feature: FEATURE.fur, shine: 1 });
   }
   // A round shield slung on his back, quartered in his side's colour, an iron rim and boss. (Narrower than it is high: it is drawn out with the man, who is broader than he is built.)
   {
@@ -1261,10 +1278,11 @@ function ironCap(d: Detail): Shape {
   if (d === 1) return join(dome, nose);
   const over = (side: boolean): Shape => {
     const pts: V3[] = [], w: V3[] = [];
-    for (let k = 0; k <= 8; k++) {
-      const a = -1.42 + (k / 8) * 2.84, r = Math.sin(a), y = 0.006 + Math.cos(a) * 0.126;
-      pts.push(side ? [r * 0.113, y, 0] : [0, y, r * 0.127]);
-      w.push(side ? [0, 0, -0.012] : [0.012, 0, 0]);
+    // (Along the dome, a hair's breadth off it.)
+    const way: Array<[number, number]> = [[1, 0.006], [0.9, 0.06], [0.605, 0.1015], [0, 0.132], [-0.605, 0.1015], [-0.9, 0.06], [-1, 0.006]];
+    for (const [r, y] of way) {
+      pts.push(side ? [r * 0.11, y, 0] : [0, y, r * 0.1245]);
+      w.push(side ? [0, 0, 0.012] : [-0.012, 0, 0]);
     }
     return ribbon(pts, w, BRONZE);
   };
