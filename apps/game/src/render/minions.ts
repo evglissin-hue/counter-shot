@@ -806,6 +806,7 @@ export class Minions implements FigureSink {
     d.on = false;
     if (d.kind !== DROP_HAT || this.hats.get(d.owner) !== d) return;
     this.hats.delete(d.owner);
+    if (!this.teamOf.has(d.owner)) return;
     this.hatless.add(d.owner);
     this.dresses.delete(d.owner);
     if (this.frozen.has(d.owner)) this.frozenDirty = true;

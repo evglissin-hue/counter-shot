@@ -16,7 +16,7 @@ import type { QualityTier } from "./api";
 import { applyCloudShadow } from "./clouds";
 import type { Dress } from "./figureDress";
 import { XF_SCALE, XF_STRIDE } from "./figurePose";
-import { BONES, MAN, SLOTS, figureShape, restOf, type Detail, type FigureShape, type Shape } from "./figureShapes";
+import { BONES, MAN, SLOTS, figureShape, restOf, type Build, type Detail, type FigureShape, type Shape } from "./figureShapes";
 import { getNoiseTexture } from "./noiseTexture";
 import { SHADOW_LAYER } from "./stones";
 import { boxUV, qrot, type N } from "./tslUtils";
@@ -150,13 +150,15 @@ export class Figures {
   private used = 0;
   private kept = 0;
   private primed = false;
-  private readonly rest = restOf(MAN);
+  private readonly rest: number[];
   tier: QualityTier = "high";
   /** Where the page looks from this frame: its camera first, then any picture in the picture. */
   readonly eyes: Seen[] = [];
 
-  constructor() {
+  /** A people is a build (figureShapes.ts): another one is another of these. */
+  constructor(build: Build = MAN) {
     this.root.name = "men";
+    this.rest = restOf(build);
     const level = (geo: THREE.InstancedBufferGeometry, name: string): Level => {
       const mesh = new THREE.Mesh(geo, this.material);
       mesh.name = name;
@@ -165,7 +167,7 @@ export class Figures {
       return { geo, mesh, rows: this.rowsOf(geo) };
     };
     for (const d of [2, 1, 0] as Detail[]) {
-      const l = level(figureGeometry(figureShape(MAN, d)), `men-${d}`);
+      const l = level(figureGeometry(figureShape(build, d)), `men-${d}`);
       l.mesh.receiveShadow = true;
       this.levels.push(l);
     }
