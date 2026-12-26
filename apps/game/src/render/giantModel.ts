@@ -6,7 +6,7 @@
 // Each part is in its body's own frame: its middle at 0, y up, +z the way he faces, +x to his left.
 
 import * as THREE from "three/webgpu";
-import { abs, attribute, color, float, max, mix, normalGeometry, normalWorld, positionGeometry, smoothstep, texture, vec2, vec3, vertexColor } from "three/tsl";
+import { abs, attribute, color, float, fwidth, length, max, mix, normalGeometry, normalWorld, positionGeometry, smoothstep, texture, vec2, vec3, vertexColor } from "three/tsl";
 import { Limb } from "@keepfall/content";
 import { applyCloudShadow } from "./clouds";
 import { fittedStone } from "./rockShapes";
@@ -350,9 +350,14 @@ export function giantMaterial(noise: THREE.Texture): THREE.MeshStandardNodeMater
   const cover: N = smoothstep(0.28, 0.72, up.add(moss.sub(1).max(0.0).mul(0.6))).mul(smoothstep(0.0, 0.9, moss));
   const green: N = mix(vec3(0.045, 0.075, 0.014), vec3(0.14, 0.185, 0.035), fine.mul(0.8).add(big.mul(0.35)));
   const grown: N = mix(aged, green, cover.mul(0.92));
-  // The cracks run where two slow noises pass their middles; beside them the moss is off and the stone is new.
-  const run: N = abs(big.sub(0.5)).mul(0.8).min(abs(other.sub(0.5)).mul(0.62));
-  const open: N = smoothstep(crack.mul(0.031), crack.mul(0.008), run).mul(smoothstep(0.02, 0.12, crack)), fresh: N = smoothstep(crack.mul(0.13), crack.mul(0.035), run).mul(smoothstep(0.05, 0.4, crack)).mul(0.8);
+  // The cracks run where two slow noises pass their middles; beside them the moss is off and the stone is new. How far a spot is
+  // from the nearest is reckoned in metres (what the noise differs by, over how fast it changes there), so a crack is as narrow
+  // where the noise lies flat as where it is steep. The second set opens only once he has taken a good deal.
+  const near: N = length(fwidth(P)).max(1e-5);
+  const from = (n: N): N => abs(n.sub(0.5)).div(fwidth(n).div(near).max(0.35));
+  const run: N = from(big).min(from(other).add(smoothstep(0.75, 0.35, crack)));
+  const wide: N = crack.mul(0.03).add(0.006), hit: N = smoothstep(0.02, 0.12, crack);
+  const open: N = smoothstep(wide, wide.mul(0.35), run).mul(hit), fresh: N = smoothstep(wide.mul(4.5), wide.mul(1.2), run).mul(smoothstep(0.05, 0.4, crack)).mul(0.7);
   const col: N = mix(mix(grown, vec3(0.36, 0.34, 0.3), max(fresh, 0)), vec3(0.018, 0.016, 0.014), max(open, 0));
   m.colorNode = col;
   const top: N = smoothstep(-0.4, 0.9, normalWorld.y).mul(0.5).add(0.5);
