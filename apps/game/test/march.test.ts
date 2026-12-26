@@ -237,13 +237,13 @@ test("each road opens where the one before it ends, and the last castle stays th
   }
   assert.ok(walked(m, 0) && !walked(m, 1) && unlocked(m, "timber") && !unlocked(m, "ninepins"));
   assert.deepEqual([nextSiege(m), sealsWon(m), sealsWon(m, 0), sealsWon(m, 1)], ["timber", 24, 24, 0]);
-  assert.deepEqual([siegeAfter("toll"), siegeAfter("keepfall"), siegeAfter("ember"), siegeAfter("stones"), siegeAfter("daily:1")], ["ford", "timber", "patience", null, null]);
+  assert.deepEqual([siegeAfter("toll"), siegeAfter("keepfall"), siegeAfter("ember"), siegeAfter("stones"), siegeAfter("seat"), siegeAfter("daily:1")], ["ford", "timber", "patience", "pay", null, null]);
   assert.deepEqual([roadOf("keepfall"), roadOf("timber"), roadOf("bucket")], [0, 1, 2]);
   assert.ok(!roadOpen(m, 2));
   for (const s of DRY) win(s.id);
   assert.deepEqual([nextSiege(m), sealsWon(m), walked(m, 1), roadOpen(m, 2)], ["patience", 39, true, true]);
   for (const s of LEAN) win(s.id);
-  assert.deepEqual([nextSiege(m), sealsWon(m), walked(m, 2)], ["stones", 48, true]);
+  assert.deepEqual([nextSiege(m), sealsWon(m), walked(m, 2)], ["seat", 54, true]);
   assert.deepEqual([1, 4, 8, 9, 12].map(numeral), ["I", "IV", "VIII", "IX", "XII"]);
   // Somebody who had walked the first road before there was a second keeps every seal, and finds it open.
   const s = store();

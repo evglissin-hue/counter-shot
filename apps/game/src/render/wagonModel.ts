@@ -145,7 +145,7 @@ export function bodyGeometry(): Geo {
   out.push(stick([0, W.wheel + 0.02, -W.axle], [0, W.wheel + 0.02, W.axle], 0.08, 0.09, 0.85));
   // The pole to the yoke, and the yoke across the oxen's necks.
   // (It lies on their necks, before the hump.)
-  const y: P3 = [0, 1.57, W.oxen + 0.56];
+  const y: P3 = [0, 1.53, W.oxen + 0.56];
   out.push(stick([0, 0.62, W.axle], [0, 0.86, W.oxen - 0.2], 0.09, 0.09));
   out.push(stick([0, 0.86, W.oxen - 0.2], [0, y[1] - 0.12, y[2] + 0.12], 0.08, 0.08));
   out.push(stick([-W.yoke - 0.34, y[1], y[2]], [W.yoke + 0.34, y[1], y[2]], 0.11, 0.13, 1.1));
