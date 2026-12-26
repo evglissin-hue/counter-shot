@@ -72,7 +72,6 @@ import {
   turnOwn,
 } from "./figurePose";
 
-
 /** Upright actions (army.ts Action, specialists.ts). */
 export const WALK = 0, STAND = 1, FIGHT = 2, BATTER = 3, WORK = 4, CARRY = 5, CLIMB = 6, RAISE = 7, PLANT = 8, AIM = 9;
 /** Unit kinds (content's Unit). */
@@ -1044,7 +1043,7 @@ export class Rig {
     const rx = S.rx - 0.03, ry = S.ry - 0.38 + bob, rz = S.rz + 0.06 + 0.04 * c, up = 0.3 + V[vo + V_LEAN] * 2, dx = 0.12, dy = up, dz = 0.94;
     this.kit(P, KM_FREE, rx - dx * 1.25, ry - dy * 1.25, rz - dz * 1.25, dx, dy, dz);
     norm(P, P_KIT_D);
-    const [ax, ay, az] = [P[P_KIT_D], P[P_KIT_D + 1], P[P_KIT_D + 2]];
+    const ax = P[P_KIT_D], ay = P[P_KIT_D + 1], az = P[P_KIT_D + 2];
     this.hand(P, -1, rx, ry, rz, -0.6, -0.4, -0.9);
     this.hand(P, 1, rx + ax * 0.4, ry + ay * 0.4, rz + az * 0.4, 0.7, -1, -0.2);
     this.grip(P, -1, ax, ay, az);
@@ -1610,7 +1609,7 @@ export class Rig {
     const lower = down * (1 - present);
     const aimW = 1 - lower;
     // Feet: side-on, left forward; at the reload he stands easier.
-    this.feet(P, mix(0.13, 0.13, lower), mix(0.24, 0.1, lower), mix(-0.13, -0.15, lower), mix(-0.2, -0.06, lower), 0.05, mix(-1.1, -0.4, lower));
+    this.feet(P, 0.13, mix(0.24, 0.1, lower), mix(-0.13, -0.15, lower), mix(-0.2, -0.06, lower), 0.05, mix(-1.1, -0.4, lower));
     const sway = this.cLod < 2 ? noise(this.time * 0.9, V[vo + V_SA]) : 0;
     const breath = Math.sin(this.time * 1.6 + V[vo + V_SB]);
     const ram = t >= 90 && t < 150 ? 0.5 - 0.5 * Math.cos(TAU * frac((t - 90) / 20)) : 0;
