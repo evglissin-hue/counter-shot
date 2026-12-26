@@ -161,7 +161,7 @@ export const GIANT_POISE = {
  * it holds comes off. Nothing else is counted.
  */
 export const GIANT_HURT = {
-  holds: { pelvis: 150000, chest: 160000, head: 18000, upperArm: 32000, lowerArm: 28000, hand: 20000, thigh: 72000, shin: 48000, foot: 48000 },
+  holds: { pelvis: 150000, chest: 160000, head: 18000, upperArm: 32000, lowerArm: 28000, hand: 20000, thigh: 66000, shin: 66000, foot: 66000 },
   /** Less than this rattles off him. */
   least: 2500,
   /** A blow like this on a leg and it gives: he goes down on that knee. */
@@ -173,9 +173,11 @@ export const GIANT_HURT = {
   hack: 9,
   pikes: 2.1,
   wears: 26000,
-  /** Ticks a struck leg has no strength at all, and how long he stays on his knee before he gets up again, limping. */
+  /** Ticks a struck leg has no strength at all; and how long he stays on his knee before he gets up again, limping: the first time a leg gives, and the second. The third time it breaks. */
   numb: 24,
-  kneel: 9 * 60,
+  kneel: [9 * 60, 6 * 60],
+  /** A blow on the knee he is down on keeps him there at least so long yet (ticks). */
+  longer: 3 * 60,
   /** What a limping leg is still good for, and how much shorter his steps are. */
   limp: 0.6,
   /** A burst at his feet or against him: the blow (N s) on a part right beside it, falling to nothing at so many metres, and the share of it that pushes him (the rest only cracks him). */
