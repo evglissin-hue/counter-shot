@@ -402,7 +402,7 @@ if (only.includes("phone")) {
   await sleep(900);
   await thumb("touchEnd");
   ok("on a phone the red button fills the box and pulls the pin", await matchIs(engine, () => window.__sandbox.swing.on, undefined, 20));
-  ok("and then says to let go", (await text(engine, ".f-trigger")) === "Let go!");
+  ok("and then says to let go", await matchIs(engine, () => document.querySelector(".f-trigger").textContent.trim() === "Let go!", undefined, 20));
   ok("a tap on it, and the stone is away", await slung(engine, async () => (await thumb("touchStart"), await sleep(40), await thumb("touchEnd"))));
   await drawn(engine, "phone-lean");
   await engine.context().close();
