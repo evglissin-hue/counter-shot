@@ -70,6 +70,11 @@ export function aaLine(d: N, width: number | N): N {
   return edge.mul(clamp(w.div(fw.mul(1.5)), 0, 1));
 }
 
+/** 1 up to `a`, gone at `b` (the other way round from smoothstep, whose edges must rise). */
+export function until(a: N | number, b: N | number, v: N): N {
+  return float(1).sub(smoothstep(a, b, v));
+}
+
 export function luma(c: N): N {
   return dot(c, vec3(0.2126, 0.7152, 0.0722));
 }

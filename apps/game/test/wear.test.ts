@@ -144,7 +144,7 @@ test("capture and apply round trip; clear", () => {
   assert.equal(seen.length, 2, "and only once");
 });
 
-test("the real layout: contacts exist, plot pieces have none, wedges only stack", () => {
+test("the real layout: contacts exist, plot pieces have none, wedges stack and stand side by side", () => {
   const layout = buildLayout(1, GAME_LAYOUT);
   const m = new WearModel(layout.stones);
   assert.ok(m.contactCount > layout.stones.length, `contacts ${m.contactCount} for ${layout.stones.length} stones`);
@@ -152,8 +152,9 @@ test("the real layout: contacts exist, plot pieces have none, wedges only stack"
     if (s.plot !== undefined || s.material !== "stone") assert.equal(m.contactsOf(s.id).length, 0);
     for (const [nb, f] of m.contactsOf(s.id)) {
       assert.ok(m.contactsOf(nb).some(([a]) => a === s.id), "contacts are symmetric");
-      if (s.shape === "wedge") assert.ok(f === 2 || f === 3);
+      if (s.shape === "wedge") assert.ok(f < 4);
     }
+    if (s.shape === "wedge") assert.deepEqual([...new Set(m.contactsOf(s.id).map(([, f]) => f))].filter((f) => f < 2).sort(), [0, 1], "one on each side of it");
   }
   // A standing wall shows no fresh faces until something moves.
   assert.ok(m.wear.every((v) => v === 0));

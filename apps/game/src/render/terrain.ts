@@ -51,6 +51,7 @@ import { N, aaLine, bumpNormal } from "./tslUtils";
 import { routeDistanceNodes, streamEdgeNode, wallDistanceNode } from "./valleyNodes";
 import { applyWindSheen } from "./windSheen";
 import type { WindField } from "./windField";
+import { yardGround } from "./yardPaint";
 
 /** Render height everywhere: the valley's own ground. */
 export function groundHeight(x: number, z: number): number {
@@ -403,6 +404,7 @@ export function makeTerrainMaterial({ style, noise, sky, wind }: TerrainCtx): TH
   const blade: N = turf.blade;
   /** Earth of a colour, with its crumbs, stones and cracks. */
   const soil = (c: N): N => c.mul(turf.earth.mul(1.3).add(0.27));
+  const yard = yardGround(style, noise, x, z, turf, mid, fine, soil);
   const steep: N = clamp(float(1).sub(normalWorld.y), 0.0, 1.0);
   const { edge: streamEdge } = streamEdgeNode(x, z);
   const routes = routeDistanceNodes(x, z);
@@ -510,6 +512,7 @@ export function makeTerrainMaterial({ style, noise, sky, wind }: TerrainCtx): TH
       c.assign(mix(c, color(G.grassDark).mul(1.15), rank.mul(0.5)));
     }
 
+    c.assign(yard.over(c));
     // Craters: thrown-up fresh earth around the rim and on the slopes, wet black mud in the hollow.
     const fresh: N = bladeEdge(smoothstep(0.0, 0.14, crater.abs()), blade);
     c.assign(mix(c, soil(color(0x54422f)), fresh));
@@ -554,7 +557,7 @@ export function makeTerrainMaterial({ style, noise, sky, wind }: TerrainCtx): TH
   }
   // Relief: strata and cracks in the rock, a fine grain in the ground close up.
   {
-    const h: N = rockMask.mul(strata.mul(0.6).sub(cracks.mul(0.8)).add(cragFine.g.mul(0.35))).add(blade.mul(0.32).add(turf.earth.mul(0.2)).mul(close));
+    const h: N = rockMask.mul(strata.mul(0.6).sub(cracks.mul(0.8)).add(cragFine.g.mul(0.35))).add(blade.mul(0.32).add(turf.earth.mul(0.2)).mul(close)).add(yard.high.mul(0.12));
     mat.normalNode = bumpNormal(h, float(0.35).mul(float(1).sub(smoothstep(30.0, 120.0, dist))));
   }
   return mat;
