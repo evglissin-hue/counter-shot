@@ -208,7 +208,7 @@ const RAIN = mood(
     sun: 0xffe8b8, hemiSky: 0x8496b0, hemiGround: 0x44473e, fill: 0x8090ac, zenith: 0x4a586c, mid: 0x6b7a8a, horizon: 0xd6d4b8, away: 0x7d8a94, ground: 0x7c868c, glow: 0xf2e2ba, disc: 0xf2f0ea,
     haze: 0xb4bab2, cloudLit: 0x98a3ac, cloudShade: 0x333e4e, band: 0xffe2a4, fog: 0x8898a8, fogSun: 0xd6d2b6, mist: 0xaab6bc, grass: 0xd4e4c8, leaf: 0xcad8c6,
   },
-  { az: 128, el: 26, discAz: -98, discEl: -14, beams: 0.5, sunI: 6.6, shadow: 0.86, hemiI: 1.0, fillI: 0.26, glowPower: 6, glowI: 0.3, clouds: 0.86, cloudScale: 0.75, cloudSharp: 0.35, cloudFade: 0.02, cirrus: 0, bandI: 0.5, bars: 0.2, fogD: 0.0021, fogFrom: 200, mist: 0.3, mistTop: 0.8, exposure: 1.3, sat: 1.04, contrast: 1.06, vignette: 0.24, cover: 0.78, depth: 0.86, spare: 1, wet: 1, rain: 1, gainR: 1, gainB: 1.01, liftB: 0.016, plate: 1.35 },
+  { az: 128, el: 26, discAz: -98, discEl: -14, beams: 0.5, discI: 0, sunI: 6.6, shadow: 0.86, hemiI: 1.0, fillI: 0.26, glowPower: 6, glowI: 0.3, clouds: 0.86, cloudScale: 0.75, cloudSharp: 0.35, cloudFade: 0.02, cirrus: 0, bandI: 0.5, bars: 0.2, fogD: 0.0021, fogFrom: 200, mist: 0.3, mistTop: 0.8, exposure: 1.3, sat: 1.04, contrast: 1.06, vignette: 0.24, cover: 0.78, depth: 0.86, spare: 1, wet: 1, rain: 1, gainR: 1, gainB: 1.01, liftB: 0.016, plate: 1.35 },
 );
 
 /** The sun gone behind the ridge, which burns along its edge: the last of it is on the castle's front and the tops of the hills, and the field before it lies in blue shade with its first fires. */
@@ -265,6 +265,9 @@ export function moodState(m: Mood): MoodState {
 
 /** Two lights stand this far apart (degrees round the sky) at most for the one to travel to where the other is. */
 const APART = 75;
+/** If they stand farther: the last 1 / GAP of the one's time it goes down in, and the first of the other's it comes up in; and how much brighter the sky is while neither is up. */
+const GAP = 4;
+const BETWEEN = 3.2;
 
 /** out = a towards b by t (0..1); the sun goes the short way round. If it is too far to go, the one light sets as the other comes up. */
 export function blendMoods(a: MoodState, b: MoodState, t: number, out: MoodState): MoodState {
@@ -275,11 +278,13 @@ export function blendMoods(a: MoodState, b: MoodState, t: number, out: MoodState
     for (const k of Object.keys(out.n) as (keyof MoodNumbers)[]) out.n[k] = k === "az" ? from.az + turn * t : from[k] + (to[k] - from[k]) * t;
     return out;
   }
-  // Which of the two is up, and how far: everything that has a side to it (the light, its glow, the two halves of the sky) goes with it.
-  const one = t < 0.5 ? from : to, up = Math.abs(2 * t - 1);
+  // Which of the two is up, and how far: everything that has a side to it (the light, its glow, the two halves of the sky)
+  // goes with it. Each stays up for most of its half; between them the sky alone is bright enough to aim by.
+  const one = t < 0.5 ? from : to, up = Math.min(1, Math.abs(2 * t - 1) * GAP);
   const { az, el, discAz, discEl, sunI, discI, glowI, bandI } = one;
   for (const k of Object.keys(out.n) as (keyof MoodNumbers)[]) out.n[k] = from[k] + (to[k] - from[k]) * t;
   Object.assign(out.n, { az, el, discAz, discEl, sunI: sunI * up, discI: discI * up, glowI: glowI * up, bandI: bandI * up });
+  out.n.hemiI *= 1 + (BETWEEN - 1) * (1 - up);
   _even.copy(out.c.horizon).lerp(out.c.away, 0.5);
   out.c.horizon.lerp(_even, 1 - up);
   out.c.away.lerp(_even, 1 - up);

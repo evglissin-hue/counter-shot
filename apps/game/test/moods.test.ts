@@ -39,16 +39,19 @@ test("a blend starts at one mood, ends at the other, and turns the sun the short
 
 test("two lights on two sides of the sky: the one goes down before the other comes up", () => {
   const a = moodState(MOODS.night), b = moodState(MOODS.dawn), out = moodState(MOODS.gold);
+  blendMoods(a, b, 0.3, out);
+  assert.equal(out.n.sunI, a.n.sunI, "the moon is up for most of its half");
   let last = Infinity;
-  for (const t of [0, 0.2, 0.4, 0.49]) {
+  for (const t of [0.35, 0.4, 0.45, 0.49]) {
     blendMoods(a, b, t, out);
-    assert.equal(out.n.az, a.n.az, "the moon stays where it is");
+    assert.equal(out.n.az, a.n.az, "stays where it is");
     assert.ok(out.n.sunI < last, "and sinks");
     last = out.n.sunI;
   }
   blendMoods(a, b, 0.5, out);
   assert.ok(out.n.sunI < 1e-9 && out.n.glowI < 1e-9 && out.n.discI < 1e-9, "for a moment neither is up");
   assert.ok(Math.abs(out.c.horizon.r - out.c.away.r) < 1e-6, "and the sky is the same all round");
+  assert.ok(out.n.hemiI > 2 * Math.max(a.n.hemiI, b.n.hemiI), "but bright");
   blendMoods(a, b, 0.75, out);
   assert.equal(out.n.az, b.n.az, "then the sun, from its own side");
   blendMoods(a, b, 1, out);

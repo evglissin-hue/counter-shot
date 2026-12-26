@@ -313,7 +313,9 @@ export class Sky {
       const cut: N = float(1).sub(this.glass.mul(inside).mul(0.33)).toVar();
       const f: N = float(1).sub(exp(od.negate())).mul(cut).toVar();
       const horizonDir = normalize(vec3(dir.x, max(dir.y, 0.0).mul(0.25).add(0.015), dir.z));
-      const c: N = mix(this.hazeColor(dir), this.skyColor(horizonDir, false), smoothstep(0.5, 1.0, f)).toVar();
+      // (Under a closed sky it is the cloud that stands behind them, not the clear band along the horizon.)
+      const open: N = float(1).sub(smoothstep(0.66, 0.84, u.clouds).mul(0.75));
+      const c: N = mix(this.hazeColor(dir), this.skyColor(horizonDir, false), smoothstep(0.5, 1.0, f).mul(open)).toVar();
       If(u.beams.greaterThan(0.001), () => {
         const ray: N = this.shafts(dir).mul(smoothstep(170.0, 330.0, dist)).mul(cut).mul(0.42).toVar();
         const all: N = f.add(ray.mul(float(1).sub(f))).toVar();
