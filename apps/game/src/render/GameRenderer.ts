@@ -841,9 +841,11 @@ export class GameRenderer implements GameRendererApi {
     // Smoke is as bright as the sky and the sun make it: about 1 on a clear afternoon, a blue fifth of that by moonlight.
     const air = WEATHER.air.value as THREE.Color;
     air.copy(c.hemiSky).multiplyScalar(n.hemiI * 0.72);
-    air.r += c.sun.r * n.sunI * 0.082;
-    air.g += c.sun.g * n.sunI * 0.082;
-    air.b += c.sun.b * n.sunI * 0.082;
+    // (Where the hills' own shade fills the valley, little of the sun reaches it.)
+    const lit = n.sunI * 0.082 * (1 - 0.65 * Math.min(1, Math.max(0, (n.shade + 8) / 15)));
+    air.r += c.sun.r * lit;
+    air.g += c.sun.g * lit;
+    air.b += c.sun.b * lit;
     air.multiplyScalar(1.2 - 0.5 * n.night);
     this.fall.set(n.rain, n.flakes, c.hemiSky);
   }

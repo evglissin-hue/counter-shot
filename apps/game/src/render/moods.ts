@@ -156,7 +156,7 @@ export const GOLD: Mood = {
     fogD: 0.0013, fogFall: 0.012, fogFrom: 170, mist: 0.12, mistTop: 0.6, exposure: 1.1, bloom: 0.12,
     sat: 1.12, contrast: 1.04, vignette: 0.2, grain: 0.01,
     liftR: 0.0, liftG: 0.004, liftB: 0.02, gainR: 1.02, gainG: 1, gainB: 0.97,
-    cover: 0.42, depth: 0.55, spare: 0.8, shade: -60, snow: 0, wet: 0, rain: 0, flakes: 0, night: 0, plate: 1.32,
+    cover: 0.42, depth: 0.55, spare: 0.8, shade: -60, snow: 0, wet: 0, rain: 0, flakes: 0, night: 0, plate: 1.33,
   },
 };
 
@@ -173,7 +173,7 @@ const DAWN = mood(
     sun: 0xffb68c, hemiSky: 0x93b2ea, hemiGround: 0x5a5a60, fill: 0x93a8e8, zenith: 0x3f7cc8, mid: 0xa9cfe6, horizon: 0xffb878, away: 0xa9a6d8, ground: 0xc6b2ae, glow: 0xffb27c, disc: 0xffe6cf,
     haze: 0xffcf9e, cloudLit: 0xffdcc4, cloudShade: 0x9a94c4, band: 0xffa070, fog: 0xaebfe0, fogSun: 0xffd8ae, mist: 0xe4e6f0, grass: 0xe6f2e6, leaf: 0xecf2ea,
   },
-  { az: 242, el: 11, discAz: 58, discEl: -6, sunI: 6.6, hemiI: 1.15, fillI: 0.3, fogD: 0.0021, fogFall: 0.02, fogFrom: 210, mist: 0.9, mistTop: 1.0, clouds: 0.2, cirrus: 0.55, cloudSharp: 0.4, hazeH: 0.11, glowPower: 5, glowI: 0.5, bandI: 0.45, bars: 0.6, sat: 1.06, contrast: 1.0, exposure: 1.04, vignette: 0.16, cover: 0.24, depth: 0.35, wet: 0.2, plate: 1.35 },
+  { az: 242, el: 11, discAz: 58, discEl: -6, sunI: 6.6, hemiI: 1.15, fillI: 0.3, fogD: 0.0021, fogFall: 0.02, fogFrom: 210, mist: 0.9, mistTop: 1.0, clouds: 0.2, cirrus: 0.55, cloudSharp: 0.4, hazeH: 0.11, glowPower: 5, glowI: 0.5, bandI: 0.45, bars: 0.6, sat: 1.06, contrast: 1.0, exposure: 1.12, vignette: 0.16, cover: 0.24, depth: 0.35, wet: 0.2, plate: 1.53 },
 );
 
 /** High noon in summer: hard white light, deep blue, tall white clouds and their shadows sailing over the land. */
@@ -185,7 +185,7 @@ const NOON = mood(
     sun: 0xfff2dc, hemiSky: 0x7faef4, hemiGround: 0x75703f, fill: 0x9db9f0, zenith: 0x1450ae, mid: 0x62a2e4, horizon: 0xbcdaf2, away: 0xaccfee, ground: 0xa9b9b4, glow: 0xfff2d8, disc: 0xffffff,
     haze: 0xd8eafa, cloudLit: 0xffffff, cloudShade: 0x8fa6cc, band: 0xffe8c0, fog: 0x9cbce6, fogSun: 0xeaf0f6, mist: 0xd8e6f0, grass: 0xecf6dc, leaf: 0xecf8e0,
   },
-  { az: 160, el: 52, sunI: 6.4, shadow: 0.92, hemiI: 1.15, fillI: 0.2, glowI: 0.16, clouds: 0.62, cloudScale: 0.8, cloudSharp: 0.85, cirrus: 0.12, bandI: 0.03, bars: 0, fogD: 0.0009, fogFrom: 200, mist: 0, exposure: 1.0, sat: 1.1, contrast: 1.06, vignette: 0.14, cover: 0.5, depth: 0.66, liftB: 0.012, gainR: 1.01, gainB: 1, plate: 1.15 },
+  { az: 160, el: 52, sunI: 6.4, shadow: 0.92, hemiI: 1.15, fillI: 0.2, glowI: 0.16, clouds: 0.62, cloudScale: 0.8, cloudSharp: 0.85, cirrus: 0.12, bandI: 0.03, bars: 0, fogD: 0.0009, fogFrom: 200, mist: 0, exposure: 1.0, sat: 1.1, contrast: 1.06, vignette: 0.14, cover: 0.5, depth: 0.66, liftB: 0.012, gainR: 1.01, gainB: 1, plate: 1.06 },
 );
 
 /** Autumn after harvest, the sun behind your right shoulder: copper woods and stubble under a thin high sky, the distance blue-green. */
@@ -196,7 +196,7 @@ const HARVEST = mood(
   {
     sun: 0xffd8a0, hemiSky: 0x8fb4e4, hemiGround: 0x6f5a36, zenith: 0x226cb0, mid: 0x92c6d6, horizon: 0xf8dca0, away: 0xdfe0cc, glow: 0xffe0a8, haze: 0xf6e2b8, cloudLit: 0xfffaec, cloudShade: 0xa4a8bc, band: 0xffdc9c, fog: 0x9fc2cc, fogSun: 0xf6e4b4, mist: 0xe6e2cc, grass: 0xffd97c, leaf: 0xff9c38,
   },
-  { az: 228, el: 27, sunI: 6.6, clouds: 0.14, cirrus: 0.8, cloudFade: 0.08, bars: 0.1, bandI: 0.25, fogD: 0.0013, fogFrom: 190, mist: 0.08, sat: 1.16, contrast: 1.04, cover: 0.26, exposure: 1.0, plate: 1.28 },
+  { az: 228, el: 27, sunI: 6.6, clouds: 0.14, cirrus: 0.8, cloudFade: 0.08, bars: 0.1, bandI: 0.25, fogD: 0.0013, fogFrom: 190, mist: 0.08, sat: 1.16, contrast: 1.04, cover: 0.26, exposure: 1.0, plate: 1.38 },
 );
 
 /** Rain coming over: slate everywhere, and one long gash of light, on the far castle. */
@@ -208,7 +208,7 @@ const RAIN = mood(
     sun: 0xffe8b8, hemiSky: 0x8496b0, hemiGround: 0x44473e, fill: 0x8090ac, zenith: 0x4a586c, mid: 0x6b7a8a, horizon: 0xd6d4b8, away: 0x7d8a94, ground: 0x7c868c, glow: 0xf2e2ba, disc: 0xf2f0ea,
     haze: 0xb4bab2, cloudLit: 0x98a3ac, cloudShade: 0x333e4e, band: 0xffe2a4, fog: 0x8898a8, fogSun: 0xd6d2b6, mist: 0xaab6bc, grass: 0xd4e4c8, leaf: 0xcad8c6,
   },
-  { az: 128, el: 26, discAz: -98, discEl: -14, beams: 0.6, sunI: 6.6, shadow: 0.86, hemiI: 1.0, fillI: 0.26, glowPower: 6, glowI: 0.3, clouds: 0.86, cloudScale: 0.75, cloudSharp: 0.35, cloudFade: 0.02, cirrus: 0, bandI: 0.5, bars: 0.2, fogD: 0.0021, fogFrom: 200, mist: 0.3, mistTop: 0.8, exposure: 1.24, sat: 1.04, contrast: 1.06, vignette: 0.24, cover: 0.78, depth: 0.86, spare: 1, wet: 1, rain: 1, gainR: 1, gainB: 1.01, liftB: 0.016, plate: 1.36 },
+  { az: 128, el: 26, discAz: -98, discEl: -14, beams: 0.6, sunI: 6.6, shadow: 0.86, hemiI: 1.0, fillI: 0.26, glowPower: 6, glowI: 0.3, clouds: 0.86, cloudScale: 0.75, cloudSharp: 0.35, cloudFade: 0.02, cirrus: 0, bandI: 0.5, bars: 0.2, fogD: 0.0021, fogFrom: 200, mist: 0.3, mistTop: 0.8, exposure: 1.3, sat: 1.04, contrast: 1.06, vignette: 0.24, cover: 0.78, depth: 0.86, spare: 1, wet: 1, rain: 1, gainR: 1, gainB: 1.01, liftB: 0.016, plate: 1.35 },
 );
 
 /** The sun gone behind the ridge, which burns along its edge: the last red light is on the keep and the tops of the hills, and the valley lies in blue shade under it with its first fires. */
@@ -220,7 +220,7 @@ const DUSK = mood(
     sun: 0xff6e38, hemiSky: 0x7088da, hemiGround: 0x4a4860, fill: 0x6f82d8, zenith: 0x142f78, mid: 0x93a0a8, horizon: 0xff9a44, away: 0x5a659c, ground: 0x5a5470, glow: 0xff8432, disc: 0xffc79a,
     haze: 0xff7a3a, cloudLit: 0xff8e62, cloudShade: 0x443f78, band: 0xff6418, fog: 0x5f70a8, fogSun: 0xff8c5a, mist: 0x7684b6, grass: 0xe2e6e6, leaf: 0xe4e0e0,
   },
-  { az: 104, el: 8, discAz: -48, discEl: -5, sunI: 8.5, hemiI: 2.0, fillI: 0.5, glowPower: 8, glowI: 0.4, clouds: 0.42, cirrus: 0.6, cloudSharp: 0.5, bandI: 1.0, bars: 0.9, fogD: 0.0017, fogFrom: 180, mist: 0.45, mistTop: 0.8, exposure: 1.1, bloom: 0.18, sat: 1.06, contrast: 1.04, vignette: 0.26, cover: 0.2, depth: 0.3, shade: 7, night: 0.45, liftB: 0.03, gainB: 0.98, plate: 1.75 },
+  { az: 104, el: 8, discAz: -48, discEl: -5, sunI: 8.5, hemiI: 2.7, fillI: 0.5, glowPower: 8, glowI: 0.4, clouds: 0.42, cirrus: 0.6, cloudSharp: 0.5, bandI: 1.0, bars: 0.9, fogD: 0.0017, fogFrom: 180, mist: 0.45, mistTop: 0.8, exposure: 1.18, bloom: 0.18, sat: 1.06, contrast: 1.04, vignette: 0.26, cover: 0.2, depth: 0.3, shade: 7, night: 0.45, liftB: 0.03, gainB: 0.98, plate: 2.03 },
 );
 
 /** A clear night: the moon stands over the ridge in its ring, silver down one side of things, and everything warm is a fire, a window or a gun. */
@@ -232,7 +232,7 @@ const NIGHT = mood(
     sun: 0xb2ccff, hemiSky: 0x3a559c, hemiGround: 0x182036, fill: 0x3a559c, zenith: 0x030818, mid: 0x0b1938, horizon: 0x30487a, away: 0x14244a, ground: 0x18223e, glow: 0x9ab8f4, disc: 0xf4f7ff,
     haze: 0x34507e, cloudLit: 0x7c94c8, cloudShade: 0x121c38, band: 0x4a68a8, fog: 0x1e2f58, fogSun: 0x4c669c, mist: 0x5e78a6, grass: 0xbccfe6, leaf: 0xb0c2e0,
   },
-  { az: 118, el: 30, discAz: -97, discEl: -14, sunI: 2.9, shadow: 0.94, hemiI: 0.7, fillI: 0.16, glowPower: 20, glowI: 0.14, discSize: 0.99955, discI: 0.12, clouds: 0.3, cirrus: 0.22, bandI: 0.1, bars: 0.25, halo: 1, fogD: 0.0017, fogFrom: 190, mist: 0.4, mistTop: 0.8, exposure: 1.34, bloom: 0.26, sat: 0.98, contrast: 1.04, vignette: 0.34, grain: 0.016, cover: 0.3, depth: 0.5, night: 1, liftB: 0.03, liftG: 0.01, gainR: 0.98, gainB: 1.03, plate: 2.15 },
+  { az: 118, el: 30, discAz: -97, discEl: -14, sunI: 2.9, shadow: 0.94, hemiI: 0.7, fillI: 0.16, glowPower: 20, glowI: 0.14, discSize: 0.99955, discI: 0.12, clouds: 0.3, cirrus: 0.22, bandI: 0.1, bars: 0.25, halo: 1, fogD: 0.0017, fogFrom: 190, mist: 0.4, mistTop: 0.8, exposure: 1.34, bloom: 0.26, sat: 0.98, contrast: 1.04, vignette: 0.34, grain: 0.016, cover: 0.3, depth: 0.5, night: 1, liftB: 0.03, liftG: 0.01, gainR: 0.98, gainB: 1.03, plate: 2.27 },
 );
 
 /** Deep winter as Avercamp saw it: an ivory sky, a low sun, and every shadow on the snow long and blue. */
@@ -244,7 +244,7 @@ const WINTER = mood(
     sun: 0xffd6aa, hemiSky: 0x93b2ee, hemiGround: 0x8ea4d2, fill: 0x8fb0f4, zenith: 0x3f80c6, mid: 0xa8cfe6, horizon: 0xffdcae, away: 0xd6cbdc, ground: 0xc4ccd8, glow: 0xffd8a8, disc: 0xffffff,
     haze: 0xffe8c8, cloudLit: 0xfff4e4, cloudShade: 0x9dabd0, band: 0xffc694, fog: 0xb0c6e6, fogSun: 0xffe2c0, mist: 0xe4ebf6, grass: 0xd8d6c6, leaf: 0xc9d2cc,
   },
-  { az: 240, el: 11, sunI: 5.4, discSize: 0.9997, shadow: 0.95, hemiI: 0.95, fillI: 0.2, clouds: 0.3, cloudSharp: 0.3, cirrus: 0.5, bandI: 0.4, bars: 0.5, fogD: 0.0019, fogFall: 0.012, fogFrom: 180, mist: 0.35, mistTop: 0.7, exposure: 0.88, sat: 1.06, contrast: 1.06, vignette: 0.16, cover: 0.3, depth: 0.4, snow: 1, flakes: 0.7, gainR: 1.01, gainB: 1.01, plate: 1.0 },
+  { az: 240, el: 11, sunI: 5.4, discSize: 0.9997, shadow: 0.95, hemiI: 0.95, fillI: 0.2, clouds: 0.3, cloudSharp: 0.3, cirrus: 0.5, bandI: 0.4, bars: 0.5, fogD: 0.0019, fogFall: 0.012, fogFrom: 180, mist: 0.35, mistTop: 0.7, exposure: 0.88, sat: 1.06, contrast: 1.06, vignette: 0.16, cover: 0.3, depth: 0.4, snow: 1, flakes: 0.7, gainR: 1.01, gainB: 1.01, plate: 1.1 },
 );
 
 export const MOODS: Record<string, Mood> = Object.fromEntries([GOLD, DAWN, NOON, HARVEST, RAIN, DUSK, NIGHT, WINTER].map((m) => [m.id, m]));
