@@ -120,7 +120,9 @@ export const GIANT_GAIT = {
   hips: 2.96,
   bob: 0.09,
   /** The longest step he can take to save himself. */
-  reach: 2.9,
+  reach: 2.7,
+  /** ... and how far out to the side. */
+  wide: 2.3,
   /** How far his arms swing (rad), and how much his chest turns against his hips. */
   arms: 0.42,
   twist: 0.12,
