@@ -147,8 +147,8 @@ function standing(isWedge: boolean, wedge: WedgeSpec): Drawn {
   const lost: N = vec3(select(at.x.greaterThan(0), bared(0), bared(1)), select(at.y.greaterThan(0), bared(2), bared(3)), select(at.z.greaterThan(0), bared(4), bared(5)));
   const chance = (k: number): N => fract(iPS.w.mul(k).add(at.dot(vec3(0.37, 0.61, 0.23))));
   const back: N = vec3(chance(31.7).mul(0.34), chance(57.3).mul(0.17), chance(83.1).mul(0.2)).mul(lost);
-  // (Its rubble is drawn in its stead once it is broken up: rubble.ts.)
-  const gone: N = step(127.5, iWear.x);
+  // (256 more: it is drawn as rubble instead, rubble.ts.)
+  const gone: N = step(255.5, iWear.x);
   return { local: whole.sub(at.mul(back)).mul(gone.oneMinus()), ...faceOf(whole, normalGeometry, half, wedgeShape(wedge), isWedge), torn: float(0) };
 }
 
