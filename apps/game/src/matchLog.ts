@@ -6,7 +6,7 @@
 //
 // No DOM, no worker here: Node tests use this module as the page does.
 
-import { AI_LEVELS, buildLayout, BODY_CAP, BUILDING_WORKS, BUILDINGS, GAME_LAYOUT, GOLD, GUN_HITS, HILL_MEN, KEG, LADDER, marchSiege, MATCH, MATCH_EMPLACEMENTS, MUSKET, PAY, PLOTS, REMOUNT, REPAIR, START_BUILDINGS, STORM, UNITS, UNMANNED, UPGRADES, WAGON, WAGON_HITS, WAVES, WEAPONS, type CastleLayout, type Difficulty } from "@keepfall/content";
+import { AI_LEVELS, BODY_CAP, BUILDING_WORKS, BUILDINGS, FORT_NAMES, GOLD, GUN_HITS, HILL_MEN, HIRE, KEG, LADDER, layoutFor, marchSiege, MATCH, MATCH_EMPLACEMENTS, MUSKET, NATIONS, PAY, PLOTS, REMOUNT, REPAIR, START_BUILDINGS, STORM, UNITS, UNMANNED, UPGRADES, WAGON, WAGON_HITS, WAVES, WEAPONS, type CastleLayout, type Difficulty, type FortName } from "@keepfall/content";
 import { hashString } from "@keepfall/core";
 import { MATCH_RULES_VERSION, type MatchInput, type MatchOptions } from "@keepfall/rules";
 import { RULES_VERSION } from "@keepfall/sim";
@@ -49,28 +49,28 @@ export interface ReplayFile {
 }
 
 /** What the content hash covers: the layout's stones, and the tables the rules and the sim read from @keepfall/content (CONTENT_TABLES). */
-export const CONTENT_TABLES = ["WEAPONS", "BUILDINGS", "BUILDING_WORKS", "MATCH", "GOLD", "WAVES", "STORM", "REPAIR", "PLOTS", "START_BUILDINGS", "UNITS", "UNMANNED", "UPGRADES", "KEG", "MUSKET", "LADDER", "GUN_HITS", "REMOUNT", "BODY_CAP", "MATCH_EMPLACEMENTS", "PAY", "WAGON", "WAGON_HITS", "HILL_MEN"] as const;
+export const CONTENT_TABLES = ["WEAPONS", "BUILDINGS", "BUILDING_WORKS", "MATCH", "GOLD", "WAVES", "STORM", "REPAIR", "PLOTS", "START_BUILDINGS", "UNITS", "UNMANNED", "UPGRADES", "KEG", "MUSKET", "LADDER", "GUN_HITS", "REMOUNT", "BODY_CAP", "MATCH_EMPLACEMENTS", "PAY", "WAGON", "WAGON_HITS", "HILL_MEN", "HIRE", "NATIONS"] as const;
 
 /** A hash of the game's content as the rules read it, to tell a file saved on other content. */
 export function contentHash(layout: CastleLayout): string {
   const stones = layout.stones.map((s) => [s.id, s.castle, s.x, s.y, s.z, s.hx, s.hy, s.hz, s.material]);
-  const tables = { WEAPONS, BUILDINGS, BUILDING_WORKS, MATCH, GOLD, WAVES, STORM, REPAIR, PLOTS, START_BUILDINGS, UNITS, UNMANNED, UPGRADES, KEG, MUSKET, LADDER, GUN_HITS, REMOUNT, BODY_CAP, MATCH_EMPLACEMENTS, PAY, WAGON, WAGON_HITS, HILL_MEN };
+  const tables = { WEAPONS, BUILDINGS, BUILDING_WORKS, MATCH, GOLD, WAVES, STORM, REPAIR, PLOTS, START_BUILDINGS, UNITS, UNMANNED, UPGRADES, KEG, MUSKET, LADDER, GUN_HITS, REMOUNT, BODY_CAP, MATCH_EMPLACEMENTS, PAY, WAGON, WAGON_HITS, HILL_MEN, HIRE, NATIONS };
   return hashString(JSON.stringify({ stones, tables })).toString(16).padStart(8, "0");
 }
 
-/** The versions this build runs (the layout is the game's own: GAME_LAYOUT). */
+/** The versions this build runs, for a match between these two castles (layoutFor). */
 export interface Versions {
   rulesVersion: number;
   matchRulesVersion: number;
   content: string;
 }
 
-let cached: Versions | null = null;
-export function currentVersions(layout?: CastleLayout): Versions {
-  if (cached) return cached;
-  const v = { rulesVersion: RULES_VERSION, matchRulesVersion: MATCH_RULES_VERSION, content: contentHash(layout ?? buildLayout(1, GAME_LAYOUT)) };
-  cached = v;
-  return v;
+/** The content's hash with each pair of castles that was asked about: a match is fought between two of them, and they are part of what its replay needs. */
+const hashes = new WeakMap<CastleLayout, string>();
+export function currentVersions(layout: CastleLayout = layoutFor()): Versions {
+  let content = hashes.get(layout);
+  if (!content) hashes.set(layout, (content = contentHash(layout)));
+  return { rulesVersion: RULES_VERSION, matchRulesVersion: MATCH_RULES_VERSION, content };
 }
 
 export function makeSetup(mode: LoggedMode, opts: MatchOptions, team: 0 | 1, netVersion: number, layout: CastleLayout, difficulty?: Difficulty): ReplaySetup {
@@ -147,7 +147,14 @@ export type ReadResult = { ok: true; log: ReplayFile } | { ok: false; why: strin
 const isHash = (h: unknown) => typeof h === "string" && /^[0-9a-f]{8}$/.test(h);
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 
-export function readLog(text: string, now: Versions = currentVersions()): ReadResult {
+/** The two castles a file says it was fought between: undefined where it says nothing (two Squares), null where that is no castle of ours. */
+function fortsIn(opts: Record<string, unknown>): [FortName, FortName] | undefined | null {
+  const f = opts.forts;
+  if (f === undefined || f === null) return undefined;
+  return Array.isArray(f) && f.length === 2 && f.every((n) => (FORT_NAMES as unknown[]).includes(n)) ? [f[0], f[1]] : null;
+}
+
+export function readLog(text: string): ReadResult {
   const notReplay = { ok: false as const, why: "This is not a Keepfall replay." };
   let raw: unknown;
   try {
@@ -159,6 +166,10 @@ export function readLog(text: string, now: Versions = currentVersions()): ReadRe
   if (raw.v !== REPLAY_V) return { ok: false, why: "This replay file is from another version of the game." };
   const s = raw.setup;
   if (!isObj(s) || !MODES.includes(s.mode as string) || !isObj(s.opts) || (s.team !== 0 && s.team !== 1)) return { ok: false, why: "This replay file is damaged (its setup is not readable)." };
+  const forts = fortsIn(s.opts);
+  if (forts === null) return { ok: false, why: "This replay file is damaged (its setup is not readable)." };
+  // (The castles are built only for a file of these rules.)
+  const now = s.rulesVersion === RULES_VERSION && s.matchRulesVersion === MATCH_RULES_VERSION ? currentVersions(layoutFor(forts)) : { rulesVersion: RULES_VERSION, matchRulesVersion: MATCH_RULES_VERSION, content: "" };
   if (s.rulesVersion !== now.rulesVersion) return { ok: false, why: `This replay was saved with rules version ${String(s.rulesVersion)} (this game runs ${now.rulesVersion}): it would not play out the same.` };
   if (s.matchRulesVersion !== now.matchRulesVersion) return { ok: false, why: `This replay was saved with match rules version ${String(s.matchRulesVersion)} (this game runs ${now.matchRulesVersion}): it would not play out the same.` };
   if (s.content !== now.content) return { ok: false, why: `This replay was saved with other content (hash ${String(s.content)}; this game's is ${now.content}): it would not play out the same.` };

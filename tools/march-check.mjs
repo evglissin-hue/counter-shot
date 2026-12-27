@@ -332,6 +332,14 @@ if (only.includes("skirmish")) {
   await page.keyboard.press("KeyB");
   ok("bought by hand, B opens the ledger, a short list", await matchIs(page, () => { const n = document.querySelectorAll("#build .choice2").length; return !document.getElementById("build").hidden && n >= 4 && n <= 10; }));
   await shot(page, "build");
+  // Men for gold (5.7): a row of the ledger; and one more company with every order below, or a castle whose captain only stands about is stormed before a slow page has shown all of this.
+  ok("the ledger has men for hire", await matchIs(page, () => [...document.querySelectorAll("#build .choice2")].some((n) => /Hire a company/.test(n.textContent))));
+  ok("and a company comes for gold", await matchIs(page, () => {
+    const B = window.__sandbox, came = B.match.hire.wait[1] > 0;
+    if (!came && B.match.gold[1] >= 120) B.input({ kind: "hire", what: "company" });
+    return came;
+  }, null, 1000));
+  const company = () => S(page, () => void window.__sandbox.input({ kind: "hire", what: "company" }));
   // (Quickly, one on top of the other: the mouse is on its way back to the gun when the table wants it.)
   await page.keyboard.press("KeyB");
   await page.keyboard.press("Tab");
@@ -341,16 +349,19 @@ if (only.includes("skirmish")) {
   ok("it is a map, with both castles named on it", await matchIs(page, () => window.__sandbox.renderer.inkSet.map === 1 && [...document.querySelectorAll(".map-name")].filter((n) => n.style.opacity === "1").length === 2), await S(page, () => [...document.querySelectorAll(".map-name")].map((n) => n.textContent).join(", ")));
   ok("the masons and the household are his to order by hand", await matchIs(page, () => document.querySelector('#command [data-repair="walls"]').getClientRects().length > 0 && document.getElementById("household-btn").getClientRects().length > 0));
   for (const [name, n] of [["Charge", 2], ["Hold", 1], ["Advance", 0]]) {
+    await company();
     await S(page, (n) => document.querySelector(`#command [data-order="${n}"]`).click(), n);
     ok(`${name} is an order`, await matchIs(page, (n) => window.__sandbox.match.order === n, n));
   }
   for (const n of [3, 2, 1]) {
+    await company();
     await page.keyboard.down("Control");
     await page.keyboard.press(`Digit${n}`);
     await page.keyboard.up("Control");
     ok(`and so is Ctrl ${n}`, await matchIs(page, (n) => window.__sandbox.match.order === n - 1, n));
   }
   for (const r of ["left", "right", "centre"]) {
+    await company();
     await S(page, (r) => document.querySelector(`#command [data-route="${r}"]`).click(), r);
     ok(`the ${r} road`, await matchIs(page, (r) => document.querySelector(`#command [data-route="${r}"]`).getAttribute("aria-pressed") === "true", r));
     ok("and it is marked on the map", await matchIs(page, (r) => window.__sandbox.renderer.post.ink.chart.u.roads.value.toArray().slice(0, 3).join() === { left: "1,0,0", centre: "0,1,0", right: "0,0,1" }[r], r));
