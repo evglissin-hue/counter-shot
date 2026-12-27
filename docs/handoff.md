@@ -8,7 +8,7 @@ You are continuing work on Keepfall (working title), a physics-heavy 3D castle d
 
 ## If you are a new Claude account (December 27)
 The owner is thinking of moving to another Claude account. Everything that matters is in this repository: the code, the plans, what was measured, and this brief. What does not come along:
-- **The game link** below belongs to the old account and stops with it. Build the game (`npm run game:build`) and publish `apps/game/dist` as a new artifact of your own, with the same capabilities; it is private to him. Then put the new link into the line "Game artifact" of this file.
+- **The game link** below belongs to the old account and stops with it. Build the game (`npm run game:build`) and publish `apps/game/dist/index.html` with everything in `dist/assets` as a new artifact of your own, with the same capabilities (`room`, `user` with the scope `profile`, `downloads`, `tts`, `dictation`); it is private to him. The old one was last updated with version 41. Then put the new link into the line "Game artifact" of this file.
 - **The chats**, and Claude's notes about him. What he asked for and decided is in this file and in the Status parts of `docs/phase-4.md` and `docs/phase-5.md`.
 - **The trailer's working files.** He has the two finished videos. The picture for another voice or another mix comes out of the big one (`ffmpeg -i trailer.mp4 -an -c:v copy picture.mp4`); the sounds, the music and the captions are made again by the scripts in `tools/film`.
 - His standing word was "merge everything as we go" (December 26): a finished, checked version goes to `main` without asking again. He reads on a phone: short messages, the answer first.
