@@ -305,3 +305,34 @@ test("the same cuts give the same world twice", () => {
   }
   assert.equal(hashes[0], hashes[1]);
 });
+
+test("5.7: a crack in a keep runs two pieces on from what was struck and no further, or the wall would come apart by itself, one piece after the other", () => {
+  const S = layout.stones, wall = L[KEEP].stones.filter((id) => S[id].part === "keep");
+  // The middle of its left side, near the ground; and the biggest stone from its crown.
+  const foot = wall.filter((id) => rel(KEEP, id).x < -3 && Math.abs(rel(KEEP, id).z) < 3 && rel(KEEP, id).c >= 1 && rel(KEEP, id).c <= 6);
+  const crown = wall.filter((id) => S[id].y > 14).sort((a, b) => S[b].hx * S[b].hy * S[b].hz - S[a].hx * S[a].hy * S[a].hz)[0];
+  /** That stone, squeezed more than a metre into the foot: how many pieces it brings out, and how far the crack ran. */
+  const squeeze = (id: number, bound: boolean) => {
+    const sim = world(), C = sim.castle, p = S[id], down = () => wall.filter((k) => C.dynamic[k]).length;
+    const own = C as unknown as { crack: (id: number, by: number) => number; ran: Uint8Array };
+    if (!bound) {
+      const f = own.crack.bind(C);
+      own.crack = (a, b) => Math.min(1, f(a, b));
+    }
+    for (let i = 0; i < 5; i++) sim.step();
+    C.knockLoose(crown, 0, 0, 0);
+    const before = down();
+    C.bodies[crown].setTranslation({ x: p.x - p.hx - S[crown].hx + 1.4, y: p.y, z: p.z }, true);
+    C.bodies[crown].setLinvel({ x: 0, y: 0, z: 0 }, true);
+    for (let i = 0; i < 120; i++) sim.step();
+    return { out: down() - before, ran: Math.max(...wall.map((k) => own.ran[k])) };
+  };
+  let held = 0, free = 0;
+  for (let k = foot.length % 2; k < foot.length; k += Math.ceil(foot.length / 6)) {
+    const a = squeeze(foot[k], true);
+    assert.ok(a.out >= 3 && a.ran <= 2, `${a.out} out, the crack ran ${a.ran}`);
+    held += a.out;
+    free += squeeze(foot[k], false).out;
+  }
+  assert.ok(held < free, `${held} pieces out, ${free} without the bound`);
+});

@@ -198,6 +198,15 @@ export const GIANT_HURT = {
   /** Falling, he comes apart where he strikes harder than this (m/s taken from a part in one tick); at the waist it takes so many times more. */
   shatter: 7,
   waist: 1.4,
+  /**
+   * What is stone again does not roll about for ever: how fast a part that is off him, or he himself once he is down, loses its spin
+   * and its way (1/s); after so many ticks on the ground he is a heap whatever still stirs of him (a shin in the stream, a hand the
+   * men kick along); and what has gone over the edge of the valley, so far down (m), is let go of.
+   */
+  rolls: 1.2,
+  slides: 0.05,
+  heap: 15 * 60,
+  gone: -14,
 } as const;
 
 /** What he does to masonry he falls on, runs into or strikes. */

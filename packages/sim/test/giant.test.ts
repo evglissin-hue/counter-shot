@@ -214,3 +214,36 @@ test("he takes hold of a wall and pulls it down from the top; twice the same; an
   assert.ok(a.men >= 2, `${a.men} men`);
   assert.equal(a.hash, b.hash);
 });
+
+test("fallen he is a heap within a quarter of a minute, though a shin of his rolls on and a hand has gone over the edge of the world", () => {
+  const { g, run } = field();
+  run(60);
+  // (His hand is off him and falls for ever; without its share of GIANT_HURT.gone it kept him from ever being still.)
+  for (let i = 0; i < 6; i++) g.strike(Limb.HandL, { x: 9000, y: 0, z: 0 }, g.bodies[Limb.HandL].translation());
+  assert.ok(g.torn & (1 << Joints.WristL), "it is off");
+  g.bodies[Limb.HandL].setTranslation({ x: 400, y: 3, z: 0 }, true);
+  g.strike(Limb.ThighL, { x: 0, y: 0, z: -70000 }, g.bodies[Limb.ThighL].translation());
+  assert.equal(g.mode, GiantMode.Dead);
+  let at = 0;
+  run(GIANT_HURT.heap + 5, (t) => {
+    // Somebody kicks his shin along, the whole time.
+    if (g.mode === GiantMode.Dead) g.bodies[Limb.ShinL].setLinvel({ x: 0.5, y: g.bodies[Limb.ShinL].linvel().y, z: 0 }, true);
+    else at ||= t;
+  });
+  assert.equal(g.mode, GiantMode.Still);
+  assert.ok(at > GIANT_HURT.heap - 5, `after ${at} ticks`);
+  assert.ok(g.bodies.every((b) => b.isFixed()));
+  assert.ok(g.bodies[Limb.HandL].translation().y > GIANT_HURT.gone - 1, "nobody follows it down for ever");
+});
+
+test("what is off him, or he himself once he is down, does not roll away", () => {
+  const { g, run } = field();
+  run(60);
+  g.strike(Limb.ThighL, { x: 0, y: 0, z: -70000 }, g.bodies[Limb.ThighL].translation());
+  run(240);
+  const s = g.bodies[Limb.ShinL], p = { ...s.translation() };
+  s.setLinvel({ x: 2, y: 0, z: 0 }, true);
+  run(300);
+  const q = s.translation(), far = Math.hypot(q.x - p.x, q.z - p.z);
+  assert.ok(far < 8, `${far.toFixed(1)} m`);
+});

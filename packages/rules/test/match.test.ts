@@ -47,6 +47,7 @@ test("the scripted match: long gun hits and shells down the sturdy enemy keep wi
   // Phase 5: written again for round shot that falls (it comes down on the floors as well as against them): seven shots fewer.
   // 5.1: and for a banner that stands up on the next floor when its own goes (it used to fall over, and could roll out through the breach): seven shots more.
   // 5.2: and on the new ground, with another wind: eight more for the last floor.
+  // 5.7: written again for a keep that no longer comes apart by itself, with shells laid on boards that still stand: as many shots as before.
   assert.ok(a.result.tick > 5325 && a.result.tick < 5565, `won at tick ${a.result.tick}, after the last shot`);
   assert.deepEqual(a.shots, [0, 31], "the shell and the shot after the end and the enemy's borrowed gun were refused");
   const incomeTicks = Math.floor((a.result.tick + 1) / MATCH.incomeEvery);

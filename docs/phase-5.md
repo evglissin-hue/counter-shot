@@ -143,16 +143,26 @@ Springs, sinew and timber: the Timber Hold; catapults, a bolt thrower that pins 
 
 Two castles, the guns, five minutes, nothing else: no gold, no waves, no building. First banner down wins; then turn about. Against the AI or a friend. It is the shortest way to the physics, it is where each new engine is worth the most, and it answers "overwhelming" by leaving everything out. The rules for it exist as data (a siege can already switch off barracks, gold and masons); it needs an AI that only shoots, and a line on the title page.
 
+### 5.7 Men for hire (small; it came out of measuring 5.4)
+
+**Goal.** Gold never lies about: when everything is built it buys men, again and again, until somebody wins.
+
+1. The last thing in each of the three lists is a hiring: a company as large as a barracks sends, at the gate at once. For the army's nation another giant comes first, while there are fewer than three about.
+2. Dearer than the same men from a barracks, and never faster than one every 20 s: a barracks is always the better buy.
+3. They come to a barracks. A castle whose barracks are all in ruins hires nobody.
+4. Nothing new to learn: the sergeant does it, and says so now and then. By hand it is a row in the ledger; typed, "hire a company".
+
 ## Order (agreed)
 
 | | Milestone | Why there | Size (fire and smoke took a day each) |
 | --- | --- | --- | --- |
 | 5.0 | Blood, and laying by eye | He asked for both, and every gun after is laid this way | built |
-| 5.1 | Engines that throw | The most physics for the least risk: it touches no match | about a day |
-| 5.6 | The gunners' duel | With two new engines to play it with | half a day |
-| 5.2 | The pay road and the hill | The biggest change to how a match thinks | a day and a half |
-| 5.3 | Castles | Groundwork for nations; new castles on the roads at once | two days |
-| 5.4 | Ashwright and Graniteborn | Needs 5.3, and giants that walk | two days |
+| 5.1 | Engines that throw | The most physics for the least risk: it touches no match | built |
+| 5.6 | The gunners' duel | With two new engines to play it with | built |
+| 5.2 | The pay road and the hill | The biggest change to how a match thinks | built |
+| 5.3 | Castles | Groundwork for nations; new castles on the roads at once | built |
+| 5.4 | Ashwright and Graniteborn | Needs 5.3, and giants that walk | built |
+| 5.7 | Men for hire | What 5.4's matches lacked in their second half | built |
 | 5.5 | The nation of rope | Needs 5.4 to have shown the way | a day and a half |
 
 ## What this changes in the plan before it
@@ -221,3 +231,11 @@ Nothing open. (Asked: people or giants, which first, and whether both sides alwa
   - **Measured**, Knight against Knight, both ways round: of eleven matches the shooters won six (always by the keep, after eight to ten minutes), the army three (by storm, after four to five), and two were still going at fourteen minutes. The army has mustered every 32 s since then, not 35. Most giants are brought down on the way; those that are not take a wall down. The sieges, by a stand-in: The Log Pile in three to five minutes, The Cairn in a minute and a half, The Knock in one and a half to two and a half (lost after 3:39 by somebody who only watches), The Shoulder in two, The High Cairn in eight to twelve.
   - **Not built:** men carried on his shoulders, a sergeant of their own for the Graniteborn, an enemy who rides his giants, giants in the duel.
   - Every castle has eleven places now, so the enemy's ids are 11 to 21. Rules 25, match rules 19, NET_VERSION 18.
+- **5.7, men for hire, built** (game version 41), with what the nations' second measuring turned up:
+  - **Hiring** is as above (`HIRE` in `packages/content/src/purse.ts`: 120 for a company, 300 for a giant; an input of its own, `hire`, that a player, the sergeant and the AI all send). By the tenth minute both AIs used to have 1,000 to 3,500 gold on hand and nothing to spend it on; so would any player's sergeant. A Knight and a Warlord hire once they have 600 more than they keep back, or have nothing left on their plan; a Squire forgets he has gold.
+  - **Why the army lost the long matches:** there is room for four giants in the world, and one who fell kept his place until every part of him lay still. A shin that rolled to and fro, a forearm in the stream, a hand that had gone over the edge of the valley and fell for ever: his place was gone for good, and after four of those no giant came again (in one match none after the seventh minute, of eleven). Now what is off him loses its spin like a stone, he is a heap fifteen seconds after he fell whatever still stirs, and what falls out of the world is let go of (`GIANT_HURT.rolls`, `heap`, `gone`). And one who could not come with the third company, because two were about, comes with the next there is room for him beside; he used to be forgotten.
+  - **The Cairn's keep** is harder: 3.2 times an ordinary piece at its foot, 1.75 above (2 and 1.4 before).
+  - **Measured again**, Knight against Knight, the same twelve matches both ways round: the army won five (four by storm, at 4:35 to 6:45, one by the keep at 9:03), the shooters six (by the keep, at 4:33 to 13:00), and one was still going at fourteen minutes. With only the harder keep it had been two of seven.
+  - **A keep no longer comes apart by itself.** A piece knocked loose that still sits in its place is held too tight between its neighbours for the solver, which pushes back with meganewtons; that broke the next piece, and that one the next, all along the wall. A match between two Knights was over after 1:57 that way, by one ball at the keep's foot. A crack in a keep runs two pieces on now from what was struck, and no further (`crack` in `packages/sim/src/castleSim.ts`). Walls and towers still come apart like that: about a third of all that falls does, and their numbers are tuned to it.
+  - **The dead-end hunt** plays nation against nation (`nations=graniteborn,ashwright`) and looks for giants who are down and no heap, stand about, or stop coming.
+  - Rules 26, match rules 20, NET_VERSION 19.

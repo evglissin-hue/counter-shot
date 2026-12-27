@@ -1,7 +1,8 @@
 // The purse: who spends the gold. The captain says one word, men, guns or
 // walls, and the sergeant buys the next thing in that word's list (PURSE in
 // packages/content) as soon as there is gold for it, so nobody has to leave
-// his gun to read a price list. He keeps the powder coming, sets the masons to
+// his gun to read a price list. When there is nothing left to build he hires
+// men, as many as there is gold for. He keeps the powder coming, sets the masons to
 // what the purse can bear, and replaces first the people the word is about.
 // It only sends the inputs a player could send. Pure, so it is tested in Node.
 // (A captain who would rather buy by hand has a switch for it in the settings:
@@ -13,6 +14,7 @@ import {
   BUILDING_REBUILD,
   BUTTRESS,
   BUTTRESS_FACES,
+  HIRE,
   PLOT_ORDER,
   priceOf,
   POWDER,
@@ -24,6 +26,7 @@ import {
   WEAPONS,
   type BuildingKind,
   type Emplacement,
+  type HireKind,
   type Nation,
   type PurseLine,
   type RepairKind,
@@ -54,6 +57,8 @@ export interface PurseView {
   repairs: Readonly<Record<RepairKind, boolean>>;
   /** 5.4: your nation, whose own list and prices these are (none: the ordinary ones). */
   nation?: Nation | null;
+  /** 5.7: ticks until you may hire again, and whether there is another giant to be had (absent: nobody is for hire here). */
+  hire?: { wait: number; giant: boolean } | null;
 }
 
 /** The next thing to buy. */
@@ -64,6 +69,8 @@ export interface Errand {
   input: MatchInput;
   /** What he says as he buys it ("": he says so when it is up). */
   said: string;
+  /** 5.7: it can be had again and again (a hiring), but not before so many ticks. */
+  again?: number;
 }
 
 const THING: Record<BuildingKind, [string, string]> = {
@@ -112,6 +119,13 @@ function errandFor(w: Wish, v: PurseView): Errand | "had" | null {
     if (!e || !v.foundry) return null;
     return { what: BETTER[w.better], cost: u.cost, input: { kind: "upgrade", emplacement: e.id, upgrade: w.better }, said: `${cap(BETTER[w.better])} for the ${WEAPONS[e.weapon].name.toLowerCase()}, from the foundry.` };
   }
+  if ("hire" in w) {
+    // (They come to a barracks: with none standing there is nobody to be had.)
+    if (!v.men || !v.hire) return "had";
+    if (!v.plots.some((p) => p.kind === BUILDING_KINDS.indexOf("barracks") && p.state === STANDING)) return null;
+    if (w.hire === "giant" && !v.hire.giant) return null;
+    return { what: w.hire === "giant" ? "another giant" : "another company", cost: HIRE.price[w.hire], input: { kind: "hire", what: w.hire }, said: "", again: v.hire.wait };
+  }
   const f = BUTTRESS_FACES.indexOf(w.prop);
   if (!v.buttresses) return "had";
   if ((v.buttresses[f] ?? 1) !== 0) return "had";
@@ -119,6 +133,16 @@ function errandFor(w: Wish, v: PurseView): Errand | "had" | null {
 }
 
 const cap = (t: string) => t[0].toUpperCase() + t.slice(1);
+
+/** What he says of a hiring: the first of a battle, and every fourth after it (nobody wants to hear it every half minute). */
+const HIRED: Record<HireKind, readonly string[]> = {
+  company: ["There is nothing left to build, so I am hiring. Another company, at the gate.", "Another company. They asked for it in advance.", "More men at the gate. I did not ask where they were before."],
+  giant: ["There is nothing left to build, so I had a word with another of the tall ones. He is coming.", "Another giant. We settled on gold in the end.", "One more of the tall ones. He says his brother speaks well of us."],
+};
+export function hiredLine(what: HireKind, nth: number): string {
+  const l = HIRED[what];
+  return nth % 4 === 0 ? l[(nth / 4) % l.length] : "";
+}
 
 /** The next errand of a line, or null when the castle has everything (or can have no more of it now). `pass`: errands to leave alone for now. */
 export function nextErrand(line: PurseLine, v: PurseView, pass: (e: Errand) => boolean = () => false): Errand | null {
@@ -149,6 +173,8 @@ export class Purse {
   private refused = new Map<string, number>();
   /** Barracks he has told what to send. */
   private told = new Set<number>();
+  /** 5.7: hirings so far. */
+  private hired = 0;
 
   reset(line: PurseLine = "men") {
     this.line = line;
@@ -157,6 +183,7 @@ export class Purse {
     this.last = "";
     this.refused.clear();
     this.told.clear();
+    this.hired = 0;
   }
 
   /** The lines there are to choose from here: no men where the castle sends none. */
@@ -201,8 +228,8 @@ export class Purse {
     this.next = look();
     if (now < this.wait) return { inputs, say };
     if (this.last) {
-      // Still to be done after he has been: it was refused.
-      if (this.next && key(this.next) === this.last) {
+      // Still to be done after he has been: it was refused. (A hiring is always still to be done: it was refused if the match would have another at once.)
+      if (this.next && key(this.next) === this.last && !this.next.again) {
         this.refused.set(this.last, now + REFUSED);
         this.next = look();
       }
@@ -213,11 +240,11 @@ export class Purse {
       this.powderAt = now;
       this.wait = now + AFTER / 2;
       inputs.push({ kind: "powder" });
-    } else if (this.next && v.gold >= this.next.cost) {
+    } else if (this.next && v.gold >= this.next.cost && !this.next.again) {
       this.wait = now + AFTER;
       this.last = key(this.next);
       inputs.push(this.next.input);
-      say = this.next.said;
+      say = this.next.input.kind === "hire" ? hiredLine(this.next.input.what, this.hired++) : this.next.said;
     }
     return { inputs, say };
   }

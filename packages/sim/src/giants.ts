@@ -142,7 +142,12 @@ export class Giants {
     return n;
   }
 
-  /** One of a side's goes down a road, `on` of its points behind him already (null: there is no room in the world for another now). */
+  /** Is there room in the world for one more? (Four at once, on their feet or falling; a heap takes nobody's place.) */
+  get room(): boolean {
+    return BITS.some((b) => !this.list.some((t) => t.bit === b));
+  }
+
+  /** One of a side's goes down a road, `on` of its points behind him already (null: there is no room for another now). */
   send(team: 0 | 1, route: number, tick: number, on = 0): Tall | null {
     const bit = BITS.find((b) => !this.list.some((t) => t.bit === b));
     if (bit === undefined) return null;

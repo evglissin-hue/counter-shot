@@ -261,6 +261,7 @@ function matchInfo(): MatchInfo | null {
     ...powderInfo(match),
     structures: structureReport(match.world, match.tick),
     buttresses: [0, 1].map((t) => BUTTRESS_FACES.map((f) => match!.buttress(t, f))) as [number[], number[]],
+    hire: { wait: [match!.nextHireIn(0), match!.nextHireIn(1)], giant: [match!.giantToHire(0), match!.giantToHire(1)] },
     organs: [0, 1].map((t) => ORGAN_KINDS.map((_, k) => organInfo(match!, t, k))) as [OrganInfo[], OrganInfo[]],
     spotter: [match.spotter(0), match.spotter(1)],
     // 3.6: every crew each frame (men at its posts, skill, replacements on the way), and this page's roster now and then.

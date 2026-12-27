@@ -6,7 +6,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import RD from "@dimforge/rapier3d-deterministic-compat";
-import { buildLayout, GAME_LAYOUT } from "@keepfall/content";
+import { buildLayout, GAME_LAYOUT, layoutFor } from "@keepfall/content";
 import { AiPlayer, GUIDED_MATCH_SCRIPT } from "@keepfall/ai";
 import { GUIDED_OPTIONS, Match, Team, TUTOR_TEAM, type MatchOptions } from "@keepfall/rules";
 import type { Rapier } from "@keepfall/sim";
@@ -156,4 +156,27 @@ test("a file with every kind of input a match takes is read", () => {
   const file = (kind: string) => writeLog(makeSetup("versus", opts, 1, 4, layout, "knight"), [[5, 1, 0, { kind } as never]], 10, { state: "00000000", world: "00000000" });
   for (const k of kinds) assert.ok(readLog(file(k)).ok, k);
   assert.ok(!readLog(file("dance")).ok);
+});
+
+test("a match between two other castles can be watched from its file, whatever was fought or asked about before it", () => {
+  // (Since there are castles to choose from the hash of the first pair asked about was taken for all of them, and a file of a skirmish between two nations was refused.)
+  const text = (forts?: ["square" | "cairn" | "hold", "square" | "cairn" | "hold"]) => {
+    const L = layoutFor(forts), o: MatchOptions = { seed: 5, plan: false, rotate: false, ...(forts ? { forts } : {}) };
+    return writeLog(makeSetup("versus", o, 1, 4, L, "knight"), [], 10, { state: "00000000", world: "00000000" });
+  };
+  const files = [text(), text(["cairn", "square"]), text(["hold", "cairn"]), text(["square", "cairn"])];
+  for (const f of [...files, ...files.slice().reverse()]) assert.ok(readLog(f).ok, f.slice(0, 120));
+  assert.equal(new Set(files.map((f) => (JSON.parse(f) as ReplayFile).setup.content)).size, 4, "each pair has its own hash");
+  // Another pair than it was fought between, or no castle of ours.
+  const lie = (forts: unknown) => {
+    const c = JSON.parse(files[1]) as ReplayFile;
+    (c.setup.opts as { forts: unknown }).forts = forts;
+    return readLog(JSON.stringify(c));
+  };
+  const other = lie(["square", "square"]);
+  assert.ok(!other.ok && /other content/.test(other.why));
+  for (const f of ["cairn", ["cairn"], ["cairn", "toString"], [1, 2]]) {
+    const r = lie(f);
+    assert.ok(!r.ok && /damaged/.test(r.why), JSON.stringify(f));
+  }
 });

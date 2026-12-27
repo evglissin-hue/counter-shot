@@ -57,6 +57,8 @@ const FIRST: Wish[] = [{ have: "magazine", n: 1 }];
 /** What is left for the Graniteborn once a list's own things are had. */
 const ROCK_REST: Wish[] = [
   { have: "barracks", n: 2 }, { have: "barracks", n: 3 }, { have: "mill", n: 1 }, { gun: "swivel", n: 2 }, { have: "foundry", n: 1 }, { better: "canister" }, { have: "spotter", n: 1 }, { gun: "swivel", n: 3 }, { gun: "swivel", n: 4 },
+  // (Then more of the tall ones, and when no more of those will come, companies.)
+  { hire: "giant" }, { hire: "company" },
 ];
 
 export const NATIONS: Record<NationName, Nation> = {

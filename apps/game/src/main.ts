@@ -270,7 +270,7 @@ const steward = createSteward({
   $,
   canvas,
   available: () => ready && isMatch() && (showsNow().army || showsNow().build || showsNow().works) && !player.playing && !film.active && !photo && !!matchInfo && !matchInfo.result && !ride && !!$("menu").hidden && !!$("end").hidden && !!$("gone").hidden,
-  view: () => (matchInfo && isMatch() ? buildView({ team: ME, nation: nations[ME], gold: matchInfo.gold[ME], plots: estate.ownPlots(), guns: EMP, mountDown: EMP.map((_, i) => (gunOut[gid(i) * 2] ?? 0) === 2), foundry: matchInfo.foundry[ME], barracks: matchInfo.barracks, repairs: matchInfo.repairs, order: matchInfo.order, route: matchInfo.route, riding: view === "sight" ? current : -1, standing: steward.standing(), powder: matchInfo.powder?.[ME] ?? null, buttresses: matchInfo.buttresses?.[ME] }) : null),
+  view: () => (matchInfo && isMatch() ? buildView({ team: ME, nation: nations[ME], gold: matchInfo.gold[ME], plots: estate.ownPlots(), guns: EMP, mountDown: EMP.map((_, i) => (gunOut[gid(i) * 2] ?? 0) === 2), foundry: matchInfo.foundry[ME], barracks: matchInfo.barracks, repairs: matchInfo.repairs, order: matchInfo.order, route: matchInfo.route, riding: view === "sight" ? current : -1, standing: steward.standing(), powder: matchInfo.powder?.[ME] ?? null, buttresses: matchInfo.buttresses?.[ME], hire: hireNow(matchInfo) }) : null),
   standingCtx: () => (matchInfo && isMatch() && !matchInfo.result ? { gateOpen: matchInfo.gateOpen[ME], gold: matchInfo.gold[ME], repairs: matchInfo.repairs, plots: estate.ownPlots(), powder: matchInfo.powder?.[ME] ?? null, nation: nations[ME] } : null),
   act: stewardAct,
   note: (text, ms) => showNote(text, ms),
@@ -349,6 +349,9 @@ const purseOn = (): boolean => (mode === "versus" || mode === "siege" || mode ==
 estate.mayOpen = () => !purseOn();
 /** Does our castle send companies here (some sieges have none)? */
 const sendsMen = (): boolean => !duel && (!siege || siege.rules.barracks[ME]);
+/** 5.7: when we may hire again, and whether there is another giant to be had; null where our castle sends nobody. */
+const hireNow = (info: MatchInfo): { wait: number; giant: boolean } | null => (sendsMen() ? { wait: info.hire.wait[ME], giant: info.hire.giant[ME] } : null);
+estate.hireNow = hireNow;
 const purseInputs = (list: MatchInput[]) => {
   for (const i of list) send({ t: "input", input: i });
 };
@@ -369,6 +372,7 @@ function purseStep(info: MatchInfo) {
     men: sendsMen(),
     repairs: info.repairs,
     nation: nations[ME],
+    hire: hireNow(info),
   };
   const { inputs, say } = purse.tick((info.tick * 1000) / 60, v);
   purseInputs(inputs);

@@ -12,6 +12,7 @@ import {
   BUILDINGS,
   BUTTRESS,
   GUN_HITS,
+  HIRE,
   hillAt,
   keepStructure,
   MIX_NAMES,
@@ -28,6 +29,7 @@ import {
   StationKind,
   type AiLevel,
   type FirstKind,
+  type HireKind,
   type AiStep,
   type AiName,
   type MixName,
@@ -43,6 +45,8 @@ import * as V from "./view";
 /** 3.3: the building kind number of a magazine, and the stock under which it buys powder. */
 const MAGAZINE = BUILDING_KINDS.indexOf("magazine");
 export const BUY_BELOW = 20;
+/** 5.7: this much gold over what it keeps back is lying about: it hires, whatever its plan is waiting for. */
+const RICH = 600;
 
 export class Steward {
   /** The next step of its plan, and a step it has asked for and waits to see done. */
@@ -159,6 +163,8 @@ export class Steward {
     }
     // 3.3: it buys powder while its stock is low (and never stacks it high): after a rebuild, before its plan's next step.
     if (!this.stage && this.buyPowder(tick)) return;
+    // 5.7: gold that piles up while the plan waits for something (masons under a gun's place, a road) buys men.
+    if (!this.stage && this.gold >= this.L.reserve + RICH && this.hire(tick)) return;
     // Then its plan, in order: a step it asked for is checked first.
     if (this.asked === this.step) {
       if (this.done(this.plan[this.step])) {
@@ -196,7 +202,27 @@ export class Steward {
       this.askedAt = tick;
       return;
     }
+    // 5.7: with everything on its plan done there is always one company more to be had.
+    if (!this.stage) this.hire(tick);
   }
+
+  /** 5.7: men for the gold it has no other use for: one of the tall ones, where its nation has them and fewer than HIRE.tall are about, else a company. True if it asked for one. */
+  private hire(tick: number): boolean {
+    const m = this.m, team = this.team;
+    if (!this.L.hires || m.nextHireIn(team as 0 | 1) > 0 || m.siege?.rules.barracks[team] === false || m.estate.workingBarracks(team).length === 0) return false;
+    const tall = m.giantToHire(team as 0 | 1);
+    const what: HireKind = tall ? "giant" : "company";
+    if (this.gold < HIRE.price[what] + this.L.reserve || (!tall && V.standing(m, team) > WAVES.maxStanding - 16)) return false;
+    // (Refused the last time, for a reason it does not see: it leaves that alone for a while, and goes on with its plan.)
+    if (m.hired[team] === this.hiredThen && tick - this.hireAt < HIRE.every) return false;
+    this.hiredThen = m.hired[team];
+    this.hireAt = tick;
+    this.send(tick, { kind: "hire", what });
+    return true;
+  }
+  /** When it last asked for a hiring, and how many it had had by then. */
+  private hireAt = -1e9;
+  private hiredThen = -1;
 
   /**
    * 3.4: its keep holds under 0.5 (the mason's eye) and the face being cut (the one whose outward normal is nearest the

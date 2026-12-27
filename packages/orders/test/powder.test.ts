@@ -3,7 +3,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ASHWRIGHT_SLOTS } from "@keepfall/content";
+import { ASHWRIGHT_SLOTS, HIRE, NATIONS } from "@keepfall/content";
 import { parse, STANDING_ORDERS, type GunView, type OrdersView, type ParseResult, type PlotView } from "@keepfall/orders";
 
 function fixture(over: Partial<OrdersView> = {}): OrdersView {
@@ -117,4 +117,23 @@ test("a mixed line: powder with other orders", () => {
   const r = parse("buy powder and hold", fixture());
   assert.ok(r.ok, why(r));
   assert.deepEqual(steps(r).map((s) => (s.kind === "input" ? s.input.kind : s.kind)), ["powder", "order"]);
+});
+
+test("hire: a company, or a giant where the nation has them, with the refusals the match would make (5.7)", () => {
+  const h = { wait: 0, giant: true };
+  for (const line of ["hire", "hire a company", "Hire more men", "hire another company please", "recruit some soldiers"]) {
+    const r = parse(line, fixture({ hire: h }));
+    assert.ok(r.ok, `${line}: ${why(r)}`);
+    assert.deepEqual(r.steps.map((s) => (s.kind === "input" ? [s.input, s.cost] : null)), [[{ kind: "hire", what: "company" }, HIRE.price.company]], line);
+  }
+  assert.equal(why(parse("hire a giant", fixture({ hire: h }))), "No giant will come to us");
+  const ours = fixture({ hire: h, nation: NATIONS.graniteborn, gold: 700 });
+  assert.deepEqual(steps(parse("hire a giant", ours)).map((s) => (s.kind === "input" ? s.input : null)), [{ kind: "hire", what: "giant" }]);
+  assert.equal(why(parse("hire a giant", { ...ours, hire: { wait: 0, giant: false } })), "There are no more giants to be had for now");
+  assert.equal(why(parse("hire men", fixture({ hire: { wait: 500, giant: true } }))), "Not yet: the last ones have only just come");
+  assert.equal(why(parse("hire men, then hire men", fixture({ hire: h, gold: 900 }))), '"hire men": not yet: the last ones have only just come');
+  assert.equal(why(parse("hire men", fixture({ hire: h, gold: 20 }))), `Not enough gold: ${HIRE.price.company - 20} short`);
+  assert.equal(why(parse("hire men", fixture())), "Nobody is for hire here");
+  assert.equal(why(parse("hire men", fixture({ hire: h, plots: fixture().plots.map((p) => ({ ...p, kind: null, state: "empty" as const })) }))), "No barracks standing for them to come to");
+  assert.ok(why(parse("hire a carpenter", fixture({ hire: h }))).startsWith("Not understood"));
 });

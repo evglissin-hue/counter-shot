@@ -47,6 +47,8 @@ export interface OrdersView {
   powder?: { stock: number; cap: number; magazine: number } | null;
   /** 5.4: the team's nation, whose prices these are; absent or null where there are none. */
   nation?: Nation | null;
+  /** 5.7: ticks until the team may hire again, and whether there is another giant to be had; absent or null where nobody is for hire. */
+  hire?: { wait: number; giant: boolean } | null;
 }
 
 /** Standing orders (V3): rules the page keeps until told otherwise. */

@@ -3,8 +3,8 @@
 // up here.
 //
 // The keep match (M5: the sturdy keep): a long gun shot at the enemy keep,
-// then the player's mortar lays every shell on the floor under the enemy
-// banner as soon as it is loaded (the script was written by
+// then the player's mortar lays every shell on a board that still stands of the
+// floor under the enemy banner as soon as it is loaded (the script was written by
 // scripts/keep-script.ts), with no waves, no build order and the enemy's
 // masons kept home, until the banner is on the ground: each floor takes two
 // shells or more. A shell and a
@@ -25,7 +25,7 @@ import { Match, Team, type MatchInput, type MatchOptions, type MatchResult } fro
 export const MATCH_TICKS = 6000;
 
 /** Pinned: change only on purpose, and bump RULES_VERSION or MATCH_RULES_VERSION when play changes. */
-export const MATCH_HASH = { state: "95930e36", world: "d8a0fed3" } as const;
+export const MATCH_HASH = { state: "43d8a0ab", world: "c64cfab6" } as const;
 
 const fire = (emplacement: number, yaw: number, pitch: number, charge = 1): MatchInput => ({ kind: "fire", emplacement, yaw, pitch, charge, fuse: 0, spin: Spin.None });
 
@@ -33,37 +33,37 @@ const fire = (emplacement: number, yaw: number, pitch: number, charge = 1): Matc
 export const MATCH_OPTIONS: Partial<MatchOptions> = { masons: false, barracks: false, plan: false, powder: false };
 
 export const MATCH_SCRIPT: Array<[number, Team, MatchInput]> = [
-  [30, Team.Player, fire(1, 0, 0.9078)],
+  [30, Team.Player, fire(1, 0, 0.9152)],
   [45, Team.Player, fire(0, -0.0196, 0.1744)],
   [285, Team.Player, fire(0, 0, 0.1744)],
   [525, Team.Player, fire(0, 0.0196, 0.1744)],
-  [750, Team.Player, fire(1, 0, 0.9078)],
+  [750, Team.Player, fire(1, 0, 0.9152)],
   [765, Team.Player, fire(0, -0.0196, 0.1744)],
   [1005, Team.Player, fire(0, 0, 0.1744)],
   [1245, Team.Player, fire(0, 0.0196, 0.1744)],
-  [1470, Team.Player, fire(1, 0, 0.9078)],
+  [1470, Team.Player, fire(1, 0, 0.9152)],
   [1485, Team.Player, fire(0, -0.0196, 0.1744)],
-  [1725, Team.Player, fire(0, 0, 0.1744)],
-  [1965, Team.Player, fire(0, 0.0196, 0.1744)],
-  [2190, Team.Player, fire(1, 0, 0.9078)],
-  [2205, Team.Player, fire(0, -0.0196, 0.1744)],
-  [2445, Team.Player, fire(0, 0, 0.1248)],
-  [2685, Team.Player, fire(0, 0.0196, 0.1249)],
-  [2910, Team.Player, fire(1, 0, 0.9596)],
-  [2925, Team.Player, fire(0, -0.0196, 0.1249)],
-  [3165, Team.Player, fire(0, 0, 0.1248)],
-  [3405, Team.Player, fire(0, 0.0196, 0.1249)],
-  [3630, Team.Player, fire(1, 0, 0.9596)],
-  [3645, Team.Player, fire(0, -0.0196, 0.1249)],
-  [3885, Team.Player, fire(0, 0, 0.1248)],
-  [4125, Team.Player, fire(0, 0.0196, 0.0837)],
-  [4350, Team.Player, fire(1, 0, 0.9958)],
-  [4365, Team.Player, fire(0, -0.0196, 0.0837)],
-  [4605, Team.Player, fire(0, 0, 0.0837)],
-  [4845, Team.Player, fire(0, 0.0196, 0.0837)],
-  [5070, Team.Player, fire(1, 0, 0.9958)],
-  [5085, Team.Player, fire(0, -0.0196, 0.0837)],
-  [5325, Team.Player, fire(0, 0, 0.0837)],
+  [1725, Team.Player, fire(0, 0, 0.1248)],
+  [1965, Team.Player, fire(0, 0.0196, 0.1134)],
+  [2190, Team.Player, fire(1, 0, 0.9948)],
+  [2205, Team.Player, fire(0, -0.0196, 0.1134)],
+  [2445, Team.Player, fire(0, 0, 0.1134)],
+  [2685, Team.Player, fire(0, 0.0196, 0.1134)],
+  [2910, Team.Player, fire(1, 0, 0.9948)],
+  [2925, Team.Player, fire(0, -0.0196, 0.1134)],
+  [3165, Team.Player, fire(0, 0, 0.1134)],
+  [3405, Team.Player, fire(0, 0.0196, 0.1134)],
+  [3630, Team.Player, fire(1, 0, 0.9948)],
+  [3645, Team.Player, fire(0, -0.0196, 0.1134)],
+  [3885, Team.Player, fire(0, 0, 0.1134)],
+  [4125, Team.Player, fire(0, 0.0196, 0.1134)],
+  [4350, Team.Player, fire(1, 0, 0.9872)],
+  [4365, Team.Player, fire(0, -0.0196, 0.1134)],
+  [4605, Team.Player, fire(0, 0, 0.1134)],
+  [4845, Team.Player, fire(0, 0.0196, 0.1134)],
+  [5070, Team.Player, fire(1, 0, 0.9872)],
+  [5075, Team.Player, fire(0, -0.0196, 0.1134)],
+  [5305, Team.Player, fire(0, 0, 0.1134)],
   // The keep has fallen by now, and both guns are loaded: these are refused.
   [5820, Team.Player, fire(1, -0.0039, 0.9958)],
   [5850, Team.Player, fire(0, 0.02, 0.0837)],

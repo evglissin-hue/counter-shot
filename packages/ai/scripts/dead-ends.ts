@@ -43,12 +43,16 @@
 // itself, or somebody hides it for ever), and a gun nobody mans whose crew has had men in reach and seen none of them for over
 // 60 s. The summary says how much of the match each castle's road was hidden, and how many smoke shells burst.
 // And a mason who has been on his way for over 8 s without getting anywhere (one walked on the spot at the edge of a heap for minutes).
+// 5.4 adds the giants' hunts (sampled once a second, each flagged once, only where there are any): one who has been down for over
+// 30 s and is no heap yet (he keeps a place in the world from the next: four of those and no giant ever came again); one on his
+// feet with nobody on his shoulder and no brother to wait for who has got nowhere for 45 s; one who has had his hands in a wall
+// for over 240 s; and a side with a barracks working and fewer of them about than may be, for whom none has come in 200 s.
 // Prints one line per flag and a summary; exits 1 if anything was flagged.
-// npx rolldown packages/ai/scripts/dead-ends.ts --format esm --platform node -o node_modules/.scratch/dead-ends.mjs && node node_modules/.scratch/dead-ends.mjs [enemy=knight|idle] [player=knight|idle] [secs=720] [seed=21] [plots=full]
+// npx rolldown packages/ai/scripts/dead-ends.ts --format esm --platform node -o node_modules/.scratch/dead-ends.mjs && node node_modules/.scratch/dead-ends.mjs [enemy=knight|idle] [player=knight|idle] [secs=720] [seed=21] [plots=full] [nations=graniteborn,ashwright]
 import RD from "@dimforge/rapier3d-deterministic-compat";
-import { allowedOn, BUILDING_KINDS, keepDoor, postFoot, StationKind, BUILDING_REBUILD, BUILDINGS, buildLayout, CRANE, ENGINE_SLOT, GAME_LAYOUT, holdMarker, inCourtyard, KEEP_STOREYS, masonYard, MEADOW, MUSTER, ORGAN_KINDS, ORGANS, PLOTS, powderFoot, REPAIR, repairSections, ROUTE_NAMES, sectionOf, SLOTS_PER_CASTLE, stoneBounds, Unit, WEAPON_COST, workSpot, type BuildingKind, type Difficulty, type Stone, tinder } from "@keepfall/content";
-import { Action, breachField, EVENT_STRIDE, EventKind, FLOW_INF, LadderState, LOCAL_INF, LocalFields, MasonTask, MinionState, Order, OrganWait, PlotState, Role, routeField, SeatState, StaticState, type Minion, type Rapier } from "@keepfall/sim";
-import { Match } from "@keepfall/rules";
+import { allowedOn, layoutFor, NATION_NAMES, NATIONS, type NationName, BUILDING_KINDS, keepDoor, postFoot, StationKind, BUILDING_REBUILD, BUILDINGS, buildLayout, CRANE, ENGINE_SLOT, GAME_LAYOUT, holdMarker, inCourtyard, KEEP_STOREYS, masonYard, MEADOW, MUSTER, ORGAN_KINDS, ORGANS, PLOTS, powderFoot, REPAIR, repairSections, ROUTE_NAMES, sectionOf, SLOTS_PER_CASTLE, stoneBounds, Unit, WEAPON_COST, workSpot, type BuildingKind, type Difficulty, type Stone, tinder } from "@keepfall/content";
+import { Action, breachField, EVENT_STRIDE, EventKind, FLOW_INF, GiantMode, GiantPhase, LadderState, LOCAL_INF, LocalFields, MasonTask, MinionState, Order, OrganWait, PlotState, Role, routeField, SeatState, StaticState, type Minion, type Rapier } from "@keepfall/sim";
+import { Match, nationOptions } from "@keepfall/rules";
 import { AiPlayer } from "@keepfall/ai";
 
 await RD.init();
@@ -86,7 +90,11 @@ const ARMY = {
   noSpot: 60, // s a ladder crew may carry near the wall with no spot
 };
 
-const m = new Match(R, buildLayout(1, GAME_LAYOUT), { seed, plan: false, rotate: false, ...(full ? { startBuildings: [fullPlots, fullPlots] } : {}) });
+/** nations=graniteborn,ashwright: one nation against another, each in its own castle with its own guns and companies. */
+const nations = arg("nations", "").split(",").filter((n): n is NationName => (NATION_NAMES as string[]).includes(n));
+const m = nations.length === 2
+  ? new Match(R, layoutFor([NATIONS[nations[0]].fort, NATIONS[nations[1]].fort]), nationOptions(seed, [nations[0], nations[1]]))
+  : new Match(R, buildLayout(1, GAME_LAYOUT), { seed, plan: false, rotate: false, ...(full ? { startBuildings: [fullPlots, fullPlots] } : {}) });
 const ais = sides.map((s, team) => (s === "idle" ? null : new AiPlayer(m, team, s as Difficulty, seed)));
 const M = m.world.mounts;
 const castleOf = (i: number) => (m.emplacements[i].z < -75 ? 1 : 0);
@@ -289,6 +297,11 @@ const dryRunSince = [-1, -1], dryRunFlagged = [false, false], hLostBy = [0, 1].m
 let hEvSeen = 0;
 const hEvents = (m.world as unknown as { events: number[] }).events;
 const KIND_NAMES = ["gun crews", "masons", "boys", "bell ringers", "signallers", "spotters"];
+
+// 5.4 giants' hunts: state.
+const TALL = { down: 30, still: 45, metres: 2, wall: 240, none: 200 };
+const tallAt = new Map<number, { x: number; z: number; since: number; phase: number }>(), tallFlagged = new Set<string>();
+const tallSent = [0, 0], tallSince = [0, 0];
 
 // Army hunts: state.
 const A = m.army;
@@ -884,6 +897,35 @@ for (let tick = 0; tick < secs * 60 && !m.result; tick++) {
       }
     });
   }
+  const tall = m.world.giants;
+  if (tall) {
+    for (const g of tall.list) {
+      const at = g.g.middle, was = tallAt.get(g.id), key = `${g.id}:${g.phase}`;
+      const tell = (what: string) => {
+        if (tallFlagged.has(key)) return;
+        tallFlagged.add(key);
+        flag(t, `castle ${g.team}'s giant ${g.id} ${what} at (${at.x.toFixed(1)}, ${at.y.toFixed(1)}, ${at.z.toFixed(1)})`);
+      };
+      if (g.phase === GiantPhase.Dead) {
+        if (g.g.mode < GiantMode.Still && t - g.fell > TALL.down * 60) tell(`has been down for ${TALL.down} s and is no heap yet`);
+        continue;
+      }
+      if (!was || was.phase !== g.phase || g.g.mode !== GiantMode.Up || g.waits || g.halted || Math.hypot(was.x - at.x, was.z - at.z) > TALL.metres) tallAt.set(g.id, { x: at.x, z: at.z, since: g.phase === GiantPhase.Wall && was?.phase === g.phase ? was.since : t, phase: g.phase });
+      else if (g.phase === GiantPhase.Way && t - was.since > TALL.still * 60) tell(`has got nowhere on his way for ${TALL.still} s`);
+      else if (g.phase === GiantPhase.Wall && t - was.since > TALL.wall * 60) tell(`has had his hands in the wall for ${TALL.wall} s`);
+    }
+    for (const c of [0, 1] as const) {
+      const N = m.nations[c]?.giants;
+      if (!N?.every) continue;
+      if (tall.sent[c] !== tallSent[c] || tall.alive(c) >= N.most || m.estate.workingBarracks(c).length === 0) {
+        tallSent[c] = tall.sent[c];
+        tallSince[c] = t;
+      } else if (tallSince[c] >= 0 && t - tallSince[c] > TALL.none * 60) {
+        tallSince[c] = -1;
+        flag(t, `castle ${c} has had no giant for ${TALL.none} s with a barracks working and ${tall.alive(c)} about (${tall.list.length} in the world, ${tall.sent[c]} sent, ${tall.fallen[c]} fallen)`);
+      }
+    }
+  }
   for (const c of [0, 1]) {
     if (!ais[c]) continue;
     if (m.shots[c] !== shotsSeen[c]) {
@@ -935,6 +977,8 @@ const summary = [0, 1].map((c) => {
 console.log(`seed ${seed}, ${sides[0]} (castle 0) against ${sides[1]} (castle 1), ${clock(end)} played: ${m.result ? (m.result.winner < 0 ? `a draw (${m.result.reason})` : `won by castle ${m.result.winner} (${m.result.reason})`) : "no result yet"}`);
 for (const s of summary) console.log("  " + s);
 console.log("  army: " + armyLine);
+if (m.world.giants && m.world.giants.sent[0] + m.world.giants.sent[1] > 0) console.log(`  giants: ${m.world.giants.sent.join(" and ")} came, ${m.world.giants.fallen.join(" and ")} fell`);
+if (m.hired[0] + m.hired[1] > 0) console.log(`  hired: ${m.hired.join(" and ")} times`);
 if (H) console.log("  household: " + [0, 1].map((c) => `castle ${c}: lost ${H.lost[c]} (${KIND_NAMES.map((nm, k) => `${nm} ${hLostBy[c][k]}`).filter((x) => !x.endsWith(" 0")).join(", ") || "none"}), reserve ${H.reserve[c]} at the end and at 0 for ${hReserveZero[c]} s, a gun uncrewed ${hBareSecs[c]} s, first = ${H.first[c]}`).join("; "));
 if (organs) {
   const names = [0, 1].map((c) => ORGAN_KINDS.map((kn, o) => {
