@@ -6,10 +6,20 @@ Paste the block below into a new Claude Code session on evglissin-hue/counter-sh
 
 You are continuing work on Keepfall (working title), a physics-heavy 3D castle duel for the browser (laptops only), made for Evgeny (the owner) and Kat. Read this whole brief before acting; the newest part is first.
 
+## If you are a new Claude account (December 27)
+The owner is thinking of moving to another Claude account. Everything that matters is in this repository: the code, the plans, what was measured, and this brief. What does not come along:
+- **The game link** below belongs to the old account and stops with it. Build the game (`npm run game:build`) and publish `apps/game/dist` as a new artifact of your own, with the same capabilities; it is private to him. Then put the new link into the line "Game artifact" of this file.
+- **The chats**, and Claude's notes about him. What he asked for and decided is in this file and in the Status parts of `docs/phase-4.md` and `docs/phase-5.md`.
+- **The trailer's working files.** He has the two finished videos. The picture for another voice or another mix comes out of the big one (`ffmpeg -i trailer.mp4 -an -c:v copy picture.mp4`); the sounds, the music and the captions are made again by the scripts in `tools/film`.
+- His standing word was "merge everything as we go" (December 26): a finished, checked version goes to `main` without asking again. He reads on a phone: short messages, the answer first.
+- His other game, Castle Artillery, is `evglissin-hue/castle-artillery`, all of it pushed.
+
 ## Newest first: men for hire, and the giants' places (December 27)
 - 5.7 of `docs/phase-5.md`, built on `claude/keepfall-trailer` on top of the nations and shipped as game version 41 on the owner's standing word ("merge everything as we go"). What was built, why and what was measured: the Status at the end of that file. Rules 26, match rules 20, NET_VERSION 19.
 - **What a player notices:** with everything built the sergeant hires (a company, or a giant for the Graniteborn), giants go on coming in a long battle, and the army wins about as often as the shooters.
 - **The trailer is made** (67 s, sent to the owner on December 27). Everything it is made with is in `tools/film`, its README first. The sergeant's voice in it is a free one: ElevenLabs was out of credits; if he tops it up only the ten lines have to be spoken again.
+- **Repaired on the way:** since version 40 a replay file of a skirmish between two nations was refused by the very page that had saved it ("saved with other content").
+- **Not checked for this version:** a dead-end hunt with nations (the script is ready: `nations=graniteborn,ashwright`), the film, clip and moments page tests, a real graphics card, a real phone.
 - **A trap worth knowing:** anything that takes a numbered place in the world (a giant's collision bit, a ball's slot) must give it back after a time, not when it has come to rest: in a world with a stream, a slope and men who kick things some part never does.
 - Next: 5.5, the nation of rope, if the owner wants a third.
 
