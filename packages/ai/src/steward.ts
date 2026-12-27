@@ -213,9 +213,16 @@ export class Steward {
     const tall = m.giantToHire(team as 0 | 1);
     const what: HireKind = tall ? "giant" : "company";
     if (this.gold < HIRE.price[what] + this.L.reserve || (!tall && V.standing(m, team) > WAVES.maxStanding - 16)) return false;
+    // (Refused the last time, for a reason it does not see: it leaves that alone for a while, and goes on with its plan.)
+    if (m.hired[team] === this.hiredThen && tick - this.hireAt < HIRE.every) return false;
+    this.hiredThen = m.hired[team];
+    this.hireAt = tick;
     this.send(tick, { kind: "hire", what });
     return true;
   }
+  /** When it last asked for a hiring, and how many it had had by then. */
+  private hireAt = -1e9;
+  private hiredThen = -1;
 
   /**
    * 3.4: its keep holds under 0.5 (the mason's eye) and the face being cut (the one whose outward normal is nearest the

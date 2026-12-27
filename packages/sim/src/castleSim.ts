@@ -142,6 +142,8 @@ const HEAVY = { floor: 11, throughFloor: 0.5, through: 0.95, hard: 0.35, stops: 
 const STOREY_BREAK = 8_000_000;
 /** 5.3: how much more it takes to knock a great stone loose by leaning on it (a multiple of breakForce). */
 const TOUGH_BREAK = 12;
+/** 5.7: a crack in a keep runs on so many pieces from one that was struck. */
+const CRACK = 2;
 /**
  * Collision groups (membership << 16 | filter) for layouts with keep floors.
  * Intact keep walls and storeys carry the STRUCTURE bit and lose it when they
@@ -164,7 +166,7 @@ const TIPPING_GROUPS = ((STRUCTURE << 16) | BANNER) >>> 0;
 const BALL_RADIUS = 0.4;
 const BALL_DENSITY = 7800;
 const MAX_BALLS = 64;
-/** standsInPlace: how far (m, along the ground) a loose piece may lie from where it was built, and the cosine of the most it may lean (20 degrees). */
+/** standsInPlace: how far (m, along the ground) a loose piece may lie from where it was built, and the cosine of the most it may lean (20 degrees). (crack: nearer than this it has not left its place yet.) */
 const IN_PLACE = 0.35;
 const UPRIGHT_COS = 0.9396926207859084;
 /**
@@ -186,6 +188,8 @@ export class CastleSim {
   /** collider handle -> stone id, or -(ball index + 1) for balls */
   private owner = new Map<number, number>();
   dynamic: Uint8Array;
+  /** 5.7: how many pieces of a keep the crack had run on by itself when it reached this one (crack). */
+  private ran: Uint8Array;
   /** stones that are dynamic, in the order they came loose */
   dynList: number[] = [];
   private awakeLast: Uint8Array;
@@ -283,6 +287,7 @@ export class CastleSim {
     this.opts = opts;
     const n = layout.stones.length;
     this.dynamic = new Uint8Array(n);
+    this.ran = new Uint8Array(n);
     this.awakeLast = new Uint8Array(n);
     this.frozen = new Uint8Array(n);
     this.shattered = new Uint8Array(n);
@@ -600,7 +605,7 @@ export class CastleSim {
     });
     this.foreign.sort((p, q) => p[0] - q[0] || p[1] - q[1]);
     this.foreignStones.sort((p, q) => p[0] - q[0] || p[1] - q[1]);
-    const breaks: number[] = [];
+    const breaks: number[] = [], cracked = new Map<number, number>();
     this.queue.drainContactForceEvents((e) => {
       const a = this.owner.get(e.collider1());
       const b = this.owner.get(e.collider2());
@@ -614,8 +619,17 @@ export class CastleSim {
       }
       // M5 (settle): settled rubble wakes only when something strikes it, not under the weight of the heap on it
       // (frozen inside a deep heap, a stone felt it and woke its neighbours, over and over).
-      if (a >= 0 && (!this.dynamic[a] || (this.frozen[a] && !this.resting(e.collider2())))) breaks.push(a);
-      if (b >= 0 && (!this.dynamic[b] || (this.frozen[b] && !this.resting(e.collider1())))) breaks.push(b);
+      for (const [id, by, other] of [[a, b, e.collider2()], [b, a, e.collider1()]] as const) {
+        if (id < 0) continue;
+        if (this.dynamic[id]) {
+          if (this.frozen[id] && !this.resting(other)) breaks.push(id);
+          continue;
+        }
+        const run = this.crack(id, by);
+        if (run > CRACK) continue;
+        cracked.set(id, Math.min(run, cracked.get(id) ?? run));
+        breaks.push(id);
+      }
     });
     hits.sort((p, q) => p[0] - q[0] || p[1] - q[1]);
     breaks.sort((p, q) => p - q);
@@ -686,6 +700,7 @@ export class CastleSim {
       }
       if (this.dynamic[id]) continue;
       this.loosen(id);
+      this.ran[id] = cracked.get(id) ?? 0;
       changed = true;
       if (breakFx < 4) {
         const s = this.layout.stones[id];
@@ -1156,6 +1171,7 @@ export class CastleSim {
     const s = this.layout.stones[id];
     const body = this.bodies[id];
     this.hits[id] = 0; // a new board or stone: no cracks
+    this.ran[id] = 0;
     if (this.shattered[id]) {
       this.shattered[id] = 0;
       this.shatterReported[id] = 0;
@@ -1312,6 +1328,19 @@ export class CastleSim {
       this.shatter(id);
     }
     if (frozenHit) this.frozenList = this.frozenList.filter((i) => this.frozen[i] === 1);
+  }
+
+  /**
+   * 5.7: how far a crack in a match keep has run when this standing piece is pressed by that one: 0 if something struck it, or one more
+   * than its neighbour's if that has come loose and has not left its place yet. Between two that stand such a piece is held too tight
+   * for the solver, which pushes back with meganewtons: a keep's wall came apart by itself, one piece after the other, and hard stone
+   * went over from a single ball at its foot. So a crack runs CRACK pieces on from what a shot or a falling stone knocked loose, and no
+   * further. (Walls and towers still come apart like that all the way: their numbers are tuned to it.)
+   */
+  private crack(id: number, by: number): number {
+    if (by < 0 || !this.layout.keepFloors || this.layout.stones[id].part !== "keep" || !this.dynamic[by] || this.frozen[by]) return 0;
+    const p = this.bodies[by].translation(), s = this.layout.stones[by], dx = p.x - s.x, dy = p.y - s.y, dz = p.z - s.z;
+    return dx * dx + dy * dy + dz * dz < IN_PLACE * IN_PLACE ? this.ran[by] + 1 : 0;
   }
 
   /** settle: is the body of this collider barely moving (under 2 m/s), so its push on frozen rubble is weight, not a blow? Always false without settle. */

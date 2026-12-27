@@ -6,14 +6,20 @@ Paste the block below into a new Claude Code session on evglissin-hue/counter-sh
 
 You are continuing work on Keepfall (working title), a physics-heavy 3D castle duel for the browser (laptops only), made for Evgeny (the owner) and Kat. Read this whole brief before acting; the newest part is first.
 
-## Newest first: castles, two nations and the giants (December 26)
+## Newest first: men for hire, and the giants' places (December 27)
+- 5.7 of `docs/phase-5.md`, built on `claude/keepfall-trailer` on top of the nations and shipped as game version 41 on the owner's standing word ("merge everything as we go"). What was built, why and what was measured: the Status at the end of that file. Rules 26, match rules 20, NET_VERSION 19.
+- **What a player notices:** with everything built the sergeant hires (a company, or a giant for the Graniteborn), giants go on coming in a long battle, and the army wins about as often as the shooters.
+- **The trailer is made** (67 s, sent to the owner on December 27). Everything it is made with is in `tools/film`, its README first. The sergeant's voice in it is a free one: ElevenLabs was out of credits; if he tops it up only the ten lines have to be spoken again.
+- **A trap worth knowing:** anything that takes a numbered place in the world (a giant's collision bit, a ball's slot) must give it back after a time, not when it has come to rest: in a world with a stream, a slope and men who kick things some part never does.
+- Next: 5.5, the nation of rope, if the owner wants a third.
+
+## Before that: castles, two nations and the giants (December 26)
 - 5.3 and 5.4 of `docs/phase-5.md`, built on `claude/keepfall-castles` on top of the pay road and shipped as game version 40 on the owner's standing word. What was built, what differs from the spec and what was measured: the Status at the end of that file. Rules 25, match rules 19, NET_VERSION 18; every pinned hash taken again but the lab's (35a7603f / 054e5eb0), which holds.
 - **To see it:** a skirmish (the two cards before it), `#siege=logs`, `cairn`, `knock` (giants to stop), `boulder` (one to ride), `tall` (an army of them); `/render-test.html?giants=1` has three of them standing about.
 - **Where it is:** `packages/content/src/forts.ts`, `nations.ts`, `giants.ts`, `giantDuty.ts`, `tall.ts`; `packages/sim/src/giant.ts` (his body) and `giants.ts` (all of them in a match, and whoever rides); `packages/rules/src/nations.ts`; on the page `render/giants.ts`, `giantModel.ts`, `greatStones.ts`, `greatShapes.ts`, `greatRiders.ts`, `giantSeat.ts`, `march/shields.ts` (the cards), `march/tallWatch.ts` (what the sergeant says of giants), `figureDress.ts` (what each nation wears).
 - **One thing to know before touching him:** a giant is balance, not animation. Change a mass, a step or a muscle in `giants.ts` and run `packages/sim/scripts/giant-trial.ts` before anything else: it walks him over the real valley, shoots at him and counts how often he falls.
 - Every castle has eleven places now (`GIANT_SLOT` is the eleventh, whichever giant is on his way), so the enemy's ids are 11 to 21.
 - **Not checked:** a real graphics card, a real phone.
-- Next: the owner asked for a trailer of a minute; after it 5.5, the nation of rope, if he wants a third.
 
 ## Before that: the pay road and the hill (December 26)
 - 5.2 of `docs/phase-5.md`, built on `claude/keepfall-pay-road` on top of the visual round and shipped as game version 39 on the owner's standing word. What was built, what differs from the spec and what was measured: the Status at the end of that file. Rules 24, match rules 18, NET_VERSION 17; every pinned hash taken again but the lab's (35a7603f / 054e5eb0), which holds: the ground itself changed.

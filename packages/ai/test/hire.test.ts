@@ -31,6 +31,20 @@ test("a Knight with everything on his plan done hires as fast as he may; a Squir
   assert.equal(rich("squire", 2000).hired, 0);
 });
 
+test("where the match will have none of it, its plan goes on meanwhile", () => {
+  // (No companies march here, so nobody can be hired; the gold would have had it ask for ever and build nothing.)
+  const m = new Match(R, buildLayout(1, GAME_LAYOUT), { seed: 6, plan: false, barracks: false });
+  const ai = new AiPlayer(m, 1, "knight", 6);
+  m.gold[1] = 5000;
+  for (let i = 0; i < 40 * 60; i++) {
+    ai.step();
+    m.step();
+  }
+  assert.equal(m.hired[1], 0);
+  assert.ok(m.applied.filter((x) => x[1] === 1).length >= 2, m.applied.map((x) => x[2]).join(", "));
+  m.free();
+});
+
 test("the army's nation asks for giants first", () => {
   const m = new Match(R, layoutFor([NATIONS.graniteborn.fort, NATIONS.ashwright.fort]), nationOptions(4, ["graniteborn", "ashwright"]));
   const ai = new AiPlayer(m, 0, "knight", 4, { plan: [] });
