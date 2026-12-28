@@ -117,13 +117,22 @@ export const STRUCTURE = {
   /** Rule 12: masons drop other work for a keep or a tower past this share of the way to falling (its "holds" under 1 - urgent). */
   urgent: 0.5,
   /**
-   * Rule 9 (December 28): a keep that goes over below this course (its middle floor), with two floors and more on what falls,
-   * takes its banner along: it is flung off with the roof, at this speed (m/s) or faster; and one that is crushed there comes
-   * down through its lower floors. Before, the banner dropped out of the falling roof onto whatever floor was left in the
-   * stump, behind the curtain wall, about every other time: the keep had fallen and the battle went on. Higher up it only
-   * loses its head: the banner stands on the next floor, and what is left is judged like any keep.
+   * Rule 9 (December 28): a keep that goes over is a battle won. The banner on the part that goes is flung off with it, at
+   * `fling` m/s or faster, wherever the break is; and where the floors had dropped it already, a break below course `headless`
+   * (the middle floor) takes what is left of the floors along. Before, it dropped out of the falling roof onto whatever floor
+   * was left in the stump, behind the curtain wall, about every other time: the keep had fallen and the battle went on. Only a
+   * keep that is crushed higher up, or loses a head the banner no longer stood on, is judged again, lower than it was.
    */
   headless: 27,
+  /** ... and so many ticks after such a fall the banner is down, wherever it has been left (across what stands of a wall, say). */
+  over: 150,
+  /**
+   * December 28: a keep with less than this share still standing of what stood over its lowest floor is a ruin, and comes down
+   * to its foot. Fired at all over rather than cut along one line, it crumbled away from the top and carried less and less, so
+   * it never went over: what was left was a stump of seven metres behind the curtain wall with the banner on it, and two more
+   * minutes of firing at something nobody could see.
+   */
+  ruin: 1 / 3,
   fling: 6,
 } as const;
 

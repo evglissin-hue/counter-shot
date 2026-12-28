@@ -21,7 +21,7 @@
 // same collapse on every machine when used with the deterministic build.
 
 import type RAPIER_NS from "@dimforge/rapier3d-deterministic-compat";
-import { BREACH, CASTLE_SHAPE, keepStructure, structureList, tinder, wedgeOf, type CastleLayout, type Stone } from "@keepfall/content";
+import { BREACH, CASTLE_SHAPE, keepStructure, STRUCTURE as STATICS, structureList, tinder, wedgeOf, type CastleLayout, type Stone } from "@keepfall/content";
 import { aim } from "./ballistics";
 import { dsqrt, hashBytes, hex8 } from "@keepfall/core";
 
@@ -277,6 +277,8 @@ export class CastleSim {
   private keepBoards: number[][] = [[], []];
   /** Each keep's banner has been let lean: its keep is going over. */
   private leaning = [false, false];
+  /** Ticks since each castle's keep was over (0: it is not). */
+  private overFor = [0, 0];
   private keepCx: number[] = [0, 0];
   private keepCz: number[] = [0, 0];
   private boardTop: Float64Array;
@@ -739,7 +741,7 @@ export class CastleSim {
     for (let c = 0; c < 2; c++) {
       if (this.toppled[c]) continue;
       const p = this.bodies[this.layout.bannerIds[c]].translation();
-      if (p.y < this.layout.bannerFallY) {
+      if (p.y < this.layout.bannerFallY || (this.overFor[c] > 0 && ++this.overFor[c] > STATICS.over)) {
         this.toppled[c] = true;
         continue;
       }
@@ -1125,6 +1127,11 @@ export class CastleSim {
       if (c < 2) this.bodies[this.layout.bannerIds[c]].wakeUp();
     }
     return true;
+  }
+
+  /** Rule 9: this castle's keep has fallen, and nothing that is left of it holds a banner up for long (STRUCTURE.over). */
+  keepOver(castle: 0 | 1) {
+    if (this.overFor[castle] === 0) this.overFor[castle] = 1;
   }
 
   /** Where a castle's banner is now. */
