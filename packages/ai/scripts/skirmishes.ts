@@ -1,6 +1,7 @@
 // A skirmish between nations (phase 5, 5.4), AI against AI: who wins, when and how, a line a match, and how it stood on the way
 // (log=1: every 30 s). What to look at after anything that changes how hard a castle is to break or a gun to lay: does either
-// nation win them all, how long do they last, and does the hill change hands.
+// nation win them all, how long do they last, and does the hill change hands. (The first nation has the far side, Team.Enemy's,
+// the second the near one, yours. The same nation twice shows whether a side is worth something by itself.)
 // npx rolldown packages/ai/scripts/skirmishes.ts --format esm --platform node -o node_modules/.scratch/skirmishes.mjs && node node_modules/.scratch/skirmishes.mjs nations=graniteborn,ashwright pair=knight:knight seeds=1-6 [secs=840] [log=1]
 // (pair=knight:idle: how long somebody lasts who only looks on.)
 import RD from "@dimforge/rapier3d-deterministic-compat";
@@ -39,7 +40,7 @@ for (let seed = s0; seed <= (s1 ?? s0); seed++) {
     }
     if (log && i % 1800 === 1799) line.push(`${clock(i)} floors ${last} down ${m.masonryDown(0)}-${m.masonryDown(1)} shots ${m.shots.join("-")} gold ${m.gold.map(Math.round).join("-")} guns ${[0, 1].map((c) => m.emplacements.filter((e) => !e.empty && (e.id < SLOTS_PER_CASTLE ? 1 : 0) === c).length).join("-")}`);
   }
-  const r = m.result, who = r ? (r.winner < 0 ? "a draw" : nations[r.winner]) : "nobody yet";
+  const r = m.result, who = r ? (r.winner < 0 ? "a draw" : `${nations[r.winner]}${nations[0] === nations[1] ? (r.winner === 0 ? " (far side)" : " (near side)") : ""}`) : "nobody yet";
   wins[`${who}${r ? ` by ${r.reason}` : ""}`] = (wins[`${who}${r ? ` by ${r.reason}` : ""}`] ?? 0) + 1;
   times.push(r ? r.tick : secs * 60);
   console.log(`${nations.join(" v ")} ${a}:${b} seed ${seed}: ${who}${r ? ` by ${r.reason}` : ""} at ${clock(r ? r.tick : secs * 60)}  shots by hand ${m.shots.join("-")}  down ${m.masonryDown(0)}-${m.masonryDown(1)}  floors ${floors.join(", ")}  hill held ${held.map((h) => clock(h * 60)).join("-")}, lost ${lost.join("-")} times`);
