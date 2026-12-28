@@ -86,3 +86,40 @@ test("after M5: a ball must strike a gun square to knock it out; one passing ove
   assert.deepEqual(near(0), [OutCause.Shot], "a square hit smashes it");
   assert.deepEqual(near(1.6), [], "a ball 1.6 m over it flies on");
 });
+
+test("in a battle a gun whose wall stays down is set up again on timber; a ball anywhere at the frame has it down, and it goes when the wall is back", () => {
+  const sim = new SandboxSim(R, layout, { seed: 3, minions: 0, timber: true });
+  sim.wind.step = () => {};
+  sim.wind.x = sim.wind.z = 0;
+  const M = sim.mounts, g = sim.emplacements[HIS], report = () => {
+    const out = new Int16Array(sim.emplacements.length * 2);
+    M.report(sim.tick, out);
+    return [out[HIS * 2], out[HIS * 2 + 1]];
+  };
+  const fell = () => {
+    for (const id of M.pieces[HIS]) if (!sim.castle.dynamic[id]) sim.castle.dust(id);
+    sim.castle.supportNow();
+  };
+  fell();
+  run(sim, 2, []);
+  assert.equal(M.up(HIS), false);
+  assert.equal(report()[0], 2, "its masonry is down");
+  assert.ok(report()[1] > REMOUNT.timber - 10, "and the page can say how long the carpenters need");
+  assert.equal(run(sim, REMOUNT.timber - 10, [EventKind.GunBack]).length, 0, "not a moment sooner");
+  const back = run(sim, 20, [EventKind.GunBack]);
+  assert.deepEqual(back.map((e) => [e[1], e[3]]), [[HIS, 1]], "up again, on timber");
+  assert.deepEqual([M.up(HIS), M.propped[HIS], ...report()], [true, 1, 0, -1]);
+  // Two metres under the gun, where a ball would have gone by a gun on a wall: it has the legs away.
+  const s = solveAim(sim.emplacements[0], g.x, g.y - 2.3, g.z)!;
+  sim.queue(sim.tick, { kind: "fire", emplacement: 0, yaw: s.yaw, pitch: s.pitch, charge: 1, fuse: 0, spin: Spin.None });
+  const outs = run(sim, 120, [EventKind.GunOut]).filter((e) => e[1] === HIS);
+  assert.deepEqual(outs.map((e) => e[2]), [OutCause.Shot]);
+  assert.equal(M.propped[HIS], 0, "firewood");
+  // Up once more; then the masons are done under it, and it stands on stone again without being out for a moment.
+  run(sim, REMOUNT.timber + 20, []);
+  assert.deepEqual([M.up(HIS), M.propped[HIS]], [true, 1]);
+  for (const id of M.pieces[HIS]) sim.castle.restore(id);
+  assert.equal(run(sim, 5, [EventKind.GunOut]).length, 0);
+  assert.deepEqual([M.up(HIS), M.propped[HIS], ...report()], [true, 0, 0, 0]);
+  sim.free();
+});

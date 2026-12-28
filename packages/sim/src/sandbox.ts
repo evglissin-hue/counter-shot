@@ -139,6 +139,8 @@ export interface SandboxOptions {
   ruin?: number[];
   /** 3.7: which castles have the timber gallery along their front wall (neither, unless given). */
   galleries?: [boolean, boolean];
+  /** December 28: crews set a gun up on timber where its wall stays down (REMOUNT.timber). */
+  timber?: boolean;
   /** 3.7: a steady wind of this speed (m/s) across the valley, from a side the seed picks, in place of one that turns. */
   breeze?: number;
   /** 3.7: nothing breaks the bridges. */
@@ -290,6 +292,7 @@ export class SandboxSim {
     this.minions.nav = this.nav;
     const emit = (k: EventKind, a: number, b: number, c: number, d: number) => this.event(k, a, b, c, d);
     this.mounts = new Mounts(this.castle, this.emplacements, emit);
+    this.mounts.timber = opts.timber === true;
     this.counted = opts.stones !== undefined;
     // (Or where one may be bought later.)
     this.engines = this.emplacements.some((e) => (isEngine(e.weapon) && !e.empty) || e.allowed?.some(isEngine)) ? new Engines(R, layout, this.emplacements, this.terrain, emit, opts.stones) : null;

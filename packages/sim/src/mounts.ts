@@ -153,6 +153,10 @@ export class Mounts {
   /** Put back this step: [emplacement, gold paid] each. */
   readonly backs: number[] = [];
   policy: MountPolicy | null = null;
+  /** December 28: do crews set a gun whose masonry stays down up on timber (REMOUNT.timber)? In a battle; set by the world. */
+  timber = false;
+  /** ... and which of them stand on it now (1 each). */
+  readonly propped: Uint8Array;
   /** 3.6: men of a gun's crew at their posts (the household; null: always enough, the Practice range). A knocked-out gun is put back only with one. */
   crewAt: ((emp: number) => number) | null = null;
 
@@ -164,10 +168,16 @@ export class Mounts {
     const layout = castle.layout;
     this.pieces = emplacements.map((e) => Int32Array.from(mountPieces(layout, e)));
     this.guns = emplacements.map(() => ({ out: false, at: -1, cause: 0, shot: -1, wait: 0 }));
+    this.propped = new Uint8Array(emplacements.length);
   }
 
-  /** The share of the masonry under an emplacement that stands now (1 on the ground). */
+  /** The share of what is under an emplacement that stands now (1 on the ground, or on timber). */
   standing(emp: number): number {
+    return this.propped[emp] ? 1 : this.masonry(emp);
+  }
+
+  /** ... and of the masonry alone. */
+  private masonry(emp: number): number {
     const p = this.pieces[emp];
     if (!p || !p.length) return 1;
     const dyn = this.castle.dynamic;
@@ -196,6 +206,7 @@ export class Mounts {
     const e = this.emplacements[emp], g = this.guns[emp];
     if (!e || !g || e.empty || g.out) return;
     g.out = true;
+    this.propped[emp] = 0;
     g.at = tick;
     g.cause = cause;
     g.shot = shot;
@@ -225,10 +236,11 @@ export class Mounts {
     for (let i = 0; i < this.emplacements.length; i++) {
       const e = this.emplacements[i];
       if (e.empty || this.guns[i].out || i === own) continue;
-      const kind: WeaponKind = e.weapon;
-      const r = GUN_HITS.body[kind] + ballR;
+      const kind: WeaponKind = e.weapon, on = this.propped[i] === 1;
+      const r = (on ? GUN_HITS.frame : GUN_HITS.body[kind]) + ballR;
       const [cx, cy, cz] = this.centre(i);
-      if (segPoint2(ax, ay, az, bx, by, bz, cx, cy, cz) <= r * r) this.knockOut(i, OutCause.Shot, shot, tick);
+      // (On timber, anywhere from the gun down to the ground.)
+      if (segPoint2(ax, ay, az, bx, by, bz, cx, on && ay < cy ? ay : cy, cz) <= r * r) this.knockOut(i, OutCause.Shot, shot, tick);
     }
   }
 
@@ -246,20 +258,26 @@ export class Mounts {
           g.out = false;
           g.wait = OutWait.Crew;
         }
+        this.propped[i] = 0;
         continue;
       }
-      const share = this.pieces[i].length ? this.standing(i) : 1;
+      const share = this.pieces[i].length ? this.masonry(i) : 1;
+      // The wall is back under it: they take the timber away.
+      if (this.propped[i] && share >= GUN_HITS.mountBack) this.propped[i] = 0;
       if (!g.out) {
-        if (share < GUN_HITS.mountOut) this.knockOut(i, OutCause.Mount, -1, tick);
+        if (share < GUN_HITS.mountOut && !this.propped[i]) this.knockOut(i, OutCause.Mount, -1, tick);
         continue;
       }
       if (tick - g.at < REMOUNT.ticks) {
         g.wait = OutWait.Crew;
         continue;
       }
-      if (share < GUN_HITS.mountBack) {
-        g.wait = OutWait.Masonry;
-        continue;
+      if (share < GUN_HITS.mountBack && !this.propped[i]) {
+        if (!this.timber || tick - g.at < REMOUNT.timber) {
+          g.wait = OutWait.Masonry;
+          continue;
+        }
+        this.propped[i] = 1;
       }
       if (this.crewAt && this.crewAt(i) <= 0) {
         g.wait = OutWait.Hands;
@@ -276,15 +294,16 @@ export class Mounts {
       g.shot = -1;
       const paid = this.policy ? cost : 0;
       this.backs.push(i, paid);
-      this.emit(EventKind.GunBack, i, paid, 0, 0);
+      this.emit(EventKind.GunBack, i, paid, this.propped[i], 0);
     }
   }
 
   /**
    * For the page: per emplacement, 0 when up (or empty with its masonry
    * standing), else 1 + OutWait (1 its crew is at work, 2 its masonry is
-   * down, 3 no gold, 4 none of its crew is at it), then the ticks left before its crew could have it back.
-   * An empty slot whose masonry is down reads 2.
+   * down, 3 no gold, 4 none of its crew is at it), then the ticks left before its crew could have it back
+   * (its masonry down, where they set guns up on timber: until that is up), or -1: it stands on timber, up
+   * or about to be. An empty slot whose masonry is down reads 2.
    */
   report(tick: number, out: Int16Array) {
     for (let i = 0; i < this.emplacements.length; i++) {
@@ -297,13 +316,15 @@ export class Mounts {
         if (left < 0) left = 0;
         state = 1 + (left > 0 ? OutWait.Crew : g.wait);
         if (left > 0 && this.pieces[i].length && this.standing(i) < GUN_HITS.mountBack) state = 1 + OutWait.Masonry;
+        if (this.timber && state === 1 + OutWait.Masonry) left = Math.max(1, REMOUNT.timber - (tick - g.at));
       }
+      if (this.propped[i]) left = -1;
       out[i * 2] = state;
       out[i * 2 + 1] = left > 32767 ? 32767 : left;
     }
   }
 
   hashInto(out: number[]) {
-    for (const g of this.guns) out.push(g.out ? 1 : 0, g.at, g.cause, g.shot, g.wait);
+    this.guns.forEach((g, i) => out.push(g.out ? 1 : 0, g.at, g.cause, g.shot, g.wait, this.propped[i]));
   }
 }

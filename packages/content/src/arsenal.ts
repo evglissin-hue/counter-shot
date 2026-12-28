@@ -46,6 +46,8 @@ export const GUN_HITS = {
   /** A gun falls once less than this share of the masonry under it stands, and is put back only once this much stands again. */
   mountOut: 0.5,
   mountBack: 0.8,
+  /** A gun on a timber frame (REMOUNT.timber) is struck by whatever passes this near the middle of the frame (m), at any height of it. */
+  frame: 1.1,
   /** Masonry under a gun: pieces whose tops lie within this far below the floor it stands on (two courses). */
   mountDepth: 0.9,
   /** On a wall walk, pieces within this far of the gun (m); in a tower, the whole top of the ring. */
@@ -61,6 +63,13 @@ export const GUN_HITS = {
 export const REMOUNT = {
   /** Ticks from being knocked out until it can be put back. */
   ticks: 30 * 60,
+  /**
+   * December 28: with its masonry still down after so many ticks its crew sets it up on a timber frame where the wall was, good
+   * until the next ball that strikes it or until the wall is back. (In a battle, not in a siege of the march.) With walls that
+   * give to every ball a gun on one was out for four or five minutes of a battle of six, and with five guns that is a fifth of
+   * them gone at a stroke.
+   */
+  timber: 75 * 60,
   /** Gold, as a share of what the gun costs (rounded). */
   share: 0,
 } as const;
