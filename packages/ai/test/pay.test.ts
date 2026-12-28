@@ -98,10 +98,11 @@ test("a Knight fires the great gun himself once it is his and loaded, and shells
   }
   assert.ok(rode, `by hand, at ${(m.tick / 60).toFixed(0)} s`);
   m.free();
-  // Ours: he has a shell for the men up there, sooner or later.
-  const n = start(), foe = new AiPlayer(n, Team.Enemy, "warlord", 5);
+  // Ours: he has a shell for the men up there before long, and stays with it until it is gone, though he looks round every two
+  // seconds and there is always something else to shoot at.
+  const n = start(), foe = new AiPlayer(n, Team.Enemy, "knight", 5);
   n.world.hills!.garrison(Team.Player, n.army);
-  for (let t = 0; t < 60 * 120 && foe.gunner.byAim[HILL_AIM] === 0; t++) {
+  for (let t = 0; t < 60 * 80 && foe.gunner.byAim[HILL_AIM] === 0; t++) {
     foe.step();
     n.step();
   }

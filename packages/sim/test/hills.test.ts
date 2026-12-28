@@ -130,3 +130,31 @@ test("with nobody left up there the hill is nobody's, and nobody needs a bridge 
   assert.ok(A.goes(RIGHT, 0));
   sim.free();
 });
+
+test("a shell on the top clears the hill; one on the slope takes those who are nearest, for the baskets keep the rest of it off them; men on their way up have none", () => {
+  const h = hillAt(), left = (dx: number, dz: number, n = HILL_MEN.men) => {
+    const sim = world(), H = sim.hills!;
+    H.garrison(1, sim.army!);
+    run(sim, 1);
+    assert.equal(onIt(sim, 1).length, n);
+    const x = h.x + dx, z = h.z + dz;
+    sim.explode(x, sim.terrain.heightAt(x, z) + 0.2, z);
+    run(sim, 0.5);
+    const n1 = onIt(sim, 1).length;
+    sim.free();
+    return n1;
+  };
+  assert.equal(left(0, 0), 0, "in the middle of them");
+  const slope = [left(8.5, 0), left(-8.5, 0), left(0, 8.5), left(0, -8.5)];
+  assert.ok(slope.every((n) => n >= 2 && n <= 7), `on the slope: ${slope.join(" ")} of eight are left`);
+  // A company at the foot of the way up, as near to a burst: nobody is left of it.
+  const sim = world(), f = hillFoot(1);
+  send(sim, 1, 8);
+  run(sim, 4);
+  const up = onIt(sim, 1).filter((m) => m.y < HILL.h * HILL_MEN.high);
+  assert.ok(up.length >= 6);
+  sim.explode(f.x, sim.terrain.heightAt(f.x, f.z) + 0.2, f.z);
+  run(sim, 0.5);
+  assert.ok(onIt(sim, 1).length <= 2, `${onIt(sim, 1).length} left`);
+  sim.free();
+});

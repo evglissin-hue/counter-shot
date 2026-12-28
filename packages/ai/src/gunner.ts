@@ -139,8 +139,8 @@ const ON_MARK = 0.0015;
 const AIM_EVERY = 8;
 /** Longest a shot is waited for (ticks) before it is given up for lost. */
 const LOST = 10 * 60;
-/** 5.9: ticks between two shots at the men on the hill. */
-const HILL_REST = 30 * 60;
+/** 5.9: ticks between two shots at the men on the hill, and how long one who was not minded to (AiLevel.hill) leaves it before he thinks of it again. */
+const HILL_REST = 30 * 60, HILL_LOOK = 10 * 60;
 /** After M5: an enemy gun that hit its castle within this long (ticks) is one it may go after. */
 const HURT_TICKS = 20 * 60;
 /** A2: a gate mark with less than this left (ticks) is ranged again, so it stands when its waves arrive. */
@@ -859,7 +859,11 @@ export class Gunner {
     const m = this.m, H = m.world.hills!, was = this.onHill;
     this.onHill = false;
     // (Once it has made up its mind it stays with it until the shot is gone: it looks round every two seconds, and laying takes longer.)
-    if (this.L.hill <= 0 || H.men(this.foe) < 2 || (!was && (tick < this.hillUntil || this.hillRng.next() >= this.L.hill))) return null;
+    if (this.L.hill <= 0 || H.men(this.foe) < 2 || (!was && tick < this.hillUntil)) return null;
+    if (!was && this.hillRng.next() >= this.L.hill) {
+      this.hillUntil = tick + HILL_LOOK;
+      return null;
+    }
     // The middle of those of them who are up there already.
     let x = 0, z = 0, n = 0;
     for (const id of H.seats[this.foe]) {

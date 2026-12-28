@@ -102,6 +102,12 @@ export class Hills {
     return n;
   }
 
+  /** Is he up there behind the baskets (HILL_MEN.cover)? Men on their way up have nothing before them. */
+  covers(m: Minion): boolean {
+    const dx = m.x - this.x, dz = m.z - this.z;
+    return m.role === Role.Hill && dx * dx + dz * dz <= HILL.top * HILL.top && m.y >= HILL.h * HILL_MEN.high;
+  }
+
   /** Where a man of a seat stands: by the way his side's gun points. (More of them than there are places to stand: the rest between.) */
   private post(team: number, k: number): { x: number; z: number; yaw: number } {
     const P = HILL_MEN.posts, near = k < P.length ? 1 : 0.55, across = P[k % P.length][0] * near, along = P[k % P.length][1] * near, yaw = hillYaw(team);
