@@ -68,6 +68,11 @@ export interface SimOptions {
    * lab, whose reference hash predates it.
    */
   breach?: boolean;
+  /**
+   * 5.9: a keep's floor cracks under the first great stone and gives way under the next, however they come: in an ordinary
+   * battle, which is to last. (In a siege or a duel one that comes down on it from above takes the floor with it at once.)
+   */
+  cracks?: boolean;
 }
 
 /** settle: a piece slower than this (m/s, rad/s) for SETTLE_TICKS in a row is frozen where it lies (a heap under it would be as slow). */
@@ -694,7 +699,7 @@ export class CastleSim {
       // (Rubble that lay settled: what it is made of no longer holds it together.)
       const lay = this.frozen[stoneId] === 1, loose = this.dynamic[stoneId] === 1;
       // The ball touches the face; the damage centres inside the masonry, a metre along the shot.
-      const floors = !ball.heavy || ball.felled || speed <= HEAVY.floor ? 0 : ball.flat ? 1 : 2;
+      const floors = !ball.heavy || ball.felled || speed <= HEAVY.floor ? 0 : ball.flat || this.opts.cracks ? 1 : 2;
       if (this.blast(p.x + dx, p.y + dy, p.z + dz, radius, dx, dy, dz, speed, ball.heavy, floors, this.opts.breach ? stoneId : -1)) ball.felled = true;
       // Give the ball its momentum back (minus what breaking the bond cost; hard masonry costs it more, and two tonnes of stone least).
       const met = this.layout.stones[stoneId];
@@ -974,7 +979,10 @@ export class CastleSim {
       let top = -1;
       for (const id of this.keepBoards[c]) if (!this.dynamic[id] && this.boardTop[id] < y && (top < 0 || this.boardTop[id] > this.boardTop[top])) top = id;
       if (top < 0) continue;
-      for (const id of this.keepBoards[c]) if (!this.dynamic[id] && Math.abs(this.layout.stones[id].y - this.layout.stones[top].y) < 0.5) this.loosen(id);
+      const floor = this.keepBoards[c].filter((id) => !this.dynamic[id] && Math.abs(this.layout.stones[id].y - this.layout.stones[top].y) < 0.5);
+      let held = false;
+      if (this.opts.cracks) for (const id of floor) if (this.withstands(id)) held = true;
+      if (!held) for (const id of floor) this.loosen(id);
       return true;
     }
     return false;

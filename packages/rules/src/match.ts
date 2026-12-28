@@ -432,7 +432,7 @@ export class Match {
     if (pay && !opts.siege) for (const e of this.emplacements) if (e.id % SLOTS_PER_CASTLE === HILL_SLOT) delete e.empty;
     const buildings = [0, 1].flatMap((castle) => (opts.startBuildings?.[castle] ?? START_BUILDINGS).map((b) => ({ castle, ...b })));
     const giants = opts.giants === true || (opts.siege?.giants?.length ?? 0) > 0 || (opts.nations ?? []).some((n) => NATIONS[n].giants !== null);
-    this.world = new SandboxSim(R, layout, { seed: opts.seed, minions: 0, emplacements: this.emplacements, army: true, buildings, powder: opts.powder, ruin: opts.ruin, galleries: opts.galleries, timber: !opts.siege && opts.masons !== false, breeze: opts.breeze, rain: opts.rain, sound: opts.sound, stones: opts.stones, pay, giants });
+    this.world = new SandboxSim(R, layout, { seed: opts.seed, minions: 0, emplacements: this.emplacements, army: true, buildings, powder: opts.powder, ruin: opts.ruin, galleries: opts.galleries, battle: !opts.siege && opts.masons !== false, breeze: opts.breeze, rain: opts.rain, sound: opts.sound, stones: opts.stones, pay, giants });
     this.galleries = opts.galleries ?? [false, false];
     this.owner = this.emplacements.map(teamOf);
     this.economy = new Economy(this.world, this.gold, (emp) => this.owner[emp] ?? -1, opts.gold === false, pay && !opts.siege);

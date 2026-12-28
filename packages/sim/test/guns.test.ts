@@ -88,7 +88,7 @@ test("after M5: a ball must strike a gun square to knock it out; one passing ove
 });
 
 test("in a battle a gun whose wall stays down is set up again on timber; a ball through its posts leaves it up, one at the planks has it down, and the timber goes when the wall is back", () => {
-  const sim = new SandboxSim(R, layout, { seed: 3, minions: 0, timber: true });
+  const sim = new SandboxSim(R, layout, { seed: 3, minions: 0, battle: true });
   sim.wind.step = () => {};
   sim.wind.x = sim.wind.z = 0;
   const M = sim.mounts, g = sim.emplacements[HIS], report = () => {

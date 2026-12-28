@@ -91,3 +91,17 @@ test("what a wagon brings makes up for what the keep no longer does", () => {
   assert.ok(Math.abs(over * (5 - PAY.keep) - PAY.gold) <= 8, `${PAY.gold} gold for ${over * (5 - PAY.keep)}`);
   assert.notEqual(PAY_ROAD, HILL_ROAD, "the gold on one side of the valley, the great gun on the other");
 });
+
+test("the same gun faces the hill, and the gold, from both castles: the far one's stand as in a mirror, and their places are named as their owner sees them", () => {
+  for (let s = 0; s < SLOTS_PER_CASTLE; s++) {
+    const a = MATCH_EMPLACEMENTS[s], b = MATCH_EMPLACEMENTS[SLOTS_PER_CASTLE + s];
+    assert.equal(b.x, a.x, `slot ${s}`);
+    assert.ok(Math.abs(a.z + b.z + DIST) < 1e-9, `slot ${s}`);
+    // Laid the same way across, and the other way along.
+    assert.ok(Math.abs(Math.sin(a.baseYaw) - Math.sin(b.baseYaw)) < 1e-9 && Math.abs(Math.cos(a.baseYaw) + Math.cos(b.baseYaw)) < 1e-9, `slot ${s}`);
+  }
+  assert.equal(MATCH_EMPLACEMENTS[2].place, "the front right tower");
+  assert.equal(MATCH_EMPLACEMENTS[SLOTS_PER_CASTLE + 2].place, "the front left tower");
+  assert.equal(MATCH_EMPLACEMENTS[SLOTS_PER_CASTLE + 4].place, "the front wall, right of the gate");
+  assert.equal(MATCH_EMPLACEMENTS[SLOTS_PER_CASTLE].place, "the gate wall");
+});
