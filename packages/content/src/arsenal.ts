@@ -46,7 +46,7 @@ export const GUN_HITS = {
   /** A gun falls once less than this share of the masonry under it stands, and is put back only once this much stands again. */
   mountOut: 0.5,
   mountBack: 0.8,
-  /** A gun on a timber frame (REMOUNT.timber) is struck by whatever passes this near the middle of the frame (m), at any height of it. */
+  /** A gun on a timber frame (REMOUNT.timber) is struck by whatever passes this near it (m): it, the planks its crew stand on and the heads of the posts. Lower down a ball goes through between them. */
   frame: 1.1,
   /** Masonry under a gun: pieces whose tops lie within this far below the floor it stands on (two courses). */
   mountDepth: 0.9,

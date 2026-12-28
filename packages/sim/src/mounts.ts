@@ -241,8 +241,8 @@ export class Mounts {
       const kind: WeaponKind = e.weapon, on = this.propped[i] === 1;
       const r = (on ? GUN_HITS.frame : GUN_HITS.body[kind]) + ballR;
       const [cx, cy, cz] = this.centre(i);
-      // (On timber, anywhere from the gun down to the ground.)
-      if (segPoint2(ax, ay, az, bx, by, bz, cx, on && ay < cy ? ay : cy, cz) <= r * r) this.knockOut(i, OutCause.Shot, shot, tick);
+      // (On timber the gun, its crew's planks and the heads of the posts; a ball lower down goes through between them.)
+      if (segPoint2(ax, ay, az, bx, by, bz, cx, cy, cz) <= r * r) this.knockOut(i, OutCause.Shot, shot, tick);
     }
   }
 
