@@ -1841,7 +1841,7 @@ function select(i: number) {
   // The fifth gun is the hill's: whoever wants it has to have the hill.
   if (i === HILL_SLOT && EMP[i].empty && hillHere()) {
     sound.dryClick();
-    voice.say(NO_HILL[hillAsked++ % NO_HILL.length], { prio: 1, key: "no-hill", again: 5000 });
+    voice.say(NO_HILL[hillAsked++ % NO_HILL.length], { prio: 2, key: "no-hill", again: 5000 });
     return;
   }
   // (An empty place is for a captain who buys by hand.)
