@@ -177,6 +177,7 @@ import { BloodWatch, billText } from "./march/bloodWatch";
 import { FireWatch } from "./march/fireWatch";
 import { SmokeWatch } from "./march/smokeWatch";
 import { SallyWatch } from "./march/sallyWatch";
+import { Lead } from "./march/lead";
 import { RoadWatch } from "./march/roadWatch";
 import { giantPart, TallWatch } from "./march/tallWatch";
 import { Purse, type PurseView } from "./march/purse";
@@ -350,6 +351,15 @@ byHandBox.addEventListener("change", () => {
   if (purseOn()) purseInputs(purse.choose(purse.line));
   needsOf();
 });
+/** 5.9: where the companies go until the captain says so himself. */
+const lead = new Lead();
+/** Do they go where the sergeant sends them? (In a battle with a hill, and not for a captain who does everything by hand.) */
+const sergeantLeads = (): boolean => (mode === "versus" || mode === "online") && !siege && !duel && lead.on && purseOn() && !!matchInfo?.road?.hill;
+function leadStep(info: MatchInfo) {
+  if (!sergeantLeads() || info.result || player.playing) return;
+  const route = lead.road({ hill: info.road!.hill, me: ME, route: info.route, tick: info.tick });
+  if (route) sendRoute(route);
+}
 /** Is the gold the sergeant's to spend here? */
 const purseOn = (): boolean => (mode === "versus" || mode === "siege" || mode === "online") && !byHandBox.checked && showsNow().build;
 estate.mayOpen = () => !purseOn();
@@ -833,7 +843,7 @@ function fireNews(f: FrameData) {
   for (const n of bloods.frame(f, ME)) if (isMatch() && goreLevel() === 2) voice.say(n.text, { prio: n.prio, tone: n.tone, key: n.key, again: 1e9 });
   if (isMatch()) for (const n of smokes.frame(f, ME, (e) => (ALL_EMP[e]?.z < MID_Z ? 1 : 0), !!matchInfo?.blind)) voice.say(n.text, { prio: n.prio, tone: n.tone, key: n.key, again: n.again });
   if (isMatch()) {
-    payWatch.frame(f, ME);
+    payWatch.frame(f, ME, sergeantLeads());
     tallWatch.frame(f, ME);
   }
 }
@@ -1837,6 +1847,8 @@ function step(dir: number) {
 }
 /** What he says to somebody who asks for the hill's gun while nobody of ours is up there. */
 const NO_HILL = ["Nobody of ours is on the hill. Send a company {hill}, and the great gun is yours.", "The hill first, captain. The road on the {hill} is the way to it.", "That one comes with the hill."];
+/** (While the sergeant sends them.) */
+const NO_HILL_LED = ["Not ours yet, captain. A company goes up the hill, and the great gun comes with it.", "That one comes with the hill. They are on their way."];
 let hillAsked = 0;
 
 function select(i: number) {
@@ -1848,7 +1860,8 @@ function select(i: number) {
   // The fifth gun is the hill's: whoever wants it has to have the hill.
   if (i === HILL_SLOT && EMP[i].empty && hillHere()) {
     sound.dryClick();
-    voice.say(NO_HILL[hillAsked++ % NO_HILL.length].replace("{hill}", ownSide(HILL_ROAD)), { prio: 2, key: "no-hill", again: 5000 });
+    const no = sergeantLeads() ? NO_HILL_LED : NO_HILL;
+    voice.say(no[hillAsked++ % no.length].replace("{hill}", ownSide(HILL_ROAD)), { prio: 2, key: "no-hill", again: 5000 });
     return;
   }
   // (An empty place is for a captain who buys by hand.)
@@ -1943,10 +1956,16 @@ function giveOrder(order: number) {
 function setRoute(view: RouteName) {
   if (!playing() || !matchInfo || matchInfo.result) return;
   const route = ownSide(view);
-  send({ t: "input", input: { kind: "route", route } });
   sound.ui("click");
   guide.mark("waves");
   showNote(`Waves take the ${view === "centre" ? "centre road" : `${view} flank`}`, 2200);
+  lead.taken();
+  sendRoute(route);
+}
+/** A road for the companies (in the match's own words for left and right). */
+function sendRoute(route: RouteName) {
+  if (!matchInfo) return;
+  send({ t: "input", input: { kind: "route", route } });
   matchInfo.route = route;
   pending.route = { v: route, at: performance.now() };
   // The match sets every barracks of the team to it.
@@ -3225,6 +3244,7 @@ function startMode(m: Mode, net?: OnlineStart, replay?: ReplayFile, siegeId?: st
   bloods.reset();
   sallies.reset();
   payWatch.reset();
+  lead.reset();
   tallWatch.reset();
   purse.reset(!duel && (!siege || siege.rules.barracks[ME]) ? "men" : "guns");
   purseTick = -1;
@@ -3940,6 +3960,7 @@ function momentsOf(prev: MatchInfo, info: MatchInfo) {
     logMoment("You beat the enemy's storm off");
   }
   purseStep(info);
+  leadStep(info);
   // 3.7: men who form up behind a gate the enemy stands before, and go out together.
   for (const n of sallies.look(info.tick, ME, info.ranks, info.beset)) {
     voice.say(n.text, { prio: n.prio, tone: n.tone, key: n.key, again: n.again });

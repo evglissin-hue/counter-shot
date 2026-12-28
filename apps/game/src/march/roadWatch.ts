@@ -44,9 +44,13 @@ const LINES = {
   hill: ["We have the hill! Twenty seconds to turn the great gun round, and it is yours.", "The hill is ours again, and the great gun with it.", "Ours again. Mind your ears."],
   calls: ["They call the wind from up there: the marks on your sight lean with it."],
   hillLost: ["Nobody of ours is left on the hill. Send the next company {hill}, before theirs gets there.", "The hill has gone quiet. Somebody had better go up."],
+  hillLostLed: ["Nobody of ours is left on the hill. The next company goes up, before theirs does.", "The hill has gone quiet. More of ours are on the way."],
   climb: ["They are going up the hill, captain. Chain shot, while they are on the slope of it.", "They are after the hill again."],
   theirHill: ["They have the hill, and the great gun on it. Clear them off, captain, or it is our wall next.", "They have the hill again. Heads down."],
   theirHillLost: ["That is them off the hill. It is nobody's now: a company to the {hill}, and quickly.", "The hill is anybody's."],
+  theirHillLostLed: ["That is them off the hill. It is nobody's now, and the next company goes up.", "The hill is anybody's. Ours are on the way."],
+  first: ["There is a great gun on the hill, captain, and nobody with it. Send a company {hill}, and it is ours."],
+  firstLed: ["There is a great gun on that hill, captain. The first company goes up and gets it for you."],
   loading: ["They are loading the great gun. A shell on top of that hill would be a kindness.", "That gun of theirs is nearly loaded."],
   ready: ["The great gun is loaded. One stone, and then a minute to think about it.", "The great gun is ready when you are."],
 } as const;
@@ -63,6 +67,9 @@ export class RoadWatch {
   /** The great gun is being loaded; and has he said that theirs nearly is? */
   private loading = false;
   private told = false;
+  private greeted = false;
+  /** The companies go where the sergeant sends them (lead.ts): he does not ask the captain to send any. */
+  private led = false;
   /** Wagons of the other side's this team has broken, tipped or taken so far, and its own that came home (for the page's own marks). */
   readonly count = { stopped: 0, home: 0 };
 
@@ -72,7 +79,7 @@ export class RoadWatch {
     this.news = [];
     this.waited = -1;
     this.climbers = 0;
-    this.warned = this.loading = this.told = false;
+    this.warned = this.loading = this.told = this.greeted = false;
     this.count.stopped = this.count.home = 0;
   }
 
@@ -90,8 +97,9 @@ export class RoadWatch {
   }
 
   /** A frame of the match, with everything that happened in it. */
-  frame(f: FrameData, me: 0 | 1) {
+  frame(f: FrameData, me: 0 | 1, led = false) {
     this.me = me;
+    this.led = led;
     // (Whoever is a man's height up the side of it is on his way to the top.)
     const at = hillAt(), r2 = (HILL.foot - 2) * (HILL.foot - 2);
     let up = 0;
@@ -108,7 +116,7 @@ export class RoadWatch {
       const o = k * EVENT_STRIDE, e = f.events;
       if (e[o] === EventKind.Hill) {
         const ours = e[o + 1] === me;
-        if (e[o + 2] === HillNews.Lost) ours ? this.add("hillLost", 2, "bad", { again: 20000 }) : this.add("theirHillLost", 2, "good", { again: 30000 });
+        if (e[o + 2] === HillNews.Lost) ours ? this.add(this.led ? "hillLostLed" : "hillLost", 2, "bad", { again: 20000 }) : this.add(this.led ? "theirHillLostLed" : "theirHillLost", 2, "good", { again: 30000 });
         else if (!ours) this.add("theirHill", 3, "bad", { again: 20000 });
         else {
           const first = !this.turn.has("hill");
@@ -172,6 +180,11 @@ export class RoadWatch {
         this.add("waiting", 2, "bad", { again: 90000 });
       }
     } else this.waited = -1;
+    // The first word about it, once the battle is under way: while it is still anybody's.
+    if (info?.hill && !this.greeted && tick > 6 * 60) {
+      this.greeted = true;
+      if (info.hill.holder < 0) this.add(this.led ? "firstLed" : "first", 1, "info");
+    }
     // Up they come: said once for each lot of them, while it is ours to lose.
     if (this.climbers === 0) this.warned = false;
     else if (this.climbers > 1 && !this.warned && info?.hill?.holder === me) {

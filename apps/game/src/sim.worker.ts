@@ -289,7 +289,7 @@ function roadInfo(match: Match): RoadInfo | null {
     home: n ? [n.home[0], n.home[1]] : [0, 0],
     robbed: n ? [n.robbed[0], n.robbed[1]] : [0, 0],
     lost: n ? [n.lost[0], n.lost[1]] : [0, 0],
-    hill: h ? { ...h.status(), load: h.holder < 0 ? -1 : match.world.reload[h.guns[h.holder]] } : null,
+    hill: h ? { ...h.status(), load: h.holder < 0 ? -1 : match.world.reload[h.guns[h.holder]], men: [h.men(0), h.men(1)] } : null,
   };
 }
 

@@ -291,6 +291,8 @@ export interface HillInfo {
   share: number;
   /** Ticks until the great gun can be fired again by whoever has the hill (0: it is loaded; -1: nobody has it). */
   load: number;
+  /** Men of each side told off for the hill: up there, or on their way. */
+  men: [number, number];
 }
 
 /** 3.6: ticks between MatchInfo.household rosters. */

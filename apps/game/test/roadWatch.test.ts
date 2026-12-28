@@ -103,3 +103,29 @@ test("a wagon that cannot set out is spoken of after a while, once", () => {
   for (let t = 0; t < 30 * 60; t += 30) said.push(...w.look(info, ME, t).map((n) => n.key));
   assert.deepEqual(said, ["road-waiting"]);
 });
+
+test("the first word about the great gun comes once the battle is under way and while nobody has it; who sends the companies is who is asked to", () => {
+  const info = (holder: number) => ({ pay: true, next: 0, waiting: [0, 0], home: [0, 0], robbed: [0, 0], lost: [0, 0], hill: { holder, alone: -1, share: 0, load: -1, men: [0, 0] } }) as never;
+  const said = (led: boolean, holder = -1) => {
+    const w = new RoadWatch(), out: string[] = [];
+    for (let t = 0; t < 40 * 60; t += 30) {
+      w.frame(frame([], []), ME, led);
+      out.push(...w.look(info(holder), ME, t).map((n) => `${n.key} ${n.text}`));
+    }
+    return out;
+  };
+  const asked = said(false), told = said(true);
+  assert.equal(asked.length, 1);
+  assert.ok(/^road-first .*Send a company right/.test(asked[0]), asked[0]);
+  assert.equal(told.length, 1);
+  assert.ok(/^road-firstLed /.test(told[0]) && !/Send/.test(told[0]), told[0]);
+  assert.deepEqual(said(true, 0), [], "somebody was quicker: that has been said already");
+  // Lost: a captain who leads is asked for a company, one who leaves it to the sergeant is told that one goes.
+  const lost = (led: boolean) => {
+    const w = new RoadWatch();
+    w.frame(frame([], [[H, ME, HillNews.Lost, ME]]), ME, led);
+    return w.look(null, ME, 0)[0].text;
+  };
+  assert.ok(/Send the next company right/.test(lost(false)), lost(false));
+  assert.ok(!/Send/.test(lost(true)), lost(true));
+});
