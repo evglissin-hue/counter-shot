@@ -118,16 +118,22 @@ export const ASHWRIGHT_SLOTS: Emplacement[] = [
   { id: GIANT_SLOT, weapon: "giant", empty: true, allowed: [], place: "a giant's shoulder", x: 0, y: GIANT_RIDE.up, z: -170, baseYaw: 0, yawLimit: GIANT_RIDE.turn, barrel: BARREL.giant },
 ];
 
+/** Your left is the right of whoever stands opposite. */
+const across = (place: string | undefined): string | undefined => place?.replace(/\b(left|right)\b/, (w) => (w === "left" ? "right" : "left"));
+
 /**
- * The enemy castle's emplacements: the player's, turned through the middle of
- * the field (both castles are symmetric across x = 0, so each lands on the
- * same wall or tower). Ids follow the player's. Yaws stay near the base yaw
- * (pi plus the player's), so turn limits work unchanged. The hill is the one
- * place both have.
+ * The enemy castle's emplacements: the player's, as in a mirror across the
+ * middle of the field (both castles are symmetric across x = 0, so each lands
+ * on the same wall or tower). Ids follow the player's. Yaws stay near the base
+ * yaw, so turn limits work unchanged. The hill is the one place both have.
+ * (5.9: they were turned round the middle until the hill and the gold lay on
+ * the same side for both. The gun that looks at the hill from the one castle
+ * has to look at it from the other as well: with a chain shot over it on one
+ * side only, that side won seven battles of eight.)
  */
-export const ENEMY_EMPLACEMENTS: Emplacement[] = ASHWRIGHT_SLOTS.map((e, i) =>
-  i === HILL_SLOT ? { ...e, id: ASHWRIGHT_SLOTS.length + i, z: -DIST - e.z, baseYaw: hillYaw(0) } : { ...e, id: ASHWRIGHT_SLOTS.length + i, x: -e.x, z: -DIST - e.z, baseYaw: e.baseYaw + DPI },
-);
+export const ENEMY_EMPLACEMENTS: Emplacement[] = ASHWRIGHT_SLOTS.map((e, i) => ({
+  ...e, id: ASHWRIGHT_SLOTS.length + i, z: -DIST - e.z, baseYaw: i === HILL_SLOT ? hillYaw(0) : DPI - e.baseYaw, place: across(e.place),
+}));
 
 /** Every emplacement in a match: the player's castle first, then the enemy's. */
 export const MATCH_EMPLACEMENTS: Emplacement[] = [...ASHWRIGHT_SLOTS, ...ENEMY_EMPLACEMENTS];
