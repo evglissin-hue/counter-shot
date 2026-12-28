@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { MID_Z, valleyHeight } from "@keepfall/content";
 import { chimneys, farShapes } from "../src/render/farShapes";
 import { Herd, FRIGHT, type SheepPose } from "../src/render/herd";
-import { CHURCH, COVER_CELL, COVER_REACH, COVER_SIZE, FARM, FIELDS, MILL, WAYS, ahead, bothSides, coverAt, landCover, newCover, shadeUnder, wayLine } from "../src/render/landCover";
+import { CHURCH, COVER_CELL, COVER_REACH, COVER_SIZE, FARM, FIELDS, MILL, WAYS, ahead, bothSides, coverAt, landCover, newCover, shadeUnder, wayLine, waySides } from "../src/render/landCover";
 import { placeBushes, placeRocks, sowTrees } from "../src/render/planting";
 import { SWARD_SIZE, swardSheet } from "../src/render/swardSheet";
 import { bridgeDistance, castleDistance, inFiringLane, landHeight, routeEdge, streamEdge } from "../src/render/valleyWays";
@@ -36,7 +36,7 @@ test("the land's cover is the same from both castles where it is laid out, and e
 
 test("the ways are drawn where they are laid, and nothing tall stands on them", () => {
   const c = newCover();
-  for (const w of WAYS) for (const [a, v] of wayLine(w)) for (const [x, z] of bothSides(a, v)) {
+  for (const w of WAYS) for (const [a, v] of wayLine(w)) for (const [x, z] of waySides(w, a, v)) {
     coverAt(x, z, c);
     assert.ok(c.way > 0.72, `a way at ${a.toFixed(0)},${v.toFixed(0)}: ${c.way}`);
     assert.ok(c.hay < 0.75, "no hay in the middle of it");
