@@ -549,10 +549,10 @@ export class SandboxSim {
     }
   }
 
-  /** 5.9: the great gun: a trebuchet's stone, out of a barrel. */
+  /** 5.9: the great gun: a trebuchet's stone, out of a barrel (Ball.flat). */
   private fireGreat(id: number, e: Emplacement, w: WeaponDef, yaw: number, pitch: number, speed: number) {
     const [mx, my, mz] = muzzle(e, yaw, pitch), [dx, dy, dz] = aimDir(yaw, pitch), p = w.projectile;
-    const slot = this.castle.fire(mx, my, mz, dx * speed, dy * speed, dz * speed, { radius: p.radius, density: p.density, restitution: p.restitution, blast: p.blast, ricochet: true, gravity: p.gravity, power: p.power, life: 60 * 40, heavy: true });
+    const slot = this.castle.fire(mx, my, mz, dx * speed, dy * speed, dz * speed, { radius: p.radius, density: p.density, restitution: p.restitution, blast: p.blast, ricochet: true, gravity: p.gravity, power: p.power, life: 60 * 40, heavy: true, flat: true });
     if (slot >= 0) this.addShot({ id, emplacement: e.id, kind: ProjectileKind.Boulder, slots: [slot], coef: flightCoef(p), spin: false, fuseAt: -1, landed: false, joint: null, auto: this.firingAuto, ...this.fresh() });
   }
 

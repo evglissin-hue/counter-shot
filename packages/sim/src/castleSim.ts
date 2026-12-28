@@ -108,6 +108,8 @@ export interface Ball {
   heavy: boolean;
   /** ... and it has brought a floor down: one to a stone, however far it goes on. */
   felled: boolean;
+  /** 5.9: two tonnes out of a gun, and not from above: a floor cracks under it, and gives way under the next one. */
+  flat: boolean;
 }
 
 export interface FireOptions {
@@ -128,6 +130,8 @@ export interface FireOptions {
   hot?: number;
   /** Phase 5: a trebuchet's stone (Ball.heavy). */
   heavy?: boolean;
+  /** 5.9: the great gun's (Ball.flat). */
+  flat?: boolean;
 }
 
 export interface Impact {
@@ -451,7 +455,7 @@ export class CastleSim {
     this.owner.set(col.handle, -(slot + 1));
     this.balls[slot] = {
       body, handle: col.handle, radius, vx, vy, vz, age: 0, alive: true,
-      blast: o.blast ?? 1, ricochet: o.ricochet ?? false, touched: false, touchedNow: false, struck: -1, life: o.life ?? 60 * 12, power: o.power ?? 1, hot: o.hot ?? 0, heavy: o.heavy ?? false, felled: false,
+      blast: o.blast ?? 1, ricochet: o.ricochet ?? false, touched: false, touchedNow: false, struck: -1, life: o.life ?? 60 * 12, power: o.power ?? 1, hot: o.hot ?? 0, heavy: o.heavy ?? false, felled: false, flat: o.flat ?? false,
     };
     return slot;
   }
@@ -690,7 +694,8 @@ export class CastleSim {
       // (Rubble that lay settled: what it is made of no longer holds it together.)
       const lay = this.frozen[stoneId] === 1, loose = this.dynamic[stoneId] === 1;
       // The ball touches the face; the damage centres inside the masonry, a metre along the shot.
-      if (this.blast(p.x + dx, p.y + dy, p.z + dz, radius, dx, dy, dz, speed, ball.heavy, ball.heavy && !ball.felled && speed > HEAVY.floor, this.opts.breach ? stoneId : -1)) ball.felled = true;
+      const floors = !ball.heavy || ball.felled || speed <= HEAVY.floor ? 0 : ball.flat ? 1 : 2;
+      if (this.blast(p.x + dx, p.y + dy, p.z + dz, radius, dx, dy, dz, speed, ball.heavy, floors, this.opts.breach ? stoneId : -1)) ball.felled = true;
       // Give the ball its momentum back (minus what breaking the bond cost; hard masonry costs it more, and two tonnes of stone least).
       const met = this.layout.stones[stoneId];
       // 5.3: a great stone that only cracked has stopped it: the solver's word on the ball stands.
@@ -704,7 +709,7 @@ export class CastleSim {
       this.impacts.push({ x: p.x, y: p.y, z: p.z, strength: Math.min(1, speed / 80) });
       changed = true;
       // Phase 5: what lies on a floor hands it the blow.
-      if (ball.heavy && !ball.felled && speed > HEAVY.floor && loose && met.part !== "storey" && this.bear(p.x, p.y, p.z)) ball.felled = true;
+      if (ball.heavy && !ball.flat && !ball.felled && speed > HEAVY.floor && loose && met.part !== "storey" && this.bear(p.x, p.y, p.z)) ball.felled = true;
     }
     let breakFx = 0;
     for (const id of breaks) {
@@ -773,8 +778,8 @@ export class CastleSim {
     void R;
   }
 
-  /** Loosen every fixed piece whose centre lies within `radius`, with a push along the shot. */
-  private blast(x: number, y: number, z: number, radius: number, dx: number, dy: number, dz: number, speed: number, heavy = false, floors = false, struck = -1): boolean {
+  /** Loosen every fixed piece whose centre lies within `radius`, with a push along the shot. `floors`: what it does to a keep's (0 nothing, as a ball; 1 cracks them, or brings down one that is cracked; 2 brings one down). True if it did. */
+  private blast(x: number, y: number, z: number, radius: number, dx: number, dy: number, dz: number, speed: number, heavy = false, floors = 0, struck = -1): boolean {
     const r2 = radius * radius;
     const c0x = Math.floor((x - radius) / 2), c1x = Math.floor((x + radius) / 2);
     const c0y = Math.floor((y - radius) / 2), c1y = Math.floor((y + radius) / 2);
@@ -814,7 +819,7 @@ export class CastleSim {
       }
     }
     const core2 = r2 * this.opts.shatter * this.opts.shatter;
-    let given = -1;
+    let given = -1, met = false;
     for (const id of found) {
       const s = this.layout.stones[id];
       const ex = s.x - x, ey = s.y - y, ez = s.z - z;
@@ -827,7 +832,9 @@ export class CastleSim {
       const h = heavy ? 1 + ((s.hard ?? 1) - 1) * HEAVY.hard : s.hard ?? 1;
       const d2 = (ex * ex + ey * ey + ez * ez) * h * h;
       const hit = id === struck && !floor;
-      if ((d2 > r2 && !hit) || (!floor && this.withstands(id, hit ? BREACH.blows : 1))) continue;
+      if (d2 > r2 && !hit) continue;
+      if (floor) met = true;
+      if (floor ? floors < 2 && this.withstands(id, 1) : this.withstands(id, hit ? BREACH.blows : 1)) continue;
       if (floor) given = id;
       // (A great stone of a keep is fetched out whole; it is only when it is loose already that a ball breaks it up.)
       if (d2 <= core2 && s.part !== "banner" && !(breach && s.look === "boulder" && s.part === "keep")) {
@@ -849,7 +856,7 @@ export class CastleSim {
     }
     // Phase 5: under two tonnes of stone a floor's boards do not go one by one: where one gives way, they all do.
     if (given >= 0) for (const id of this.keepBoards[this.castleOf[given]]) if (!this.dynamic[id] && Math.abs(this.layout.stones[id].y - this.layout.stones[given].y) < 0.5) this.loosen(id);
-    return given >= 0;
+    return given >= 0 || (floors === 1 && met);
   }
 
   /** Is this loose piece, settled or not, still where it was laid (never a banner, a floor board or one the statics pass is moving)? */
