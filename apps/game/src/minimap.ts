@@ -194,11 +194,12 @@ export interface MinimapState {
   fires?: ReadonlyArray<{ x: number; z: number; heat: number }>;
   /** 3.7: the smoke over the field. */
   smoke?: Pick<SmokeCells, "any" | "box" | "over">;
-  /** 5.2: the wagons on the pay roads (WAGON_STRIDE each); and whose men have each castle's gun hill (-1: nobody's), and is its gun served: null where they are only hills. */
+  /** 5.2: the wagons on the pay roads (WAGON_STRIDE each). */
   wagons?: { data: Float32Array; count: number };
   /** 5.4: the giants (GIANT_STRIDE each). */
   giants?: { data: Float32Array; count: number };
-  hills?: Array<{ holder: number; served: boolean }> | null;
+  /** 5.9: whose men have the hill (-1: nobody's), whose are alone up there, and how far those are with taking it (0 to 1); null where it is only a hill. */
+  hill?: { holder: number; alone: number; share: number } | null;
 }
 
 interface Plate {
@@ -243,10 +244,10 @@ function getSigns() {
   });
 }
 
-/** A castle's gun hill on the plan: it stands past the plan's edge, so its sign is just inside it. */
-function hillPx(me: 0 | 1, castle: number): [number, number] {
-  const h = hillAt(castle), [x, y] = Minimap.px(me, h.x, h.z);
-  return [clampi(x, 14, VW - 14), y];
+/** The hill on the plan: it stands past the plan's edge, so its sign is just inside it. */
+function hillPx(me: 0 | 1): [number, number] {
+  const h = hillAt(), [x, y] = Minimap.px(me, h.x, h.z);
+  return [clampi(x, 18, VW - 18), y];
 }
 
 /** Rubble in a breach: along the wall, across it, radius. */
@@ -407,7 +408,7 @@ export class Minimap {
     g.stroke();
     route("right");
     g.stroke();
-    // The pay roads, from the edge of the plan to the flank path; and the two gun hills, as a surveyor draws a hill.
+    // The pay roads, from the edge of the plan to the flank path; and the hill, as a surveyor draws a hill.
     g.setLineDash([3, 4]);
     g.lineWidth = 2;
     for (const c of [0, 1] as const) {
@@ -425,13 +426,13 @@ export class Minimap {
     g.setLineDash([]);
     g.strokeStyle = "rgba(189, 165, 122, 0.7)";
     g.lineWidth = 1.3;
-    for (const c of [0, 1]) {
-      const [a, b] = hillPx(me, c);
+    {
+      const [a, b] = hillPx(me);
       g.beginPath();
-      for (let k = 0; k < 14; k++) {
-        const t = (k / 14) * Math.PI * 2, s = Math.sin(t), q = Math.cos(t);
-        g.moveTo(a + s * 7.5, b + q * 6.5);
-        g.lineTo(a + s * 11.5, b + q * 10);
+      for (let k = 0; k < 18; k++) {
+        const t = (k / 18) * Math.PI * 2, s = Math.sin(t), q = Math.cos(t);
+        g.moveTo(a + s * 9, b + q * 8.4);
+        g.lineTo(a + s * 14, b + q * 13);
       }
       g.stroke();
     }
@@ -504,7 +505,7 @@ export class Minimap {
     for (const c of [(1 - me) as 0 | 1, me]) this.castle(st, c, now);
     for (const c of [0, 1] as const) this.stormRing(st, c, now);
     this.fires(st, now);
-    this.hills(st);
+    this.hill(st);
     this.guns(st);
     this.wagons(st);
     this.giants(st);
@@ -995,31 +996,37 @@ export class Minimap {
     ctx.restore();
   }
 
-  /** 5.2: a flag on each gun hill in the colour of whoever has it, and its gun's stud when it is served. */
-  private hills(st: MinimapState) {
-    if (!st.hills) return;
-    const ctx = this.ctx!, sg = getSigns();
-    st.hills.forEach((h, c) => {
-      const [x, y] = hillPx(st.me, c);
-      if (h.served) {
-        ctx.fillStyle = "#16140f";
-        circle(ctx, x, y + 1, 4);
-        ctx.fillStyle = BRASS;
-        circle(ctx, x, y + 1, 2.8);
-      }
-      if (h.holder < 0) return;
+  /** 5.9: the great gun's stud on the hill, the flag of whoever has it, and a ring that closes round it while the others are taking it. */
+  private hill(st: MinimapState) {
+    const h = st.hill;
+    if (!h) return;
+    const ctx = this.ctx!, sg = getSigns(), [x, y] = hillPx(st.me);
+    ctx.fillStyle = "#16140f";
+    circle(ctx, x, y + 1, 5);
+    ctx.fillStyle = BRASS;
+    circle(ctx, x, y + 1, 3.6);
+    if (h.alone >= 0 && h.alone !== h.holder && h.share > 0) {
       ctx.save();
-      ctx.translate(x + 7, y - 6);
-      ctx.strokeStyle = PAPER;
-      ctx.lineWidth = 1.3;
+      ctx.strokeStyle = TEAM_CSS[h.alone];
+      ctx.lineWidth = 3;
       ctx.beginPath();
-      ctx.moveTo(-6.2, -8);
-      ctx.lineTo(-6.2, 5);
+      ctx.arc(x, y, 15, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * h.share);
       ctx.stroke();
-      ctx.fillStyle = TEAM_CSS[h.holder];
-      ctx.fill(sg.flag);
       ctx.restore();
-    });
+    }
+    if (h.holder < 0) return;
+    ctx.save();
+    ctx.translate(x + 7, y - 7);
+    ctx.scale(1.25, 1.25);
+    ctx.strokeStyle = PAPER;
+    ctx.lineWidth = 1.3;
+    ctx.beginPath();
+    ctx.moveTo(-6.2, -8);
+    ctx.lineTo(-6.2, 5);
+    ctx.stroke();
+    ctx.fillStyle = TEAM_CSS[h.holder];
+    ctx.fill(sg.flag);
+    ctx.restore();
   }
 
   /** 5.2: the wagons that have something on them: a small cart in the colour of whoever has it, its load gold or red; one that is held is ringed. */

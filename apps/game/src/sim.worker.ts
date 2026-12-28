@@ -289,7 +289,7 @@ function roadInfo(match: Match): RoadInfo | null {
     home: n ? [n.home[0], n.home[1]] : [0, 0],
     robbed: n ? [n.robbed[0], n.robbed[1]] : [0, 0],
     lost: n ? [n.lost[0], n.lost[1]] : [0, 0],
-    hills: h ? [h.status(0), h.status(1)] : null,
+    hill: h ? h.status() : null,
   };
 }
 

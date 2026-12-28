@@ -181,7 +181,7 @@ export const HILL_MEN = {
   /** Which way the gun points at rest: from the hill straight at the middle of the enemy's castle (rad; a test holds it to that), how far it turns either way, and its trunnions over the ground (m). */
   yaw: 0.7217,
   yawLimit: 0.5,
-  y: 1.35,
+  y: 1.7,
   /**
    * December 28: from up there they see the wind on the grass all the way across, and call it. While a castle's men have the
    * hill, so much of the wind is read for its flat guns (1: all of it): the marks of your sight lean with it, and an AI

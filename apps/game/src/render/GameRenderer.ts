@@ -907,10 +907,11 @@ export class GameRenderer implements GameRendererApi {
     this.wagons.set(wagons, count, bits, bitCount, oxen, oxCount, this.now);
   }
 
-  /** 5.2: whose men have each castle's gun hill (-1: nobody's), and whether its gun is served; null: they are only hills here. */
-  setHills(holders: readonly [number, number] | null, served: readonly [boolean, boolean] = [false, false]): void {
-    this.hillTops.show(holders !== null);
-    if (holders) this.hillTops.set(holders, served);
+  /** 5.9: whose men have the hill (-1: nobody's), and is the great gun on it; null: it is only a hill here. */
+  setHill(holder: number | null, great = true): void {
+    void great;
+    this.hillTops.show(holder !== null);
+    if (holder !== null) this.hillTops.set([holder === 0 ? 0 : -1, holder === 1 ? 1 : -1], [false, false]);
   }
 
   /** M3: a world point on screen (CSS pixels from the canvas's top left), or null behind the camera. */
@@ -1540,6 +1541,8 @@ export class GameRenderer implements GameRendererApi {
     trebuchet: { light: 0, decay: 14, ring: 0, ringScale: 0, back: 0, up: 0 },
     catapult: { light: 0, decay: 14, ring: 0, ringScale: 0, back: 0, up: 0 },
     giant: { light: 0, decay: 14, ring: 0, ringScale: 0, back: 0, up: 0 },
+    // 5.9: a barrel of powder at once.
+    bombard: { light: 0.4, decay: 8, ring: 12, ringScale: 1.9, back: 2.6, up: 2.4 },
   };
 
   /** 3.6: the household's report of the crews (CREW_STRIDE numbers per emplacement, men first); null: two men at every gun. */

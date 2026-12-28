@@ -582,7 +582,7 @@ async function main() {
       r.applyFrame(f);
       r.setWagons(f.wagons, f.wagonCount, f.wagonBits, f.wagonBitCount, f.oxen, f.oxCount);
       r.setGiants(f.giants, f.giantCount);
-      r.setHills([0, 1], [false, false]);
+      r.setHill(1);
     } else t += dt;
     r.setCamera(pose());
     r.render(dt);

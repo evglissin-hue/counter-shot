@@ -163,7 +163,7 @@ export class RoadWatch {
     } else this.waited = -1;
     // Up they come: said once for each lot of them, while it is ours to lose.
     if (this.climbers === 0) this.warned = false;
-    else if (this.climbers > 1 && !this.warned && info?.hills?.[me]?.holder === me) {
+    else if (this.climbers > 1 && !this.warned && info?.hill?.holder === me) {
       this.warned = true;
       this.add("climb", 2, "bad", { again: 20000 });
     }

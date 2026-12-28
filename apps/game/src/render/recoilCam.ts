@@ -27,6 +27,7 @@ export const JOLT: Record<WeaponKind, JoltWeight> = {
   catapult: { back: 0, up: 0.04, pitch: 0.3, fov: 0.8 },
   // (He moves enough by himself.)
   giant: { back: 0, up: 0, pitch: 0, fov: 0 },
+  bombard: { back: 0.55, up: 0.22, pitch: 1.5, fov: 4.5 },
 };
 
 /** Envelope timing (s): rises in RISE, decays with time constant TAU, exactly zero from END on. */

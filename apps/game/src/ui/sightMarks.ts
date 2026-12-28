@@ -34,6 +34,8 @@ export const SIGHTS: Record<WeaponKind, { cross: number; marks: readonly number[
   trebuchet: null,
   catapult: null,
   giant: null,
+  // (From the hill the front towers are at 80 m and the keep at 100.)
+  bombard: { cross: 100, marks: [60, 80, 120] },
 };
 /** How far below the barrel's line a gun without marks looks (rad). */
 const PLAIN = 0.05;

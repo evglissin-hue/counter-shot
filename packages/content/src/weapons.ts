@@ -340,7 +340,7 @@ export const WEAPONS: Record<WeaponKind, WeaponDef> = {
 };
 
 /** 5.9: a gun that fires a stone of two tonnes: what it does is what a trebuchet's does. */
-export const isGreat = (kind: WeaponKind): boolean => kind === "bombard";
+export const isGreat = (kind: WeaponKind): kind is "bombard" => kind === "bombard";
 
 /** Foundry upgrades (M3, arsenal.ts): one per gun, each a trade-off. */
 export type UpgradeKind = "heavyShot" | "rifled" | "heavyShell" | "quickLoader" | "longChain" | "heavyBalls" | "canister" | "longBarrel";

@@ -12,7 +12,7 @@
 
 import * as THREE from "three/webgpu";
 import type { CastleLayout, Emplacement, WeaponKind } from "@keepfall/content";
-import { HILL_SLOT, SLOTS_PER_CASTLE, WEAPONS, isEngine, isGiant, stoneBounds } from "@keepfall/content";
+import { HILL_SLOT, SLOTS_PER_CASTLE, WEAPONS, isEngine, isGiant, isGreat, stoneBounds } from "@keepfall/content";
 import { Breeching, barrelGeos, batteryGeos, carriageGeos, cyl, glowGeometry, glowMaterial, kegGeometry, makeFinely, merge, mortarBedGeos, platformGeos, propsFor, quoinGeo, towerDeck, yokeGeos, type BarrelSpec } from "./gunModel";
 import { GUN_NAMES } from "./castSheet";
 import { fineBarrel, fineCarriage, fineSwivel } from "./gunFine";
@@ -360,6 +360,12 @@ export class Guns {
       g.root.updateWorldMatrix(true, false);
       return;
     }
+    if (isGreat(em.weapon)) {
+      // 5.9: greatGun.ts draws it, whoever's it is; how it is laid and when it last fired are kept here with the guns'.
+      g.floorY = this.groundAt ? this.groundAt(em.x, em.z) : 0;
+      g.root.updateWorldMatrix(true, false);
+      return;
+    }
     let floor = sup.under;
     // 5.2: a gun out on open ground (the hill's): the ground is its floor.
     if (floor <= 0 && em.y > 3 && this.groundAt) floor = this.groundAt(em.x, em.z);
@@ -534,6 +540,9 @@ export class Guns {
         this.applyPitch(g);
       }
       g.rope?.update(k.back, ropeHum(g.em.weapon, g.st.age));
+    } else if (g.em.weapon === "bombard") {
+      g.back = k.back;
+      g.pitchKick = k.pitch;
     } else if (g.em.weapon === "mortar") {
       if (force || Math.abs(k.down - g.down) > 1e-5 || Math.abs(k.pitch - g.pitchKick) > 1e-5) {
         g.down = k.down;
@@ -611,7 +620,7 @@ export class Guns {
   crewInfo(i: number, o: CrewInfo, reported = -1): boolean {
     const g = this.find(i);
     const men = g ? crewSizeFor(g.armed, reported, g.root.visible) : 0;
-    if (!g || men === 0 || g.floorY === null) return false;
+    if (!g || men === 0 || g.floorY === null || g.armed === "bombard") return false;
     o.men = men;
     o.kind = g.em.weapon;
     o.x = g.em.x;
@@ -627,6 +636,12 @@ export class Guns {
     o.slide = g.em.weapon === "mortar" ? g.down : g.back;
     o.age = g.st.age;
     return true;
+  }
+
+  /** Which way a gun points now (rad), how far it has rolled back (m), and whether it is the one you ride: for the great gun (greatGun.ts). */
+  poseOf(i: number): { yaw: number; pitch: number; back: number; ridden: boolean } | null {
+    const g = this.find(i);
+    return g ? { yaw: g.curYaw, pitch: g.curPitch + g.pitchKick, back: g.back, ridden: g.activeTarget > 0 } : null;
   }
 
   /** How many guns (slots) there are. */

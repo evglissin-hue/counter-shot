@@ -579,7 +579,7 @@ let gunOut: Int16Array = new Int16Array(0);
 /** A gun the garrison serves by itself (your nation's: the swivel that looks after the gate): no number, no place on the rail, nothing for you to look after. */
 const garrisons = (i: number): boolean => nations[ME]?.garrison.includes(i) === true;
 /** Is there a hill with a gun on it to be had here (whoever has it now)? */
-const hillHere = (): boolean => isMatch() && !!matchInfo?.road?.hills;
+const hillHere = (): boolean => isMatch() && !!matchInfo?.road?.hill;
 /** The place the next gun would be bought for (-1: none to be had: he spends the gold himself, or you have as many as there are). */
 const nextPlace = (): number => (purseOn() || !showsNow().build || EMP.filter((e, i) => !e.empty && i !== HILL_SLOT && i !== GIANT_SLOT).length >= GUNS_MOST ? -1 : EMP.findIndex((e) => e.empty && (e.allowed?.length ?? 0) > 0));
 /** Which of your places hold a gun, or are the next to be given one, and the hill's, which can be taken (for the numbers they answer to: march/rack.ts). */
@@ -1783,7 +1783,7 @@ function drawMap() {
     smoke: renderer.smoke.cells,
     wagons: timeline.wagons,
     giants: timeline.giants,
-    hills: info?.road?.hills ? info.road.hills.map((h, c) => ({ holder: h.holder, served: !ALL_EMP[(c === 1 ? 0 : SLOTS) + HILL_SLOT].empty })) : null,
+    hill: info?.road?.hill ?? null,
     ...mapPatch,
   });
 }
@@ -3773,12 +3773,10 @@ function updateRepairs() {
   el.classList.toggle("wait", info.masons[ME].hold === 1 || info.masons[ME].hold === 3);
 }
 
-/** 5.2: whose men have each hill, and is its gun served (its arms say so: syncArms)? */
-function showHills(info: MatchInfo | null) {
-  const h = info?.road?.hills;
-  if (!h) return renderer.setHills(null);
-  const served = (castle: number) => !ALL_EMP[(castle === 1 ? 0 : SLOTS) + HILL_SLOT].empty;
-  renderer.setHills([h[0].holder, h[1].holder], [served(0), served(1)]);
+/** 5.9: whose men have the hill, and is it the great gun they have up there (one siege has a long gun on it)? */
+function showHill(info: MatchInfo | null) {
+  const h = info?.road?.hill;
+  renderer.setHill(h ? h.holder : null, ALL_EMP[HILL_SLOT].weapon === "bombard");
 }
 
 /** The storm meter: whoever is storming a courtyard now, how many against how many, how long they have held it. */
@@ -3863,7 +3861,7 @@ function onMatch(info: MatchInfo) {
   // M3: the rate it comes in, what was earned since, the guns as built and bought.
   $("gold-rate").textContent = `+${info.income[ME].toFixed(1)}/s`;
   syncArms(info.arms);
-  showHills(info);
+  showHill(info);
   powderBar.update(info, ME, (text) => showNote(text, 4500));
   markTabs(tabs, info, gid);
   // After M5: by slot, whether the masonry a gun would stand on is down (none can be bought for it until rebuilt).
@@ -6402,9 +6400,9 @@ function frameTable() {
   renderer.setCovered(Math.min(0.4, top / h), Math.min(0.5, foot / h));
 }
 
-/** Your gun hill, for the line at the top: whose men have it, and how far the others are with taking it. */
+/** The hill, for the line at the top: whose men have it, and how far the others are with taking it. */
 function hillNow(info: MatchInfo | null): { holder: "ours" | "theirs" | "nobody"; taking: number } {
-  const h = info?.road?.hills?.[ME];
+  const h = info?.road?.hill;
   return { holder: !h || h.holder < 0 ? "nobody" : h.holder === ME ? "ours" : "theirs", taking: h && h.alone === FOE && h.holder !== FOE ? h.share : 0 };
 }
 
@@ -6480,7 +6478,7 @@ function stageFrame(now: number, _dt: number, blocked: boolean) {
     const hill = i === HILL_SLOT;
     // The garrison's own gun is not on the rail; the hill's is, dimmed, while somebody else has it or nobody.
     if (garrisons(i)) return { hill, buy: false, take: null, fought: false, n: 0, weapon: null, name: "", load: 0, state: "empty", pips: null, round: null, blind: false };
-    const take = hill && g.empty && hillHere() ? hillNow(info).holder : null, h = info?.road?.hills?.[ME];
+    const take = hill && g.empty && hillHere() ? hillNow(info).holder : null, h = info?.road?.hill;
     return { hill, take, fought: hill && !take && payWatch.climbers > 1, buy: i === next, n: numbers[i], weapon: g.empty ? null : g.weapon, name: hill ? "The hill" : roundDef(g.weapon, g.empty ? 0 : other ?? 0)?.name ?? (w ? w.name : ""), load: take ? (h && h.alone === ME && h.holder !== ME ? h.share : 0) : g.empty ? 0 : s.fill, state: TOKEN_STATE[s.cls], pips: sh.powder && p.total > 0 ? [p.lit, p.total] : null, round: other, blind: isMatch() && i !== current && !!((info?.blind ?? 0) & (1 << gid(i))) };
   });
   const canVolley = !!r && r.salvoReady === 0 && r.canMark.length > 0;

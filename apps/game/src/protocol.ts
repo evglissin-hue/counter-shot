@@ -282,8 +282,8 @@ export interface RoadInfo {
   home: [number, number];
   robbed: [number, number];
   lost: [number, number];
-  /** Per castle: whose men have its hill (-1: nobody's), whose are up there alone now (-1: nobody, or both), and how far they are with taking it (0 to 1). Null where the hills have no guns. */
-  hills: [HillInfo, HillInfo] | null;
+  /** 5.9: whose men have the hill (-1: nobody's), whose are up there alone now (-1: nobody, or both), and how far they are with taking it (0 to 1). Null where there is no gun on it. */
+  hill: HillInfo | null;
 }
 export interface HillInfo {
   holder: number;
