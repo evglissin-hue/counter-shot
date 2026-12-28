@@ -14,7 +14,16 @@ The owner is thinking of moving to another Claude account. Everything that matte
 - His standing word was "merge everything as we go" (December 26): a finished, checked version goes to `main` without asking again. He reads on a phone: short messages, the answer first.
 - His other game, Castle Artillery, is `evglissin-hue/castle-artillery`, all of it pushed.
 
-## Newest first: men for hire, and the giants' places (December 27)
+## Newest first: the owner's play test (December 28)
+- 5.8 of `docs/phase-5.md`, built on `claude/keepfall-playtest-dec28` as game version 42. What he said, what was measured and what was built: 5.8 and the Status at the end of that file. Rules 27, match rules 21, NET_VERSION 20; every pinned hash taken again but the lab's, which holds (`breach` is off there).
+- **What a player notices:** five guns at the most, on the keys 1 to 5; every ball at a wall or a keep brings something down; a streamer over the sight and marks with arms, because the wind matters now; a gun that jumps when it fires; a shot camera that keeps moving and lets go when asked; a hill whose men call the wind.
+- **Open, for the owner:** what the hill is to become ("For the owner" in `docs/phase-5.md`: three ways, the first recommended). Do not build one before he has picked.
+- **Tools for it:** `packages/sim/scripts/hit-map.ts` (what each ball does over a grid of a keep, a tower or a wall), `packages/sim/scripts/fell.ts` (how many it takes to fell a keep, for three kinds of gunner), `packages/ai/scripts/skirmishes.ts` (nation against nation, a line a match). Run the first two after any change to `BREACH`, `MATCH_KEEP`, a fort or the damage rule, the third after anything that changes a gun or a castle.
+- **A trap worth knowing:** "loose" does not mean "down". A piece knocked loose stays where it was laid while its neighbours hold it, and looks like the wall it was. Count what has moved, never what is loose, or a castle seems to crumble while the player sees nothing happen.
+- **Another:** a camera that waits for something must go on moving, and every key of the gun's must end the wait. He called it "stuck", and it looked like a fault in the engine.
+- **Not checked:** a real graphics card, a real phone, a match against a friend over the internet.
+
+## Before that: men for hire, and the giants' places (December 27)
 - 5.7 of `docs/phase-5.md`, built on `claude/keepfall-trailer` on top of the nations and shipped as game version 41 on the owner's standing word ("merge everything as we go"). What was built, why and what was measured: the Status at the end of that file. Rules 26, match rules 20, NET_VERSION 19.
 - **What a player notices:** with everything built the sergeant hires (a company, or a giant for the Graniteborn), giants go on coming in a long battle, and the army wins about as often as the shooters.
 - **The trailer is made** (67 s, sent to the owner on December 27). Everything it is made with is in `tools/film`, its README first. The sergeant's voice in it is a free one: ElevenLabs was out of credits; if he tops it up only the ten lines have to be spoken again.

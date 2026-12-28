@@ -22,7 +22,11 @@ export interface ProjectileDef {
   density: number;
   /** Gravity multiplier: lobbed shells fall faster than real so they land in seconds, not ages; round shot falls twice as fast (phase 5), so distance has to be judged. */
   gravity: number;
-  /** How much more the wind has of it than of a ball that size (phase 5; default 1). */
+  /**
+   * How much more the wind has of it than of a ball that size (phase 5; default 1). December 28 (the owner: "it flies exactly
+   * where you are aiming it"): six times for round shot, so a wind of 5 m/s across the line carries it 2.7 m by the time it is
+   * at the keep and 2 m at the wall, and a gunner has to read the wind and hold off for it (the arms of the sight: sightMarks.ts).
+   */
   wind?: number;
   /** Drag coefficient of the shape (a sphere is about 0.47). */
   cd: number;
@@ -121,7 +125,7 @@ export const WEAPONS: Record<WeaponKind, WeaponDef> = {
     fine: 0.2,
     keys: { rate: 0.45, spinUp: 0.7, coast: 0.3 },
     reload: 4 * 60,
-    projectile: { radius: 0.22, density: IRON, gravity: 2, wind: 2, cd: 0.47, blast: 1, restitution: 0.1 },
+    projectile: { radius: 0.22, density: IRON, gravity: 2, wind: 6, cd: 0.47, blast: 1, restitution: 0.1 },
     pellets: 1,
     spread: 0,
     fuseMin: 0,
@@ -175,7 +179,7 @@ export const WEAPONS: Record<WeaponKind, WeaponDef> = {
     fine: 0.25,
     keys: { rate: 0.45, spinUp: 0.55, coast: 0.25 },
     reload: 5 * 60,
-    projectile: { radius: 0.16, density: IRON, gravity: 1, cd: 0.9, blast: 0.35, restitution: 0.1 },
+    projectile: { radius: 0.16, density: IRON, gravity: 1, wind: 2, cd: 0.9, blast: 0.35, restitution: 0.1 },
     pellets: 2,
     spread: 0,
     fuseMin: 0,

@@ -53,7 +53,7 @@ import { Gangs } from "./gangs";
 import { Works } from "./works";
 
 /** Bump whenever the same inputs would play out differently. */
-export const RULES_VERSION = 26;
+export const RULES_VERSION = 27;
 
 /** M3: what is known about a shot, for bounties and trick shots: whose gun, fired by hand or not, did it glance off stone first, did it strike a keep. */
 export interface ShotInfo {
@@ -257,7 +257,7 @@ export class SandboxSim {
 
   constructor(R: Rapier, layout: CastleLayout, opts: SandboxOptions) {
     this.R = R;
-    this.castle = new CastleSim(R, layout, { ...DEFAULT_SIM, ground: false, settle: true, budget: BUDGET.moving });
+    this.castle = new CastleSim(R, layout, { ...DEFAULT_SIM, ground: false, settle: true, budget: BUDGET.moving, breach: true });
     this.terrain = new Terrain(R, this.castle.world);
     this.minions = new Minions(R, this.castle.world, this.terrain);
     this.rng = new Rng(opts.seed);

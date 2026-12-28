@@ -131,7 +131,7 @@ export const DRY: MarchSiege[] = [
     rules: {
       goal: { kind: "storm" },
       honours: [{ kind: "losses", max: 30 }, { kind: "shots", max: 10 }, { kind: "time", max: 150 }],
-      guns: [["longGun", NONE, "chainShot", "swivel", "swivel", "swivel", "longGun", NONE], [NONE, "mortar", NONE, NONE, NONE, NONE, NONE, NONE]],
+      guns: [["longGun", NONE, "chainShot", "swivel", "swivel", NONE, "longGun", NONE], [NONE, "mortar", NONE, NONE, NONE, NONE, NONE, NONE]],
       buildings: [[{ plot: 0, kind: "barracks" }, { plot: 5, kind: "magazine" }], [{ plot: 0, kind: "barracks" }, { plot: 1, kind: "barracks" }, { plot: 4, kind: "mill" }, { plot: 5, kind: "magazine" }]],
       gold: [0, 0],
       income: [0, 0],

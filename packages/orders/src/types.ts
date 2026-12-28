@@ -7,11 +7,15 @@ export interface PlotView {
   state: "empty" | "rising" | "standing" | "ruined";
 }
 
-/** One of the player's eight gun slots, in slot order. */
+/** One of the player's gun places, in order. */
 export interface GunView {
-  /** The slot as the player numbers it (0 to 7) and the match emplacement id the inputs carry. */
+  /** The place (0 and up) and the match emplacement id the inputs carry. */
   slot: number;
   id: number;
+  /** The number it answers to on the page (its key; 0: none). Left out: its place's own, from 1. */
+  n?: number;
+  /** Its crew serves it by itself, and nobody rides it. */
+  own?: boolean;
   /** Where it stands, in the player's words ("the gate wall", "the front wall, left of the gate"). */
   place: string;
   empty: boolean;

@@ -10,10 +10,12 @@ import type { SayOptions } from "./voice";
 /** Where a shot of yours came down, against the thing you were after. */
 export interface Fall {
   weapon: WeaponKind;
-  /** Metres past the target (short: negative) and to its right, seen from the gun, and its height. */
+  /** Metres past the target (short: negative) and to its right, seen from the gun, and its height. (NaN where there is nothing in particular you were after: a skirmish.) */
   over: number;
   right: number;
   y: number;
+  /** December 28: how far the wind carried a flat gun's shot to the right on its way there (m; to the left: negative). */
+  blown?: number;
   /** How many shots have come down. */
   n: number;
   /** Phase 5: how the stone was going when a trebuchet's sling was let go (degrees above the level); NaN: nobody did. */
@@ -38,6 +40,8 @@ export interface BeatCtx {
   skipped: number;
   /** The captain buys by hand (else the sergeant spends the gold: purse.ts). */
   hand: boolean;
+  /** He has been told about the wind often enough (hints.ts, "streamer"). */
+  windKnown?: boolean;
   /**
    * Phase 5, where great stones are counted: how many lie beside your engine, how many of theirs have come to you, and what
    * was fetched since the last look (once): one of theirs for you, one of yours for them, one the stream keeps, one dug up.
@@ -64,8 +68,16 @@ const siege = (c: BeatCtx) => c.info.siege;
 const herMill = (c: BeatCtx) => !c.info.powder || c.info.powder[c.foe].rate > POWDER.cellar + 0.05;
 const done = (c: BeatCtx) => siege(c)?.done ?? 0;
 
+/** The wind on a flat gun, and what the streamer and the arms of the sight are for: said when the wind had the ball, until he knows it. */
+const blown = (c: BeatCtx) => (c.windKnown ? 0 : c.fall?.blown ?? 0);
+const WIND: Beat[] = [
+  { id: "blown", often: true, times: 3, prio: 2, again: 22000, ms: 6500, when: (c) => Math.abs(blown(c)) > 2, say: ["The wind had that one, captain. The streamer over your sight says which way it blows. Lay into it.", "Blown again. For every five of wind, one arm of the mark you are using.", "Still the wind. Lay into it, or wait for it to draw breath."] },
+];
+
 /** Finding the range with a flat gun, against a target's foot. */
 const RANGING: Beat[] = [
+  // (When it was the wind that put it wide, that is what he says.)
+  ...WIND.map((b) => ({ ...b, again: 12000, when: (c: BeatCtx) => Math.abs(blown(c)) > 1.2 && Math.abs(c.fall!.right) > 2.5 && c.fall!.right * blown(c) > 0 })),
   { id: "wide-left", often: true, prio: 1, again: 1500, when: (c) => !!c.fall && c.fall.weapon === "longGun" && c.fall.right < -5, say: ["Left of it. Come right.", "Left still. Right a little.", "Wide on the left."] },
   { id: "wide-right", often: true, prio: 1, again: 1500, when: (c) => !!c.fall && c.fall.weapon === "longGun" && c.fall.right > 5, say: ["Right of it. Come left.", "Too far right.", "Wide on the right."] },
   { id: "short", often: true, prio: 1, again: 1500, when: (c) => !!c.fall && c.fall.weapon === "longGun" && c.fall.over < -7, say: ["Short. Lift her a touch.", "Grass again. A hair higher.", "Short still. Up a little."] },
@@ -95,6 +107,7 @@ export const BEATS: Record<string, Beat[]> = {
   // The gunners' duel: a word at the start, and the bell.
   duel: [
     { id: "hello", when: (c) => c.t > 0.6, prio: 2, ms: 6000, say: ["Four guns each, five minutes, and nobody to mend anything. First banner down has lost.", "No gold, no masons, nobody to send. I have not been this happy in years.", "Five minutes to the bell, captain. Whatever comes down stays down."] },
+    ...WIND,
     { id: "d-engine", when: (c) => c.t > 26 && c.shots >= 3 && !!c.fall && c.fall.weapon !== "trebuchet", prio: 0, say: "The engine is loaded, captain. One good stone of hers is a whole floor." },
     { id: "d-minute", when: (c) => !!c.bell && c.bell.left <= 60, prio: 2, say: "A minute to the bell." },
     { id: "d-ahead", when: (c) => !!c.bell && c.bell.left <= 40 && c.bell.mine > c.bell.theirs, prio: 1, tone: "good", say: "Ours is the taller. Keep it that way for half a minute." },
@@ -160,7 +173,7 @@ export const BEATS: Record<string, Beat[]> = {
     ...RANGING,
   ],
   cairn: [
-    { id: "hello", when: (c) => c.t > 0.6, prio: 2, ms: 6500, say: "The first ball cracks a stone and the second fetches it out. So once you are on, do not move the gun." },
+    { id: "hello", when: (c) => c.t > 0.6, prio: 2, ms: 6500, say: "What a ball strikes comes out, and what is beside it cracks. So the next one goes beside the first, captain." },
     { id: "k-low", often: true, times: 3, prio: 1, again: 7000, when: (c) => !!c.fall && near(c.fall, 6) && c.fall.y > 6 && done(c) === 0, say: ["Lower. Take one out from under and the rest will come and look.", "You are only dusting the top of it."] },
     { id: "k-engine", when: (c) => c.t > 24 && c.gun !== "trebuchet", prio: 0, say: "The great engine is loaded too. She throws them back their own size." },
     { id: "one", when: (c) => done(c) === 1, prio: 3, tone: "good", say: "I felt that one in my teeth. The next, if you please." },
@@ -182,7 +195,7 @@ export const BEATS: Record<string, Beat[]> = {
   ],
   tall: [
     { id: "hello", when: (c) => c.t > 0.6, prio: 2, ms: 6500, say: "All of them at once. It is the same job as ever, captain, only some of it is taller." },
-    { id: "g-swivel", when: (c) => c.t > 42, prio: 1, say: "The small ones you may leave to the swivel. Keep the long guns for the tall ones." },
+    { id: "g-swivel", when: (c) => c.t > 42, prio: 1, say: "The small ones you may leave to the chain shot. Keep the long gun for the tall ones." },
     { id: "g-after", when: (c) => c.t > 150, prio: 1, say: "Let ours go first, and send the lads in after him. He is better than a gate." },
     { id: "g-keep", when: (c) => c.keepHolds < 0.6, prio: 2, tone: "good", say: "His keep is feeling its age. One good stone in the same place." },
   ],
@@ -234,6 +247,7 @@ export const BEATS: Record<string, Beat[]> = {
     { id: "two", when: (c) => done(c) === 2, prio: 2, tone: "good", say: "Two. They will be blaming each other by now." },
     { id: "three", when: (c) => done(c) === 3, prio: 2, tone: "good", say: "Three. One left, and he is frightened." },
     { id: "pit", when: (c) => c.t > 40 && done(c) < 4, prio: 1, say: "One of them is down in a pit behind the wall. That is mortar work." },
+    ...WIND,
   ],
   winter: [
     { id: "hello", when: (c) => c.t > 0.6 && !c.hand, prio: 2, say: "Nothing in this yard but snow, captain. The gold goes on men first, unless you say guns or walls." },
@@ -241,7 +255,8 @@ export const BEATS: Record<string, Beat[]> = {
     { id: "gold", when: (c) => c.t > 40, prio: 1, say: "Every man of theirs you knock down is gold in the chest." },
     { id: "wave", when: (c) => c.t > 70 && c.info.order === 0, prio: 1, say: "A company leaves by the gate every half minute. The war table tells them where to go." },
     { id: "foundry", when: (c) => c.t > 150 && c.hand, prio: 1, say: "A foundry makes a good gun better. So does a second mortar." },
-    { id: "guns", when: (c) => c.t > 150 && !c.hand, prio: 1, say: "More guns would shorten this, captain. Say so, and the gold goes there." },
+    { id: "guns", when: (c) => c.t > 150 && !c.hand, prio: 1, say: "Better guns would shorten this, captain. Say so, and the gold goes there." },
+    ...WIND,
   ],
   quoin: [
     { id: "hello", when: (c) => c.t > 0.6, prio: 2, say: "Look at the foot of that keep. Hold {eye} and you will see what is carrying the weight." },
@@ -250,6 +265,7 @@ export const BEATS: Record<string, Beat[]> = {
     { id: "masons", when: (c) => c.t > 75, prio: 1, say: "His masons are at it already. Hit the same side again before they finish." },
     { id: "half", when: (c) => c.keepHolds < 0.6, prio: 2, tone: "good", say: "She is leaning on what is left. Same side, captain." },
     { id: "most", when: (c) => c.keepHolds < 0.3, prio: 3, tone: "good", say: "She is going. One more!" },
+    ...WIND,
   ],
   // The dry year: fire, and ground hard enough to skip a ball along.
   timber: [
@@ -302,11 +318,13 @@ export const BEATS: Record<string, Beat[]> = {
     { id: "hello", when: (c) => c.t > 0.6, prio: 2, say: "A squire has the other castle. Go easy on him, captain. Not very easy." },
     { id: "barracks", when: (c) => c.t > 26 && c.hand && c.info.gold[c.me] >= 220, prio: 1, say: "Press {build}. A second barracks now is worth more than anything later." },
     { id: "purse", when: (c) => c.t > 12 && !c.hand, prio: 1, say: "I am putting the gold into men. Say guns, or walls, and it goes there." },
+    ...WIND,
   ],
-  knight: [{ id: "hello", when: (c) => c.t > 0.6, prio: 2, say: "A knight has the other castle. He corrects every shot, so do not sit still." }],
-  warlord: [{ id: "hello", when: (c) => c.t > 0.6, prio: 2, say: "That is a warlord's banner. Quick, sharp and rude." }],
-  friend: [{ id: "hello", when: (c) => c.t > 0.6, prio: 2, say: "Somebody you know has the other castle. No mercy, captain." }],
+  knight: [{ id: "hello", when: (c) => c.t > 0.6, prio: 2, say: "A knight has the other castle. He corrects every shot, so do not sit still." }, ...WIND],
+  warlord: [{ id: "hello", when: (c) => c.t > 0.6, prio: 2, say: "That is a warlord's banner. Quick, sharp and rude." }, ...WIND],
+  friend: [{ id: "hello", when: (c) => c.t > 0.6, prio: 2, say: "Somebody you know has the other castle. No mercy, captain." }, ...WIND],
   keepfall: [
+    ...WIND,
     { id: "hello", when: (c) => c.t > 0.6, prio: 2, say: "That is him. Everything we have learned, captain, and all at once." },
     { id: "first", when: (c) => c.t > 20, prio: 1, say: "He shells first and asks nothing. Mind the walls." },
     { id: "dawn", when: (c) => c.t > 470, prio: 2, say: "First light. Let us have this finished by breakfast." },

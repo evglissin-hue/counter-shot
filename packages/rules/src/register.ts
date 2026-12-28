@@ -24,7 +24,7 @@
 // The Practice range uses the same class on its SandboxSim (one team, its four
 // guns), so nothing here may depend on Match.
 
-import { REGISTER, SPOTTER, UNMANNED } from "@keepfall/content";
+import { GUNNERS_READ, REGISTER, SPOTTER, UNMANNED } from "@keepfall/content";
 import type { Emplacement } from "@keepfall/content";
 import { DPI, dcos, dsin, dsqrt, hashString, Rng } from "@keepfall/core";
 import { clearOfCastle, solveAim, Spin, yawTowards, type SandboxSim } from "@keepfall/sim";
@@ -169,7 +169,7 @@ export class Register {
   /** The aim of an emplacement at a point of a mark, or null (outside its arc, out of reach, or into its own castle). */
   private solve(team: number, e: Emplacement, m: Mark, x: number, z: number) {
     if (yawTowards(e, x, z) === null) return null;
-    const s = solveAim(e, x, this.aimY(m, x, z), z);
+    const s = solveAim(e, x, this.aimY(m, x, z), z, { x: this.host.world.wind.x, z: this.host.world.wind.z, read: GUNNERS_READ });
     if (!s || !clearOfCastle(e, s.yaw, s.pitch, s.charge, team, x, z)) return null;
     return s;
   }

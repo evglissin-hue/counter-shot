@@ -20,10 +20,10 @@ const base = { weapon: "longGun", level: 0, crew: 2 as number | null, seed: 7, s
 
 test("every weapon kind has a row, as the brief gives them", () => {
   for (const kind of Object.keys(WEAPONS)) assert.ok(KNOCK_DEG[kind as keyof typeof KNOCK_DEG], kind);
-  assert.deepEqual(KNOCK_DEG.longGun, { yaw: 0.3, pitch: 0.35 });
-  assert.deepEqual(KNOCK_DEG.chainShot, { yaw: 0.4, pitch: 0.45 });
-  assert.deepEqual(KNOCK_DEG.swivel, { yaw: 0.2, pitch: 0.2 });
-  assert.deepEqual(KNOCK_DEG.mortar, { yaw: 0.5, pitch: 0 });
+  assert.deepEqual(KNOCK_DEG.longGun, { yaw: 1.1, pitch: 0.8 });
+  assert.deepEqual(KNOCK_DEG.chainShot, { yaw: 1.1, pitch: 0.8 });
+  assert.deepEqual(KNOCK_DEG.swivel, { yaw: 0.4, pitch: 0.4 });
+  assert.deepEqual(KNOCK_DEG.mortar, { yaw: 1, pitch: 0 });
   assert.deepEqual(knockMost("culverin"), KNOCK_DEG.longGun, "a kind not known jumps as the long gun");
 });
 
@@ -54,10 +54,19 @@ test("the jump stays between 35% and 100% of the most, times the crew's scale, a
   }
 });
 
+test("the second of two shots nobody lays again goes by the first: even a veteran crew's gun is a metre and more off at the keep now and then", () => {
+  let off = 0;
+  for (let shot = 0; shot < 100; shot++) {
+    const k = knockFor({ ...base, level: 3, shot });
+    if (Math.hypot(k.yaw, k.pitch) * 137 > 1) off++;
+  }
+  assert.ok(off > 60, `${off} in 100`);
+});
+
 test("the draws spread over the range (not bunched at one end)", () => {
   let lo = 0, hi = 0;
   for (let shot = 0; shot < 400; shot++) {
-    const u = (Math.abs(knockFor({ ...base, shot }).yaw) / (0.3 * DEG) - KNOCK_LEAST) / (1 - KNOCK_LEAST);
+    const u = (Math.abs(knockFor({ ...base, shot }).yaw) / (KNOCK_DEG.longGun.yaw * DEG) - KNOCK_LEAST) / (1 - KNOCK_LEAST);
     if (u < 0.5) lo++;
     else hi++;
   }

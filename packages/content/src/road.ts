@@ -159,6 +159,12 @@ export const HILL_MEN = {
   /** Two serve the gun and two keep them company: the first of a company that comes by its foot. */
   men: 4,
   crew: 2,
+  /**
+   * December 28 (the owner: "the mechanics of the hill could be made more interesting"): of a company of the other side's that
+   * comes by while they have it, so many go up to clear it. It was four against four with the height of them, which came to
+   * nothing: in twelve matches a hill was its owner's from the first minute to the last.
+   */
+  raid: 8,
   /** Men are told off for it as they come this near the foot of the way up (m). */
   call: 12,
   /** Where they stand, from the gun: across the way it points, and along it. The first two are the crew. */
@@ -181,6 +187,12 @@ export const HILL_MEN = {
   yawLimit: 0.92,
   /** Its trunnions over the ground (m). */
   y: 1.15,
+  /**
+   * December 28: from up there they see the wind on the grass all the way across, and call it. While a castle's men have its
+   * hill, so much of the wind is read for its flat guns (1: all of it): the marks of your sight lean with it, and an AI
+   * gunner holds off for it.
+   */
+  lookout: 1,
 } as const;
 
 /** The yaw at rest of a castle's gun on its hill. */

@@ -18,6 +18,7 @@ import {
   BELL,
   ENEMY_ROUTES,
   GARRISON,
+  GUNNERS_READ,
   GIANT_AIM,
   GIANT_SLOT,
   isGiant,
@@ -71,7 +72,7 @@ import {
   type WeaponKind,
 } from "@keepfall/content";
 import { DPI, dcos, dsin, dsqrt, hashBytes, hashString, hex8, Rng } from "@keepfall/core";
-import { CartState, clearOfCastle, GiantMode, isWorker, MinionState, Order, Role, SandboxSim, SapperTask, solveAim, Spin, stepAim, yawTowards, type Rapier, type SandboxInput } from "@keepfall/sim";
+import { CartState, clearOfCastle, GiantMode, isWorker, MinionState, Order, Role, SandboxSim, SapperTask, solveAim, Spin, stepAim, yawTowards, type Air, type Rapier, type SandboxInput } from "@keepfall/sim";
 import { Economy } from "./economy";
 import { Estate, firstSlot } from "./estate";
 import { PayRoads } from "./pay";
@@ -84,7 +85,7 @@ export const enum Team {
 }
 
 /** Bump whenever the same match inputs would play out differently because of the match rules (the sim has its own RULES_VERSION). */
-export const MATCH_RULES_VERSION = 20;
+export const MATCH_RULES_VERSION = 21;
 
 /** A shot from one of a team's emplacements. */
 export type FireInput = Extract<SandboxInput, { kind: "fire" }>;
@@ -896,7 +897,7 @@ export class Match {
   /**
    * Weapons nobody mans lay on the enemy minion nearest their own gate within
    * reach, turn towards it at the weapon's own rates and fire when on their
-   * mark: a slower reload, an aim that ignores the wind, and an error that
+   * mark: a slower reload, an aim that reads most of the wind, and an error that
    * grows with the range.
    */
   private gunnery(tick: number) {
@@ -942,7 +943,11 @@ export class Match {
     }
   }
 
-  /** Choose a target for an unmanned gun and work out its aim (leading it, plus the gun's error). */
+  /** The wind as the men at a gun nobody rides read it. */
+  private air(): Air {
+    return { x: this.world.wind.x, z: this.world.wind.z, read: GUNNERS_READ };
+  }
+
   /**
    * 5.4: a long gun nobody rides lays on a giant of the other side's before it looks at any man: at his shins, where he will be
    * when the ball gets there, and not very well (he is big, his legs are not). True if it has one to lay on.
@@ -963,7 +968,7 @@ export class Match {
     const p = best.g.middle, v = best.g.way, y = this.world.terrain.heightAt(p.x, p.z) + GIANT_AIM.shin, first = solveAim(e, p.x, y, p.z);
     if (!first) return false;
     const r = (GIANT_AIM.errBase + GIANT_AIM.errPerM * near) / this.keen[team], rr = r * dsqrt(this.rng.next()), th = this.rng.range(0, 2 * DPI);
-    const s = solveAim(e, p.x + v.x * first.time + rr * dcos(th), y + rr * 0.5 * dsin(th), p.z + v.z * first.time);
+    const s = solveAim(e, p.x + v.x * first.time + rr * dcos(th), y + rr * 0.5 * dsin(th), p.z + v.z * first.time, this.air());
     if (!s || !clearOfCastle(e, s.yaw, s.pitch, s.charge, team, p.x, p.z)) return false;
     g.target = -1;
     g.marked = g.blind = false;
@@ -974,6 +979,7 @@ export class Match {
     return true;
   }
 
+  /** Choose a target for an unmanned gun and work out its aim (leading it, plus the gun's error). */
   private lay(e: Emplacement, g: Gun, team: Team, U: UnmannedDef) {
     const gate = MUSTER[team];
     let best = -1, bestD = Infinity, bestMarked = false;
@@ -1027,7 +1033,7 @@ export class Match {
     }
     // Lead it: where it will be when the shot arrives, give or take the error.
     const x = m.x + m.vx * first.time + g.errX, z = m.z + m.vz * first.time + g.errZ;
-    const s = solveAim(e, x, this.world.terrain.heightAt(x, z) + 1, z);
+    const s = solveAim(e, x, this.world.terrain.heightAt(x, z) + 1, z, this.air());
     if (!s || !clearOfCastle(e, s.yaw, s.pitch, s.charge, team, x, z)) {
       // Out of reach, or the shot would hit its own walls (a gun on the back tower firing short): look past him.
       if (s) g.skip = best;
@@ -1089,7 +1095,7 @@ export class Match {
     const r = ((H.errBase + H.errPerM * best) * (cart < 0 ? 1 : H.wagon) * dsqrt(this.rng.next())) / this.keen[team], th = this.rng.range(0, 2 * DPI);
     x += r * dcos(th);
     z += r * dsin(th);
-    const s = solveAim(e, x, ground(x, z) + y, z);
+    const s = solveAim(e, x, ground(x, z) + y, z, this.air());
     if (!s) {
       g.target = g.cart = -1;
       return;

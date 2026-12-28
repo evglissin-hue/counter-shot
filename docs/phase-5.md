@@ -152,6 +152,16 @@ Two castles, the guns, five minutes, nothing else: no gold, no waves, no buildin
 3. They come to a barracks. A castle whose barracks are all in ruins hires nobody.
 4. Nothing new to learn: the sergeant does it, and says so now and then. By hand it is a row in the ledger; typed, "hire a company".
 
+### 5.8 Fewer guns, walls that give, and a wind to aim in (from the owner's play test of December 28)
+
+**What he said.** "The number of guns right now is a little bit overwhelming. We can have maybe up to 4 or 5 max active guns per castle." "Aiming with the cannon is still sort of extremely easy. It flies exactly where you're aiming it." "I can literally have direct hits, multiple times direct hits with a cannon, and not a single block would fall." "Sometimes after a shot, when you're watching the animation and the flight of the shot or cannonball, you get stuck a bit." "The mechanics of the hill on the right could be made more interesting. So open to ideas there."
+
+1. **Five guns at the most**, all of them different things, and none for sale between nations. Gold makes guns better, not more. The fifth is the hill's: it stands on your rail from the start, dimmed, for as long as it is not yours.
+2. **Every ball that strikes masonry brings some of it down**, wherever it strikes and however often that place has been struck. A keep may still take a dozen or two.
+3. **A shot goes where the wind lets it.** The wind has a real hold on round shot, the sight says how much, and a gun fired by hand jumps, so that each shot is laid.
+4. **The shot camera never stands still**, looks no longer than there is something to see, and gives the gun back to whoever asks.
+5. **The hill is worth having for more than its gun**: whoever has it has the wind called for all his guns. What else it might be is for the owner (below).
+
 ## Order (agreed)
 
 | | Milestone | Why there | Size (fire and smoke took a day each) |
@@ -163,6 +173,7 @@ Two castles, the guns, five minutes, nothing else: no gold, no waves, no buildin
 | 5.3 | Castles | Groundwork for nations; new castles on the roads at once | built |
 | 5.4 | Ashwright and Graniteborn | Needs 5.3, and giants that walk | built |
 | 5.7 | Men for hire | What 5.4's matches lacked in their second half | built |
+| 5.8 | Fewer guns, walls that give, a wind to aim in | The owner's play test | built, but for what the hill is to become |
 | 5.5 | The nation of rope | Needs 5.4 to have shown the way | a day and a half |
 
 ## What this changes in the plan before it
@@ -179,7 +190,13 @@ Two castles, the guns, five minutes, nothing else: no gold, no waves, no buildin
 
 ## For the owner
 
-Nothing open. (Asked: people or giants, which first, and whether both sides always have a pay road. Answered: giants for one nation, the order above, and yes.)
+**What the hill is to become** (December 28; he asked for ideas). Measured first: in twelve matches Knight against Knight both sides had their own hill from the first minute to the last, in all but two of them, and hardly anybody ever fought for one. There are two hills and each lies on its owner's way, so there is nothing to fight about. Three ways out, the first recommended:
+
+1. **One hill, between the castles, with a great bombard on it** that turns either way. Whoever's men stand up there alone for ten seconds has it, and it fires a two tonne stone once a minute at the other castle. Both armies have a reason to go right, and there is a front. It moves the ground, the roads and the AI's mind: about a day and a half.
+2. **The trebuchet moves up there** (and the Graniteborn's second catapult): the gun that breaks walls works only while you hold your hill, so the other side has a reason to clear it. Small: half a day.
+3. **Boulders on the brow** to roll down on the pay road and the bridge under it, three to a match. A toy more than a reason to fight. Half a day.
+
+(Asked before: people or giants, which first, and whether both sides always have a pay road. Answered: giants for one nation, the order above, and yes.)
 
 ## Status
 
@@ -239,3 +256,15 @@ Nothing open. (Asked: people or giants, which first, and whether both sides alwa
   - **A keep no longer comes apart by itself.** A piece knocked loose that still sits in its place is held too tight between its neighbours for the solver, which pushes back with meganewtons; that broke the next piece, and that one the next, all along the wall. A match between two Knights was over after 1:57 that way, by one ball at the keep's foot. A crack in a keep runs two pieces on now from what was struck, and no further (`crack` in `packages/sim/src/castleSim.ts`). Walls and towers still come apart like that: about a third of all that falls does, and their numbers are tuned to it.
   - **The dead-end hunt** plays nation against nation (`nations=graniteborn,ashwright`) and looks for giants who are down and no heap, stand about, or stop coming.
   - Rules 26, match rules 20, NET_VERSION 19.
+- **5.8, the play test of December 28, built** (game version 42), but for the hill's next form. Against the list above:
+  - **Guns.** `GUNS_MOST` (5) in `packages/content/src/arsenal.ts`. The Ashwright: long gun, mortar, chain shot, the trebuchet (ready two minutes in) and the hill. Their swivel stays, because no other gun points low enough to look after the gate, but it is the garrison's (`Nation.garrison`): it fires by itself, has no key and no place on the rail. The Graniteborn: a swivel, two catapults, the hill and a giant's shoulder. It used to come to ten. No nation's place is for sale; the AI's plans and the three lists of the purse spend what guns took on foundries and upgrades. The keys are 1 to 5 in the order the guns stand (`march/rack.ts`). Where a siege has places for sale nobody buys a sixth.
+  - **Why nothing fell** (it was measured, `packages/sim/scripts/hit-map.ts`: a ball at every metre of a keep, three times each). 45% of the direct hits on the Square's keep brought nothing down and 62% of those on the Cairn's; eighty balls at one spot felled neither. Three causes. A piece knocked loose is held where it was by its neighbours, wedged like the stones of an arch round the Cairn's keep, and a ball that struck a loose piece was passed over by the damage rule altogether. A ball at an edge glanced off and did nothing. And the Cairn's great stones only cracked at the first blow, in a place no second ball ever quite struck again.
+  - **What a ball does now** (`BREACH` in `packages/content/src/structure.ts`, off in the lab, whose hash holds): a loose piece still in its place is masonry like any other to a ball that comes in fast; the piece it strikes goes, cracked before or not; a glancing ball takes the stone it brushed along; and what comes loose round a hole in a keep is thrown back out of its face, the way there is room to go. The Square's keep loses four to eleven pieces a ball and the Cairn's four to eleven stones of seven tonnes; what still brings nothing down is a ball that flies through a hole that is there already. The Square's keep is harder for it above its foot (2.6, it was 2).
+  - **What it takes to fell a keep** (`packages/sim/scripts/fell.ts`, no masons, every ball on target): about eleven balls for somebody who cuts it along one height, twenty-five for somebody who fires at whatever still stands. It was never, or three dozen with half of them for nothing.
+  - **A keep that falls is a battle won.** About every other time the banner used to drop out of the falling roof onto a floor of the stump, behind the curtain wall, and the battle went on over a fallen keep. One that goes over below its middle floor takes its banner along now; higher up it only loses its head, the banner stands up on the next floor, and what is left is judged like any keep (`STRUCTURE.headless`).
+  - **The wind** has six times the hold on round shot that it has on a ball that size (it was twice), and twice on chain shot: 5 m/s across the line is 2.7 m at the keep and 2 m at the wall. The marks of the sight have arms, as wide as what 5 m/s across does at that distance, with a dot at twice that; a streamer over the sight flies the way the wind goes across it, with the number at its end. The sergeant says it when the wind has had a ball, until he has said it six times. A gun fired by hand jumps up to 1.1 degrees now (0.3), so the next ball is laid. The first two sieges are calm and their gun does not jump.
+  - **The AI reads the wind** as well as its level does (`AiLevel.wind`: a Squire a quarter of it, a Knight 0.6, a Warlord 0.8) and learns the rest from its misses, as before; the men at a gun nobody rides hold off for 0.65 of it, which leaves them as good as they were.
+  - **The lookout** (`HILL_MEN.lookout`): while a castle's men have its hill the marks of its captain's sight turn to brass and lean with the wind, so that what is under a mark is what will be hit. An AI captain reads all of it then.
+  - **The shot camera** (`apps/game/src/shotCam.ts`): it had stopped dead 30 m short of the target for up to 0.9 s, and stood for 1.4 of the 2.9 s it looked at a burst. It runs on, slows and goes round what it looks at; it looks for 1.7 s at a shell, 2.6 at a great stone and 1.15 at a ball; and any key of the gun's, or the mouse once the shot is down, takes you back. Measured in the page before and after (the longest standstill: 1.4 s, now none). The physics was not the cause: no step round a hit takes over 12 ms.
+  - **Measured**, Knight against Knight, twelve matches both ways round (`packages/ai/scripts/skirmishes.ts`): the shooters won seven (six by the keep, one by storm), the army five (all by storm), in 4:10 to 10:26, none undecided. It was six to five with one undecided at fourteen minutes.
+  - Rules 27, match rules 21, NET_VERSION 20.

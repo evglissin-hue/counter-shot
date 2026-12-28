@@ -1003,6 +1003,15 @@ body.title-screen #menu-title { font-size: 76px; line-height: 0.95; }
 /* Phase 5: the marks over and under the cross (ui/sightMarks.ts), and what the spotter reads off. */
 .reticle .smarks { position: absolute; left: -60px; top: -160px; width: 120px; height: 480px; overflow: visible; }
 .reticle .smarks path { fill: none; }
+.reticle .smarks .d { fill: #f4f6f8; stroke: rgba(0, 0, 0, 0.5); stroke-width: 1; }
+/* The streamer over the sight: the wind across it. In brass, and the marks with it, while the men on your hill call it. */
+.reticle .smarks .flag .e { stroke: rgba(0, 0, 0, 0.5); stroke-width: 3.4; stroke-linejoin: round; }
+.reticle .smarks .flag .f { fill: rgba(244, 246, 248, 0.9); stroke: #f4f6f8; stroke-width: 1.3; stroke-linejoin: round; }
+.reticle .smarks .flag text { font-size: 16px; }
+.reticle .smarks .here { fill: rgba(8, 7, 5, 0.35); stroke: #ffcf6b; stroke-width: 1.6; }
+.reticle .smarks.called .l, .reticle .smarks.called > path.l { stroke: #ffcf6b; }
+.reticle .smarks.called .d { fill: #ffcf6b; }
+.reticle .smarks.called .flag .f { fill: #ffcf6b; stroke: #ffcf6b; }
 .reticle .smarks .e { stroke: rgba(0, 0, 0, 0.5); stroke-width: 3.6; }
 .reticle .smarks .l { stroke: #f4f6f8; stroke-width: 1.6; }
 .reticle .smarks > path.e { stroke-width: 3; stroke: rgba(0, 0, 0, 0.32); }
@@ -1175,7 +1184,7 @@ body.title-screen #menu-title { font-size: 76px; line-height: 0.95; }
             <dt>Mouse</dt><dd>Aim. W A S D do it too, and Shift does it finely</dd>
             <dt>Click</dt><dd>Fire. The mortar: hold to charge, let go to fire</dd>
             <dt>Right mouse</dt><dd>Look closer. The wheel sets how close</dd>
-            <dt>1 to 9, 0, Q, E</dt><dd>Change guns</dd>
+            <dt>1 to 5, Q, E</dt><dd>Change guns</dd>
             <dt>F</dt><dd>Volley: every gun that can reach it fires where your last shot fell</dd>
             <dt>C (hold)</dt><dd>The mason's eye: what is holding that tower up</dd>
           </dl>
@@ -1215,7 +1224,8 @@ body.title-screen #menu-title { font-size: 76px; line-height: 0.95; }
           <h3 class="cap-label">Out there</h3>
           <dl class="keys">
             <dt>Pay wagons</dt><dd>Your gold comes in by the road on the left. Theirs goes by on the right: stop it</dd>
-            <dt>The hill</dt><dd>On the right. Whoever has men on it has the gun up there</dd>
+            <dt>The sight</dt><dd>The cross is a hundred metres off, the marks under it farther. The streamer is the wind across it: five of wind carries a ball one arm of a mark</dd>
+            <dt>The hill</dt><dd>On the right. While our men have it, the gun up there is yours, and they call the wind: the marks lean with it, and what is under one is what you hit</dd>
             <dt>Shields</dt><dd>The Ashwright have the better guns, the Graniteborn more men</dd>
             <dt>Giants</dt><dd>Eight metres of stone, and in no hurry. Shoot at the legs</dd>
           </dl>

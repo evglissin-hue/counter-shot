@@ -14,6 +14,15 @@ import { HILL_MEN, hillYaw } from "./road";
 import { GIANT_RIDE } from "./giants";
 import { ASHWRIGHT_EMPLACEMENTS, isEngine, WEAPONS, type Emplacement, type UpgradeKind, type WeaponDef, type WeaponKind } from "./weapons";
 
+/**
+ * The most guns a castle has of its own (the owner, December 28: "the number of guns right now is a little bit overwhelming.
+ * We can have maybe up to 4 or 5 max active guns per castle"). It used to come to ten: four to begin with, four more to buy, a
+ * great engine and the one on the hill. Now nations buy no guns at all: each has its three or four, all of them different,
+ * and the gun on the hill is the fifth, for as long as its men hold it (nations.ts). This is the rule behind that, for a
+ * siege in which a place is for sale: whoever has so many buys no more.
+ */
+export const GUNS_MOST = 5;
+
 /** Gold for a gun in an empty slot. */
 export const WEAPON_COST: Record<WeaponKind, number> = { longGun: 220, mortar: 300, chainShot: 160, swivel: 120, trebuchet: 360, catapult: 180, giant: 0 };
 

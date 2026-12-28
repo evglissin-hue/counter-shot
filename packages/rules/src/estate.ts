@@ -25,6 +25,8 @@ import {
   WEAPON_KINDS,
   BARREL,
   GUN_HITS,
+  GUNS_MOST,
+  GIANT_SLOT,
   HILL_SLOT,
   POWDER,
   type BuildingKind,
@@ -119,7 +121,7 @@ export class Estate {
   /** Buy a gun for one of the team's empty slots (after M5: only while the masonry it would stand on stands). */
   buy(team: number, emp: number, weapon: WeaponKind): boolean {
     const e = this.emplacements[emp];
-    if (!e || this.teamOfEmp(emp) !== team || !e.empty || !(e.allowed ?? []).includes(weapon)) return false;
+    if (!e || this.teamOfEmp(emp) !== team || !e.empty || !(e.allowed ?? []).includes(weapon) || this.guns(team) >= GUNS_MOST) return false;
     if (this.world.mounts.standing(emp) < GUN_HITS.mountBack) return false;
     if (!this.economy.pay(team, WEAPON_COST[weapon])) return false;
     e.weapon = weapon;
@@ -130,6 +132,13 @@ export class Estate {
     // 3.6: and with its crew of two, green and new, at their posts.
     this.world.household?.armed(emp);
     return true;
+  }
+
+  /** How many guns a team has of its own: on its walls, in its pits, an engine; not the one on its hill, nor a giant. */
+  guns(team: number): number {
+    let n = 0;
+    for (const e of this.emplacements) if (!e.empty && this.teamOfEmp(e.id) === team && e.id % SLOTS_PER_CASTLE !== HILL_SLOT && e.id % SLOTS_PER_CASTLE !== GIANT_SLOT) n++;
+    return n;
   }
 
   /** The plot of the team's working magazine (-1: none). */

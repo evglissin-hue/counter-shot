@@ -18,13 +18,17 @@ export function parseAimHelp(v: string | null | undefined): AimHelp {
 
 const DEG = Math.PI / 180;
 
-/** The most a weapon jumps per shot, in degrees: bearing and elevation. */
+/**
+ * The most a weapon jumps per shot, in degrees: bearing and elevation. (December 28, the owner: "it flies exactly where you are
+ * aiming it". A third of a degree was half a metre at the wall, and the next ball went where the last one had; a degree is two
+ * metres, so every shot is laid.)
+ */
 export const KNOCK_DEG: Record<WeaponKind, { yaw: number; pitch: number }> = {
-  longGun: { yaw: 0.3, pitch: 0.35 },
-  chainShot: { yaw: 0.4, pitch: 0.45 },
-  swivel: { yaw: 0.2, pitch: 0.2 },
+  longGun: { yaw: 1.1, pitch: 0.8 },
+  chainShot: { yaw: 1.1, pitch: 0.8 },
+  swivel: { yaw: 0.4, pitch: 0.4 },
   // The mortar's charge sets its range: it jumps in bearing only.
-  mortar: { yaw: 0.5, pitch: 0 },
+  mortar: { yaw: 1, pitch: 0 },
   // Fifteen tonnes of timber stay where they are; a catapult hops.
   trebuchet: { yaw: 0, pitch: 0 },
   catapult: { yaw: 0.9, pitch: 0 },

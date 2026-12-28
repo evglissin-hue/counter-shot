@@ -683,8 +683,12 @@ export interface KeepOptions {
   footHard?: number;
 }
 
-/** The match keep: thick, hard walls and floors that crack under the first shell and give way under the next; 3.4: a harder foot (and buttresses), so cutting it is a siege of its own. */
-export const MATCH_KEEP: KeepOptions = { thick: 2.0, hard: 2, storeyHits: 2, footHard: 4 };
+/**
+ * The match keep: thick, hard walls and floors that crack under the first shell and give way under the next; 3.4: a harder foot (and buttresses), so cutting it is a siege of its own.
+ * December 28: every ball that strikes it brings some of it down now, however often the same place is struck (BREACH), so its stone is harder than it was (2): some eleven pieces a ball, about
+ * a dozen balls for somebody who cuts it along one height, two dozen for somebody who fires at whatever stands (packages/sim/scripts/fell.ts; it was never, or three dozen with half of them for nothing).
+ */
+export const MATCH_KEEP: KeepOptions = { thick: 2.0, hard: 2.6, storeyHits: 2, footHard: 4 };
 
 /** The game's world (practice range and matches): wedges mirrored properly, timber floors in the keeps, the valley's bridges, the courtyards' plots, the sturdy keep, the keep's buttresses (3.4), the organs (3.5), the timber galleries a siege may put up (3.7). */
 export const GAME_LAYOUT: LayoutOptions = { mirrorWedges: true, keepFloors: true, bridges: BRIDGES, plots: true, keep: MATCH_KEEP, buttresses: true, organs: true, galleries: true };

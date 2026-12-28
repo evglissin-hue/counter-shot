@@ -55,7 +55,7 @@ export const TALL: MarchSiege[] = [
     name: "The Cairn",
     lord: { name: "Old Mother Skerry", style: "who was here first", cloth: 0x6f7fa8, stone: 0xffffff },
     mood: "dawn",
-    brief: "Nobody built the Cairn, says Mother Skerry: it was here, and her people moved in. Every stone of it is the size of a cow, and the first blow only cracks one. So hit the same one twice, and mind what comes off the top.",
+    brief: "Nobody built the Cairn, says Mother Skerry: it was here, and her people moved in. Every stone of it is the size of a cow. A ball fetches out the one it strikes and cracks the ones beside it, so the next goes beside the first. And mind what comes off the top.",
     order: "Bring down three of her towers",
     toy: "A castle of great rough stones",
     won: "Mother Skerry says it has been knocked down before, and it always gets up again. She did not say who lifts it.",
@@ -167,7 +167,7 @@ export const TALL: MarchSiege[] = [
     rules: {
       goal: { kind: "match" },
       honours: [{ kind: "felled", min: 3 }, { kind: "time", max: 600 }, { kind: "court" }],
-      guns: [["swivel", NONE, "catapult", "catapult", NONE, NONE, NONE, NONE, NONE, "longGun"], ["longGun", "mortar", "chainShot", "swivel", "longGun", NONE, NONE, NONE, "trebuchet", "longGun"]],
+      guns: [["swivel", NONE, "catapult", "catapult", NONE, NONE, NONE, NONE, NONE, "longGun"], ["longGun", "mortar", "chainShot", NONE, NONE, NONE, NONE, NONE, "trebuchet", "longGun"]],
       buildings: [[{ plot: 0, kind: "barracks" }, { plot: 5, kind: "magazine" }], [{ plot: 0, kind: "barracks" }, { plot: 5, kind: "magazine" }, { plot: 1, kind: "mill" }]],
       gold: [200, 300],
       income: [1, 1],

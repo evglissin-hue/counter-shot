@@ -51,6 +51,8 @@ export interface AiLevel {
   noise: number;
   noiseM: number;
   learn: number;
+  /** December 28: how much of the wind it reads and holds a flat gun off for before it fires (0 none of it, 1 all); what is left over it learns from the miss, like the rest. */
+  wind: number;
   /** Phase 5: how far off its best moment it lets go of a trebuchet's sling, at the most (rad of the way the stone is going, either side). */
   slip: number;
   /** Share of its looks at the field in which it picks the best target rather than whatever is in front of it. */
@@ -184,6 +186,7 @@ export const AI_LEVELS: Record<AiName, AiLevel> = {
     noise: 0.011,
     noiseM: 4,
     learn: 0.35,
+    wind: 0.25,
     slip: 0.35,
     focus: 0.35,
     crowd: 7,
@@ -228,6 +231,7 @@ export const AI_LEVELS: Record<AiName, AiLevel> = {
     noise: 0.005,
     noiseM: 2.2,
     learn: 0.6,
+    wind: 0.6,
     slip: 0.17,
     focus: 0.7,
     crowd: 5,
@@ -272,6 +276,7 @@ export const AI_LEVELS: Record<AiName, AiLevel> = {
     noise: 0.0028,
     noiseM: 1.2,
     learn: 0.8,
+    wind: 0.8,
     slip: 0.06,
     focus: 0.92,
     crowd: 4,
@@ -318,6 +323,7 @@ export const AI_LEVELS: Record<AiName, AiLevel> = {
     noise: 0.02,
     noiseM: 8,
     learn: 0.15,
+    wind: 0,
     slip: 0.5,
     focus: 0.3,
     crowd: 9,
@@ -370,11 +376,10 @@ export const AI_PLANS: Record<AiName, AiStep[]> = {
     { kind: "buy", slot: 4, weapon: "swivel", after: 150 },
     { kind: "build", plot: 2, building: "barracks", mix: "pikemen", route: "centre", after: 240 },
     { kind: "build", plot: 4, building: "mill", after: 330 },
-    { kind: "buy", slot: 5, weapon: "chainShot", after: 420 },
     { kind: "build", plot: 3, building: "foundry", after: 540 },
     { kind: "upgrade", slot: 0, upgrade: "heavyShot", after: 600 },
   ],
-  // Economy first, then a second front and a second mortar (plot 5 holds its magazine from the start: 3.3).
+  // Economy first, then a second front and better guns (plot 5 holds its magazine from the start: 3.3).
   knight: [
     { kind: "build", plot: 1, building: "mill", after: 20 },
     { kind: "build", plot: 2, building: "barracks", mix: "breach", route: "left", after: 90 },
@@ -384,10 +389,8 @@ export const AI_PLANS: Record<AiName, AiStep[]> = {
     { kind: "upgrade", slot: 0, upgrade: "heavyShot" },
     // 3.5: a spotter's tower behind the keep (marks that last and that every gun shares).
     { kind: "build", plot: 7, building: "spotter", after: 280 },
-    { kind: "buy", slot: 7, weapon: "mortar", after: 330 },
-    { kind: "buy", slot: 5, weapon: "swivel" },
     { kind: "upgrade", slot: 1, upgrade: "quickLoader" },
-    { kind: "buy", slot: 6, weapon: "longGun", after: 600 },
+    { kind: "upgrade", slot: 2, upgrade: "longChain", after: 390 },
   ],
   // Fast mills, three barracks and the guns to break a keep.
   warlord: [
@@ -398,13 +401,9 @@ export const AI_PLANS: Record<AiName, AiStep[]> = {
     { kind: "upgrade", slot: 1, upgrade: "quickLoader" },
     // 3.5: a spotter's tower behind the keep.
     { kind: "build", plot: 7, building: "spotter", after: 150 },
-    { kind: "buy", slot: 7, weapon: "mortar", after: 180 },
     { kind: "upgrade", slot: 0, upgrade: "heavyShot" },
     { kind: "buy", slot: 4, weapon: "chainShot" },
-    { kind: "buy", slot: 6, weapon: "longGun", after: 330 },
-    { kind: "upgrade", slot: 7, upgrade: "heavyShell" },
-    { kind: "buy", slot: 5, weapon: "swivel" },
-    { kind: "upgrade", slot: 6, upgrade: "rifled" },
+    { kind: "upgrade", slot: 2, upgrade: "longChain" },
   ],
   // M6: the tutor raises its barracks when it stirs (its castle starts without one: GUIDED_OPTIONS in @keepfall/rules), then a mill, then a swivel once it fights.
   // `stage` holds a step back until the tutor has reached that stage (TUTOR below).

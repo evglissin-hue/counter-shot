@@ -25,9 +25,9 @@ const near = (m: Minion, p: { x: number; z: number }, r: number) => (m.x - p.x) 
 /** Castle 0's gate leaves, and the z of their middle. */
 const leaves = layout.stones.filter((s) => s.castle === 0 && s.part === "gate");
 const gateZ = leaves.reduce((s, l) => s + l.z, 0) / leaves.length;
-/** Two long gun balls at the foot of castle 0's front wall, west of its gate: a breach (as the Push test in army.test.ts). */
+/** Two long gun balls at the foot of castle 0's front wall, west of its gate: a breach (as the Push test in army.test.ts, but far enough along that what flies leaves the gate alone). */
 const breach = (sim: SandboxSim) => {
-  for (const [k, x] of [[0, -8.5], [1, -7.5]] as const) sim.queue(10 + k * 250, { kind: "fire", emplacement: 0, yaw: Math.atan2(x, 120), pitch: 0.0252, charge: 1, fuse: 0, spin: 0 });
+  for (const [k, x] of [[0, -9.8], [1, -8.8]] as const) sim.queue(10 + k * 250, { kind: "fire", emplacement: 0, yaw: Math.atan2(x, 120), pitch: 0.0252, charge: 1, fuse: 0, spin: 0 });
   run(sim, 14);
 };
 

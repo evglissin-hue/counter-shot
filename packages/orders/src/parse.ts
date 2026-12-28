@@ -563,7 +563,9 @@ function placePool(w: OrdersView, words: string[]): GunView[] {
   const exact = all.filter((g) => new Set(lean(g.place)).size === words.length);
   return words.length > 0 && exact.length === 1 ? exact : all;
 }
-const gunSay = (g: GunView) => `slot ${g.slot + 1}${g.place ? `, ${g.place}` : ""}`;
+/** The number a gun answers to. */
+const noOf = (g: GunView) => g.n ?? g.slot + 1;
+const gunSay = (g: GunView) => (noOf(g) ? `slot ${noOf(g)}${g.place ? `, ${g.place}` : ""}` : g.place);
 
 function buy(t: Tokens, w: OrdersView, nope: () => Res): Res {
   takeWord(t, (x) => BUY_VERBS.has(x));
@@ -579,13 +581,14 @@ function buy(t: Tokens, w: OrdersView, nope: () => Res): Res {
   const guns = [...w.guns].sort((a, b) => a.slot - b.slot);
   let pool: GunView[];
   if (slot !== undefined) {
-    const g = guns.find((x) => x.slot === slot - 1);
+    const g = guns.find((x) => noOf(x) === slot);
     if (!g) return fail(`No slot ${slot}`);
     if (!g.empty) return fail(`Slot ${slot} is taken`);
     if (kind && !g.allowed.includes(kind)) return fail(`Slot ${slot} does not take a ${what}`);
     pool = [g];
   } else pool = placePool(w, words);
   const eligible = pool.filter((g) => g.empty && (kind ? g.allowed.includes(kind) : g.allowed.length > 0));
+  if (!guns.some((g) => g.empty && g.allowed.length > 0)) return fail("No more guns: this castle has all it can serve");
   if (eligible.length === 0) return fail(`No empty slot takes a ${what}${there}`);
   const open = eligible.filter((g) => !g.mountDown);
   if (open.length === 0) return fail("That slot's masonry is down: masons first");
@@ -616,7 +619,7 @@ function upgrade(t: Tokens, w: OrdersView, nope: () => Res): Res {
   const wname = weaponName(def.weapon);
   let g: GunView | undefined;
   if (slot !== undefined) {
-    g = w.guns.find((x) => x.slot === slot - 1);
+    g = w.guns.find((x) => noOf(x) === slot);
     if (!g) return fail(`No slot ${slot}`);
     if (g.empty) return fail(`Slot ${slot} is empty`);
     if (g.weapon !== def.weapon) return fail(`${def.name} does not fit a ${weaponName(g.weapon)}`);
@@ -630,7 +633,7 @@ function upgrade(t: Tokens, w: OrdersView, nope: () => Res): Res {
     if (!g) return fail(`Which ${wname}? Say where it stands`);
   }
   if (def.cost > w.gold) return fail(`Not enough gold: ${def.cost - w.gold} short`);
-  return ok(input({ kind: "upgrade", emplacement: g.id, upgrade: u }, `${def.name} on the ${wname}, ${g.place || `slot ${g.slot + 1}`}: ${def.cost} gold`, def.cost));
+  return ok(input({ kind: "upgrade", emplacement: g.id, upgrade: u }, `${def.name} on the ${wname}, ${g.place || `slot ${noOf(g)}`}: ${def.cost} gold`, def.cost));
 }
 
 function man(t: Tokens, w: OrdersView, nope: () => Res): Res {
@@ -654,7 +657,7 @@ function man(t: Tokens, w: OrdersView, nope: () => Res): Res {
   const what = kind ? weaponName(kind) : "gun";
   let g: GunView | undefined;
   if (slot !== undefined) {
-    g = w.guns.find((x) => x.slot === slot - 1);
+    g = w.guns.find((x) => noOf(x) === slot);
     if (!g) return fail(`No slot ${slot}`);
     if (g.empty) return fail(`Slot ${slot} is empty`);
     if (kind && g.weapon !== kind) return fail(`Slot ${slot} holds a ${weaponName(g.weapon)}`);
@@ -664,7 +667,8 @@ function man(t: Tokens, w: OrdersView, nope: () => Res): Res {
     if (pool.length > 1) return fail(`Which ${what}? Say where it stands`);
     g = pool[0];
   }
-  return ok(input({ kind: "man", emplacement: g.id }, `Man the ${weaponName(g.weapon)}, ${g.place || `slot ${g.slot + 1}`}`));
+  if (g.own) return fail(`The ${weaponName(g.weapon)} looks after itself`);
+  return ok(input({ kind: "man", emplacement: g.id }, `Man the ${weaponName(g.weapon)}, ${g.place || `slot ${noOf(g)}`}`));
 }
 
 // Waves

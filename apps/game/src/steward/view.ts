@@ -15,6 +15,9 @@ export interface ViewData {
   /** The player's gun slots, in slot order, and by slot whether the masonry under each is down. */
   guns: Emplacement[];
   mountDown: boolean[];
+  /** By slot: the number each answers to on the rail (0: none), and whether its crew serves it by itself. */
+  numbers?: number[];
+  own?: boolean[];
   foundry: boolean;
   /** MatchInfo.barracks: [mix index, route index] per plot, or null. */
   barracks: Int8Array | null;
@@ -39,6 +42,8 @@ export function buildView(d: ViewData): OrdersView {
   const guns: GunView[] = d.guns.map((e, slot) => ({
     slot,
     id: e.id,
+    ...(d.numbers ? { n: d.numbers[slot] } : {}),
+    ...(d.own?.[slot] ? { own: true } : {}),
     place: e.place ?? `slot ${slot + 1}`,
     empty: !!e.empty,
     weapon: e.weapon,

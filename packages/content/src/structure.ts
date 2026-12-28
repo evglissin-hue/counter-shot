@@ -25,6 +25,31 @@ export { BUTTRESS, BUTTRESS_FACES, type ButtressFace } from "./buttress";
  */
 export const BUDGET = { moving: 440, minFallBodies: 60 } as const;
 
+/**
+ * What a ball does to masonry it has been at before, and at an edge (the owner, December 28: "I can literally have direct
+ * hits, multiple times direct hits with a cannon, and not a single block would fall"). A piece knocked loose stays where it
+ * was laid while its neighbours hold it, and round a keep it is wedged there like the stones of an arch: a ball that struck
+ * one did nothing at all, however often it came, and one that caught an edge glanced off. (Six balls in ten at the Cairn's
+ * keep brought nothing down, and no keep fell to eighty of them.) So:
+ *
+ * - A loose piece still in its place is masonry like any other to a ball that comes in at `still` m/s or more: it is broken
+ *   up, or goes. (One that rolls among them has done its work.)
+ * - Whatever a ball strikes square goes, cracked before or not: a great stone it strikes takes `blows` blows from it.
+ * - A ball that glances off fast enough takes the piece it brushed along.
+ * - What comes loose round a hole in a keep is thrown back out of its face, the way there is room to go.
+ */
+export const BREACH = {
+  /** Blows that the stone struck takes from a ball square on, where a stone nearby takes one (Stone.tough: how many it stands). */
+  blows: 2,
+  /** No slower than this (m/s), a ball breaks up what is loose and still in its place. */
+  still: 30,
+  /** A ball that glances off no slower than this (m/s) takes its bite all the same. */
+  glance: 45,
+  /** Pieces round a hole in a keep leave its face at this speed (m/s) in the middle of the blow and at `least` of it at the edge. */
+  out: 8.5,
+  least: 0.65,
+} as const;
+
 export const STRUCTURE = {
   /**
    * Rule 2: course c crushes when load(c) / carry(c) is above this. carry(c)
@@ -91,6 +116,15 @@ export const STRUCTURE = {
   dust: 0.85,
   /** Rule 12: masons drop other work for a keep or a tower past this share of the way to falling (its "holds" under 1 - urgent). */
   urgent: 0.5,
+  /**
+   * Rule 9 (December 28): a keep that goes over below this course (its middle floor), with two floors and more on what falls,
+   * takes its banner along: it is flung off with the roof, at this speed (m/s) or faster; and one that is crushed there comes
+   * down through its lower floors. Before, the banner dropped out of the falling roof onto whatever floor was left in the
+   * stump, behind the curtain wall, about every other time: the keep had fallen and the battle went on. Higher up it only
+   * loses its head: the banner stands on the next floor, and what is left is judged like any keep.
+   */
+  headless: 27,
+  fling: 6,
 } as const;
 
 /** What kind of structure: a keep (one a castle) or a tower (four a castle). */

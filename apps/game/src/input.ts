@@ -31,6 +31,8 @@ export interface Pressed {
   nav: boolean;
   /** Leave the shot camera and go back to the gun. */
   skip: boolean;
+  /** A key that turns the gun went down just now (W, A, S, D or an arrow): that asks for the gun as well. */
+  turn: boolean;
   /** Orders for all your waves: Ctrl+1 advance, Ctrl+2 hold, Ctrl+3 push the breach (-1: none); the gamepad cycles them. */
   order: number;
   orderNext: boolean;
@@ -275,6 +277,7 @@ export class Input {
       mute: e.has("KeyM"),
       nav: e.has("KeyN"),
       skip: e.has("Escape") || e.has("Enter") || e.has("Backspace") || edge(1),
+      turn: ["KeyW", "KeyA", "KeyS", "KeyD", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].some((k) => e.has(k)),
       order: e.has("Order1") ? 0 : e.has("Order2") ? 1 : e.has("Order3") ? 2 : -1,
       orderNext: edge(14),
       route: e.has("KeyL") || edge(15),

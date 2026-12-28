@@ -40,10 +40,10 @@ const LINES = {
   robbed: ["Their pay, at our gate. I shall write them a receipt.", "And in it goes. Same chest, different owner."],
   lost: ["They have got it home. That is our money over there.", "That is what they are paying their men with now."],
   waiting: ["Nothing sets out while they stand on our road. Clear it, captain, and the pay comes in."],
-  hill: ["We have the hill. The gun up there is yours, and it looks straight down on their road.", "The hill is ours again."],
-  hillLost: ["We have lost the men on the hill. The next company to go right will put that straight.", "The hill has gone quiet."],
+  hill: ["We have the hill. The gun up there is yours, and the lads call the wind from it: the marks on your sight lean with it.", "The hill is ours again, and the wind with it."],
+  hillLost: ["We have lost the men on the hill, and nobody calls the wind. The next company to go right will put that straight.", "The hill has gone quiet. We are back to wetting a finger."],
   spiked: ["They are on our hill, and they have put a spike in the gun."],
-  theirHill: ["They have a gun on their hill now. It looks straight down on our pay.", "They have their hill back."],
+  theirHill: ["They have a gun on their hill now, and somebody up there to call the wind for the rest of them.", "They have their hill back."],
   theirHillLost: ["That is their hill gone quiet."],
   spikedTheirs: ["Our lads are on their hill. That gun will not be saying much for a while."],
 } as const;

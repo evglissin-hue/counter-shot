@@ -52,7 +52,9 @@ function spree(line: PurseLine, v = castle()): string[] {
 
 test("each word buys its own things first, and in the end a castle has everything there is room for", () => {
   assert.deepEqual(spree("men").slice(0, 3), ["barracks", "mill", "barracks"]);
-  assert.deepEqual(spree("guns").slice(0, 5), ["mill", "swivel", "foundry", "quickLoader", "mortar"]);
+  // (Guns: better ones. No line of the purse buys another: GUNS_MOST.)
+  assert.deepEqual(spree("guns").slice(0, 5), ["mill", "foundry", "heavyShot", "quickLoader", "longChain"]);
+  for (const line of PURSE_LINES) assert.ok(!spree(line).some((x) => x in WEAPON_COST), `${line}: ${spree(line).join()}`);
   assert.deepEqual(spree("walls").slice(0, 3), ["mill", "pier front", "barracks"]);
   const all = PURSE_LINES.map((l) => spree(l).slice().sort());
   assert.deepEqual(all[0], all[1]);
@@ -93,7 +95,7 @@ test("powder comes first when the store runs low; without powder in the match no
   assert.deepEqual(p.tick(0, v).inputs.filter((i) => i.kind === "powder").length, 1);
   assert.deepEqual(p.tick(500, v).inputs.filter((i) => i.kind === "powder").length, 0);
   const dry = { ...castle(), powder: null };
-  assert.equal(nextErrand("guns", dry)!.what, "another swivel");
+  assert.equal(nextErrand("guns", dry)!.what, "a foundry");
   for (const line of PURSE_LINES) assert.ok(!spree(line, { ...castle(), powder: null }).some((x) => x === "mill" || x === "magazine"));
 });
 
