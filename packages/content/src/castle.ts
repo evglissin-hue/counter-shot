@@ -689,7 +689,7 @@ export interface KeepOptions {
  * a battle won (STRUCTURE.headless, ruin, over). A gunner with a long gun and a mortar who fires at whatever he can see of it over the wall has it down in some seventy seconds with nineteen balls and seven
  * shells, where it took two minutes, thirty-two and eleven (packages/rules/scripts/keep-time.ts).
  */
-export const MATCH_KEEP: KeepOptions = { thick: 2.0, hard: 2, storeyHits: 2, footHard: 4 };
+export const MATCH_KEEP: KeepOptions = { thick: 2.0, hard: 2.4, storeyHits: 2, footHard: 4.8 };
 
 /** The game's world (practice range and matches): wedges mirrored properly, timber floors in the keeps, the valley's bridges, the courtyards' plots, the sturdy keep, the keep's buttresses (3.4), the organs (3.5), the timber galleries a siege may put up (3.7). */
 export const GAME_LAYOUT: LayoutOptions = { mirrorWedges: true, keepFloors: true, bridges: BRIDGES, plots: true, keep: MATCH_KEEP, buttresses: true, organs: true, galleries: true };
