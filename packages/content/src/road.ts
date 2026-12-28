@@ -162,19 +162,21 @@ export const HILL_ROAD: RouteName = "right";
  */
 export const HILL_MEN = {
   /** So many of a side stay on it once it is theirs: two serve the gun and the rest keep them company. */
-  men: 6,
+  men: 8,
   crew: 2,
   /** So many of a side at the most go up to take it. */
   raid: 12,
   /** Men are told off for it as they come this near the foot of a way up (m). */
   call: 12,
   /** Where they stand, from the middle: across the way the gun points, and along it (the gun looks straight down the other side's way up). The first two are the crew. */
-  posts: [[-1.5, -2.8], [1.5, -2.8], [-2.5, 3], [2.5, 3], [-3.3, 0.2], [3.3, 0.2]] as ReadonlyArray<readonly [number, number]>,
+  posts: [[-1.5, -2.8], [1.5, -2.8], [-2.5, 3], [2.5, 3], [-3.3, 0.2], [3.3, 0.2], [-4.6, 2.4], [4.6, 2.4]] as ReadonlyArray<readonly [number, number]>,
   /** They are on the hill within this far of its middle (m), and as high as this share of it. */
   on: 6.5,
   high: 0.7,
   /** Ticks they must stand there alone to have it. */
   take: 8 * 60,
+  /** Whoever comes up at men who wait for him on top has the slope against him: his blows find them so much less often than they would on the level. */
+  uphill: 0.65,
   /** How far the crew look for a fight, and the others (m). */
   near: 3.4,
   far: 7.5,
@@ -200,9 +202,6 @@ export const GREAT_GUN = {
   /** ... at this height on it (m). */
   at: 9,
 } as const;
-
-/** A long gun dug in on the hill, as one siege has it (lean.ts, The High Seat): its crew lay it on men below, from so near to so far (m); its error at the mark (m, and more for each metre), and its reload as a multiple of the gun's own. */
-export const HILL_WATCH = { from: 9, range: 75, errBase: 1.1, errPerM: 0.05, reload: 3.6 } as const;
 
 /** The yaw at rest of a castle's gun on the hill: straight at the other castle. */
 export function hillYaw(castle: number): number {

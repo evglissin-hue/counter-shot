@@ -211,8 +211,9 @@ function hand(m: Match, s: MarchSiege, rng: Rng, err: number, wait: number) {
         }
       }
     } else if (g.kind === "hill") {
-      // From the hill: whoever comes at it in the thickest bunch, led a little.
-      const e = m.emplacements[HILL_SLOT], foe = m.world.minions.list.filter((n) => n.team === 0 && n.state === MinionState.Upright && n.wave >= 0 && n.x < 10);
+      // The great gun at her nearer front tower whenever it is loaded; the wall's at whoever comes up the hill in the thickest bunch, led a little.
+      if (m.world.hills!.ready(HILL_SLOT)) shot = fire(HILL_SLOT, -15, 8, -15);
+      const e = m.emplacements[0], H = m.world.hills!, foe = m.world.minions.list.filter((n) => n.team === 0 && n.state === MinionState.Upright && n.wave >= 0 && Math.hypot(n.x - H.x, n.z - H.z) < 32);
       let best: (typeof foe)[number] | null = null, thick = 0;
       for (const n of foe) {
         const t = foe.filter((q) => Math.hypot(q.x - n.x, q.z - n.z) < 3.2).length + (60 - Math.hypot(n.x - e.x, n.z - e.z)) / 40;
@@ -221,8 +222,11 @@ function hand(m: Match, s: MarchSiege, rng: Rng, err: number, wait: number) {
           best = n;
         }
       }
-      const lead = best ? Math.hypot(best.x - e.x, best.z - e.z) / 70 : 0;
-      if (best && m.world.hills!.ready(HILL_SLOT)) shot = fire(HILL_SLOT, best.x + best.vx * lead, best.y + 0.5, best.z + best.vz * lead);
+      const lead = best ? Math.hypot(best.x - e.x, best.z - e.z) / 80 : 0;
+      if (best) for (const slot of [2, 0]) if (shot || fire(slot, best.x + best.vx * lead, best.y + 0.8, best.z + best.vz * lead)) {
+        shot = true;
+        break;
+      }
     } else if (g.kind === "kills") {
       // Down the road at the head of a column: the ball lands short of it and skips in.
       let best: { x: number; z: number; vx: number; vz: number } | null = null;

@@ -27,7 +27,6 @@ import {
   KEEP_STOREYS,
   GREAT_GUN,
   HILL_SLOT,
-  HILL_WATCH,
   KEG,
   MATCH,
   MATCH_EMPLACEMENTS,
@@ -923,10 +922,8 @@ export class Match {
       }
       const g = this.guns[e.id];
       const w = weaponOf(e);
-      const hill = this.world.hills?.is(e.id) === true;
       if ((tick + e.id * 7) % LOOK_EVERY === 0 && this.world.reload[e.id] <= 60) {
-        if (hill) this.layHill(e, g, team);
-        else if (!this.layTall(e, g, team, U)) this.lay(e, g, team, U);
+        if (!this.layTall(e, g, team, U)) this.lay(e, g, team, U);
       }
       if (g.target < 0 && g.tall < 0) continue;
       const a = stepAim({ yaw: g.yaw, pitch: g.pitch }, { dYaw: g.aimYaw - g.yaw, dPitch: g.aimPitch - g.pitch, fine: false }, e, w);
@@ -941,7 +938,7 @@ export class Match {
       if (tall < 0 && (!m || m.state !== MinionState.Upright)) continue;
       this.autoShots[team]++;
       if (g.marked) this.autoOnMark[team]++;
-      this.world.queue(tick, { kind: "fire", emplacement: e.id, yaw: g.yaw, pitch: g.pitch, charge: g.charge, fuse: 0, spin: Spin.None, auto: true, reload: ((g.marked ? REGISTER.reload : hill ? HILL_WATCH.reload : U.reload) * this.reloadScale()) / this.keen[team] });
+      this.world.queue(tick, { kind: "fire", emplacement: e.id, yaw: g.yaw, pitch: g.pitch, charge: g.charge, fuse: 0, spin: Spin.None, auto: true, reload: ((g.marked ? REGISTER.reload : U.reload) * this.reloadScale()) / this.keen[team] });
     }
   }
 
@@ -1044,41 +1041,6 @@ export class Match {
     }
     g.target = best;
     g.marked = bestMarked;
-    g.aimYaw = s.yaw;
-    g.aimPitch = s.pitch;
-    g.charge = s.charge;
-  }
-
-  /** A long gun on the hill (one siege has it: HILL_WATCH), when nobody rides it: its crew lay it on the nearest of the other side's men below. */
-  private layHill(e: Emplacement, g: Gun, team: Team) {
-    const w = this.world, H = HILL_WATCH;
-    const ground = (x: number, z: number) => w.terrain.heightAt(x, z);
-    let x = 0, z = 0, man = -1, best = Infinity;
-    for (const m of w.minions.list) {
-      if (m.state !== MinionState.Upright || m.wave < 0 || m.team === team || isWorker(m)) continue;
-      const dx = m.x - e.x, dz = m.z - e.z, d = dsqrt(dx * dx + dz * dz);
-      if (d < H.from || d > H.range || d >= best || yawTowards(e, m.x, m.z) === null) continue;
-      if (nearBridge(m.x, m.z, 4) || this.ownNear(team, m.x, m.z, 4)) continue;
-      const first = solveAim(e, m.x, m.y + 1, m.z);
-      if (!first) continue;
-      best = d;
-      man = m.id;
-      x = m.x + m.vx * first.time;
-      z = m.z + m.vz * first.time;
-    }
-    g.target = man;
-    g.tall = -1;
-    g.marked = false;
-    if (man < 0) return;
-    // Their error, drawn anew for every shot they lay.
-    const r = ((H.errBase + H.errPerM * best) * dsqrt(this.rng.next())) / this.keen[team], th = this.rng.range(0, 2 * DPI);
-    x += r * dcos(th);
-    z += r * dsin(th);
-    const s = solveAim(e, x, ground(x, z) + 1, z, this.air());
-    if (!s) {
-      g.target = -1;
-      return;
-    }
     g.aimYaw = s.yaw;
     g.aimPitch = s.pitch;
     g.charge = s.charge;

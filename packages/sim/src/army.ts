@@ -31,6 +31,7 @@ import {
   SALLY,
   sallyPost,
   MUSTER,
+  HILL_MEN,
   HILL_ROAD,
   ROUTE_HALF,
   ROUTE_NAMES,
@@ -1426,7 +1427,8 @@ export class Army {
   private blow(m: Minion, t: Minion, ux: number, uz: number, unit: UnitDef, tick: number) {
     m.act = 0;
     m.cool = unit.blowMin + Math.floor(this.rng.next() * (unit.blowMax - unit.blowMin + 1));
-    if (this.rng.next() >= unit.hit) return;
+    // (5.9: at men who hold the hill, up the slope of it.)
+    if (this.rng.next() >= (t.role === Role.Hill && this.hills?.holder === t.team ? unit.hit * HILL_MEN.uphill : unit.hit)) return;
     this.minions.knock({ minion: t.id, vx: ux * unit.knock, vy: 1.4, vz: uz * unit.knock, px: t.x - ux * 0.25, py: t.y + 1.25, pz: t.z - uz * 0.25, extra: 0.8, cause: Cause.Blow }, tick);
     this.emit(EventKind.Blood, t.x, t.y + 1.25, t.z, 0.45);
     m.target = -1;
