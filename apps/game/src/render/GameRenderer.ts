@@ -1805,9 +1805,12 @@ export class GameRenderer implements GameRendererApi {
     } else if (e && out && !was) this.blows.strike(this.now, { x: e.x, y: e.y + 0.3, z: e.z, of: "iron", strength: 1, way: _way.set(0, 0, e.z < -75 ? -1 : 1), face: _face.set(0, 0.6, e.z < -75 ? 1 : -1).normalize() }, eventChance(this.frameTick, e.x, 5, e.z));
   }
 
-  setGunFrame(emplacement: number, up: number): void {
+  setGunFrame(emplacement: number, up: number, struck = false): void {
     const e = this.emplacementList.find((x) => x.id === emplacement);
-    if (e) this.gunFrames.set(emplacement, e, this.gunFloor(emplacement), up);
+    if (!e) return;
+    const y = this.gunFloor(emplacement), high = this.gunFrames.set(emplacement, e, y, up);
+    if (!high || !struck) return;
+    for (const [dx, h, s] of [[0, 0.1, 1], [1.3, 0.35, 0.9], [-1.2, 0.6, 0.8], [0.8, 0.85, 0.6]]) this.blows.strike(this.now, { x: e.x + dx, y: y - high * h, z: e.z, of: "timber", strength: s, way: _way.set(0, 0, e.z < -75 ? -1 : 1), face: _face.set(0, 0.5, e.z < -75 ? 1 : -1).normalize() }, eventChance(this.frameTick, dx, h, e.x));
   }
 
   castPath(points: Float32Array): PathHit | null {

@@ -62,12 +62,16 @@ export class GunFrames {
     this.root.name = "gun-frames";
   }
 
-  /** The frame under a gun: `up` 0 none, 1 it stands, between: so far out of the ground. `floor`: what the gun stood on (world m). */
-  set(id: number, at: { x: number; z: number }, floor: number, up: number) {
+  /**
+   * The frame under a gun: `up` 0 none, 1 it stands, between: so far out of the ground. `floor`: what the gun stood on (world m).
+   * Returns how high the one was that stood there until now and is gone (0: none was).
+   */
+  set(id: number, at: { x: number; z: number }, floor: number, up: number): number {
     let f = this.frames.get(id);
     if (up <= 0) {
+      const gone = f?.mesh.visible && f.mesh.position.y === f.floor ? f.high : 0;
       if (f) f.mesh.visible = false;
-      return;
+      return gone;
     }
     if (!f) {
       const high = Math.max(1, floor - this.groundAt(at.x, at.z)), mesh = new THREE.Mesh(gunFrameGeometry(high), this.mat);
@@ -79,6 +83,7 @@ export class GunFrames {
     }
     f.mesh.visible = true;
     f.mesh.position.set(at.x, f.floor - (1 - Math.min(1, up)) * (f.high + SUNK), at.z);
+    return 0;
   }
 
   /** Which guns stand on one now, or are about to (for the page's tests). */

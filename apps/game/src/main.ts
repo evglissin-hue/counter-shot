@@ -2426,7 +2426,7 @@ const FRAME_RISE = 12 * 60;
 function gunTimber(out: ArrayLike<number>) {
   for (let i = 0; i < ALL_EMP.length && i * 2 + 1 < out.length; i++) {
     const left = out[i * 2 + 1];
-    renderer.setGunFrame(ALL_EMP[i].id, ALL_EMP[i].empty ? 0 : left < 0 ? 1 : out[i * 2] === 2 && left > 0 && left < FRAME_RISE ? 1 - left / FRAME_RISE : 0);
+    renderer.setGunFrame(ALL_EMP[i].id, ALL_EMP[i].empty ? 0 : left < 0 ? 1 : out[i * 2] === 2 && left > 0 && left < FRAME_RISE ? 1 - left / FRAME_RISE : 0, out[i * 2] !== 0);
   }
 }
 function onGunsOut(out: Int16Array) {
