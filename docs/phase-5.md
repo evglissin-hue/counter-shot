@@ -162,6 +162,19 @@ Two castles, the guns, five minutes, nothing else: no gold, no waves, no buildin
 4. **The shot camera never stands still**, looks no longer than there is something to see, and gives the gun back to whoever asks.
 5. **The hill is worth having for more than its gun**: whoever has it has the wind called for all his guns. What else it might be is for the owner (below).
 
+### 5.9 One hill, one great gun, and battles of about eight minutes (the owner's choice of December 29)
+
+**What he picked.** Of three ways to make more of the hill: "One hill, one huge gun". For the length of a battle: "About 8 minutes".
+
+1. **One hill, half way between the castles** (`HILL` in `packages/content/src/map.ts`), across the valley from the gold. The stream runs under it through a culvert, and each castle has its own way up from its own bank: nobody needs a bridge to get there, and nobody's way lies under the other's guns more than his own does.
+2. **The great gun on its top** (`"bombard"`, `GREAT_GUN` in `packages/content/src/road.ts`): two tonnes of stone once a minute at whichever castle does not have the hill. It is the fifth gun on the rail (key 5), dimmed until you have it. Your men up there lay it at the keep by themselves when nobody rides it; ride it, and you choose what it hits. When the hill changes hands it takes 20 s to turn it round, so what is lost with the hill is the shot that was coming.
+3. **It is taken by standing on it.** Ten seconds with nobody of the other side on the top. The first eight men to come up stay as its garrison; the rest of the company fights on. Whoever stands above the other strikes the harder (`HILL_MEN.uphill`), so as many men as hold it take it half the time, half as many again three times in four, and a mortar shell or a round of chain shot on the top first makes it easy.
+4. **The three roads mean the same to both castles**: one side of the valley is the gold (both pay roads, each on its own bank), the middle is their gate, the other side is the great gun. Seen from the far castle left and right are the other way round, and the page says them so (`ownSide`).
+5. **Battles of about eight minutes**: keeps a little sturdier than in version 42 and still less so than before it. Every direct hit still brings something down.
+6. **A gun on timber lasts longer**: a ball lower down goes through between the posts. (In version 42 anything that passed within a metre of the frame at any height had it down, and the gate gun, which stands before its own keep, was up for some six seconds at a time.) The rail counts the seconds until a gun is back.
+
+The wind called for whoever has the hill (5.8) stays.
+
 ## Order (agreed)
 
 | | Milestone | Why there | Size (fire and smoke took a day each) |
@@ -173,7 +186,8 @@ Two castles, the guns, five minutes, nothing else: no gold, no waves, no buildin
 | 5.3 | Castles | Groundwork for nations; new castles on the roads at once | built |
 | 5.4 | Ashwright and Graniteborn | Needs 5.3, and giants that walk | built |
 | 5.7 | Men for hire | What 5.4's matches lacked in their second half | built |
-| 5.8 | Fewer guns, walls that give, a wind to aim in | The owner's play test | built, but for what the hill is to become |
+| 5.8 | Fewer guns, walls that give, a wind to aim in | The owner's play test | built |
+| 5.9 | One hill, one great gun, eight minutes | He picked them out of 5.8's open questions | built |
 | 5.5 | The nation of rope | Needs 5.4 to have shown the way | a day and a half |
 
 ## What this changes in the plan before it
