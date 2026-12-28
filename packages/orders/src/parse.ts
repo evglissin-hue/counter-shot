@@ -4,7 +4,9 @@ import {
   BUILDINGS,
   BUTTRESS,
   BUTTRESS_FACES,
+  HILL_ROAD,
   HIRE,
+  PAY_ROAD,
   plotName,
   POWDER,
   REPAIR_KINDS,
@@ -37,7 +39,11 @@ import {
   BUY_VERBS,
   FILLER,
   FIRE_WORDS,
+  GOAL_FILLER,
+  GOAL_VERBS,
+  GREAT_PHRASES,
   GUN_PLACE_WORDS,
+  HILL_NAMES,
   HIRE_FILLER,
   HIRE_WORDS,
   MAN_VERBS,
@@ -58,6 +64,7 @@ import {
   ORDER_WORDS,
   ORDINAL_NAMES,
   ORDINAL_WORDS,
+  PAY_NAMES,
   OVERVIEW_WORDS,
   PLOT_WORDS,
   POWDER_FILLER,
@@ -381,6 +388,9 @@ function parsePart(p: Part, w: OrdersView): Res {
   if (t.includes("buttress")) return buttress(t, w, notUnderstood);
   // Men for gold (5.7).
   if (t.some((x) => HIRE_WORDS.has(x))) return hire(t, w, notUnderstood);
+  // A road said by what it leads to (5.9), and the seat behind the great gun.
+  const goal = roadTo(t, w);
+  if (goal) return goal;
   // The waves: an order, a road, or both, said any of the ways people say them.
   const waves = wave(p, w);
   if (waves) return waves;
@@ -672,6 +682,27 @@ function man(t: Tokens, w: OrdersView, nope: () => Res): Res {
 }
 
 // Waves
+
+/**
+ * 5.9: "take the hill", "men up the hill", "guard the wagons": the road to it, whatever is to be done there. "The great gun"
+ * is the seat behind it when it is ours, and the hill when it is not. Null when the part is about something else.
+ */
+function roadTo(t: Tokens, w: OrdersView): Res | null {
+  const great = GREAT_PHRASES.some((ph) => hasPhrase(t, ph)), hill = t.some((x) => HILL_NAMES.has(x)), pay = t.some((x) => PAY_NAMES.has(x));
+  if (!great && !hill && !pay) return null;
+  if (great && !hill) {
+    const rest = [...t];
+    for (const ph of GREAT_PHRASES) take(rest, ph);
+    if (rest.some((x) => !MAN_VERBS.has(x) && !GOAL_FILLER.has(x))) return null;
+    const g = w.guns.find((x) => !x.empty && x.weapon === "bombard");
+    // (Men sent to it are men sent to it, whoever's it is.)
+    if (g && !rest.some((x) => x === "waves" || x === "send" || x === "company" || x === "companies")) return ok(input({ kind: "man", emplacement: g.id }, "To the great gun"));
+  } else if (t.some((x) => !GOAL_FILLER.has(x) && !HILL_NAMES.has(x) && !PAY_NAMES.has(x))) return null;
+  if (hill && pay) return null;
+  if (pay && !great && !t.some((x) => GOAL_VERBS.has(x) || x === "road" || /^(wagon|cart|convoy)/.test(x))) return null;
+  if (pay && !great) return w.roads?.pay ? ok(input({ kind: "route", route: PAY_ROAD }, "Waves take the pay road")) : fail("No pay comes by road here");
+  return w.roads?.hill ? ok(input({ kind: "route", route: HILL_ROAD }, "Waves go for the hill")) : fail("There is no hill to hold here");
+}
 
 /**
  * A part that is only an order (advance, hold, push), only a road (left, right,

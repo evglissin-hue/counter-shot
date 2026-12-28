@@ -33,6 +33,8 @@ export interface ViewData {
   buttresses?: number[];
   /** 5.4: your nation, whose prices these are. */
   nation?: Nation | null;
+  /** 5.9: is there a hill to hold, and does pay come by road? */
+  roads?: { hill: boolean; pay: boolean } | null;
   /** 5.7: ticks until you may hire again, and whether there is another giant to be had; null where nobody is for hire. */
   hire?: { wait: number; giant: boolean } | null;
 }
@@ -56,5 +58,5 @@ export function buildView(d: ViewData): OrdersView {
     const mix = MIX_NAMES[d.barracks[i * 2]], route = ROUTE_NAMES[d.barracks[i * 2 + 1]];
     return mix && route ? { mix, route } : null;
   });
-  return { team: d.team, nation: d.nation ?? null, gold: d.gold, plots, guns, foundry: d.foundry, barracks, repairs: { ...d.repairs }, order: d.order, route: d.route, riding: d.riding, standing: d.standing, powder: d.powder ?? null, buttresses: d.buttresses?.map((b) => STATES_BUTTRESS[b] ?? "empty"), hire: d.hire ?? null };
+  return { team: d.team, nation: d.nation ?? null, gold: d.gold, plots, guns, foundry: d.foundry, barracks, repairs: { ...d.repairs }, order: d.order, route: d.route, riding: d.riding, standing: d.standing, powder: d.powder ?? null, buttresses: d.buttresses?.map((b) => STATES_BUTTRESS[b] ?? "empty"), hire: d.hire ?? null, roads: d.roads ?? null };
 }
