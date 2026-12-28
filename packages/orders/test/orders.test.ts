@@ -797,7 +797,7 @@ test("a road by what it leads to (5.9): the hill, the wagons, and the seat behin
   refuses(fixture({ roads }), [
     ["more gold", /^Not understood/],
     ["get gold", /^Not understood/],
-    ["burn the hill with fire", /fire|Fire|aim/],
+    ["burn the hill with fire", /firing/],
     ["put a mill on the hill", /./],
   ]);
   // The gold mill is a building, whatever comes in by road.
