@@ -147,8 +147,6 @@ export class HillTops {
   readonly root = new THREE.Group();
   /** Two basket makers, so no two that stand side by side are alike. */
   private baskets: THREE.InstancedMesh[];
-  /** What is only there for the great gun. */
-  private forGreat: THREE.Object3D[] = [];
   private flag = new Pennants({ pole: STAFF_HIGH, long: 4.2, deep: 1.7 });
   private holder = -1;
   private on = false;
@@ -167,28 +165,26 @@ export class HillTops {
       return m;
     });
     const h = hillAt(), y = groundAt(h.x, h.z);
-    const mesh = (name: string, list: Geo[], mat: THREE.Material, great = false) => {
+    const mesh = (name: string, list: Geo[], mat: THREE.Material) => {
       const m = new THREE.Mesh(merge(list.map((g) => (g.index ? g.toNonIndexed() : g)))!, mat);
       m.name = name;
       m.position.set(h.x, y, h.z);
       m.castShadow = m.receiveShadow = true;
       this.root.add(m);
-      if (great) this.forGreat.push(m);
-      return m;
     };
     const tripod = tripodGeos(), powder = powderGeos();
     mesh("hill-timber", [...staffGeos(), ...powder.wood], mats.wood);
     mesh("hill-irons", powder.iron, mats.iron);
     mesh("hill-canvas", [canvasGeometry()], painted);
-    mesh("hill-tripod", tripod.wood, mats.wood, true);
-    mesh("hill-block", tripod.iron, mats.iron, true);
-    mesh("hill-tackle", tripod.rope, mats.rope, true);
+    mesh("hill-tripod", tripod.wood, mats.wood);
+    mesh("hill-block", tripod.iron, mats.iron);
+    mesh("hill-tackle", tripod.rope, mats.rope);
     mesh("hill-balls", ballPlaces().map(([x, by, z], i) => {
       const g = boulderGeometry(BALL, i + 2, 2);
       g.rotateY(i * 1.9);
       g.translate(x, by, z);
       return g;
-    }), stone, true);
+    }), stone);
     this.root.add(this.flag.root);
   }
 
@@ -209,11 +205,10 @@ export class HillTops {
     this.flag.fly([this.holder]);
   }
 
-  /** Whose the hill is (-1: nobody's), and is the great gun on it (else an ordinary one, and none of its stones or tackle). */
-  set(holder: number, great: boolean) {
+  /** Whose the hill is (-1: nobody's). */
+  set(holder: number) {
     this.holder = holder;
     this.flag.fly([holder]);
-    for (const o of this.forGreat) o.visible = great;
   }
 
   update(stones: StoneSet, wind: WindField, dt: number, eye: THREE.Vector3 | null) {

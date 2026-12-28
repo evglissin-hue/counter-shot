@@ -87,6 +87,26 @@ test("it turns no faster than its men can turn it, unless somebody rides it", ()
   assert.ok(Math.abs(yaw() - 0.5) < 1e-6, "ridden: at once");
 });
 
+test("blown off its bed its muzzle drops on the deck and it lies over, until its crew has it back; a new battle finds it whole", () => {
+  const g = gun(), p = new THREE.Vector3(), v = new THREE.Vector3(), high = () => g.muzzle(p).y;
+  g.set(0, 0.3);
+  const was = high();
+  const settle = (out: boolean) => {
+    g.aim(0, 0.3, 0, true, out);
+    for (let i = 0; i < 30; i++) g.update(0.05);
+  };
+  settle(true);
+  assert.ok(high() < was - 1, `${was} to ${high()}`);
+  g.root.updateMatrixWorld(true);
+  for (const m of meshes(g.root)) for (let i = 0; i < m.geometry.attributes.position.count; i++) assert.ok(v.fromBufferAttribute(m.geometry.attributes.position, i).applyMatrix4(m.matrixWorld).y > GROUND - 0.01, `${m.name} in the ground`);
+  settle(false);
+  assert.ok(Math.abs(high() - was) < 1e-6, "back on its bed");
+  g.aim(0, 0.3, 0, true, true);
+  g.update(1);
+  g.set(0, 0.3);
+  assert.ok(Math.abs(high() - was) < 1e-6);
+});
+
 test("what stands on the top keeps clear of the men's places, both ways round, of both ways up and of the gun", () => {
   const h = hillAt();
   for (const castle of [0, 1]) {

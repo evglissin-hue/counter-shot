@@ -577,7 +577,7 @@ async function main() {
   const hillStage = params.get("hill") === "1";
   const hillShow = () => {
     const k = Math.floor(t / 4), holder = [1, 0, -1][k % 3];
-    r.setHill(holder, true);
+    r.setHill(holder);
     if (holder < 0) return;
     const em = holder === 1 ? HILL_SLOT : SLOTS_PER_CASTLE + HILL_SLOT;
     r.setWeaponPose(em, hillYaw(holder) + Math.sin(k * 2.3) * 0.45, 0.1 + Math.abs(Math.sin(k * 1.7)) * 0.4, false);

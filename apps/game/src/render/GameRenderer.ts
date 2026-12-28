@@ -148,8 +148,8 @@ export class GameRenderer implements GameRendererApi {
   private hillTops: HillTops;
   private greatGun: GreatGun;
   private culvert: Culvert;
-  /** 5.9: whose men have the hill (-1: nobody's), and is the great gun there. */
-  private hill = { holder: -1, great: false };
+  /** 5.9: is there a hill to hold in this battle, with the great gun on it, and whose men have it (-1: nobody's)? */
+  private hill = { holder: -1, on: false };
   private gunFrames: GunFrames;
   private engineWind = { x: 0, z: 0 };
   private crews: Crews;
@@ -917,22 +917,22 @@ export class GameRenderer implements GameRendererApi {
     this.wagons.set(wagons, count, bits, bitCount, oxen, oxCount, this.now);
   }
 
-  /** 5.9: whose men have the hill (-1: nobody's), and is the great gun on it; null: it is only a hill here. */
-  setHill(holder: number | null, great = true): void {
+  /** 5.9: whose men have the hill (-1: nobody's), and the great gun on it; null: it is only a hill here. */
+  setHill(holder: number | null): void {
     this.hill.holder = holder ?? -1;
-    this.hill.great = holder !== null && great;
-    this.hillTops.show(holder !== null);
-    this.greatGun.show(this.hill.great);
-    if (holder !== null) this.hillTops.set(holder, great);
+    this.hill.on = holder !== null;
+    this.hillTops.show(this.hill.on);
+    this.greatGun.show(this.hill.on);
+    if (holder !== null) this.hillTops.set(holder);
   }
 
   /** 5.9: the great gun is laid as the gun of whoever has the hill is; nobody's, it stays as it was left. */
   private layGreatGun(dt: number) {
-    const { holder, great } = this.hill;
-    if (!great) return;
+    const { holder, on } = this.hill;
+    if (!on) return;
     if (holder >= 0) {
       const pose = this.guns.poseOf(holder === 1 ? HILL_SLOT : SLOTS_PER_CASTLE + HILL_SLOT);
-      if (pose) this.greatGun.aim(pose.yaw, pose.pitch, pose.back, pose.ridden);
+      if (pose) this.greatGun.aim(pose.yaw, pose.pitch, pose.back, pose.ridden, pose.out);
     }
     this.greatGun.update(dt);
   }
@@ -1590,7 +1590,7 @@ export class GameRenderer implements GameRendererApi {
     if (!this.guns.muzzle(em, p, d)) return;
     const kind: WeaponKind = fired ? fired.kind : "longGun";
     // 5.9: the great gun is drawn by itself, turned and laid as it is seen: its fire comes out of that.
-    if (kind === "bombard" && this.hill.great) this.greatGun.muzzle(p);
+    if (kind === "bombard" && this.hill.on) this.greatGun.muzzle(p);
     const blast = GameRenderer.BLAST[kind];
     this.birds.noise(p.x, p.y, p.z, this.now);
     this.wear?.muzzle(p.x, p.y, p.z, d.x, d.y, d.z);

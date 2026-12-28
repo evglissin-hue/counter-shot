@@ -204,6 +204,9 @@ const round = (from: number, to: number) => Math.atan2(Math.sin(to - from), Math
 const towards = (from: number, to: number, step: number) => from + Math.max(-step, Math.min(step, to - from));
 const clampPitch = (p: number) => Math.max(WEAPONS.bombard.minPitch, Math.min(WEAPONS.bombard.maxPitch, p));
 
+/** Blown off its bed: the muzzle down on the deck and the whole of it over on one side (rad), and how much of that way it goes in a second. */
+const OFF = { pitch: -0.2, roll: 0.17, rate: 2.6 };
+
 export class GreatGun {
   readonly root = new THREE.Group();
   private turn = new THREE.Group();
@@ -214,6 +217,9 @@ export class GreatGun {
   private pitch: number = WEAPONS.bombard.restPitch;
   private toYaw = Math.PI / 2;
   private toPitch: number = WEAPONS.bombard.restPitch;
+  /** How far it is off its bed (0 to 1), and whether it is to be. */
+  private off = 0;
+  private out = false;
 
   constructor(mats: { wood: THREE.Material; iron: THREE.Material; rope: THREE.Material }, groundAt: (x: number, z: number) => number) {
     this.root.name = "great-gun";
@@ -246,8 +252,9 @@ export class GreatGun {
     this.root.visible = on;
   }
 
-  /** Which way it is to point (rad), how far it has rolled back (m); ridden: it follows at once, else it turns there no faster than TURN and elevates no faster than ELEVATE. */
-  aim(yaw: number, pitch: number, back: number, ridden: boolean) {
+  /** Which way it is to point (rad), how far it has rolled back (m); ridden: it follows at once, else it turns there no faster than TURN and elevates no faster than ELEVATE. `out`: knocked off its bed, until its crew has it back. */
+  aim(yaw: number, pitch: number, back: number, ridden: boolean, out = false) {
+    this.out = out;
     this.toYaw = yaw;
     this.toPitch = clampPitch(pitch);
     this.slide.position.z = -back;
@@ -262,13 +269,15 @@ export class GreatGun {
   set(yaw: number, pitch: number) {
     this.yaw = this.toYaw = yaw;
     this.pitch = this.toPitch = clampPitch(pitch);
-    this.slide.position.z = 0;
+    this.slide.position.z = this.off = 0;
+    this.out = false;
     this.pose();
   }
 
   update(dt: number) {
-    const d = round(this.yaw, this.toYaw);
-    if (d === 0 && this.pitch === this.toPitch) return;
+    const d = round(this.yaw, this.toYaw), off = this.out ? 1 : 0;
+    if (d === 0 && this.pitch === this.toPitch && this.off === off) return;
+    this.off = towards(this.off, off, OFF.rate * dt);
     this.yaw = Math.abs(d) <= TURN * dt ? this.toYaw : this.yaw + Math.sign(d) * TURN * dt;
     this.pitch = towards(this.pitch, this.toPitch, ELEVATE * dt);
     this.pose();
@@ -276,8 +285,12 @@ export class GreatGun {
 
   private pose() {
     this.turn.rotation.y = this.yaw;
-    this.lift.rotation.x = -this.pitch;
+    const pitch = this.pitch + (OFF.pitch - this.pitch) * this.off;
+    this.lift.rotation.x = -pitch;
+    this.lift.rotation.z = OFF.roll * this.off;
     this.wedge.scale.y = wedgeHeight(this.pitch);
+    // (The wedge that held the breech is lying about somewhere.)
+    this.wedge.visible = this.off < 0.5;
   }
 
   /** Its muzzle in the world now. */

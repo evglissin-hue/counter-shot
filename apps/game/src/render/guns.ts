@@ -638,10 +638,10 @@ export class Guns {
     return true;
   }
 
-  /** Which way a gun points now (rad), how far it has rolled back (m), and whether it is the one you ride: for the great gun (greatGun.ts). */
-  poseOf(i: number): { yaw: number; pitch: number; back: number; ridden: boolean } | null {
+  /** Which way a gun points now (rad), how far it has rolled back (m), whether it is the one you ride and whether it is knocked out: for the great gun (greatGun.ts). */
+  poseOf(i: number): { yaw: number; pitch: number; back: number; ridden: boolean; out: boolean } | null {
     const g = this.find(i);
-    return g ? { yaw: g.curYaw, pitch: g.curPitch + g.pitchKick, back: g.back, ridden: g.activeTarget > 0 } : null;
+    return g ? { yaw: g.curYaw, pitch: g.curPitch + g.pitchKick, back: g.back, ridden: g.activeTarget > 0, out: g.out } : null;
   }
 
   /** How many guns (slots) there are. */
