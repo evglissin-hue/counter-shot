@@ -11,7 +11,7 @@ export interface Tip {
 
 export const TIPS: Tip[] = [
   { text: "Bring down the three floors of the enemy keep and the match is yours.", where: "both" },
-  { text: "Hold the enemy courtyard for 30 seconds with more men inside than its defenders to storm it.", where: "both" },
+  { text: "Hold the enemy courtyard for 40 seconds with more men inside than its defenders to storm it.", where: "both" },
   { text: "A gun falls with its wall. In a battle it is back on timber after a minute, until the next ball that finds it.", where: "both" },
   { text: "Chain shot sweeps a gun's crew away. With no crew it no longer fires on its own.", where: "both" },
   { text: "Hold the hill and the great gun is yours: two tonnes of stone at their walls, once a minute.", where: "both" },

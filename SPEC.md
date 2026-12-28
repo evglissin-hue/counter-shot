@@ -163,7 +163,7 @@ You spend it on buildings, weapons, upgrades, repairs, powder and abilities. The
 ## 9. Winning
 
 - **Topple the keep**: the banner on the enemy keep hits the ground: bring its floors down two shells a floor, or (3.4) cut its foot until it crushes or topples, which takes every floor with it.
-- **Storm the courtyard**: your minions hold the enemy courtyard for 30 seconds (20 in a siege of the march), outnumbering the defenders inside. While the defenders are the more the count goes back; it is over once nobody of yours is left inside.
+- **Storm the courtyard**: your minions hold the enemy courtyard for 40 seconds (30 until 5.9; 20 in a siege of the march), outnumbering the defenders inside. While the defenders are the more the count goes back; it is over once nobody of yours is left inside.
 - **The sally** (3.7): with eight or more of the enemy standing where a castle's waves form up, and a way out open, its waves form up inside, in ranks behind the gate, and wait there until they are the more; then all of them go out together. On Push they do not wait.
 - **Sudden death** at 15 minutes, so matches end: income doubles and reloads speed up.
 - You can also surrender.
