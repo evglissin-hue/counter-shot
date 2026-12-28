@@ -176,9 +176,9 @@ export const HILL_MEN = {
   /** Ticks they must stand there alone to have it. */
   take: 8 * 60,
   /** Whoever comes up at men who wait for him on top has the slope against him: his blows find them so much less often than they would on the level. */
-  uphill: 0.65,
+  uphill: 0.8,
   /** Up there behind the baskets a burst reaches them only this share as far as it would in the open: a shell on the top clears it, one on the slope takes those on that side. */
-  cover: 0.5,
+  cover: 0.6,
   /** How far the crew look for a fight, and the others (m). */
   near: 3.4,
   far: 7.5,

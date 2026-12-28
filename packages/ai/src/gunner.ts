@@ -141,6 +141,8 @@ const AIM_EVERY = 8;
 const LOST = 10 * 60;
 /** 5.9: ticks between two shots at the men on the hill, and how long one who was not minded to (AiLevel.hill) leaves it before he thinks of it again. */
 const HILL_REST = 30 * 60, HILL_LOOK = 10 * 60;
+/** ... and when it clears the top for a company of its own: from this level of AiLevel.hill, with so many of them within `far` of it and none nearer than `near` (m), not twice in `rest` ticks. */
+const HILL_HELP = { from: 0.3, men: 4, near: 19, far: 52, rest: 8 * 60 };
 /** After M5: an enemy gun that hit its castle within this long (ticks) is one it may go after. */
 const HURT_TICKS = 20 * 60;
 /** A2: a gate mark with less than this left (ticks) is ranged again, so it stands when its waves arrive. */
@@ -440,6 +442,7 @@ export class Gunner {
     if (this.target.key === Aim.Hill) {
       this.onHill = false;
       this.hillUntil = tick + HILL_REST;
+      this.helpUntil = tick + HILL_HELP.rest;
     }
     const L = this.lay;
     this.flight = { emp: e.id, tick, lobbed: w.minSpeed < w.speed, x: L.x, y: L.y, z: L.z, sYaw: L.sYaw, sPitch: L.sPitch, mark: this.markFor(this.target) };
@@ -854,20 +857,34 @@ export class Gunner {
     return { e, t: { key: Aim.Keep, x: b.x, y, z: b.z, vx: 0, vz: 0 } };
   }
 
-  /** 5.9: a shell, else a chain shot, on the other side's men on top of the hill while they have it or are taking it, and none of its own are up there. */
+  /**
+   * 5.9: a shell, else a chain shot, on the other side's men on top of the hill while they have it or are taking it, and none
+   * of its own are up there: now and then (AiLevel.hill), and from a Knight up whenever a company of its own is on its way to
+   * the top, so that they do not come up at eight men who are waiting for them.
+   */
   private hillPick(tick: number): { e: Emplacement; t: Target } | null {
-    const m = this.m, H = m.world.hills!, was = this.onHill;
+    const m = this.m, H = m.world.hills!, was = this.onHill, list = m.world.minions.list;
     this.onHill = false;
+    if (this.L.hill <= 0 || H.men(this.foe) < 2) return null;
+    let coming = 0, near = Infinity;
+    for (const id of H.seats[this.team]) {
+      if (id < 0) continue;
+      const d = V.flat(list[id].x, list[id].z, H.x, H.z);
+      if (d < HILL_HELP.far) coming++;
+      if (d < near) near = d;
+    }
     // (Once it has made up its mind it stays with it until the shot is gone: it looks round every two seconds, and laying takes longer.)
-    if (this.L.hill <= 0 || H.men(this.foe) < 2 || (!was && tick < this.hillUntil)) return null;
-    if (!was && this.hillRng.next() >= this.L.hill) {
-      this.hillUntil = tick + HILL_LOOK;
-      return null;
+    if (!was && !(this.L.hill >= HILL_HELP.from && coming >= HILL_HELP.men && near > HILL_HELP.near && tick >= this.helpUntil)) {
+      if (tick < this.hillUntil) return null;
+      if (this.hillRng.next() >= this.L.hill) {
+        this.hillUntil = tick + HILL_LOOK;
+        return null;
+      }
     }
     // The middle of those of them who are up there already.
     let x = 0, z = 0, n = 0;
     for (const id of H.seats[this.foe]) {
-      const p = id >= 0 ? m.world.minions.list[id] : null;
+      const p = id >= 0 ? list[id] : null;
       if (!p || V.flat(p.x, p.z, H.x, H.z) > HILL.top + 1.5) continue;
       x += p.x;
       z += p.z;
@@ -876,16 +893,17 @@ export class Gunner {
     if (n < 2) return null;
     x /= n;
     z /= n;
-    if (V.ownNear(m, this.team, x, z, 7)) return null;
     const y = m.world.terrain.heightAt(x, z);
     for (const kind of ["mortar", "chainShot"] as const) {
       const up = kind === "mortar" ? 0.4 : 1.2, e = this.soonest(kind, x, y + up, z);
-      if (!e || m.world.reload[e.id] >= 90) continue;
+      // (A shell takes men on the slope from further off than those behind the baskets.)
+      if (!e || m.world.reload[e.id] >= 90 || V.ownNear(m, this.team, x, z, kind === "mortar" ? 13 : 7)) continue;
       this.onHill = true;
       return { e, t: { key: Aim.Hill, x, y: y + up, z, vx: 0, vz: 0 } };
     }
     return null;
   }
+  private helpUntil = 0;
   private hillUntil = 0;
   private onHill = false;
 
