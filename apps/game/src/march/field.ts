@@ -26,7 +26,7 @@ export interface GunToken {
   round: Round | null;
   /** 3.7: its crew would fire, but sees nobody for the smoke. */
   blind: boolean;
-  /** 5.2: it stands on your gun hill. */
+  /** 5.2: it stands on the hill. */
   hill: boolean;
   /** ... and it is not yours now, but can be: who has the hill (null: it is yours, or there is none to be had). It shows all the same, so that you know what there is to take. */
   take: "ours" | "theirs" | "nobody" | null;
@@ -387,7 +387,7 @@ export class Field {
       const flame = t.round !== null && t.weapon ? `<span class="gt-round${t.round === 2 ? " puff" : t.round ? " lit" : ""}">${t.round === 2 ? PUFF : FLAME}</span>` : "";
       const blind = t.blind && t.weapon ? `<span class="gt-blind">${PUFF}</span>` : "";
       this.set(b, `${t.weapon || t.take ? (t.hill ? HILL_GUN : GUN_ART[t.weapon!]) : '<span class="gt-plus">+</span>'}<span class="gt-load"></span><span class="gt-n">${t.n % 10}</span>${pips ? `<span class="gt-pips">${pips}</span>` : ""}${flame}${blind}<span class="gt-name">${t.name}</span>`);
-      const title = t.weapon ? (t.blind ? `${t.name}: its crew cannot see for smoke` : t.name) : t.take ? "The hill: send a company right, and the gun up there is yours" : "Empty: buy a gun for this place";
+      const title = t.weapon ? (t.blind ? `${t.name}: its crew cannot see for smoke` : t.name) : t.take ? "The hill: whoever has his men up there has the great gun" : "Empty: buy a gun for this place";
       if (b.title !== title) {
         b.title = title;
         b.setAttribute("aria-label", title);

@@ -22,6 +22,8 @@ const run = (sim: SandboxSim, seconds: number, until?: () => boolean) => {
   for (let i = 0; i < seconds * 60 && !until?.(); i++) sim.step();
 };
 const onIt = (sim: SandboxSim, team: number) => sim.minions.list.filter((m) => m.team === team && m.role === Role.Hill && m.state === MinionState.Upright);
+/** What is in the air. */
+const flying = (sim: SandboxSim) => (sim as unknown as { shots: Array<{ kind: ProjectileKind; slots: number[] }> }).shots;
 /** A company at the foot of its own way up. */
 const send = (sim: SandboxSim, team: 0 | 1, n: number) => {
   const f = hillFoot(team);
@@ -60,18 +62,18 @@ test("the great gun is turned round and loaded first; then it throws a stone of 
   const fire = () => sim.queue(sim.tick, { kind: "fire", emplacement: OURS, yaw: a.yaw, pitch: a.pitch, charge: 1, fuse: 0, spin: Spin.None });
   fire();
   sim.step();
-  assert.equal(sim.shots.length, 0, "not before they are ready");
+  assert.equal(flying(sim).length, 0, "not before they are ready");
   run(sim, 30, () => sim.reload[OURS] === 0);
   fire();
   sim.step();
-  assert.equal(sim.shots.length, 1);
-  assert.equal(sim.shots[0].kind, ProjectileKind.Boulder);
+  assert.equal(flying(sim).length, 1);
+  assert.equal(flying(sim)[0].kind, ProjectileKind.Boulder);
   assert.ok(Math.abs(sim.reload[OURS] - WEAPONS.bombard.reload) < 5, `${sim.reload[OURS]}`);
   assert.equal(sim.reload[THEIRS], 0, "it is not in the other place");
   let far = 0;
   for (let i = 0; i < 150; i++) {
     sim.step();
-    for (const s of sim.shots) {
+    for (const s of flying(sim)) {
       const p = sim.castle.balls[s.slots[0]].body.translation();
       far = Math.max(far, Math.hypot(p.x - h.x, p.z - h.z));
     }
@@ -91,7 +93,7 @@ test("those who hold it have the best of it against as many, and a company with 
       assert.equal(H.holder, 1, "held from the start");
       send(sim, 0, n);
       run(sim, 60, () => H.holder === 0 || (sim.tick > 600 && onIt(sim, 0).length === 0));
-      if (H.holder === 0) n === 6 ? few++ : many++;
+      if (H.status().holder === 0) n === 6 ? few++ : many++;
       sim.free();
     }
   }

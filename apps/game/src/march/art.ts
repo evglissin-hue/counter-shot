@@ -20,8 +20,8 @@ export const GUN_ART: Record<WeaponKind, string> = {
   bombard: svg("0 0 48 32", '<g transform="rotate(-12 22 15)"><path d="M3.4 9.4h7.8v11.2H3.4c-1.2-3.4-1.2-7.8 0-11.2z"/><path fill-rule="evenodd" d="M12.4 6.2h27.4V5h3.4v20h-3.4v-1.2H12.4zM17 6.2v17.6h1.3V6.2zM23.6 6.2v17.6h1.3V6.2zM30.2 6.2v17.6h1.3V6.2z"/></g><path d="M5.6 24.6h31.8l3.6 4.8H3.2z" opacity=".9"/>'),
 };
 
-/** The gun on a hill: the long gun, seen from the road below. */
-export const HILL_GUN = svg("0 0 48 32", `<g transform="translate(6.5 -1.5) scale(.76)">${/^<svg[^>]*>(.*)<\/svg>$/.exec(GUN_ART.longGun)![1]}</g><path d="M1 31.4c6.4-5.6 11.6-8.4 15.8-8.9h14.8c5.2.4 10.2 3.2 15.4 8.9z" opacity=".62"/>`);
+/** The great gun on its hill, seen from the road below. */
+export const HILL_GUN = svg("0 0 48 32", `<g transform="translate(6.5 -1.5) scale(.76)">${/^<svg[^>]*>(.*)<\/svg>$/.exec(GUN_ART.bombard)![1]}</g><path d="M1 31.4c6.4-5.6 11.6-8.4 15.8-8.9h14.8c5.2.4 10.2 3.2 15.4 8.9z" opacity=".62"/>`);
 /** A hill with a flag on it: whose it is, and nobody's while the flag is only an outline. */
 export const HILL = svg("0 0 28 22", '<path d="M.8 21.4C5 14.4 9.4 11.8 14 11.8s9 2.6 13.2 9.6z"/><path d="M13.6 12.6V1.2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path class="flies" d="M14.6 1.6h9.6l-2.6 3.3 2.6 3.3h-9.6z"/>', "hill");
 
