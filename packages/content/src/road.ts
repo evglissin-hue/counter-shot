@@ -161,10 +161,11 @@ export const HILL_MEN = {
   crew: 2,
   /**
    * December 28 (the owner: "the mechanics of the hill could be made more interesting"): of a company of the other side's that
-   * comes by while they have it, so many go up to clear it. It was four against four with the height of them, which came to
-   * nothing: in twelve matches a hill was its owner's from the first minute to the last.
+   * comes by while they have it, so many go up to clear it. (It was four, against four with the height of them, and hardly
+   * anybody came by: in twelve matches a hill was its owner's from the first minute to the last. Six take it seven times in
+   * eight from men nobody helps, so a hill wants looking after: a gun on whoever climbs it, or the next company to the right.)
    */
-  raid: 8,
+  raid: 6,
   /** Men are told off for it as they come this near the foot of the way up (m). */
   call: 12,
   /** Where they stand, from the gun: across the way it points, and along it. The first two are the crew. */

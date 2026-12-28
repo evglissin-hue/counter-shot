@@ -30,7 +30,7 @@ test("the wind puts a round shot metres off its aim: what a gunner has to read",
 
 test("who reads all of it hits, who reads none of it is as far off as the wind, and half is half", () => {
   for (const e of [GUN, CHAIN]) for (const wind of [{ x: 7, z: 2 }, { x: -4, z: -6 }, { x: -10, z: 3 }]) {
-    const at = e === GUN ? ([3, 11, -1] as const) : ([-6, 1, -60] as const);
+    const at: [number, number, number] = e === GUN ? [3, 11, -1] : [-6, 1, -60];
     const off = (read: number) => {
       const air: Air = { ...wind, read }, s = solveAim(e, ...at, air)!, m = miss(e, s, ...at, wind);
       return Math.hypot(m.across, m.high);

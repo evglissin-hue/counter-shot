@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { Load } from "@keepfall/content";
-import { CartNews, EVENT_STRIDE, EventKind, HillNews, WAGON_STRIDE, type FrameData } from "@keepfall/sim";
+import { hillAt, Load } from "@keepfall/content";
+import { CartNews, EVENT_STRIDE, EventKind, HillNews, MINION_STRIDE, WAGON_STRIDE, type FrameData } from "@keepfall/sim";
 import { RoadWatch } from "../src/march/roadWatch.ts";
 
 const ME = 1 as const;
@@ -51,6 +51,24 @@ test("the hills: whose men are up there, and what they did with the gun", () => 
   assert.deepEqual(say(1, HillNews.Taken, 0), [["road-spiked", "bad"]]);
   assert.deepEqual(say(0, HillNews.Taken, 0), [["road-theirHill", "bad"]]);
   assert.deepEqual(say(0, HillNews.Taken, 1), [["road-spikedTheirs", "good"]]);
+});
+
+test("men on the slope of our hill: said once for each lot of them, and only while it is ours", () => {
+  const w = new RoadWatch(), h = hillAt(ME);
+  const men = (n: number, team: number, y: number) => {
+    const m = new Float32Array(n * MINION_STRIDE);
+    for (let i = 0; i < n; i++) m.set([i, h.x + 6 + i, y, h.z, 0, 0, team, 0, 0, 0], i * MINION_STRIDE);
+    return { ...frame([], []), minions: m, minionCount: n } as FrameData;
+  };
+  const say = (f: FrameData, holder: number) => (w.frame(f, ME), w.look({ pay: true, next: 0, waiting: [0, 0], home: [0, 0], robbed: [0, 0], lost: [0, 0], hills: [{ holder: -1, alone: -1, share: 0 }, { holder, alone: -1, share: 1 }] } as never, ME, 0).map((n) => n.key));
+  assert.deepEqual(say(men(5, ME, 3), ME), [], "our own are welcome");
+  assert.deepEqual(say(men(5, 0, 0.4), ME), [], "on the road at the foot of it they may only be passing");
+  assert.deepEqual(say(men(5, 0, 3), ME), ["road-climb"]);
+  assert.deepEqual(say(men(4, 0, 4), ME), [], "once");
+  assert.deepEqual(say(men(0, 0, 0), ME), []);
+  assert.deepEqual(say(men(6, 0, 3), ME), ["road-climb"], "and the next lot again");
+  say(men(0, 0, 0), ME);
+  assert.deepEqual(say(men(6, 0, 3), -1), [], "not when it is not ours");
 });
 
 test("a wagon that cannot set out is spoken of after a while, once", () => {

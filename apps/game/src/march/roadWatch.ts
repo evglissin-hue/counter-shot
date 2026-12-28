@@ -3,8 +3,8 @@
 // are on which hill. It reads the frames' own events and says each thing in
 // turn, in few words. Pure, so it is tested in Node.
 
-import { Load } from "@keepfall/content";
-import { CartNews, EVENT_STRIDE, EventKind, HillNews, WAGON_STRIDE, type FrameData } from "@keepfall/sim";
+import { HILL, hillAt, Load } from "@keepfall/content";
+import { CartNews, EVENT_STRIDE, EventKind, HillNews, MINION_STRIDE, WAGON_STRIDE, type FrameData } from "@keepfall/sim";
 import type { RoadInfo } from "../protocol";
 
 export interface RoadNews {
@@ -42,6 +42,7 @@ const LINES = {
   waiting: ["Nothing sets out while they stand on our road. Clear it, captain, and the pay comes in."],
   hill: ["We have the hill. The gun up there is yours, and the lads call the wind from it: the marks on your sight lean with it.", "The hill is ours again, and the wind with it."],
   hillLost: ["We have lost the men on the hill, and nobody calls the wind. The next company to go right will put that straight.", "The hill has gone quiet. We are back to wetting a finger."],
+  climb: ["They are going up our hill, captain. Chain shot, while they are on the slope of it.", "They are after our hill again."],
   spiked: ["They are on our hill, and they have put a spike in the gun."],
   theirHill: ["They have a gun on their hill now, and somebody up there to call the wind for the rest of them.", "They have their hill back."],
   theirHillLost: ["That is their hill gone quiet."],
@@ -53,6 +54,9 @@ export class RoadWatch {
   private turn = new Map<string, number>();
   private news: RoadNews[] = [];
   private waited = -1;
+  /** How many of the enemy's are on the slope of our hill now, or on top of it. */
+  climbers = 0;
+  private warned = false;
   /** Wagons of the other side's this team has broken, tipped or taken so far, and its own that came home (for the page's own marks). */
   readonly count = { stopped: 0, home: 0 };
 
@@ -61,6 +65,8 @@ export class RoadWatch {
     this.turn.clear();
     this.news = [];
     this.waited = -1;
+    this.climbers = 0;
+    this.warned = false;
     this.count.stopped = this.count.home = 0;
   }
 
@@ -77,6 +83,14 @@ export class RoadWatch {
 
   /** A frame of the match, with everything that happened in it. */
   frame(f: FrameData, me: 0 | 1) {
+    // (Whoever is a man's height up the side of it is on his way to the top.)
+    const at = hillAt(me), r2 = (HILL.foot - 2) * (HILL.foot - 2);
+    let up = 0;
+    for (let i = 0, o = 0; i < (f.minionCount ?? 0); i++, o += MINION_STRIDE) {
+      const m = f.minions, dx = m[o + 1] - at.x, dz = m[o + 3] - at.z;
+      if (m[o + 6] !== me && m[o + 2] > 1.8 && dx * dx + dz * dz < r2) up++;
+    }
+    this.climbers = up;
     for (let i = 0; i < f.wagonCount; i++) {
       const o = i * WAGON_STRIDE, w = f.wagons;
       if (w[o + 3] !== Load.None || !this.known.has(w[o])) this.known.set(w[o], { castle: w[o + 1], team: w[o + 2], load: w[o + 3] });
@@ -147,6 +161,12 @@ export class RoadWatch {
         this.add("waiting", 2, "bad", { again: 90000 });
       }
     } else this.waited = -1;
+    // Up they come: said once for each lot of them, while it is ours to lose.
+    if (this.climbers === 0) this.warned = false;
+    else if (this.climbers > 1 && !this.warned && info?.hills?.[me]?.holder === me) {
+      this.warned = true;
+      this.add("climb", 2, "bad", { again: 20000 });
+    }
     const out = this.news;
     this.news = [];
     return out;

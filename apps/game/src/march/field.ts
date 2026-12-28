@@ -30,6 +30,8 @@ export interface GunToken {
   hill: boolean;
   /** ... and it is not yours now, but can be: who has the hill (null: it is yours, or there is none to be had). It shows all the same, so that you know what there is to take. */
   take: "ours" | "theirs" | "nobody" | null;
+  /** The enemy's men are on their way up to it (the hill). */
+  fought: boolean;
   /** The next gun would be bought for this place. */
   buy: boolean;
 }
@@ -374,7 +376,7 @@ export class Field {
     s.guns.forEach((t, i) => {
       const b = this.tokens[i];
       this.show(b, t.weapon !== null || t.take !== null || i === next || i === s.current);
-      const cls = `gt ${t.state}${t.take ? ` take ${t.take}${t.load > 0 ? " digging" : ""}` : ""}${i === s.current ? " on" : ""}`;
+      const cls = `gt ${t.state}${t.take ? ` take ${t.take}${t.load > 0 ? " digging" : ""}` : ""}${t.fought ? " fought" : ""}${i === s.current ? " on" : ""}`;
       if (b.className !== cls) b.className = cls;
       const load = String(Math.round(t.load * 60) / 60);
       if (b.style.getPropertyValue("--load") !== load) b.style.setProperty("--load", load);

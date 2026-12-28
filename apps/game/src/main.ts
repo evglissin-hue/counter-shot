@@ -6463,9 +6463,9 @@ function stageFrame(now: number, _dt: number, blocked: boolean) {
     const other = hasRound(i) ? roundNow(i) : null;
     const hill = i === HILL_SLOT;
     // The garrison's own gun is not on the rail; the hill's is, dimmed, while somebody else has it or nobody.
-    if (garrisons(i)) return { hill, buy: false, take: null, n: 0, weapon: null, name: "", load: 0, state: "empty", pips: null, round: null, blind: false };
+    if (garrisons(i)) return { hill, buy: false, take: null, fought: false, n: 0, weapon: null, name: "", load: 0, state: "empty", pips: null, round: null, blind: false };
     const take = hill && g.empty && hillHere() ? hillNow(info).holder : null, h = info?.road?.hills?.[ME];
-    return { hill, take, buy: i === next, n: numbers[i], weapon: g.empty ? null : g.weapon, name: hill ? "The hill" : roundDef(g.weapon, g.empty ? 0 : other ?? 0)?.name ?? (w ? w.name : ""), load: take ? (h && h.alone === ME && h.holder !== ME ? h.share : 0) : g.empty ? 0 : s.fill, state: TOKEN_STATE[s.cls], pips: sh.powder && p.total > 0 ? [p.lit, p.total] : null, round: other, blind: isMatch() && i !== current && !!((info?.blind ?? 0) & (1 << gid(i))) };
+    return { hill, take, fought: hill && !take && payWatch.climbers > 1, buy: i === next, n: numbers[i], weapon: g.empty ? null : g.weapon, name: hill ? "The hill" : roundDef(g.weapon, g.empty ? 0 : other ?? 0)?.name ?? (w ? w.name : ""), load: take ? (h && h.alone === ME && h.holder !== ME ? h.share : 0) : g.empty ? 0 : s.fill, state: TOKEN_STATE[s.cls], pips: sh.powder && p.total > 0 ? [p.lit, p.total] : null, round: other, blind: isMatch() && i !== current && !!((info?.blind ?? 0) & (1 << gid(i))) };
   });
   const canVolley = !!r && r.salvoReady === 0 && r.canMark.length > 0;
   const t = (clock() - tookAt) / 1000;
