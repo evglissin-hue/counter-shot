@@ -140,7 +140,7 @@ const AIM_EVERY = 8;
 /** Longest a shot is waited for (ticks) before it is given up for lost. */
 const LOST = 10 * 60;
 /** 5.9: ticks between two shots at the men on the hill. */
-const HILL_REST = 14 * 60;
+const HILL_REST = 30 * 60;
 /** After M5: an enemy gun that hit its castle within this long (ticks) is one it may go after. */
 const HURT_TICKS = 20 * 60;
 /** A2: a gate mark with less than this left (ticks) is ranged again, so it stands when its waves arrive. */
@@ -437,6 +437,10 @@ export class Gunner {
     this.shotsFired++;
     this.byAim[aimGroup(this.target.key)]++;
     if (this.target.cart !== undefined) this.carts.set(this.target.cart, (this.carts.get(this.target.cart) ?? 1) - 1);
+    if (this.target.key === Aim.Hill) {
+      this.onHill = false;
+      this.hillUntil = tick + HILL_REST;
+    }
     const L = this.lay;
     this.flight = { emp: e.id, tick, lobbed: w.minSpeed < w.speed, x: L.x, y: L.y, z: L.z, sYaw: L.sYaw, sPitch: L.sPitch, mark: this.markFor(this.target) };
     if (this.target.key === Aim.Keep) this.faceStep++;
@@ -852,8 +856,10 @@ export class Gunner {
 
   /** 5.9: a shell, else a chain shot, on the other side's men on top of the hill while they have it or are taking it, and none of its own are up there. */
   private hillPick(tick: number): { e: Emplacement; t: Target } | null {
-    const m = this.m, H = m.world.hills!;
-    if (this.L.hill <= 0 || tick < this.hillUntil || H.men(this.foe) < 2 || this.hillRng.next() >= this.L.hill) return null;
+    const m = this.m, H = m.world.hills!, was = this.onHill;
+    this.onHill = false;
+    // (Once it has made up its mind it stays with it until the shot is gone: it looks round every two seconds, and laying takes longer.)
+    if (this.L.hill <= 0 || H.men(this.foe) < 2 || (!was && (tick < this.hillUntil || this.hillRng.next() >= this.L.hill))) return null;
     // The middle of those of them who are up there already.
     let x = 0, z = 0, n = 0;
     for (const id of H.seats[this.foe]) {
@@ -871,12 +877,13 @@ export class Gunner {
     for (const kind of ["mortar", "chainShot"] as const) {
       const up = kind === "mortar" ? 0.4 : 1.2, e = this.soonest(kind, x, y + up, z);
       if (!e || m.world.reload[e.id] >= 90) continue;
-      this.hillUntil = tick + HILL_REST;
+      this.onHill = true;
       return { e, t: { key: Aim.Hill, x, y: y + up, z, vx: 0, vz: 0 } };
     }
     return null;
   }
   private hillUntil = 0;
+  private onHill = false;
 
   /** The shots it still means to spend on each wagon it has seen; and those of its own it has seen in the enemy's hands. */
   private carts = new Map<number, number>();
