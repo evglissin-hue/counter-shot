@@ -167,6 +167,8 @@ export interface GameRendererApi {
   groundAt(x: number, z: number): number;
   /** After M5: a gun knocked out (it tips over, or with `fell` falls with its masonry) or back on its mount. */
   setGunOut(emplacement: number, out: boolean, fell?: boolean): void;
+  /** December 28: the timber a gun is set up on where its wall stays down: 0 none, 1 it stands, between: so far out of the ground. */
+  setGunFrame(emplacement: number, up: number): void;
   /** 3.6: how many men stand at each emplacement's posts (the household's report, CREW_STRIDE numbers each, men first); null: two at every gun (the Practice range). */
   setCrews(counts: Int8Array | null): void;
   /**

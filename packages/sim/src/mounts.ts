@@ -302,8 +302,8 @@ export class Mounts {
    * For the page: per emplacement, 0 when up (or empty with its masonry
    * standing), else 1 + OutWait (1 its crew is at work, 2 its masonry is
    * down, 3 no gold, 4 none of its crew is at it), then the ticks left before its crew could have it back
-   * (its masonry down, where they set guns up on timber: until that is up), or -1: it stands on timber, up
-   * or about to be. An empty slot whose masonry is down reads 2.
+   * (its masonry down: until they have it up on timber, 0 where nobody does that), or -1: the timber is up,
+   * and the gun on it or about to be. An empty slot whose masonry is down reads 2.
    */
   report(tick: number, out: Int16Array) {
     for (let i = 0; i < this.emplacements.length; i++) {
@@ -316,7 +316,7 @@ export class Mounts {
         if (left < 0) left = 0;
         state = 1 + (left > 0 ? OutWait.Crew : g.wait);
         if (left > 0 && this.pieces[i].length && this.standing(i) < GUN_HITS.mountBack) state = 1 + OutWait.Masonry;
-        if (this.timber && state === 1 + OutWait.Masonry) left = Math.max(1, REMOUNT.timber - (tick - g.at));
+        if (state === 1 + OutWait.Masonry) left = this.timber ? Math.max(1, REMOUNT.timber - (tick - g.at)) : 0;
       }
       if (this.propped[i]) left = -1;
       out[i * 2] = state;

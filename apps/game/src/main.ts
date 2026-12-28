@@ -964,7 +964,7 @@ function onFrame(f: FrameData) {
     } else if (kind === EventKind.GunOut) {
       gunKnockedOut(a, b, c);
     } else if (kind === EventKind.GunBack) {
-      gunBack(a);
+      gunBack(a, c === 1);
     } else if (kind === EventKind.HouseholdDown || kind === EventKind.HouseholdUp || kind === EventKind.Reserve) {
       householdEvent(kind, a, b, c, d, f.tick);
     } else if (kind === EventKind.MagazineBlew || kind === EventKind.MillBlew || kind === EventKind.Hoist || kind === EventKind.Boxed || kind === EventKind.KegBurst) {
@@ -2402,6 +2402,7 @@ function mountRepairs(id: number): RepairKind[] {
 /** "Out: back in 24 s" (or what it waits for), for a slot of yours. */
 function outShort(i: number): string {
   const id = gid(i), st = gunOut[id * 2] ?? 0, left = gunOut[id * 2 + 1] ?? 0;
+  if (st === 2 && left > 0) return `Out: up on timber in ${Math.ceil(left / 60)} s`;
   if (st === 2) {
     // Masons put its masonry back, unless you turned those repairs off: then say which, and the key.
     const off = matchInfo ? mountRepairs(id).filter((r) => matchInfo!.repairs[r] === false) : [];
@@ -2419,8 +2420,18 @@ function outShort(i: number): string {
  * of frames ahead of what is drawn, and only the event says a gun fell.)
  */
 let outSeen = "";
+/** The last of the time their crew needs, in which the timber under a gun comes up out of the rubble (ticks). */
+const FRAME_RISE = 12 * 60;
+/** The timber under the guns whose wall is down (mounts.ts report: -1 where it stands). */
+function gunTimber(out: ArrayLike<number>) {
+  for (let i = 0; i < ALL_EMP.length && i * 2 + 1 < out.length; i++) {
+    const left = out[i * 2 + 1];
+    renderer.setGunFrame(ALL_EMP[i].id, ALL_EMP[i].empty ? 0 : left < 0 ? 1 : out[i * 2] === 2 && left > 0 && left < FRAME_RISE ? 1 - left / FRAME_RISE : 0);
+  }
+}
 function onGunsOut(out: Int16Array) {
   gunOut = out;
+  gunTimber(out);
   let key = "";
   for (let i = 0; i < out.length; i += 2) key += out[i];
   if (key === outSeen) return;
@@ -2444,7 +2455,8 @@ function gunKnockedOut(emp: number, cause: number, shot: number) {
   const slot = emp - BASE;
   const name = WEAPONS[e.weapon].name.toLowerCase();
   if (slot >= 0 && slot < EMP.length) {
-    showNote(`Your ${name} is out: ${CAUSE_SHORT[cause]}`, 4000, "bad");
+    // (Where nothing is ever mended, or in a siege, nobody builds it a frame: REMOUNT.timber.)
+    showNote(`Your ${name} is out: ${CAUSE_SHORT[cause]}${cause === 1 && isMatch() && !siege && !duel ? ", and goes up on timber" : ""}`, 4000, "bad");
     if (isMatch()) logMoment(`Your ${name} was knocked out (${CAUSE_SHORT[cause]})`, true);
   } else {
     // Your open tally's shot did it, or the masonry it brought down under the gun.
@@ -2551,15 +2563,15 @@ function powderEvent(kind: number, a: number, b: number, c: number, d: number, n
   }
 }
 
-/** A knocked-out gun's crew has it back. */
-function gunBack(emp: number) {
+/** A knocked-out gun's crew has it back (`timber`: on a frame, its wall still down). */
+function gunBack(emp: number, timber = false) {
   const e = ALL_EMP[emp];
   if (!e) return;
   renderer.setGunOut(emp, false);
   const slot = emp - BASE;
   if (slot >= 0 && slot < EMP.length && !e.empty) {
     // Its crew has it on its mount again and loads it from empty: the loaded clack comes when it is ready.
-    showNote(`Your ${WEAPONS[e.weapon].name.toLowerCase()} is back, reloading`, 2600);
+    showNote(`Your ${WEAPONS[e.weapon].name.toLowerCase()} is back${timber ? " on timber" : ""}, reloading`, 2600);
   }
 }
 
@@ -3354,7 +3366,10 @@ function resetLocal() {
   gunOut = new Int16Array(0);
   outSeen = "";
   spot.primed = false; // the next spotter view starts where it is wanted, not swooping over from the old castle
-  for (let i = 0; i < ALL_EMP.length; i++) renderer.setGunOut(i, false);
+  for (let i = 0; i < ALL_EMP.length; i++) {
+    renderer.setGunOut(i, false);
+    renderer.setGunFrame(i, 0);
+  }
   tabs.forEach((b) => b.classList.remove("out"));
   renderer.resetWorld();
   recorder.reset();
@@ -4776,6 +4791,7 @@ function replayExtras(e: FrameExtras, full: boolean) {
   if (e.guns) for (let i = 0; i < ALL_EMP.length && e.guns.length >= (i + 1) * 2; i++) renderer.setWeaponPose(i, e.guns[i * 2], e.guns[i * 2 + 1], false);
   if (e.reload) renderer.setReloads(e.reload);
   if (full && e.out) for (let i = 0; i < ALL_EMP.length && i * 2 < e.out.length; i++) renderer.setGunOut(ALL_EMP[i].id, e.out[i * 2] > 0);
+  if (e.out) gunTimber(e.out);
   if (e.storm) {
     renderer.setStorm(0, e.storm[0], e.storm[1] > 0);
     renderer.setStorm(1, e.storm[2], e.storm[3] > 0);
