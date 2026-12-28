@@ -407,9 +407,8 @@ export class Steward {
   /**
    * 5.2, from a Knight up: the road that matters now, for its nth working barracks. Its own hill while nobody of its own is
    * on it (men called up it need no bridge); its own pay road when two wagons have been lost there in the last three
-   * minutes, or the enemy's men hold one now; every third muster the road to the enemy's pay; and (December 28) the muster
-   * before that one the road under the enemy's hill, while the enemy's men have it and call the wind for his guns. One
-   * company each, and the rest go where bestRoute sends them.
+   * minutes, or the enemy's men hold one now; and every third wave the road to the enemy's pay. One company each, and the
+   * rest go where bestRoute sends them.
    */
   private matters(n: number, open: boolean[]): RouteName | null {
     const m = this.m, w = m.world.wagons, team = this.team;
@@ -421,24 +420,15 @@ export class Steward {
     if (lost > this.lostSeen) this.lostAt.push(...Array<number>(lost - this.lostSeen).fill(tick));
     this.lostSeen = lost;
     this.lostAt = this.lostAt.filter((t) => tick - t < 180 * 60);
-    // (Musters, not companies: with three barracks the match's own count goes up by three at a time, and every one was the third.)
-    if (m.waves[team] !== this.wavesSeen) {
-      this.wavesSeen = m.waves[team];
-      this.musters++;
-    }
     const want: number[] = [];
     if (m.world.hills.status(team).holder !== team) want.push(own);
     if (this.lostAt.length >= 2 || w.list.some((c) => c.castle === team && c.team !== team && c.load !== 0)) want.push(pay);
-    if (!want.includes(own) && open[own] && this.musters % 3 === 2) want.push(own);
-    // (The enemy's hill lies over this castle's own pay road.)
-    if (!want.includes(pay) && open[pay] && this.musters % 3 === 1 && m.world.hills.status(1 - team).holder === 1 - team) want.push(pay);
+    if (!want.includes(own) && open[own] && m.waves[team] % 3 === 2) want.push(own);
     const r = want[n];
     return r === undefined || r < 0 ? null : ROUTE_NAMES[r];
   }
   private lostSeen = 0;
   private lostAt: number[] = [];
-  private wavesSeen = 0;
-  private musters = 0;
 
   /** A route for a barracks: the open bridges, the fewest enemy marchers near them; ties go in turn. */
   private bestRoute(open: boolean[], plot: number): RouteName | null {
