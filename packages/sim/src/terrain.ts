@@ -5,7 +5,7 @@
 // machine). Deterministic: heights are changed only by + - * / and
 // comparisons, and tiles rebuild in a fixed order.
 
-import { NO_DIG, valleyGrid } from "@keepfall/content";
+import { HILL, hillAt, NO_DIG, scarAt, valleyGrid } from "@keepfall/content";
 import { dsqrt } from "@keepfall/core";
 import type { Rapier } from "./castleSim";
 import { TERRAIN_GRID, type TerrainPatch } from "./frame";
@@ -90,18 +90,23 @@ export class Terrain {
     const j0 = Math.max(0, Math.floor((z - rim - TERRAIN_GRID.z0) / c));
     const j1 = Math.min(this.nz - 1, Math.ceil((z + rim - TERRAIN_GRID.z0) / c));
     if (i0 > i1 || j0 > j1) return false;
+    // 5.9: near the hill some of it only scars (scarAt).
+    const hill = hillAt(), hard = Math.abs(x - hill.x) < HILL.foot * 2 + rim && Math.abs(z - hill.z) < HILL.foot * 2 + rim, was = valleyGrid();
     for (let j = j0; j <= j1; j++) {
       for (let i = i0; i <= i1; i++) {
         const px = TERRAIN_GRID.x0 + i * c, pz = TERRAIN_GRID.z0 + j * c;
         const d = dsqrt((px - x) * (px - x) + (pz - z) * (pz - z));
         const k = j * this.nx + i;
+        const most = hard ? scarAt(px, pz) : Infinity;
         if (d < radius) {
           const f = 1 - (d * d) / (radius * radius);
-          const nh = this.h[k] - depth * f;
+          let nh = this.h[k] - depth * f;
+          if (nh < was[k] - most) nh = was[k] - most;
           this.h[k] = nh < MIN_H ? MIN_H : nh;
         } else if (d < rim) {
           const t = (d - radius) / (rim - radius); // 0 at the bowl edge, 1 outside
-          this.h[k] += depth * 0.22 * (1 - t) * t * 4;
+          const nh = this.h[k] + depth * 0.22 * (1 - t) * t * 4;
+          this.h[k] = nh > was[k] + most ? was[k] + most : nh;
         }
       }
     }

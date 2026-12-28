@@ -325,11 +325,27 @@ export function payLines(castle: 0 | 1): PayLines {
  * up it (the enemy's is the same at -u) and how wide that is; and where the stream goes in under it and comes out again (x),
  * over how many metres its bank closes there.
  */
-export const HILL = { x: -66, u: 0, h: 6.5, top: 6, foot: 17, way: { x: -50, u: -18, half: 2.1, blend: 3 }, culvert: { from: -55, to: -79, face: 1.5 } } as const;
+export const HILL = { x: -66, u: 0, h: 6.5, top: 6, foot: 17, way: { x: -50, u: -18, half: 2.1, blend: 3 }, culvert: { from: -55, to: -79, face: 1.5 }, scar: 0.12 } as const;
 
 /** The hill: the middle of its top. (One for both castles.) */
 export function hillAt(_castle?: number): { x: number; z: number } {
   return { x: HILL.x, z: HILL.u + MID_Z };
+}
+
+/**
+ * How far bursts and stones may dig the ground at a point down or heap it up over what it was, all of them together (m). The
+ * hill's top and the two ways up are beaten hard and only scar: three shells on the top made it a pit nobody could step out
+ * of, and in one battle forty men stood at the foot of it for eighteen minutes. Anywhere else: Infinity.
+ */
+export function scarAt(x: number, z: number): number {
+  const s = hillShape(x, z - MID_Z);
+  let hard = s.top > s.w ? s.top : s.w;
+  // (And the ground each way begins on.)
+  for (let c = 0; c < 2; c++) {
+    const f = hillFoot(c), d = dsqrt((x - f.x) * (x - f.x) + (z - f.z) * (z - f.z));
+    if (d < 7 && 1 - smooth((d - 4) / 3) > hard) hard = 1 - smooth((d - 4) / 3);
+  }
+  return hard > 0 ? HILL.scar + (1 - hard) * 1.2 : Infinity;
 }
 
 /** The foot of a castle's way up the hill, on the flank path on its own bank. */

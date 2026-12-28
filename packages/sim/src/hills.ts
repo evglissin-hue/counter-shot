@@ -27,6 +27,10 @@ export const enum HillNews {
 
 /** Ticks between looks at who is on top. */
 const LOOK = 10;
+/** A man who has stood so long with no way up (ticks) gives it up. */
+const GIVE_UP = 10 * 60;
+/** Where else on the top the ways may lead to (m from its middle). */
+const ASIDE: ReadonlyArray<readonly [number, number]> = [[0, 0], [3, 0], [0, 3], [0, -3], [-3, 0], [3, 3], [3, -3], [-3, 3], [-3, -3]];
 /** Half the side of the box men find their way in (m): the hill, the feet of both ways up and the path beside them. */
 const BOX = 24;
 
@@ -49,6 +53,11 @@ export class Hills {
   private feet = [hillFoot(0), hillFoot(1)];
   private ways: LocalFields;
   private dir: [number, number] = [0, 0];
+  /** The point on the top the ways lead to: its middle, or another where something lies on that. */
+  private goal: { x: number; z: number };
+  /** Per team: until when nobody is told off for it, because those who were found no way up (tick). */
+  private shut: [number, number] = [0, 0];
+  private now = 0;
 
   constructor(
     private minions: Minions,
@@ -60,6 +69,7 @@ export class Hills {
     const at = hillAt();
     this.x = at.x;
     this.z = at.z;
+    this.goal = at;
     this.ways = new LocalFields(nav, [at.z], BOX, BOX, [at.x]);
     const slots = emplacements.length / 2;
     this.guns = [slots + HILL_SLOT, HILL_SLOT];
@@ -117,7 +127,7 @@ export class Hills {
 
   /** A marching man passes the foot of a way up: is he told off for the hill? */
   call(m: Minion): boolean {
-    if (m.role !== Role.March || (m.unit !== Unit.Pikeman && m.unit !== Unit.Musketeer) || m.task !== 0) return false;
+    if (m.role !== Role.March || (m.unit !== Unit.Pikeman && m.unit !== Unit.Musketeer) || m.task !== 0 || this.now < this.shut[m.team]) return false;
     let near = false;
     for (const f of this.feet) {
       const dx = m.x - f.x, dz = m.z - f.z;
@@ -163,9 +173,10 @@ export class Hills {
       out[1] = dz / d;
       return { go: true, yaw: NaN };
     }
-    if (this.ways.covers(0, m.x, m.z) && this.ways.steer(0, this.x, this.z, m.x, m.z, this.dir)) {
+    if (this.ways.covers(0, m.x, m.z) && this.ways.steer(0, this.goal.x, this.goal.z, m.x, m.z, this.dir)) {
       out[0] = this.dir[0];
       out[1] = this.dir[1];
+      m.aux = 0;
       return { go: true, yaw: NaN };
     }
     // Called while still short of the ground the ways up are reckoned over: along the path to the foot on his own bank.
@@ -175,21 +186,40 @@ export class Hills {
       out[1] = fz / d;
       return { go: true, yaw: NaN };
     }
+    m.aux++;
     return { go: false, yaw: NaN };
   }
 
   /** The way up is shot away under him, or he has been thrown off it: he climbs with his hands to the nearest place that leads on. */
   clamber(m: Minion): boolean {
-    return this.army.clamber(m, (_c, x, z) => this.ways.cost(0, this.x, this.z, x, z) < LOCAL_INF, MARCH.ladder, MARCH.ladder);
+    return this.army.clamber(m, (_c, x, z) => this.ways.cost(0, this.goal.x, this.goal.z, x, z) < LOCAL_INF, MARCH.ladder, MARCH.ladder);
+  }
+
+  /** Where on the top the ways up lead to: its middle, or the nearest place beside it that can be walked to from the foot of one of them (a great stone may lie in the middle of it). */
+  private aim() {
+    const open = (x: number, z: number) => this.feet.some((f) => this.ways.cost(0, x, z, f.x, f.z) < LOCAL_INF);
+    if (open(this.goal.x, this.goal.z)) return;
+    for (const [dx, dz] of ASIDE) if (open(this.x + dx, this.z + dz)) {
+      this.goal = { x: this.x + dx, z: this.z + dz };
+      return;
+    }
   }
 
   /** Who is up there (before the army's step). */
   step(tick: number) {
+    this.now = tick;
+    if (tick % LOOK === 0) this.aim();
     for (const team of [0, 1] as const) {
       const seats = this.seats[team];
       for (let k = 0; k < seats.length; k++) {
         const m = seats[k] >= 0 ? this.minions.list[seats[k]] : null;
         if (m && (m.state !== MinionState.Upright || m.role !== Role.Hill)) seats[k] = -1;
+        else if (m && m.aux > GIVE_UP) {
+          // No way up for him, whatever shut it: he marches on, and nobody else is told off for a while.
+          seats[k] = -1;
+          this.dismiss(m);
+          this.shut[team] = tick + GIVE_UP * 2;
+        }
       }
       // Whoever has it: the first seats are the ones that matter, so those who are left close up.
       if (this.holder === team) this.close(team);
@@ -250,7 +280,7 @@ export class Hills {
   }
 
   hashInto(out: number[]) {
-    out.push(this.holder, this.alone, this.ticks, this.held[0], this.held[1], this.takes[0], this.takes[1], ...this.seats[0], ...this.seats[1]);
+    out.push(this.goal.x, this.goal.z, this.shut[0], this.shut[1], this.holder, this.alone, this.ticks, this.held[0], this.held[1], this.takes[0], this.takes[1], ...this.seats[0], ...this.seats[1]);
   }
 }
 

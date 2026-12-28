@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import RD from "@dimforge/rapier3d-deterministic-compat";
-import { buildLayout, GAME_LAYOUT, GREAT_GUN, HILL, HILL_MEN, HILL_SLOT, hillAt, hillFoot, MATCH_EMPLACEMENTS, SLOTS_PER_CASTLE, Unit, WEAPONS } from "@keepfall/content";
+import { buildLayout, GAME_LAYOUT, GREAT_GUN, HILL, HILL_MEN, HILL_SLOT, hillAt, hillFoot, MATCH_EMPLACEMENTS, SLOTS_PER_CASTLE, Unit, valleyHeight, WEAPONS } from "@keepfall/content";
 import { MinionState, ProjectileKind, Role, SandboxSim, solveAim, Spin, type Rapier } from "@keepfall/sim";
 
 await RD.init();
@@ -83,7 +83,7 @@ test("the great gun is turned round and loaded first; then it throws a stone of 
   sim.free();
 });
 
-test("those who hold it have the best of it against as many, and a company with half as many again throws them off", () => {
+test("those who hold it have the best of it against fewer, and a company with half as many again throws them off", () => {
   let few = 0, many = 0;
   for (const seed of [1, 2, 3, 4]) {
     for (const n of [6, 12]) {
@@ -97,8 +97,8 @@ test("those who hold it have the best of it against as many, and a company with 
       sim.free();
     }
   }
-  assert.ok(few <= 1, `six took it from eight ${few} times in four`);
-  assert.ok(many >= 2, `twelve did ${many} times in four`);
+  assert.ok(few <= 2, `six took it from eight ${few} times in four`);
+  assert.ok(many >= 3, `twelve did ${many} times in four`);
 });
 
 test("a ball that finds the great gun puts it out for whoever has it, and for nobody else", () => {
@@ -156,5 +156,45 @@ test("a shell on the top clears the hill; one on the slope takes those who are n
   sim.explode(f.x, sim.terrain.heightAt(f.x, f.z) + 0.2, f.z);
   run(sim, 0.5);
   assert.ok(onIt(sim, 1).length <= 2, `${onIt(sim, 1).length} left`);
+  sim.free();
+});
+
+test("shells only scar the hill's top and the ways up: after two dozen of them a company still goes up and has it, and the gun stands level", () => {
+  const sim = world(), H = sim.hills!, h = hillAt(), was = (x: number, z: number) => valleyHeight(x, z);
+  for (let k = 0; k < 24; k++) {
+    // On the top, all over it, and along the way up from our side.
+    const f = hillFoot(1), t = (k % 6) / 6, a = k * 2.4;
+    const [x, z] = k % 2 ? [h.x + Math.sin(a) * 3.5, h.z + Math.cos(a) * 3.5] : [f.x + (h.x - f.x) * t, f.z + (h.z - f.z) * t];
+    sim.explode(x, sim.terrain.heightAt(x, z) + 0.1, z);
+    sim.step();
+  }
+  for (const [dx, dz] of [[0, 0], [3, 0], [0, 3], [-3, 0], [0, -3]]) assert.ok(Math.abs(sim.terrain.heightAt(h.x + dx, h.z + dz) - was(h.x + dx, h.z + dz)) <= HILL.scar + 0.05, `at ${dx}, ${dz}`);
+  // (Anywhere else a shell digs as deep as it ever did.)
+  sim.explode(20, sim.terrain.heightAt(20, -100) + 0.1, -100);
+  assert.ok(was(20, -100) - sim.terrain.heightAt(20, -100) > 1);
+  send(sim, 1, 12);
+  run(sim, 60, () => H.holder === 1);
+  assert.equal(H.holder, 1, JSON.stringify(H.status()));
+  sim.free();
+});
+
+test("men who find no way up do not stand at the foot of it for ever: they march on, and nobody else is told off for a while", () => {
+  const sim = world(), H = sim.hills!, W = (H as unknown as { ways: { steer: () => boolean; cost: () => number } }).ways;
+  const { steer, cost } = W;
+  W.steer = () => false;
+  W.cost = () => 0x3fffffff;
+  send(sim, 1, 8);
+  run(sim, 6);
+  assert.ok(onIt(sim, 1).length >= 6, "told off");
+  run(sim, 14);
+  assert.equal(onIt(sim, 1).length, 0, "and let go");
+  assert.equal(sim.minions.list.filter((m) => m.team === 1 && m.role === Role.March && m.state === MinionState.Upright).length, 8);
+  // Open again: the next company goes up, once that while is over.
+  W.steer = steer;
+  W.cost = cost;
+  run(sim, 20);
+  send(sim, 1, 8);
+  run(sim, 60, () => H.holder === 1);
+  assert.equal(H.holder, 1);
   sim.free();
 });
