@@ -215,6 +215,8 @@ export class CastleSim {
   private shatterReported: Uint8Array;
   private frozenList: number[] = [];
   private restSteps: Uint16Array;
+  /** The step each piece last came loose, or was last shoved (lain). */
+  private looseAt: Uint32Array;
   balls: Ball[] = [];
   steps = 0;
   impacts: Impact[] = [];
@@ -337,6 +339,7 @@ export class CastleSim {
       if (sp > this.maxSpan) this.maxSpan = sp;
     }
     this.restSteps = new Uint16Array(n);
+    this.looseAt = new Uint32Array(n);
     this.cost = new Int32Array(n);
     this.deque = new Int32Array(n * 4 + 16);
     const flat = (lists: number[][]) => {
@@ -664,7 +667,7 @@ export class CastleSim {
       const speed2 = ball.vx * ball.vx + ball.vy * ball.vy + ball.vz * ball.vz;
       // A piece knocked loose that has not left its place is still the wall, to the next ball. (Two tonnes of stone shoves what
       // is loose out of its way as it is: HEAVY.sweep. With this as well, three of them had a tower down in the first minute.)
-      const still = this.opts.breach === true && !ball.heavy && speed2 >= BREACH.still * BREACH.still && this.dynamic[stoneId] === 1 && this.laidStill(stoneId);
+      const still = this.opts.breach === true && !ball.heavy && speed2 >= BREACH.still * BREACH.still && this.dynamic[stoneId] === 1 && (this.laidStill(stoneId) || this.wedged(stoneId));
       if (this.dynamic[stoneId] && !this.frozen[stoneId] && !still) continue;
       if (speed2 < 64) continue; // under 8 m/s: just a bump
       lastBall = bi;
@@ -870,6 +873,19 @@ export class CastleSim {
     return part !== "banner" && part !== "storey" && this.busy[id] === 0 && this.standsInPlace(id);
   }
 
+  /** Has this piece of masonry lain loose for a while (BREACH.held), wherever it lies: rubble, not what this very blow sent flying? */
+  private lain(id: number): boolean {
+    const part = this.layout.stones[id].part;
+    return this.dynamic[id] === 1 && !this.shattered[id] && this.busy[id] === 0 && part !== "banner" && part !== "storey" && this.steps - this.looseAt[id] >= BREACH.held;
+  }
+
+  /** Does it, knocked out of its place, lie in the hole it left all the same, filling the wall (BREACH.slid)? */
+  private wedged(id: number): boolean {
+    if (!this.lain(id)) return false;
+    const s = this.layout.stones[id], t = this.bodies[id].translation(), dx = t.x - s.x, dy = t.y - s.y, dz = t.z - s.z;
+    return dx * dx + dz * dz <= BREACH.slid * BREACH.slid && dy < 0.6 && dy > -0.6;
+  }
+
   /**
    * What is loose and still in its place within a blow's reach: broken up at its core (and the piece it struck, wherever its
    * middle is), pushed out of the wall round it. Ordinary rubble is left to the ball itself.
@@ -882,7 +898,7 @@ export class CastleSim {
       if (this.shattered[id]) continue;
       const s = this.layout.stones[id], h = s.hard ?? 1;
       const ex = s.x - x, ey = s.y - y, ez = s.z - z, d2 = (ex * ex + ey * ey + ez * ez) * h * h;
-      if ((d2 > r2 && id !== struck) || !this.laidStill(id)) continue;
+      if ((d2 > r2 && id !== struck) || !(this.laidStill(id) || (id === struck && this.lain(id)))) continue;
       const wasSettled = this.frozen[id] === 1;
       if ((d2 <= core2 || id === struck || (wasSettled && this.room() <= 0)) && !this.organKey[id]) {
         this.shatter(id);
@@ -909,6 +925,7 @@ export class CastleSim {
    */
   private pushOut(id: number, dx: number, dy: number, dz: number, speed: number, far = 0): boolean {
     const s = this.layout.stones[id];
+    this.looseAt[id] = this.steps;
     if (s.part !== "keep" || s.material !== "stone" || !this.layout.keepFloors) {
       if (speed <= 0) return false;
       const k = this.bodies[id].mass() * speed;
@@ -962,7 +979,7 @@ export class CastleSim {
     while (this.struckAt.length && this.steps - this.struckAt[1] >= BREACH.held) {
       const id = this.struckAt[0], part = this.layout.stones[id].part;
       this.struckAt.splice(0, 2);
-      if (!this.dynamic[id] || this.shattered[id] || this.busy[id] || this.organKey[id] || part === "storey" || part === "banner" || !this.standsInPlace(id)) continue;
+      if (!this.dynamic[id] || this.shattered[id] || this.busy[id] || this.organKey[id] || part === "storey" || part === "banner" || !(this.standsInPlace(id) || this.wedged(id))) continue;
       settled ||= this.frozen[id] === 1;
       this.shatter(id);
       any = true;
@@ -1572,6 +1589,7 @@ export class CastleSim {
     }
     this.woken++;
     this.dynamic[id] = 1;
+    this.looseAt[id] = this.steps;
     this.dynList.push(id);
     this.supportDirty |= 1 << this.castleOf[id];
     if (this.recordFalls) this.fell.push(id);

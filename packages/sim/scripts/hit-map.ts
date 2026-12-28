@@ -2,7 +2,8 @@
 // keep's front as seen from the gate gun (and at its two edges, where a ball half misses), each on a fresh world, a few shots
 // at the same mark one after the other, and prints how many pieces each shot brought down: gone to dust, or more than half a
 // metre from where they were laid three seconds later. A ball that strikes something still standing there and brings nothing
-// down is a fault: exits 1 when there is one. (One that flies through a hole an earlier one made is marked with a dot.)
+// down, nor breaks up a piece that was down already, is a fault: exits 1 when there is one. (One that flies through a hole an
+// earlier one made is marked with a dot.)
 // npx rolldown packages/sim/scripts/hit-map.ts --format esm --platform node -o node_modules/.scratch/hit-map.mjs && node node_modules/.scratch/hit-map.mjs [fort=square] [shots=3] [part=keep|tower|wall] [xs=-5,0,5] [ys=8,12,16]
 import RD from "@dimforge/rapier3d-deterministic-compat";
 import { buildLayout, CASTLE_SHAPE, GAME_LAYOUT, KEEP_STOREYS, WEAPONS, type FortName } from "@keepfall/content";
@@ -68,7 +69,9 @@ for (const y of ys) {
     const cells: string[] = [];
     // (Buildings not built and piers not bought are out of the world from the start.)
     let was = down()[0];
+    const dust = () => castle.dynList.reduce((n, id) => n + (layout.stones[id].castle === 0 && layout.stones[id].part !== "banner" ? castle.shattered[id] : 0), 0);
     for (let k = 0; k < shots; k++) {
+      const dusty = dust();
       const b = incoming(x, y, FACE);
       castle.fire(b[0], b[1], b[2], b[3], b[4], b[5], { radius: p.radius, density: p.density, restitution: p.restitution, blast: p.blast, ricochet: true, gravity: p.gravity, power: p.power, life: 60 * 3 });
       // What it struck of the castle while it flew: a piece that stood, or that was loose and had not left its place.
@@ -87,7 +90,7 @@ for (const y of ys) {
       if (square && struck) {
         all++;
         sum += n - was;
-        if (n - was < 1) faults++;
+        if (n - was < 1 && dust() === dusty) faults++;
       }
       was = n;
     }
@@ -96,5 +99,5 @@ for (const y of ys) {
   }
   console.log(y.toFixed(1).padStart(8) + row.join(""));
 }
-console.log(`${all} direct hits, ${(sum / all).toFixed(1)} pieces down on average, ${faults} with nothing down (${((100 * faults) / all).toFixed(0)}%); ${through} more flew through a hole`);
+console.log(`${all} direct hits, ${(sum / all).toFixed(1)} pieces down on average, ${faults} with nothing broken (${((100 * faults) / all).toFixed(0)}%); ${through} more flew through a hole`);
 process.exit(faults ? 1 : 0);

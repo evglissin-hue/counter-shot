@@ -50,6 +50,12 @@ export const BREACH = {
   glance: 45,
   /** A stone that was struck and has not left its place after so many ticks, for the weight on it, goes to dust there: the ball did break it. */
   held: 30,
+  /**
+   * 5.9: a piece knocked loose or shoved `held` ticks ago or more that lies no further than this (m) along the ground from where
+   * it was laid still fills its wall: it is struck like the wall. (A ball that met one of those spent itself on it and brought
+   * nothing down.) Settled rubble struck square on goes to dust wherever it lies.
+   */
+  slid: 1.2,
   /** Pieces round a hole in a keep leave its face at this speed (m/s) in the middle of the blow and at `least` of it at the edge. */
   out: 8.5,
   least: 0.65,
