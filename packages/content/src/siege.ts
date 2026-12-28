@@ -47,6 +47,13 @@ export const REPAIR = {
   layKeep: 180,
   hang: 240,
   clear: 45,
+  /**
+   * December 28: a stone that comes loose again within `gave` ticks of being set (something heavy leans on its place) is let be
+   * for `leave`, and the masons do something else. (Four of them had set one stone at the foot of a tower a hundred and forty
+   * times over, in two minutes and a half, with the gate down.)
+   */
+  gave: 150,
+  leave: 30 * 60,
   /** A fallen mason is replaced at the yard after this many ticks. */
   respawn: 20 * 60,
   /** Walking speed (m/s). */

@@ -69,6 +69,28 @@ test("masons clear a breach and rebuild it from the bottom course up, paying for
   sim.free();
 });
 
+test("a stone that will not stay where it is set is let be for a while, and the masons go on with the others", () => {
+  const sim = world();
+  sim.works!.policy = purse(5000).policy;
+  sim.works!.spawnCrew(0);
+  sim.explode(-8, 1.0, -16.3);
+  // Something heavy leans on the first stone they set: it comes loose again as soon as it is there.
+  const real = sim.castle.restore.bind(sim.castle), set = new Map<number, number>();
+  let bad = -1;
+  sim.castle.restore = (id) => {
+    if (bad < 0) bad = id;
+    set.set(id, (set.get(id) ?? 0) + 1);
+    const ok = real(id);
+    if (id === bad) sim.castle.knockLoose(id, 0, 0, 0);
+    return ok;
+  };
+  for (let i = 0; i < 70 * 60; i++) sim.step();
+  assert.ok(bad >= 0);
+  assert.ok(set.get(bad)! >= 1 && set.get(bad)! <= 4, `set ${set.get(bad)} times in 70 s`);
+  assert.ok(set.size >= 15, `${set.size} stones seen to all the same`);
+  sim.free();
+});
+
 test("a mason walled in by a tower, or left on a roof, gets out by the ladder; a crew whose place is taken stands beside it", () => {
   const sim = world();
   sim.works!.policy = purse(5000).policy;

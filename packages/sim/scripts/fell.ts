@@ -68,7 +68,7 @@ for (const y of nums("ys", part === "keep" ? [9, 12, 16] : [3, 6])) {
       }
     };
     while (shots < most && !over()) {
-      let ax = midX + (how === "cut" ? ALONG[shots % ALONG.length] : 0), ay = y;
+      let ax = midX + (how === "cut" ? ALONG[shots % ALONG.length] : 0), ay = y, az = FACE;
       if (how === "left") {
         let best = Infinity;
         for (const id of st.list[0].stones) {
@@ -81,6 +81,7 @@ for (const y of nums("ys", part === "keep" ? [9, 12, 16] : [3, 6])) {
             best = d;
             ax = q.x;
             ay = q.y;
+            az = Math.max(FACE, q.z - 1);
           }
         }
         if (best === Infinity) {
@@ -88,7 +89,7 @@ for (const y of nums("ys", part === "keep" ? [9, 12, 16] : [3, 6])) {
           break;
         }
       }
-      const b = incoming(ax + gauss() * spread, ay + gauss() * spread, FACE);
+      const b = incoming(ax + gauss() * spread, ay + gauss() * spread, az);
       c.fire(b[0], b[1], b[2], b[3], b[4], b[5], { radius: p.radius, density: p.density, restitution: p.restitution, blast: p.blast, ricochet: true, gravity: p.gravity, power: p.power, life: 60 * 5 });
       shots++;
       for (let i = 0; i < w.reload && !over(); i++) {

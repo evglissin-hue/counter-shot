@@ -651,8 +651,9 @@ export class CastleSim {
       const ball = this.balls[bi];
       if (!ball || !ball.alive) continue;
       const speed2 = ball.vx * ball.vx + ball.vy * ball.vy + ball.vz * ball.vz;
-      // A piece knocked loose that has not left its place is still the wall, to the next ball.
-      const still = this.opts.breach === true && speed2 >= BREACH.still * BREACH.still && this.dynamic[stoneId] === 1 && this.laidStill(stoneId);
+      // A piece knocked loose that has not left its place is still the wall, to the next ball. (Two tonnes of stone shoves what
+      // is loose out of its way as it is: HEAVY.sweep. With this as well, three of them had a tower down in the first minute.)
+      const still = this.opts.breach === true && !ball.heavy && speed2 >= BREACH.still * BREACH.still && this.dynamic[stoneId] === 1 && this.laidStill(stoneId);
       if (this.dynamic[stoneId] && !this.frozen[stoneId] && !still) continue;
       if (speed2 < 64) continue; // under 8 m/s: just a bump
       lastBall = bi;
