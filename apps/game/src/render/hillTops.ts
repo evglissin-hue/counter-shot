@@ -97,18 +97,18 @@ export function powderGeos(): { wood: Geo[]; iron: Geo[] } {
   return { wood, iron };
 }
 
-/** A sheet of canvas thrown over the barrels, hanging in folds, drawn back on one side so that they can be seen. */
+/** A sheet of canvas thrown over the barrels, hanging in folds half way down them, so that their hoops are seen below. */
 function canvasGeometry(): Geo {
   const n = 12, pos: number[] = [], col: number[] = [], idx: number[] = [], [x, z] = POWDER;
   for (let j = 0; j <= n; j++) {
     for (let i = 0; i <= n; i++) {
       const u = (i / n) * 2 - 1, v = (j / n) * 2 - 1;
-      const px = u * 0.98, pz = v * 0.85 - 0.12, out = Math.max(Math.abs(u), Math.abs(v)), drop = Math.max(0, 1 - Math.max(0, out - 0.5) / 0.5);
+      const px = u * 0.82, pz = v * 0.72 + 0.02, out = Math.max(Math.abs(u), Math.abs(v)), drop = Math.max(0, 1 - Math.max(0, out - 0.5) / 0.5);
       const fold = Math.sin(px * 7 + pz * 3) * 0.04 + Math.sin(pz * 11 - px * 2) * 0.025;
-      const y = 0.05 + (0.84 + 0.05 * Math.cos(u * 3)) * Math.sqrt(drop) + fold * (0.4 + drop * 0.6);
+      const y = 0.52 + (0.37 + 0.04 * Math.cos(u * 3)) * Math.sqrt(drop) + fold * (0.4 + drop * 0.6) - Math.max(0, u) * 0.12 * (1 - drop);
       pos.push(x + px, y, z + pz);
       const k = 0.85 + fold * 3.4 + (y > 0.7 ? 0.12 : 0);
-      col.push(0.36 * k, 0.32 * k, 0.23 * k);
+      col.push(0.29 * k, 0.215 * k, 0.11 * k);
       if (i && j) {
         const b = j * (n + 1) + i, c = b - n - 1;
         // Both faces: it lifts at the edges and its underside is seen.

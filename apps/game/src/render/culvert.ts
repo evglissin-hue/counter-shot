@@ -33,10 +33,10 @@ type RGB = readonly [number, number, number];
 /** A place in a mouth's own measures: across (u, +z), up (world y), and back into the hill (d). */
 type At = readonly [u: number, y: number, d: number];
 
-const STONE: RGB = [0.25, 0.23, 0.19];
+const STONE: RGB = [0.165, 0.152, 0.124];
 const MORTAR: RGB = [0.085, 0.077, 0.062];
 const MOSS: RGB = [0.07, 0.12, 0.03];
-const TURF: RGB = [0.115, 0.15, 0.04];
+const TURF: RGB = [0.092, 0.13, 0.028];
 const EARTH: RGB = [0.14, 0.105, 0.06];
 const BLACK: RGB = [0.003, 0.003, 0.004];
 
@@ -64,7 +64,7 @@ export function culvertGeometry(side: 1 | -1, groundAt: (x: number, z: number) =
   };
   const front: [number, number, number] = [side, 0, 0];
   /** Mossy low down, by the water. */
-  const weathered = (c: RGB, y: number, k: number): RGB => mix(c, MOSS, Math.max(0, Math.min(0.85, (STREAM.level + 0.95 - y) * (0.5 + k * 0.8))));
+  const weathered = (c: RGB, y: number, k: number): RGB => mix(c, MOSS, Math.max(0, Math.min(0.85, (STREAM.level + 1.35 - y) * (0.45 + k * 0.7))));
   /**
    * A rough stone of eight corners: four of its face (round it), four behind them. Its sides face away from its middle.
    * `deep`: how dark its far end is (a soffit going into the dark). The back face is never seen and is left out.
@@ -86,9 +86,10 @@ export function culvertGeometry(side: 1 | -1, groundAt: (x: number, z: number) =
       quad(p, p.map((q, i) => paint(q, k[i])), [f[0] - m[0], f[1] - m[1], f[2] - m[2]]);
     }
   };
-  const block = (u0: number, u1: number, y0: number, y1: number, d0: (u: number) => number, thick: number, seed: number, tone: number) => {
-    const j = (k: number) => (own(seed, k) - 0.5) * 0.09;
-    const face: At[] = [[u0 + j(1), y0 + j(2), d0(u0) + j(3)], [u1 + j(4), y0 + j(5), d0(u1) + j(6)], [u1 + j(7), y1 + j(8), d0(u1) + j(9)], [u0 + j(10), y1 + j(11), d0(u0) + j(12)]];
+  /** A squared stone of a course, from u0 to u1, its top cut to the slope of the wall's top. */
+  const block = (u0: number, u1: number, y0: number, y10: number, y11: number, d0: (u: number) => number, thick: number, seed: number, tone: number) => {
+    const j = (k: number) => (own(seed, k) - 0.5) * 0.06;
+    const face: At[] = [[u0 + j(1), y0 + j(2), d0(u0) + j(3)], [u1 + j(4), y0 + j(5), d0(u1) + j(6)], [u1 + j(7), y11 + j(8), d0(u1) + j(9)], [u0 + j(10), y10 + j(11), d0(u0) + j(12)]];
     stone(face, face.map((p) => [p[0], p[1], p[2] + thick] as At), tone, seed);
   };
 
@@ -121,25 +122,31 @@ export function culvertGeometry(side: 1 | -1, groundAt: (x: number, z: number) =
   for (let i = 0; i + 1 < across.length; i++) {
     const a = across[i], b = across[i + 1], m = (a + b) / 2;
     const low = (u: number) => (Math.abs(m) > 3.4 ? FOOT : under(u));
-    quad([[a, low(a), backAt(a) + 0.12], [b, low(b), backAt(b) + 0.12], [b, topAt(b) - 0.05, backAt(b) + 0.12], [a, topAt(a) - 0.05, backAt(a) + 0.12]], [MORTAR, MORTAR, MORTAR, MORTAR], front);
+    quad([[a, low(a), backAt(a) + 0.24], [b, low(b), backAt(b) + 0.24], [b, topAt(b) - 0.05, backAt(b) + 0.24], [a, topAt(a) - 0.05, backAt(a) + 0.24]], [MORTAR, MORTAR, MORTAR, MORTAR], front);
   }
-  // The courses: spandrels over the arch and the wing walls beside it.
-  const COURSE = 0.66;
+  // The courses: spandrels over the arch and the wing walls beside it. Each stretch is laid by itself, so no stone is bent
+  // round the corner where a wing begins, and over the arch each course ends where the voussoirs cover it.
+  const COURSE = 0.62, RIM = 3.02;
   for (let row = 0, y = FOOT; y < 3.4; row++, y += COURSE) {
-    let u = -HALF_WALL - own(row, 7) * 0.6;
-    for (let n = 0; u < HALF_WALL; n++) {
-      const w = 1.05 + own(row, n + 11) * 0.7, u0 = Math.max(-HALF_WALL, u), u1 = Math.min(HALF_WALL, u + w - 0.05);
-      u += w;
-      const y1 = Math.min(y + COURSE - 0.05, topAt((u0 + u1) / 2) - 0.02);
-      if (u1 - u0 < 0.25 || y1 - y < 0.15) continue;
-      // Not where the arch is (its stones stand in front of what comes near it).
-      const nu = Math.max(u0, Math.min(0, u1)), ny = Math.max(y, Math.min(SPRING, y1));
-      if (Math.hypot(nu, ny - SPRING) < 2.98 || (y1 <= SPRING && u1 > -3.35 && u0 < 3.35)) continue;
-      // Nor where it would be under the ground.
-      const mid = (u0 + u1) / 2, before = world([mid, 0, backAt(mid) - 0.25]);
-      if (groundAt(before[0], before[2]) > y1 + 0.1) continue;
-      block(u0, u1, y, y1, backAt, 0.4, 100 + row * 17 + n, 0.82 + own(row, n + 31) * 0.36);
-    }
+    const up = Math.max(0, y - SPRING), half = y + COURSE <= SPRING ? 3.25 : up < RIM ? Math.sqrt(RIM * RIM - up * up) : 0;
+    const spans: Array<[number, number]> = [[-HALF_WALL, -3.4]];
+    if (half === 0) spans.push([-3.4, 3.4]);
+    else if (half < 3.4) spans.push([-3.4, -half], [half, 3.4]);
+    spans.push([3.4, HALF_WALL]);
+    spans.forEach(([a, b], k) => {
+      const many = Math.max(1, Math.round((b - a) / 1.3));
+      // Joints not over joints: each course shifts its own.
+      const joint = (n: number) => (n <= 0 ? a : n >= many ? b : a + ((n + (own(row * 7 + k, n) - 0.5) * 0.55) * (b - a)) / many);
+      for (let n = 0; n < many; n++) {
+        const u0 = joint(n) + 0.02, u1 = joint(n + 1) - 0.02, seed = 100 + row * 31 + k * 7 + n;
+        const y10 = Math.min(y + COURSE - 0.04, topAt(u0) - 0.03), y11 = Math.min(y + COURSE - 0.04, topAt(u1) - 0.03);
+        if (u1 - u0 < 0.12 || Math.max(y10, y11) - y < 0.06) continue;
+        // Not where it would be under the ground.
+        const mid = (u0 + u1) / 2, before = world([mid, 0, backAt(mid) - 0.25]);
+        if (groundAt(before[0], before[2]) > Math.max(y10, y11) + 0.1) continue;
+        block(u0, u1, y, Math.max(y, y10), Math.max(y, y11), backAt, 0.4, seed, 0.8 + own(row, n + 31 + k) * 0.4);
+      }
+    });
   }
   // Coping stones along the top.
   const caps = [-HALF_WALL, -5.65, -4.8, -4.05, -3.3, -2.3, -1.25, -0.2, 0.9, 1.95, 3.3, 4.05, 4.8, 5.65, HALF_WALL];
@@ -154,10 +161,13 @@ export function culvertGeometry(side: 1 | -1, groundAt: (x: number, z: number) =
     const u = across[i], t = k / ROWS, d = backAt(u) + 0.35 + t * (2.75 - 0.35), uu = u * (1 + t * 0.05);
     const w = world([uu, 0, d]), ground = groundAt(w[0], w[2]) + 0.05;
     const back = world([u * 1.05, 0, backAt(u) + 2.75]), end = groundAt(back[0], back[2]) + 0.05;
-    const y = k === ROWS ? end - 0.06 : Math.max(topAt(u) + 0.04 + (end - topAt(u)) * t + (own(i, k) - 0.5) * 0.14, k ? ground : -9);
-    const c = mix(k < 2 ? EARTH : TURF, TURF, own(i + 5, k)), shade = 0.85 + own(k, i + 9) * 0.3;
+    // (At the wings' ends it goes down into the ground, so that no flap of it stands out over the slope.)
+    const edge = i === 0 || i === across.length - 1;
+    const y = k === ROWS ? end - 0.12 : edge && k ? ground - 0.25 : Math.max(topAt(u) + 0.04 + (end - topAt(u)) * t, k ? ground : -9);
+    const c = mix(k < 1 ? EARTH : TURF, TURF, own(i + 5, k)), shade = 0.82 + own(k, i + 9) * 0.3;
     return { at: [uu, y, d], c: [c[0] * shade, c[1] * shade, c[2] * shade] };
   };
+  const turfed = pos.length / 3;
   for (let i = 0; i + 1 < across.length; i++) {
     for (let k = 0; k < ROWS; k++) {
       const p = [cap(i, k), cap(i + 1, k), cap(i + 1, k + 1), cap(i, k + 1)];
@@ -168,7 +178,23 @@ export function culvertGeometry(side: 1 | -1, groundAt: (x: number, z: number) =
   g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
   g.computeVertexNormals();
+  smooth(g, turfed);
   return g;
+}
+
+/** The turf is one rolling skin, not facets: from vertex `from` on, those at the same place take one normal, leant towards the sky. */
+function smooth(g: THREE.BufferGeometry, from: number) {
+  const p = g.attributes.position, n = g.attributes.normal, sum = new Map<string, THREE.Vector3>();
+  const key = (i: number) => `${p.getX(i).toFixed(2)},${p.getY(i).toFixed(2)},${p.getZ(i).toFixed(2)}`;
+  for (let i = from; i < p.count; i++) {
+    const k = key(i), v = sum.get(k) ?? new THREE.Vector3(0, 0, 0);
+    sum.set(k, v.add(new THREE.Vector3(n.getX(i), n.getY(i), n.getZ(i))));
+  }
+  for (const v of sum.values()) v.normalize().add(new THREE.Vector3(0, 0.8, 0)).normalize();
+  for (let i = from; i < p.count; i++) {
+    const v = sum.get(key(i))!;
+    n.setXYZ(i, v.x, v.y, v.z);
+  }
 }
 
 export class Culvert {
