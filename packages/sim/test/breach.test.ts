@@ -77,41 +77,61 @@ function cut(sim: SandboxSim, lay: CastleLayout, c0: number, c1: number) {
   }
   sim.castle.supportNow();
 }
-
-test("a keep that goes over below its middle floor takes its banner with it, wherever the stump's floors are", () => {
-  const lay = castle("square"), sim = world("square");
-  cut(sim, lay, KEEP_STOREYS[0] + 2, KEEP_STOREYS[0] + 5);
-  let at = -1;
-  for (let i = 0; i < 25 * 60 && at < 0; i++) {
+/** Dust whatever of the keep is there for the picking. */
+function dust(sim: SandboxSim, lay: CastleLayout, which: (s: CastleLayout["stones"][number]) => boolean) {
+  for (const id of L(lay).stones) if (!sim.castle.dynamic[id] && which(lay.stones[id])) sim.castle.dust(id);
+  sim.castle.supportNow();
+}
+/** Step until the banner is down, so many seconds at the most: when it was (s), or -1; and whether the keep went over on the way. */
+function watch(sim: SandboxSim, secs: number): { down: number; over: number } {
+  let over = -1;
+  for (let i = 0; i < secs * 60; i++) {
     sim.step();
-    if (sim.castle.toppled[0]) at = i;
+    if (over < 0 && sim.statics!.status(0).state >= StaticState.Toppling) over = i / 60;
+    if (sim.castle.toppled[0]) return { down: i / 60, over };
   }
-  assert.ok(at >= 0, "the banner is down");
-  assert.equal(sim.statics!.status(0).state, StaticState.Fallen);
+  return { down: -1, over };
+}
+
+for (const [where, course] of [["low", KEEP_STOREYS[0] + 2], ["above its middle floor", STRUCTURE.headless + 2]] as const) {
+  test(`a keep that goes over takes its banner with it: cut ${where}`, () => {
+    const lay = castle("square"), sim = world("square");
+    cut(sim, lay, course, course + 3);
+    const r = watch(sim, 25);
+    assert.ok(r.over >= 0 && r.down >= 0, JSON.stringify(r));
+    // It tips for a second or two; and then it is over, wherever the banner has been left.
+    assert.ok(r.down - r.over < STRUCTURE.tipTicks / 60 + STRUCTURE.over / 60 + 0.2, JSON.stringify(r));
+    assert.equal(sim.statics!.status(0).state, StaticState.Fallen);
+    sim.free();
+  });
+}
+
+test("a keep whose banner had dropped a floor already loses only its head to a high break, and stands on; a low one brings the rest down, banner and all", () => {
+  const lay = castle("square"), sim = world("square");
+  dust(sim, lay, (s) => s.part === "storey" && s.course >= KEEP_STOREYS[2] - 1); // (a floor's boards lie in the course under the one they carry)
+  assert.equal(watch(sim, 6).down, -1);
+  const at = () => sim.castle.bannerAt(0).y;
+  assert.ok(at() > 15 && at() < 16, `on the middle floor: ${at().toFixed(1)} m`);
+  cut(sim, lay, STRUCTURE.headless + 2, STRUCTURE.headless + 5);
+  const high = watch(sim, 15);
+  assert.ok(high.over >= 0 && high.down === -1, JSON.stringify(high));
+  assert.ok(at() > 15, "the floor under it holds");
+  assert.equal(sim.statics!.status(0).state, StaticState.Standing, "what is left is judged like any keep");
+  cut(sim, lay, KEEP_STOREYS[0] + 2, KEEP_STOREYS[0] + 5);
+  assert.ok(watch(sim, 20).down >= 0, "and falls when it is cut lower down");
   sim.free();
 });
 
-test("one that only loses its head stands on, its banner upright on the next floor, and falls when it is cut lower down", () => {
-  const lay = castle("square"), sim = world("square"), banner = lay.bannerIds[0], was = lay.stones[banner];
-  assert.ok(STRUCTURE.headless + 5 < S.keepCourses, "there is a head to lose");
-  cut(sim, lay, STRUCTURE.headless + 2, STRUCTURE.headless + 5);
-  let tipped = false;
-  for (let i = 0; i < 25 * 60; i++) {
-    sim.step();
-    tipped ||= sim.statics!.status(0).state === StaticState.Toppling;
-  }
-  assert.ok(tipped, "the head went over");
-  assert.ok(!sim.castle.toppled[0], "and the banner did not");
-  const b = sim.castle.bodies[banner], p = b.translation(), q = b.rotation();
-  assert.ok(p.y < was.y - 4 && p.y > 8, `it stands on the next floor: ${p.y.toFixed(1)} m, from ${was.y.toFixed(1)}`);
-  assert.ok(Math.abs(q.w * was.q[3] + q.x * was.q[0] + q.y * was.q[1] + q.z * was.q[2]) > 0.98, "upright");
-  assert.equal(sim.statics!.status(0).state, StaticState.Standing, "what is left is judged like any keep");
-  cut(sim, lay, 4, 8);
-  let fell = false;
-  for (let i = 0; i < 25 * 60 && !fell; i++) {
-    sim.step();
-    fell = !!sim.castle.toppled[0];
-  }
-  assert.ok(fell, "and falls when its foot is cut");
+test("a keep of which only a ruin is left comes down, though nothing was ever cut through", () => {
+  const lay = castle("square"), sim = world("square");
+  // From the top: what is left stands on whole courses, and carries less than it ever did.
+  dust(sim, lay, (s) => s.course >= KEEP_STOREYS[0] + 12);
+  const half = watch(sim, 8);
+  assert.equal(half.down, -1, "half of it is no ruin");
+  const holds = sim.statics!.status(0).holds;
+  assert.ok(holds < 0.4 && holds > 0, `but it says how near it is to one: ${holds.toFixed(2)}`);
+  dust(sim, lay, (s) => s.part === "keep" && s.course >= KEEP_STOREYS[0] + 6);
+  assert.ok(watch(sim, 8).down >= 0);
+  assert.equal(sim.statics!.status(0).state, StaticState.Fallen);
   sim.free();
 });

@@ -120,6 +120,8 @@ interface CourseEval {
 
 /** What a structure knows about its stones (computed once from the layout). */
 interface Struct {
+  /** Is it a keep of masonry (rule 9 is for those: a keep of logs goes over at a ball or two, and fire is what it is about)? */
+  stone: boolean;
   def: StructureDef;
   n: number;
   ids: Int32Array;
@@ -462,6 +464,7 @@ export class Statics {
     }
     const z = (k: number) => new Float64Array(k);
     return {
+      stone: def.kind === "keep" && ids.some((id, k) => carry[k] && !butt[k] && layout.stones[id].material === "stone"),
       def, n, ids, course, mass, area, px, py, pz, carry, butt, storey, corners,
       snap: new Uint8Array(n), nC, nCarry, byCourse, builtCount, builtArea, builtMassAbove, courseTop, margin0,
       massC: z(nC + 1), mxC: z(nC + 1), myC: z(nC + 1), mzC: z(nC + 1), areaC: z(nC + 1),
@@ -586,7 +589,7 @@ export class Statics {
     }
     // A keep of which only a ruin is left over its lowest floor comes down to its foot, whatever each course could still carry.
     const low = KEEP_STOREYS[0] - 1;
-    if (S.def.kind === "keep" && low < S.nCarry && S.builtMassAbove[low] > 0) {
+    if (S.stone && low < S.nCarry && S.builtMassAbove[low] > 0) {
       const left = S.aboveMass[low] / S.builtMassAbove[low], heat = left >= 1 ? 0 : (1 - left) / (1 - STRUCTURE.ruin);
       if (heat > (best ? best.heat : 0)) {
         best = this.judgeCourse(S, low, S.rC[low], half);
@@ -847,9 +850,9 @@ export class Statics {
     if (whole) {
       this.giveWay(S);
       this.castle.keepOver(S.def.castle);
-    } else if (S.def.kind === "keep") this.castle.steadyBanner(S.def.castle);
+    } else if (S.stone) this.castle.steadyBanner(S.def.castle);
     this.castle.supportNow();
-    this.setState(S, S.def.kind === "keep" && !whole ? StaticState.Standing : StaticState.Fallen);
+    this.setState(S, S.stone && !whole ? StaticState.Standing : StaticState.Fallen);
     this.emit(EventKind.Crush, i, c, S.def.cx, S.def.cz);
     this.emit(EventKind.Released, i, members.length, bodies, 0);
     void tick;
@@ -857,7 +860,7 @@ export class Statics {
 
   /** Rule 9: does a fall at this course end the keep, banner and all (below its middle floor, or with the banner on what goes over), or has it only lost its head? */
   private whole(S: Struct, c: number, aboard: boolean): boolean {
-    return S.def.kind === "keep" && (aboard || c < STRUCTURE.headless);
+    return S.stone && (aboard || c < STRUCTURE.headless);
   }
 
   /** The course of the floor a castle's banner stands on (0: none, it is lower than any). */
@@ -893,7 +896,7 @@ export class Statics {
     const n = members.length;
     const ghost = this.selectBodies(S, members);
     const g: Group = {
-      s: i, course: c, aboard: S.def.kind === "keep" && this.bannerFloor(S.def.castle) > c, ids: [], ghost, p0: new Float64Array(n * 3), q0: new Float64Array(n * 4), mass: new Float64Array(n), lh: new Float64Array(n * 3),
+      s: i, course: c, aboard: S.stone && this.bannerFloor(S.def.castle) > c, ids: [], ghost, p0: new Float64Array(n * 3), q0: new Float64Array(n * 4), mass: new Float64Array(n), lh: new Float64Array(n * 3),
       pos: new Float64Array(n * 3), rot: new Float64Array(n * 4), hx: Hx, hy: Hy, hz: Hz, nx, nz, ux: nz, uz: -nx,
       theta: 0, omega: STRUCTURE.tipRate, start: tick, M: 0, d0: 0, h0: 0, I: 0, probes: [], touching: [], bodies: 0,
     };
@@ -1086,7 +1089,7 @@ export class Statics {
     }
     if (whole) this.castle.keepOver(S.def.castle);
     S.group = null;
-    this.setState(S, S.def.kind === "keep" && !whole ? StaticState.Standing : StaticState.Fallen);
+    this.setState(S, S.stone && !whole ? StaticState.Standing : StaticState.Fallen);
     this.emit(EventKind.Released, S.def.index, n, g.bodies, 0);
   }
 
