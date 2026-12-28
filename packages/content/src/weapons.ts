@@ -28,6 +28,12 @@ export interface ProjectileDef {
    * at the keep and 2 m at the wall, and a gunner has to read the wind and hold off for it (the arms of the sight: sightMarks.ts).
    */
   wind?: number;
+  /**
+   * How much of the wind along its line of fire it has, where that is less than across it (default: as much). With six times
+   * of a wind in its face a round shot reached the keep at 86 m/s, and with it behind at 113: of thirty-one battles the winner
+   * had it at his back in twenty-one. What cannot be held off for should not decide a battle.
+   */
+  tail?: number;
   /** Drag coefficient of the shape (a sphere is about 0.47). */
   cd: number;
   /** How hard a hit on masonry blasts it: 1 is a full cannon blast, 0 none. */
@@ -125,7 +131,7 @@ export const WEAPONS: Record<WeaponKind, WeaponDef> = {
     fine: 0.2,
     keys: { rate: 0.45, spinUp: 0.7, coast: 0.3 },
     reload: 4 * 60,
-    projectile: { radius: 0.22, density: IRON, gravity: 2, wind: 6, cd: 0.47, blast: 1, restitution: 0.1 },
+    projectile: { radius: 0.22, density: IRON, gravity: 2, wind: 6, tail: 2, cd: 0.47, blast: 1, restitution: 0.1 },
     pellets: 1,
     spread: 0,
     fuseMin: 0,
