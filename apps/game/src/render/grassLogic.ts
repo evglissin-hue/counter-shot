@@ -5,7 +5,7 @@
 
 import { MID_Z } from "@keepfall/content";
 import { coverAt, newCover, vnoise } from "./landCover";
-import { bridgeDistance, routeEdge, streamEdge } from "./valleyWays";
+import { bridgeDistance, hillEdge, routeEdge, streamEdge } from "./valleyWays";
 
 /** Side of a tile (m). */
 export const TILE = 8;
@@ -32,6 +32,8 @@ export const KEEP_OFF = {
   stream: 2.4,
   /** From a bridge's footprint. */
   bridge: 2.5,
+  /** The hill's top is trodden bare: nearer its middle than this within its foot (m, negative: inside the foot). */
+  hillTop: -10.5,
   /** From the outer wall square (trodden earth outside the walls, bare courtyard inside). */
   wall: 7,
   /** Slopes steeper than this (rise over run) are rock and scree. */
@@ -57,7 +59,7 @@ export function wallDistance(x: number, z: number): number {
 
 /** Clear of the road, the flank paths, the stream and its banks, the bridges, the castle pads and courtyards. */
 function openGround(x: number, z: number): boolean {
-  return wallDistance(x, z) >= KEEP_OFF.wall && routeEdge(x, z) >= KEEP_OFF.route && streamEdge(x, z) >= KEEP_OFF.stream && bridgeDistance(x, z) >= KEEP_OFF.bridge;
+  return hillEdge(x, z) >= KEEP_OFF.hillTop && wallDistance(x, z) >= KEEP_OFF.wall && routeEdge(x, z) >= KEEP_OFF.route && streamEdge(x, z) >= KEEP_OFF.stream && bridgeDistance(x, z) >= KEEP_OFF.bridge;
 }
 
 /** How the valley rises at a point, along x and along z (rise over run). */
@@ -248,6 +250,9 @@ export function plantMeadow(valley: (x: number, z: number) => number, drawn: (x:
     if (cover.way > 0.86 || cover.crop > 0.2) return;
     if (extra ? r(1) > cover.hay * 1.25 - 0.3 : r(1) > density(x, z) * (core ? 1 : 0.9)) return;
     if (!openGround(x, z)) return;
+    // Nothing tall stands on the hill: only short tufts on its sides.
+    const onHill = hillEdge(x, z) < 1;
+    if (onHill && extra) return;
     const rise = climb(x, z);
     if (Math.hypot(rise[0], rise[1]) > KEEP_OFF.slope) return;
     const bank = streamEdge(x, z);
@@ -280,6 +285,12 @@ export function plantMeadow(valley: (x: number, z: number) => number, drawn: (x:
       kind = THISTLE;
       h = 0.55 + r(3) * 0.3;
       w = h * 0.9;
+    }
+    if (onHill) {
+      kind = r(2) < 0.55 ? TUFT_A : TUFT_B;
+      h = Math.min(h, 0.34);
+      w = h * 2;
+      num = r(4);
     }
     if (!core) {
       h *= 1.18;

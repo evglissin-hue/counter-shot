@@ -239,17 +239,28 @@ export class Blows {
     }
     q = at(0.3);
     this.sparks(now, dice, q.x, q.y, q.z, d, G.sparks, 13, 0.95, 0.009);
+    if (!G.dust) return;
+    // The great gun beats the ground under its mouth: a ring of dust runs out along it.
+    const floor = T.ground(p.x, p.z);
+    T.shock.spawn(now, p.x, floor + 0.3, p.z, G.dust, floor);
+    B.skirt.spawn(now, p.x, floor + 0.25, p.z, G.dust * 0.3, 0, 0.04, 0);
+    for (let k = 0; k < 14; k++) {
+      const a = ((k + dice.next() * 0.6) / 14) * Math.PI * 2;
+      B.ring.spawn(now, p.x + Math.cos(a) * 1.4, floor + 0.1, p.z + Math.sin(a) * 1.4, 2.1, Math.cos(a), 0.22, Math.sin(a));
+    }
   }
 }
 
 /** Each gun's own voice: its star, how long its fire is, how many tongues and how far apart they stand, its smoke, bank and ring, and the sparks of its wad. */
-const GUNS: Partial<Record<WeaponKind, { star: number; fire: number; tongues: number; splay: number; smoke: number; bank: number; wreath: number; sparks: number }>> = {
+const GUNS: Partial<Record<WeaponKind, { star: number; fire: number; tongues: number; splay: number; smoke: number; bank: number; wreath: number; sparks: number; dust?: number }>> = {
   // One long tongue and a clean ring.
   longGun: { star: 0.5, fire: 1.15, tongues: 3, splay: 0.16, smoke: 1.05, bank: 1, wreath: 1, sparks: 12 },
   // Wider and dirtier: two balls and a chain come out of it.
   chainShot: { star: 0.52, fire: 1, tongues: 5, splay: 0.42, smoke: 1.1, bank: 1.1, wreath: 0, sparks: 18 },
   // A fat short blast that stands straight up out of its pit.
   mortar: { star: 0.6, fire: 0.95, tongues: 4, splay: 0.3, smoke: 1.15, bank: 0.95, wreath: 1.25, sparks: 16 },
+  // The great gun: two and a half long guns at once, and the dust goes out along the ground.
+  bombard: { star: 1.25, fire: 2.85, tongues: 7, splay: 0.22, smoke: 2.6, bank: 2.5, wreath: 2.4, sparks: 30, dust: 6.5 },
   // A spit of fire and a scatter of sparks, gone at once.
   swivel: { star: 0.3, fire: 0.5, tongues: 4, splay: 0.5, smoke: 0.55, bank: 0.35, wreath: 0, sparks: 14 },
 };

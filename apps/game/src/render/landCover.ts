@@ -13,8 +13,8 @@
 // either side sees it: `a` metres to his left, `v` metres ahead of the middle
 // of the field. His own guns are at v = -60, the castle he aims at at v = 75.
 
-import { MID_Z, VALLEY_GRID, valleyGrid } from "@keepfall/content";
-import { bridgeDistance, castleDistance, routeEdge, streamEdge } from "./valleyWays";
+import { HILL, MID_Z, VALLEY_GRID, valleyGrid } from "@keepfall/content";
+import { bridgeDistance, castleDistance, hillEdge, routeEdge, streamEdge } from "./valleyWays";
 
 /** The maps' side in texels, and what one texel covers (m). They lie square about the middle of the field. */
 export const COVER_SIZE = 448;
@@ -131,6 +131,8 @@ export const FIELDS: readonly Field[] = [
 /** The ways worn into the land beside the three roads: a cart's (half width over half a metre) or a sheep's. Points as (a, v). */
 export interface Way {
   half: number;
+  /** Not the same seen from the middle of the field (point symmetric) but in a mirror across it: its points are (x, u), drawn at u and -u (the pay roads and the ways up the hill, 5.9). */
+  across?: boolean;
   points: ReadonlyArray<readonly [number, number]>;
 }
 
@@ -139,16 +141,23 @@ export const WAYS: readonly Way[] = [
   { half: 1.15, points: [[49, 43], [58, 46], [68, 49], [82, 60], [95, 66], [92, 80], [78, 88], [79, 98], [96, 95], [113, 97], [115, 109], [106, 122], [97, 130], [95, 152], [84, 172], [77, 200], [71, 236], [70, 256]] },
   // Up the bare shoulder to the mill.
   { half: 1.1, points: [[-49, 26], [-58, 34], [-69, 47], [-84, 57], [-90, 68], [-80, 82], [-88, 98], [-106, 104], [-108, 122], [-97, 138], [-104, 156], [-120, 164], [-120, 184], [-108, 197], [-112, 211], [-119, 217]] },
-  // The pay road along the bank, and the way up the gun hill.
-  { half: 1.9, points: [[-49, 19], [-54, 14.3], [-60, 14.1], [-70, 16], [-78, 18.7], [-88, 21.4], [-98, 22], [-112, 22], [-126, 23]] },
-  { half: 1.7, points: [[50, 35], [56, 29.5], [61, 25]] },
+  // The two pay roads, and the two ways up the hill.
+  { half: 1.9, across: true, points: [[49, -19], [54, -14.3], [60, -14.1], [70, -16], [78, -18.7], [88, -21.4], [98, -22], [112, -22], [126, -23]] },
+  { half: HILL.way.half, across: true, points: [[HILL.way.x + 1.5, HILL.way.u - 0.5], [HILL.way.x, HILL.way.u], [(HILL.x + HILL.way.x) / 2, (HILL.u + HILL.way.u) / 2], [HILL.x + 2.5, HILL.u - 2.5]] },
   // Sheep's: along the foot of the hills, and down to the water.
   { half: 0.32, points: [[50, 41], [57, 45], [60, 56], [67, 70], [64, 86], [70, 100]] },
   { half: 0.3, points: [[26, 7], [30, 17], [24, 27], [33, 39], [41, 47], [39, 58], [50, 68]] },
   { half: 0.3, points: [[-27, 6], [-34, 16], [-29, 28], [-37, 38], [-33, 50], [-43, 60], [-58, 66], [-70, 62]] },
   { half: 0.34, points: [[-62, 8], [-66, 24], [-61, 40], [-68, 58], [-64, 78], [-72, 92], [-70, 108]] },
   { half: 0.3, points: [[110, 40], [118, 54], [113, 70], [124, 84], [132, 100], [146, 106]] },
+  // The trodden patch on the hill's top (last, so that the sheep's ways keep their numbers).
+  { half: 4.4, across: true, points: [[HILL.x - 1.2, 0], [HILL.x + 1.2, 0]] },
 ];
+
+/** The two places a way's point is drawn at, one for each side. */
+export function waySides(w: Way, a: number, v: number): Array<[number, number]> {
+  return w.across ? [[a, MID_Z + v], [a, MID_Z - v]] : bothSides(a, v);
+}
 
 /** A way's line drawn round its points, a step of about two metres apart. */
 export function wayLine(w: Way): Array<[number, number]> {
@@ -251,6 +260,10 @@ export function landCover(): Cover {
     for (let i = n0; i < n1; i++) {
       const x = -COVER_REACH + (i + 0.5) * COVER_CELL;
       const o = (j * S + i) * 4;
+      // No wood, long grass or flowers on the hill.
+      const off = smooth(-3, 1, hillEdge(x, z));
+      land[o + 1] = Math.round(land[o + 1] * off);
+      land[o] = Math.round(land[o] * off);
       if (land[o] === 0 && lot[o] === 0 && lot[o + 3] === 0) continue;
       const clear = smooth(0.4, 3.2, routeEdge(x, z)) * smooth(25, 33, castleDistance(x, z)) * smooth(0.6, 2.6, bridgeDistance(x, z)) * smooth(1, 3, streamEdge(x, z));
       land[o] = Math.round(land[o] * clear);
@@ -279,8 +292,9 @@ export function shadeUnder(trees: Iterable<{ x: number; z: number; s: number }>)
 function wear(land: Uint8Array, w: Way) {
   const line = wayLine(w);
   for (const side of [1, -1]) {
+    const flip = w.across ? 1 : side;
     for (let k = 0; k < line.length - 1; k++) {
-      const x0 = line[k][0] * side, z0 = MID_Z + line[k][1] * side, dx = line[k + 1][0] * side - x0, dz = MID_Z + line[k + 1][1] * side - z0;
+      const x0 = line[k][0] * flip, z0 = MID_Z + line[k][1] * side, dx = line[k + 1][0] * flip - x0, dz = MID_Z + line[k + 1][1] * side - z0;
       const l2 = dx * dx + dz * dz || 1, pad = WAY_REACH + COVER_CELL;
       const cell = (v: number, from: number) => Math.floor((v - from) / COVER_CELL);
       const i0 = Math.max(0, cell(Math.min(x0, x0 + dx) - pad, -COVER_REACH)), i1 = Math.min(S - 1, cell(Math.max(x0, x0 + dx) + pad, -COVER_REACH));
