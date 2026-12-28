@@ -19,6 +19,9 @@ interface Case {
 const CASES: Case[] = [
   { name: "mortar launch (own gun)", seconds: 2, run: (s) => s.fire("mortar", 0, 0.9, -146.5, true) },
   { name: "long gun far away", seconds: 3, run: (s) => s.fire("longGun", 0, 9.7, -133.6) },
+  { name: "great gun, laying it yourself", seconds: 6, run: (s) => s.fire("bombard", -66, 8, -75, true) },
+  { name: "great gun from the keep", seconds: 7, run: (s) => s.fire("bombard", -66, 8, -75) },
+  { name: "loading the great gun", seconds: 3.5, run: (s) => s.reloadWork("bombard") },
   { name: "chain shot", seconds: 3, run: (s) => s.fire("chainShot", -15, 13.8, -135, true) },
   { name: "swivel gun", seconds: 2, run: (s) => s.fire("swivel", 15, 13.8, -135, true) },
   { name: "burst at 40 m", seconds: 8, run: (s) => s.explosion(0, 4, -5, 4.6, 1) },

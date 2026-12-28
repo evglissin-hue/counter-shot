@@ -221,6 +221,16 @@ export class Sound {
       this.burstNoise(c.input, c.t0, this.white, "bandpass", 1500, 1.4, 0.001, 0.05, 0.5);
       this.tone(c.input, c.t0 + 0.09, 90, 52, 0.12, 0.003, 0.2, 0.4, 1.5);
       for (let i = 0; i < 6; i++) this.burstNoise(c.input, c.t0 + 0.02 + Math.random() * 0.12, this.white, "bandpass", 1800 + Math.random() * 1500, 6, 0.001, 0.03, 0.22);
+    } else if (kind === "bombard") {
+      // The great gun: the whole valley has it. The crack of it, half a barrel of powder behind two tonnes, the push one feels in
+      // the floor, and the roll of it along the hills; and the hoops ring after it.
+      const c = this.out(at(95), 0.85, 8);
+      this.burstNoise(c.input, c.t0, this.white, "highpass", 600, 0.7, 0.001, 0.16, 0.85);
+      this.sweptNoise(c.input, c.t0, this.brown, 1300, 110, 1.3, 0.004, 2.6, 1.05);
+      this.tone(c.input, c.t0, 64, 24, 0.9, 0.004, 1.5, 1.0, 3);
+      this.tone(c.input, c.t0, 130, 52, 0.3, 0.002, 0.5, 0.75, 1.6);
+      this.burstNoise(c.input, c.t0 + 0.03, this.brown, "lowpass", 150, 0.7, 0.1, 3.4, 0.5);
+      for (const p of [212, 331, 468]) this.tone(c.input, c.t0 + 0.02, p, p * 0.985, 0.8, 0.003, 0.9, 0.045);
     } else if (kind === "mortar") {
       // A deep, hollow thoomp: the charge in a short fat barrel.
       const c = this.out(at(40), 0.55, 4);
@@ -320,7 +330,7 @@ export class Sound {
     if (!ctx) return;
     const t0 = ctx.currentTime + 0.01;
     const g = ctx.createGain();
-    g.gain.value = kind === "mortar" ? 0.22 : 0.15;
+    g.gain.value = kind === "mortar" || kind === "bombard" ? 0.22 : 0.15;
     g.connect(this.dry);
     this.burstNoise(g, t0, this.white, "bandpass", 2600, 3, 0.001, 0.04, 0.8);
     this.burstNoise(g, t0 + 0.07, this.white, "bandpass", 1800, 3, 0.001, 0.05, 0.6);
@@ -1733,6 +1743,19 @@ export class Sound {
         if (i % 4 === 0) for (let k = 0; k < 3; k++) this.tone(g, at + 0.04 + k * 0.026, 104 + i * 4, 96, 0.02, 0.002, 0.03, 0.35, 3);
       }
       this.later(g, t0 + n * 0.13 + 0.5);
+      return;
+    }
+    if (kind === "bombard") {
+      // The stone comes up on its tackle, is swung in, grates along the iron and goes home.
+      for (let i = 0; i < 8; i++) {
+        const at = t0 + i * 0.12 + Math.random() * 0.02;
+        this.burstNoise(g, at, this.white, "bandpass", 1300 + (i % 2) * 260, 4, 0.001, 0.02, 0.4);
+        if (i % 3 === 0) for (let k = 0; k < 3; k++) this.tone(g, at + 0.04 + k * 0.026, 96 + i * 3, 88, 0.02, 0.002, 0.03, 0.35, 3);
+      }
+      this.burstNoise(g, t0 + 1.05, this.brown, "bandpass", 260, 1.1, 0.2, 0.8, 0.75);
+      this.tone(g, t0 + 2.0, 78, 46, 0.12, 0.004, 0.34, 0.9, 1.8);
+      this.burstNoise(g, t0 + 2.0, this.white, "bandpass", 700, 1.5, 0.002, 0.09, 0.3);
+      this.later(g, t0 + 2.9);
       return;
     }
     if (kind === "mortar") {

@@ -16,6 +16,7 @@ import {
   ENGINE_SLOT,
   GUNS_MOST,
   HILL_MEN,
+  isGreat,
   HILL_ROAD,
   HILL_SLOT,
   GIANT_RIDE,
@@ -868,6 +869,8 @@ function onFrame(f: FrameData) {
       const slot = emp - BASE;
       const yours = slot >= 0 && slot < EMP.length;
       if (e) sound.fire(e.weapon, e.x, e.y, e.z, yours && slot === current && !auto && !throws(e.weapon));
+      // 5.9: the great gun shakes the valley, whoever fires it.
+      if (e && isGreat(e.weapon)) shake = { at: now, s: Math.max(0.12, Math.min(0.85, 1 - Math.hypot(e.x - ear.x, e.y - ear.y, e.z - ear.z) / 130)) };
       // A salvo: each gun's tab flashes as its gun fires.
       if (auto && yours && now < salvoWatch) flashTab(slot);
       if (!auto && yours && e) {
@@ -921,7 +924,7 @@ function onFrame(f: FrameData) {
     } else if (kind === EventKind.Landed) {
       if (a >= 0) shotLanded(a, b, c, d);
       const landed = ALL_EMP[a >= 0 ? a : -a - 1]?.weapon;
-      if (landed === "trebuchet") {
+      if (landed && heavyStone(landed)) {
         // Two tonnes coming down is felt wherever you stand; riding it, the camera stops here to see what it does.
         shake = { at: now, s: Math.max(0.1, Math.min(0.9, 1.1 - Math.hypot(b - ear.x, c - ear.y, d - ear.z) / 120)) };
         if (ride && !ride.boomAt && a >= 0 && a === gid(ride.emp)) Object.assign(ride, { boomAt: now, bx: b, by: c, bz: d, hold: true });
@@ -1571,6 +1574,8 @@ let firedAt = { needle: -1, range: 0, until: 0 };
 const armsDrawn = (): Emplacement[] => ALL_EMP.map((e) => (isGiant(e.weapon) ? { ...e, empty: true } : e));
 /** An engine, or a giant: what throws, and is told how hard. */
 const throws = (k: WeaponKind): boolean => isEngine(k) || isGiant(k);
+/** What comes down as two tonnes of stone: a trebuchet's, and the great gun's. */
+const heavyStone = (k: WeaponKind): boolean => k === "trebuchet" || isGreat(k);
 function needleAt(now: number): number {
   if (!charging) return -1;
   if (testHold) return testLevel;
@@ -2401,6 +2406,12 @@ function mountRepairs(id: number): RepairKind[] {
   return k;
 }
 
+/** How long until a gun of yours that is out is back, and the whole wait (ticks; 0: it hangs on gold or on masons). */
+function backOf(i: number): { left: number; of: number } {
+  const id = gid(i), st = gunOut[id * 2] ?? 0, left = Math.max(0, gunOut[id * 2 + 1] ?? 0);
+  return left > 0 && (st === 1 || st === 2) ? { left, of: st === 2 ? REMOUNT.timber : REMOUNT.ticks } : { left: 0, of: 0 };
+}
+
 /** "Out: back in 24 s" (or what it waits for), for a slot of yours. */
 function outShort(i: number): string {
   const id = gid(i), st = gunOut[id * 2] ?? 0, left = gunOut[id * 2 + 1] ?? 0;
@@ -2797,7 +2808,8 @@ function updateTabs() {
     const out = isOut(i);
     const dry = !e.empty && !out && left === 0 && !!dryState(boxOf(matchInfo, gid(i)));
     const crew = isMatch() && !e.empty ? crewOf(matchInfo?.crews, gid(i))?.men ?? null : null;
-    const st = tabState({ empty: !!e.empty, out, reloadLeft: left, reloadTotal: w ? w.reload : 0, dry, crew });
+    const back = out ? backOf(i) : null;
+    const st = tabState({ empty: !!e.empty, out, backIn: back?.left, backOf: back?.of, reloadLeft: left, reloadTotal: w ? w.reload : 0, dry, crew });
     const fill = Math.round(st.fill * 50) / 50;
     const title = e.empty ? `Slot ${i + 1}: ${st.label}` : `${w!.name}: ${st.label}`;
     const key = `${st.cls}|${fill}|${title}`;
@@ -4251,6 +4263,8 @@ function showEnd() {
     ["Pay wagons home", st ? st[a].wagonsHome : "", st ? st[b].wagonsHome : ""],
     ["Pay wagons taken", st ? st[b].wagonsRobbed : "", st ? st[a].wagonsRobbed : ""],
     ["Pay wagons wrecked", st ? st[b].wagonsLost : "", st ? st[a].wagonsLost : ""],
+    // 5.9: how long each had the hill, and the great gun with it.
+    ["Time on the hill", st && st[a].hillHeld ? clockText(st[a].hillHeld) : "none", st && st[b].hillHeld ? clockText(st[b].hillHeld) : "none", st?.[a].hillHeld ?? 0, st?.[b].hillHeld ?? 0],
     ["Giants brought down", st ? st[b].giantsLost : "", st ? st[a].giantsLost : ""],
     ["Ladders raised", st ? st[a].laddersRaised : "", st ? st[b].laddersRaised : ""],
     ["Storms begun", st ? st[a].stormsBegun : "", st ? st[b].stormsBegun : ""],
@@ -6479,14 +6493,15 @@ function stageFrame(now: number, _dt: number, blocked: boolean) {
     const w = g.empty ? null : WEAPONS[g.weapon];
     const left = g.empty ? 0 : rl(i), out = isOut(i), box = boxOf(info, gid(i));
     const crew = isMatch() && !g.empty ? crewOf(info?.crews, gid(i))?.men ?? null : null;
-    const s = tabState({ empty: !!g.empty, out, reloadLeft: left, reloadTotal: w ? Math.max(w.reload, left > w.reload ? w.reload + (ROUNDS[g.weapon]?.[0].reload ?? 0) : 0) : 0, dry: !g.empty && !out && left === 0 && !!dryState(box), crew });
+    const back = out ? backOf(i) : null;
+    const s = tabState({ empty: !!g.empty, out, backIn: back?.left, backOf: back?.of, reloadLeft: left, reloadTotal: w ? Math.max(w.reload, left > w.reload ? w.reload + (ROUNDS[g.weapon]?.[0].reload ?? 0) : 0) : 0, dry: !g.empty && !out && left === 0 && !!dryState(box), crew });
     const p = boxPips(box);
     const other = hasRound(i) ? roundNow(i) : null;
     const hill = i === HILL_SLOT;
     // The garrison's own gun is not on the rail; the hill's is, dimmed, while somebody else has it or nobody.
-    if (garrisons(i)) return { hill, buy: false, take: null, fought: false, n: 0, weapon: null, name: "", load: 0, state: "empty", pips: null, round: null, blind: false };
+    if (garrisons(i)) return { hill, buy: false, take: null, fought: false, n: 0, weapon: null, name: "", load: 0, wait: 0, state: "empty", pips: null, round: null, blind: false };
     const take = hill && g.empty && hillHere() ? hillNow(info).holder : null, h = info?.road?.hill;
-    return { hill, take, fought: hill && !take && payWatch.climbers > 1, buy: i === next, n: numbers[i], weapon: g.empty ? null : g.weapon, name: hill ? (take ? "The hill" : "Great gun") : roundDef(g.weapon, g.empty ? 0 : other ?? 0)?.name ?? (w ? w.name : ""), load: take ? (h && h.alone === ME && h.holder !== ME ? h.share : 0) : g.empty ? 0 : s.fill, state: TOKEN_STATE[s.cls], pips: sh.powder && p.total > 0 ? [p.lit, p.total] : null, round: other, blind: isMatch() && i !== current && !!((info?.blind ?? 0) & (1 << gid(i))) };
+    return { hill, take, fought: hill && !take && payWatch.climbers > 1, buy: i === next, n: numbers[i], weapon: g.empty ? null : g.weapon, name: hill ? (take ? "The hill" : "Great gun") : roundDef(g.weapon, g.empty ? 0 : other ?? 0)?.name ?? (w ? w.name : ""), load: take ? (h && h.alone === ME && h.holder !== ME ? h.share : 0) : g.empty ? 0 : s.fill, wait: back ? Math.ceil(back.left / 60) : 0, state: TOKEN_STATE[s.cls], pips: sh.powder && p.total > 0 ? [p.lit, p.total] : null, round: other, blind: isMatch() && i !== current && !!((info?.blind ?? 0) & (1 << gid(i))) };
   });
   const canVolley = !!r && r.salvoReady === 0 && r.canMark.length > 0;
   const t = (clock() - tookAt) / 1000;

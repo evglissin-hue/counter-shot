@@ -17,9 +17,11 @@ export interface GunToken {
   n: number;
   weapon: WeaponKind | null;
   name: string;
-  /** 0..1 loaded (the hill's gun while it is not yours: how far your men are with taking it). */
+  /** 0..1 loaded (one that is out: how far its crew is with bringing it back; the hill's gun while it is not yours: how far your men are with taking it). */
   load: number;
   state: "ready" | "loading" | "out" | "dry" | "nocrew" | "empty";
+  /** Seconds until a gun that is out is back (0: it is not out, or its wait hangs on gold or masons). */
+  wait: number;
   /** Shots left in its box, of how many (powder only). */
   pips: [number, number] | null;
   /** 3.7: the round it is loaded with: its own (0), one that burns (1) or one that smokes (2); null where it has no other to hand. */
@@ -386,8 +388,8 @@ export class Field {
       // 3.7: a flame by a gun that has another round to hand, burning when that is what it is loaded with (a puff of smoke for a smoke shell).
       const flame = t.round !== null && t.weapon ? `<span class="gt-round${t.round === 2 ? " puff" : t.round ? " lit" : ""}">${t.round === 2 ? PUFF : FLAME}</span>` : "";
       const blind = t.blind && t.weapon ? `<span class="gt-blind">${PUFF}</span>` : "";
-      this.set(b, `${t.weapon || t.take ? (t.hill ? HILL_GUN : GUN_ART[t.weapon!]) : '<span class="gt-plus">+</span>'}<span class="gt-load"></span><span class="gt-n">${t.n % 10}</span>${pips ? `<span class="gt-pips">${pips}</span>` : ""}${flame}${blind}<span class="gt-name">${t.name}</span>`);
-      const title = t.weapon ? (t.blind ? `${t.name}: its crew cannot see for smoke` : t.name) : t.take ? "The hill: whoever has his men up there has the great gun" : "Empty: buy a gun for this place";
+      this.set(b, `${t.weapon || t.take ? (t.hill ? HILL_GUN : GUN_ART[t.weapon!]) : '<span class="gt-plus">+</span>'}<span class="gt-load"></span><span class="gt-n">${t.n % 10}</span>${pips ? `<span class="gt-pips">${pips}</span>` : ""}${flame}${blind}<span class="gt-name">${i === s.current && t.wait > 0 ? `Back in ${t.wait} s` : t.name}</span>`);
+      const title = t.weapon ? (t.state === "out" ? `${t.name}: out${t.wait > 0 ? ", its crew is bringing it back" : ""}` : t.blind ? `${t.name}: its crew cannot see for smoke` : t.name) : t.take ? "The hill: whoever has his men up there has the great gun" : "Empty: buy a gun for this place";
       if (b.title !== title) {
         b.title = title;
         b.setAttribute("aria-label", title);

@@ -128,7 +128,8 @@ body:not(.at-table) .side { display: none; }
 .gt.on.ready .gt-load { background: var(--hot); }
 .gt.loading > .art { opacity: 0.55; }
 .gt.out > .art, .gt.dry > .art, .gt.nocrew > .art { opacity: 0.45; }
-.gt.out .gt-load { background: repeating-linear-gradient(90deg, #ff7a62 0 5px, transparent 5px 9px); }
+.gt.out .gt-load { background: linear-gradient(90deg, #ff7a62 calc(var(--load, 0) * 100%), transparent 0), repeating-linear-gradient(90deg, #ff7a62 0 5px, transparent 5px 9px); }
+.gt.out .gt-name { color: #ffb3a2; }
 .gt.out::after { content: ""; position: absolute; left: 8%; right: 8%; top: 44%; height: 2.6px; border-radius: 2px; background: #ff7a62; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.8); transform: rotate(-28deg); }
 .gt.dry .gt-load, .gt.nocrew .gt-load { background: repeating-linear-gradient(90deg, #ffc05a 0 5px, transparent 5px 9px); }
 .gt.empty { opacity: 0.6; }
