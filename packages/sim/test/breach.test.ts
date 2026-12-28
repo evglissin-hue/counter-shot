@@ -60,6 +60,23 @@ test("a stone knocked loose and still in its place is broken up by the ball that
   }
 });
 
+test("a stone that slid part of the way out of its wall is struck like the wall; one that lies on the ground out in front goes to dust", () => {
+  const lay = castle("square");
+  for (const out of [0.8, 6]) {
+    const sim = world("square");
+    const s = lay.stones.filter((q) => q.castle === 0 && q.part === "wall" && q.course === 0 && Math.abs(q.x - 7) < 1).sort((a, b) => a.z - b.z)[0];
+    sim.castle.knockLoose(s.id, 0, 0, 0);
+    sim.castle.bodies[s.id].setTranslation({ x: s.x, y: s.y, z: s.z - out }, true);
+    // (Three seconds on, it has settled where it lies.)
+    for (let i = 0; i < 240; i++) sim.step();
+    const at = sim.castle.bodies[s.id].translation();
+    assert.ok(!sim.castle.standsInPlace(s.id) && Math.abs(s.z - at.z - out) < 0.4, `lies ${(s.z - at.z).toFixed(2)} m out`);
+    shot(sim, lay, at.x, at.y, at.z - s.hz, [0, -2, 95]);
+    assert.equal(sim.castle.shattered[s.id], 1, `struck ${out} m out of its wall`);
+    sim.free();
+  }
+});
+
 test("a ball that glances off a wall takes the stone it brushed along", () => {
   const lay = castle("square"), sim = world("square");
   // Along the face of the front wall, clear of the gate, and a few degrees into it.
