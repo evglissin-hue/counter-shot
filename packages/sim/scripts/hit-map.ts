@@ -1,7 +1,8 @@
 // What does one round shot do to a keep, wherever it strikes? Fires the long gun's ball at a grid of points over the enemy
 // keep's front as seen from the gate gun (and at its two edges, where a ball half misses), each on a fresh world, a few shots
 // at the same mark one after the other, and prints how many pieces each shot brought down: gone to dust, or more than half a
-// metre from where they were laid three seconds later. A direct hit that brings nothing down is a fault: exits 1 when there is one.
+// metre from where they were laid three seconds later. A ball that strikes something still standing there and brings nothing
+// down is a fault: exits 1 when there is one. (One that flies through a hole an earlier one made is marked with a dot.)
 // npx rolldown packages/sim/scripts/hit-map.ts --format esm --platform node -o node_modules/.scratch/hit-map.mjs && node node_modules/.scratch/hit-map.mjs [fort=square] [shots=3] [part=keep|tower|wall] [xs=-5,0,5] [ys=8,12,16]
 import RD from "@dimforge/rapier3d-deterministic-compat";
 import { buildLayout, CASTLE_SHAPE, GAME_LAYOUT, KEEP_STOREYS, WEAPONS, type FortName } from "@keepfall/content";
@@ -44,7 +45,7 @@ function incoming(x: number, y: number, z: number) {
   return best!;
 }
 
-let faults = 0, all = 0, sum = 0;
+let faults = 0, all = 0, sum = 0, through = 0;
 console.log(`${fort}, ${part}: pieces down after each of ${shots} balls at one mark (loose but still in place in brackets)`);
 console.log("   y \\ x " + xs.map((x) => x.toFixed(1).padStart(14)).join(""));
 for (const y of ys) {
@@ -70,12 +71,20 @@ for (const y of ys) {
     for (let k = 0; k < shots; k++) {
       const b = incoming(x, y, FACE);
       castle.fire(b[0], b[1], b[2], b[3], b[4], b[5], { radius: p.radius, density: p.density, restitution: p.restitution, blast: p.blast, ricochet: true, gravity: p.gravity, power: p.power, life: 60 * 3 });
-      for (let i = 0; i < 180; i++) sim.step();
+      // What it struck of the castle while it flew: a piece that stood, or that was loose and had not left its place.
+      const ball = castle.balls[castle.balls.length - 1];
+      let struck = false;
+      for (let i = 0; i < 180; i++) {
+        const there = i < 60 ? layout.stones.map((s) => s.castle === 0 && s.plot === undefined && castle.standsInPlace(s.id)) : null;
+        sim.step();
+        if (there && ball.struck >= 0 && there[ball.struck]) struck = true;
+      }
       const [n, loose] = down();
-      cells.push(`${n - was}(${loose})`);
+      cells.push(`${n - was}${struck ? "" : "."}(${loose})`);
       // (The two outermost columns graze the edge: a ball that only brushes past need not bring anything down.)
       const square = part !== "keep" || Math.abs(x) <= S.keepHalf;
-      if (square) {
+      if (square && !struck) through++;
+      if (square && struck) {
         all++;
         sum += n - was;
         if (n - was < 1) faults++;
@@ -87,5 +96,5 @@ for (const y of ys) {
   }
   console.log(y.toFixed(1).padStart(8) + row.join(""));
 }
-console.log(`${all} direct hits, ${(sum / all).toFixed(1)} pieces down on average, ${faults} with nothing down (${((100 * faults) / all).toFixed(0)}%)`);
+console.log(`${all} direct hits, ${(sum / all).toFixed(1)} pieces down on average, ${faults} with nothing down (${((100 * faults) / all).toFixed(0)}%); ${through} more flew through a hole`);
 process.exit(faults ? 1 : 0);

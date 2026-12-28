@@ -279,6 +279,8 @@ export class CastleSim {
   private leaning = [false, false];
   /** Ticks since each castle's keep was over (0: it is not). */
   private overFor = [0, 0];
+  /** Stones a ball struck, each with the step it did (BREACH.held). */
+  private struckAt: number[] = [];
   private keepCx: number[] = [0, 0];
   private keepCz: number[] = [0, 0];
   private boardTop: Float64Array;
@@ -722,6 +724,7 @@ export class CastleSim {
         breakFx++;
       }
     }
+    if (this.brokenWhereItSits()) changed = true;
     if (changed) this.supportCheck();
     this.freezeResting();
 
@@ -798,6 +801,7 @@ export class CastleSim {
     }
     const breach = this.opts.breach === true && !heavy;
     if (breach) this.breakUp(x, y, z, r2, dx, dy, dz, speed, struck);
+    if (breach && struck >= 0) this.struckAt.push(struck, this.steps);
     if (heavy) {
       const near = r2 * HEAVY.sweep * HEAVY.sweep, banners = this.layout.bannerIds;
       for (const id of this.dynList) {
@@ -936,7 +940,23 @@ export class CastleSim {
       if (!this.dynamic[id] || this.shattered[id]) return this.dynamic[id] === 1;
     }
     if (!this.pushOut(id, dx, dy, dz, 0)) this.pushOut(id, dx, dy, dz, BREACH.out * 0.5);
+    this.struckAt.push(id, this.steps);
     return true;
+  }
+
+  /** A stone struck half a second ago that the weight on it still holds where it was laid: it is broken all the same (BREACH.held). True if there was one. */
+  private brokenWhereItSits(): boolean {
+    let any = false, settled = false;
+    while (this.struckAt.length && this.steps - this.struckAt[1] >= BREACH.held) {
+      const id = this.struckAt[0], part = this.layout.stones[id].part;
+      this.struckAt.splice(0, 2);
+      if (!this.dynamic[id] || this.shattered[id] || this.busy[id] || this.organKey[id] || part === "storey" || part === "banner" || !this.standsInPlace(id)) continue;
+      settled ||= this.frozen[id] === 1;
+      this.shatter(id);
+      any = true;
+    }
+    if (settled) this.frozenList = this.frozenList.filter((i) => this.frozen[i] === 1);
+    return any;
   }
 
   /** Phase 5: a great stone has struck what lies loose inside a keep: the floor all of that rests on gives way, the whole of it. (Did one?) */

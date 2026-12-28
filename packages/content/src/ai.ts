@@ -29,7 +29,12 @@ export interface AiLevel {
   react: number;
   /** Ticks after taking a gun before it fires it (getting its eye in). */
   settle: number;
-  /** Ticks after a shot lands before the next one leaves (watching, correcting), on top of the reload. */
+  /**
+   * Ticks after a shot lands before the next one leaves (watching, correcting), on top of the reload. December 28: a gun that
+   * jumps has to be laid again, by them as by you, so a Knight fires every six seconds or so and no longer as fast as he can
+   * load (it was 100, a Squire's 360, a Warlord's 40). With castles that give sooner two Knights were through in under five
+   * minutes the old way; now it is seven or eight.
+   */
   look: number;
   /**
    * Ticks into the match before its first shot by hand: you get a moment to
@@ -178,7 +183,7 @@ export const AI_LEVELS: Record<AiName, AiLevel> = {
     think: 4 * 60,
     react: 50,
     settle: 4 * 60,
-    look: 6 * 60,
+    look: 8 * 60,
     warmup: 40 * 60,
     firstErr: 0.03,
     firstErrM: 9,
@@ -223,7 +228,7 @@ export const AI_LEVELS: Record<AiName, AiLevel> = {
     think: 2 * 60,
     react: 30,
     settle: 2 * 60,
-    look: 100,
+    look: 270,
     warmup: 15 * 60,
     firstErr: 0.018,
     firstErrM: 6,
@@ -268,7 +273,7 @@ export const AI_LEVELS: Record<AiName, AiLevel> = {
     think: 60,
     react: 18,
     settle: 70,
-    look: 40,
+    look: 170,
     warmup: 5 * 60,
     firstErr: 0.01,
     firstErrM: 3.5,

@@ -45,6 +45,8 @@ export const BREACH = {
   still: 30,
   /** A ball that glances off no slower than this (m/s) takes its bite all the same. */
   glance: 45,
+  /** A stone that was struck and has not left its place after so many ticks, for the weight on it, goes to dust there: the ball did break it. */
+  held: 30,
   /** Pieces round a hole in a keep leave its face at this speed (m/s) in the middle of the blow and at `least` of it at the edge. */
   out: 8.5,
   least: 0.65,
