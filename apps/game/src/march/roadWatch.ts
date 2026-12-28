@@ -183,7 +183,7 @@ export class RoadWatch {
     // The first word about it, once the battle is under way: while it is still anybody's.
     if (info?.hill && !this.greeted && tick > 6 * 60) {
       this.greeted = true;
-      if (info.hill.holder < 0) this.add(this.led ? "firstLed" : "first", 1, "info");
+      if (info.hill.holder < 0) this.add(this.led ? "firstLed" : "first", 2, "info");
     }
     // Up they come: said once for each lot of them, while it is ours to lose.
     if (this.climbers === 0) this.warned = false;
