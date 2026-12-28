@@ -154,7 +154,7 @@ import { loadRecords, saveRecords, recordResult, recordLine, outcomeOf, OnceGuar
 import { tipsFor, shuffled, TipLine } from "./ui/tips";
 import { tiles, adviceFor, fillIcons, renderTiles, renderTable, renderNews, type TableRow } from "./ui/endScreen";
 import { ARC_SHARE, KNOCK_NOTE, KNOCK_SECONDS, KNOCK_TOLD_KEY, knockEase, knockFor, knockScale, marksHold, parseAimHelp, type AimHelp } from "./ui/aimKnock";
-import { EYE, seenAt, SightMarks, sightOf, SIGHTS } from "./ui/sightMarks";
+import { eyeOf, seenAt, SightMarks, sightOf, SIGHTS } from "./ui/sightMarks";
 import { brightnessToSlider, loadPicture, pictureFor, savePicture, sliderToBrightness, parseColour } from "./ui/picture";
 import { Intro, introLines } from "./ui/intro";
 import { WorldLabels } from "./ui/worldLabels";
@@ -1987,8 +1987,8 @@ function cameraPose(now: number, dt: number): CameraPose {
   if (e.weapon === "mortar") return mortarPose(dt);
   if (isEngine(e.weapon) && !e.empty) return enginePose(dt);
   if (isGiant(e.weapon) && !e.empty) return giantPose(dt);
-  const [dx, dy, dz] = aimDir(a.yaw, a.pitch);
-  return { mode: "sight" as const, x: e.x - dx * EYE.back, y: e.y + EYE.up - dy * EYE.back, z: e.z - dz * EYE.back, yaw: a.yaw, pitch: a.pitch - sightOf(weaponOf(e), e.barrel).down, fov: fov[current] };
+  const [dx, dy, dz] = aimDir(a.yaw, a.pitch), E = eyeOf(e.weapon);
+  return { mode: "sight" as const, x: e.x - dx * E.back, y: e.y + E.up - dy * E.back, z: e.z - dz * E.back, yaw: a.yaw, pitch: a.pitch - sightOf(weaponOf(e), e.barrel).down, fov: fov[current] };
 }
 
 /** Smooth 0..1 step. */

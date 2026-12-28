@@ -3,11 +3,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import * as THREE from "three/webgpu";
-import { ASHWRIGHT_EMPLACEMENTS, GAME_LAYOUT, WEAPONS, buildLayout } from "@keepfall/content";
+import { ASHWRIGHT_EMPLACEMENTS, BARREL, GAME_LAYOUT, WEAPONS, buildLayout } from "@keepfall/content";
 import { Guns } from "../src/render/guns";
 import { getNoiseTexture } from "../src/render/noiseTexture";
 import { Sky } from "../src/render/sky";
-import { EYE, sightOf } from "../src/ui/sightMarks";
+import { EYE, eyeOf, sightOf } from "../src/ui/sightMarks";
 
 const DEG = 180 / Math.PI;
 const noise = getNoiseTexture(), guns = new Guns(noise, new Sky(noise));
@@ -62,4 +62,17 @@ test("the gun one takes is drawn finely, and as the others are once one leaves i
     assert.equal(count(ASHWRIGHT_EMPLACEMENTS.indexOf(e)), plain);
     assert.ok(fine > plain - 1500 && fine < plain + 20000, `${e.weapon}: ${plain} and ${fine} triangles`);
   }
+});
+
+test("over the great gun one sees what it is laid on: its muzzle stays well under the cross, however it is laid", () => {
+  const w = WEAPONS.bombard, E = eyeOf("bombard"), s = sightOf(w, BARREL.bombard);
+  // In the gun's own frame: the eye over the breech, looking `down` below the barrel's line; the lip of the muzzle and the hoops before it.
+  for (const [z, r] of [[3, 0.95], [1.5, 0.9], [0, 0.9]]) {
+    const under = Math.atan2(E.up - r, z + E.back) - s.down;
+    assert.ok(under * DEG > 4, `${(under * DEG).toFixed(1)} degrees under the cross at ${z} m`);
+  }
+  // Its marks are for what stands there to be hit: the front towers and the keep, one over the other.
+  assert.equal(s.cross, 100);
+  assert.ok(s.marks.every((m, i) => i === 0 || m.below > s.marks[i - 1].below));
+  assert.ok(s.marks.some((m) => m.at === 80 && m.below < 0 && m.below > -0.1));
 });
