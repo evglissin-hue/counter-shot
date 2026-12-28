@@ -1,23 +1,26 @@
-// The battlefield (map v2): a valley between the two castles, point symmetric
-// about the middle of the field, so both players see the same valley from
-// their own walls (left is left for both).
+// The battlefield (map v3): a valley between the two castles. Its lie (the
+// stream, the roads, the ridges, the sides) is point symmetric about the
+// middle of the field; what is worth fighting for in it lies the same way for
+// both castles (5.9): the gold on one side of the valley, the great gun on
+// the other, each as near to one as to the other.
 //
 // Coordinates as in castle.ts: metres, Y up, the enemy castle at the origin
 // and the player's at z = -DIST. Along the valley, u = z + DIST / 2 runs from
 // the player's castle (u = -75) to the enemy's (u = +75); +x is the player's
-// left. The ground at (x, u) equals the ground at (-x, -u).
+// left. But for the hill and the pay roads, the ground at (x, u) equals the
+// ground at (-x, -u); those are the same at (x, u) and at (x, -u).
 //
 // What is in it:
 // - Flat pads under both castles (their stones stand on y = 0).
 // - The centre road from gate to gate with a gentle S-bend, and two flank
 //   paths that leave each gate, sweep out along the valley at x = +-48 and
 //   come back in to the other gate.
-// - Two pay roads (phase 5, 5.2), one for each castle on its own bank: out of
-//   the hills on its owner's left, along the stream to the end of the left
-//   bridge, and from there by the flank path to its gate.
+// - Two pay roads (phase 5, 5.2), one for each castle on its own bank, both on
+//   the +x side: out of the hills, along the stream to the end of the bridge
+//   there, and from there by the flank path to its gate.
 // - Two low ridges between the road and the flank paths, with rocky crests.
-// - Two gun hills (5.2), each on its owner's right and across the stream from
-//   the other side's pay road, with a way up from the flank path.
+// - One hill (5.9) on the -x side, half way between the castles, with a way up
+//   it from either bank. The stream runs under it, through an old culvert.
 // - A stream across the middle that meanders but crosses each route square
 //   on, under a timber bridge (BRIDGES); it cuts through the ridges and the
 //   valley sides in gorges.
@@ -218,7 +221,7 @@ export function routes(): Route[] {
 
 // ---------------------------------------------------------------------------
 // The pay roads (5.2). Written for the player's castle, on +x and at u < 0; the
-// enemy's is the same road turned about the middle of the field.
+// enemy's runs across the stream from it, on +x as well (5.9): the same road at u > 0.
 
 /** Half the width of a pay road, and where it begins (x): out in the hills, past the edge of the physics' ground. */
 export const PAY_HALF = 1.9;
@@ -283,7 +286,7 @@ export function payLines(castle: 0 | 1): PayLines {
   const hit = payCache[castle];
   if (hit) return hit;
   const s = castle === 1 ? 1 : -1;
-  const put = (c: number[]): Float64Array => spaced(c.map((v, i) => (i % 2 ? s * v + MID_Z : s * v)));
+  const put = (c: number[]): Float64Array => spaced(c.map((v, i) => (i % 2 ? s * v + MID_Z : v)));
   // From the hills to the turn, round it, and down the flank path to the gate.
   const home: number[] = [];
   for (let x: number = PAY_FROM; x > PAY_TURN.x; x -= 2) home.push(x, payU(x));
@@ -300,7 +303,7 @@ export function payLines(castle: 0 | 1): PayLines {
   const away = [PAY_STOP.x, PAY_STOP.u, 9, -53.6, 13, -53, 18, -54, 23, -57.5, 26, -63, 27, -70, 27, -90, 25, -104, 21, -112];
   const lines = put(home);
   let fork = 0, far = Infinity, at = 0;
-  const fx = s * FLANK_X, fz = s * (PAY_TURN.u + PAY_TURN.r) + MID_Z;
+  const fx = FLANK_X, fz = s * (PAY_TURN.u + PAY_TURN.r) + MID_Z;
   for (let k = 0; k + 1 < lines.length; k += 2) {
     if (k) at += dsqrt((lines[k] - lines[k - 2]) * (lines[k] - lines[k - 2]) + (lines[k + 1] - lines[k - 1]) * (lines[k + 1] - lines[k - 1]));
     const d = (lines[k] - fx) * (lines[k] - fx) + (lines[k + 1] - fz) * (lines[k + 1] - fz);
@@ -313,35 +316,39 @@ export function payLines(castle: 0 | 1): PayLines {
 }
 
 // ---------------------------------------------------------------------------
-// The gun hills (5.2): the player's stands on -x at u < 0, on his right, straight
-// across the stream from the enemy's pay road; the enemy's is its mirror.
+// The hill (5.9): one, on -x (the player's right, the enemy's left) and half way
+// between the castles, so it is as far to go for one as for the other. Each has
+// a way up it from the flank path on his own bank: nobody needs the bridge.
 
-/** The hill's middle, its height over the valley floor, how far its flat top and its foot reach (m); and the way up it: from the flank path to the top. */
-export const HILL = { x: -63, u: -23, h: 6, top: 3.6, foot: 15, way: { x: -50, u: -35, half: 1.9, blend: 3 } } as const;
+/**
+ * The hill's middle, its height over the valley floor, how far its flat top and its foot reach (m); the foot of the player's way
+ * up it (the enemy's is the same at -u) and how wide that is; and where the stream goes in under it and comes out again (x),
+ * over how many metres its bank closes there.
+ */
+export const HILL = { x: -66, u: 0, h: 6.5, top: 6, foot: 17, way: { x: -50, u: -18, half: 2.1, blend: 3 }, culvert: { from: -55, to: -79, face: 1.5 } } as const;
 
-/** A castle's gun hill: the middle of its top. */
-export function hillAt(castle: number): { x: number; z: number } {
-  return castle === 1 ? { x: HILL.x, z: HILL.u + MID_Z } : { x: -HILL.x, z: -HILL.u + MID_Z };
+/** The hill: the middle of its top. (One for both castles.) */
+export function hillAt(_castle?: number): { x: number; z: number } {
+  return { x: HILL.x, z: HILL.u + MID_Z };
 }
 
-/** The foot of the way up a castle's gun hill, on the flank path. */
+/** The foot of a castle's way up the hill, on the flank path on its own bank. */
 export function hillFoot(castle: number): { x: number; z: number } {
-  return castle === 1 ? { x: HILL.way.x, z: HILL.way.u + MID_Z } : { x: -HILL.way.x, z: -HILL.way.u + MID_Z };
+  return { x: HILL.way.x, z: (castle === 1 ? HILL.way.u : -HILL.way.u) + MID_Z };
 }
 
-/** The player's hill at (x, u): how high it stands there over the land (`h`), how much of the ground is its level top (`top`), and how much is the way up it (`w`) and how high that is (`way`). */
+/** The hill at (x, u): how high it stands there over the land (`h`), how much of the ground is its level top (`top`), and how much is a way up it (`w`) and how high that is (`way`). */
 function hillShape(x: number, u: number): { h: number; top: number; w: number; way: number } {
   const dx = x - HILL.x, du = u - HILL.u, d2 = dx * dx + du * du;
   const out = { h: 0, top: 0, w: 0, way: 0 };
-  const reach = 27;
+  const reach = 32;
   if (d2 > reach * reach) return out;
   const d = dsqrt(d2);
-  // Steepest towards the stream and the enemy's road; a rough face.
   if (d < HILL.foot) out.h = HILL.h * (1 - smooth((d - HILL.top) / (HILL.foot - HILL.top)));
   if (d < HILL.top + 1) out.top = 1 - smooth((d - HILL.top + 1) / 2);
-  // The way up: straight from the flank path to the edge of the top, at one slope all along.
-  const W = HILL.way, wx = HILL.x - W.x, wu = HILL.u - W.u, len = dsqrt(wx * wx + wu * wu);
-  const along = ((x - W.x) * wx + (u - W.u) * wu) / len, off = Math.abs((x - W.x) * wu - (u - W.u) * wx) / len;
+  // The ways up: straight from the flank path to the edge of the top, at one slope all along; the enemy's is the player's at -u.
+  const W = HILL.way, pu = u > HILL.u ? 2 * HILL.u - u : u, wx = HILL.x - W.x, wu = HILL.u - W.u, len = dsqrt(wx * wx + wu * wu);
+  const along = ((x - W.x) * wx + (pu - W.u) * wu) / len, off = Math.abs((x - W.x) * wu - (pu - W.u) * wx) / len;
   if (along > -2 && along < len && off < W.half + W.blend) {
     const run = len - HILL.top + 1, t = along / run;
     out.way = HILL.h * (t < 0 ? 0 : t > 1 ? 1 : t);
@@ -350,14 +357,21 @@ function hillShape(x: number, u: number): { h: number; top: number; w: number; w
   return out;
 }
 
-/** How much a point lies on a way that is worn into the ground (1 on it, 0 off it): the three routes, the pay roads and the way up the gun hills. */
+/** How much of the stream runs under the hill at x (0 in the open, 1 under the vault). */
+export function streamUnder(x: number): number {
+  const C = HILL.culvert;
+  if (x >= C.from || x <= C.to) return 0;
+  return Math.min(smooth((C.from - x) / C.face), smooth((x - C.to) / C.face));
+}
+
+/** How much a point lies on a way that is worn into the ground (1 on it, 0 off it): the three routes, the pay roads and the ways up the hill. */
 export function routeWeight(x: number, z: number): number {
   const u = z - MID_Z;
   const r = marchWeight(x, z);
   if (r >= 1) return 1;
-  const pay = Math.min(payDistance(x, u), payDistance(-x, -u)) - PAY_HALF;
+  const pay = Math.min(payDistance(x, u), payDistance(x, -u)) - PAY_HALF;
   const p = 1 - smooth((pay + 0.4) / 2.2);
-  const w = Math.max(hillShape(x, u).w, hillShape(-x, -u).w) * 0.8;
+  const w = hillShape(x, u).w * 0.8;
   return Math.max(r, p, w);
 }
 
@@ -428,7 +442,6 @@ function padWeight(x: number, u: number): number {
 /** Craggy knolls: landmarks and cover. Each is mirrored through the middle of the field. */
 const KNOLLS: Array<[number, number, number, number]> = [
   // x, u, radius, height
-  [63, -24, 9, 4.6],
   [-70, -50, 12, 6.2],
   [37, 64, 7, 3.2],
   [-88, 38, 14, 7.5],
@@ -491,24 +504,23 @@ function landHeight(x: number, z: number): number {
   h += floor * (1 - 0.75 * onRoute);
   // Routes are worn a little into the ground.
   h -= 0.14 * onRoute;
-  // The gun hills, and the way up each.
-  for (const s of [1, -1]) {
-    const k = hillShape(x * s, u * s);
-    if (k.h > 0) h += k.h * (1 + (symRidged(x, u, 5.5, 110, 3) - 0.45) * 0.3);
-    if (k.top > 0) h += (HILL.h - h) * k.top;
-    if (k.w > 0) h += (k.way - h) * k.w;
-  }
+  // The hill, and the ways up it. (Rough, but as rough for one side as for the other.)
+  const hill = hillShape(x, u);
+  if (hill.h > 0) h += hill.h * (1 + ((ridged(x / 5.5, u / 5.5, 110, 3) + ridged(x / 5.5, -u / 5.5, 110, 3)) * 0.5 - 0.45) * 0.3);
+  if (hill.top > 0) h += (HILL.h - h) * hill.top;
+  if (hill.w > 0) h += (hill.way - h) * hill.w;
   // The pay roads: level across, in a cutting where they climb out of the valley.
   for (const s of [1, -1]) {
-    const d = payDistance(x * s, u * s);
+    const d = payDistance(x, u * s);
     if (d >= PAY_HALF + 4.5) continue;
     const k = 1 - smooth((d - PAY_HALF - 0.4) / 4);
-    h += (payRise(x * s) - 0.1 - h) * k;
+    h += (payRise(x) - 0.1 - h) * k;
   }
   // Level ground under the castles and the bridge ends.
   const pad = padWeight(x, u);
   if (pad > 0) h *= 1 - pad;
-  const bp = bridgePad(x, z);
+  // (Not on the ways up the hill: one begins beside a bridge.)
+  const bp = bridgePad(x, z) * (1 - hill.w);
   if (bp > 0) h *= 1 - bp;
   return h;
 }
@@ -517,7 +529,7 @@ function landHeight(x: number, z: number): number {
  * Ground height at a point (deterministic). The stream cuts its channel into
  * the land: a gravel bed below the water, banks that climb to the land
  * around it, wider where the land is higher (gorges through the ridges and
- * the valley sides).
+ * the valley sides). Under the hill it runs in a culvert: the land goes on over it.
  */
 export function valleyHeight(x: number, z: number): number {
   const land = landHeight(x, z);
@@ -526,19 +538,22 @@ export function valleyHeight(x: number, z: number): number {
   const lift = land > 0 ? land : 0;
   const bank = STREAM.bank + 0.8 * lift;
   if (d >= half + bank) return land;
+  const under = streamUnder(x);
+  if (under >= 1) return land;
   const L = STREAM.level;
+  let h: number;
   if (d < half) {
     const q = d / half;
     const u = z - MID_Z;
     const gravel = symFbm(x, u, 2.6, 109, 2) * 0.22;
-    return L - STREAM.depth * (1 - q * q) + gravel * (1 - q);
-  }
-  const t = smooth((d - half) / bank);
-  return L + (land - L) * t;
+    h = L - STREAM.depth * (1 - q * q) + gravel * (1 - q);
+  } else h = L + (land - L) * smooth((d - half) / bank);
+  return under > 0 ? h + (land - h) * under : h;
 }
 
 /** How wet the ground is near the stream (1 at the water's edge, 0 a few metres up the bank). Render use. */
 export function bankWetness(x: number, z: number): number {
+  if (streamUnder(x) > 0.5) return 0;
   const half = streamWidth(x) / 2;
   const d = Math.abs(z - MID_Z - streamOffset(x)) / dsqrt(1 + streamSlope(x) * streamSlope(x));
   return 1 - smooth((d - half) / (STREAM.bank + 1.5));

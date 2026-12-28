@@ -153,12 +153,14 @@ export interface AiLevel {
   /**
    * 5.2, where pay comes by road: the share of the other side's wagons it goes for with a gun (laid on a place ahead of it, to
    * fire as it gets there), and the shots it spends on one (one of its own in the enemy's hands it always goes for); and
-   * whether it sends its companies by the roads that matter now: to its hill while nobody of its own is on it, and to its
-   * own pay road when two wagons have been lost on it lately.
+   * whether it sends its companies by the roads that matter now: to the hill while it is not its own, and to the pay roads
+   * when two wagons have been lost there lately.
    */
   wagons: number;
   wagonShots: number;
   roads: boolean;
+  /** 5.9: the share of its looks in which it clears the hill of the other side's men with a gun, while they have it or are on their way up. */
+  hill: number;
 }
 
 /** The numbers every level's orders share. */
@@ -221,6 +223,7 @@ export const AI_LEVELS: Record<AiName, AiLevel> = {
     wagons: 0,
     wagonShots: 0,
     roads: false,
+    hill: 0.12,
   },
   knight: {
     name: "Knight",
@@ -266,6 +269,7 @@ export const AI_LEVELS: Record<AiName, AiLevel> = {
     wagons: 0.15,
     wagonShots: 2,
     roads: true,
+    hill: 0.35,
   },
   warlord: {
     name: "Warlord",
@@ -311,6 +315,7 @@ export const AI_LEVELS: Record<AiName, AiLevel> = {
     wagons: 0.35,
     wagonShots: 3,
     roads: true,
+    hill: 0.6,
   },
   // M6: the guided first match's castle. Placeholder numbers (a slower,
   // looser Squire); the tutor's stages (TUTOR) decide when it does anything at all.
@@ -358,6 +363,7 @@ export const AI_LEVELS: Record<AiName, AiLevel> = {
     wagons: 0,
     wagonShots: 0,
     roads: false,
+    hill: 0,
   },
 };
 

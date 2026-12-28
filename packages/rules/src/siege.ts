@@ -79,7 +79,7 @@ export class Siege {
   /** Enemy guns that have been knocked out at least once, by slot. */
   readonly silenced = new Uint8Array(SLOTS_PER_CASTLE);
   /** Shots you fired by hand with each kind of gun. */
-  readonly fired: Record<WeaponKind, number> = { longGun: 0, mortar: 0, chainShot: 0, swivel: 0, trebuchet: 0, catapult: 0, giant: 0 };
+  readonly fired: Record<WeaponKind, number> = { longGun: 0, mortar: 0, chainShot: 0, swivel: 0, trebuchet: 0, catapult: 0, giant: 0, bombard: 0 };
   /** Volleys you ordered that found a mark to fire at. */
   volleys = 0;
   private sent = 0;
@@ -155,7 +155,7 @@ export class Siege {
     }
     this.gunsLost = m.economy.silenced[0];
     if (m.army.attackers[1] > 0) this.entered = true;
-    if (w.hills && w.hills.status(1).holder === 0) this.evicted = true;
+    if (w.hills && w.hills.holder === 0) this.evicted = true;
     if (w.giants) for (const t of w.giants.list) {
       if (t.team !== 0) continue;
       if (t.phase >= GiantPhase.Wall && t.phase < GiantPhase.Dead) this.touched = true;
@@ -230,7 +230,7 @@ export class Siege {
         spent = w.giants?.list.some((t) => t.team === 0 && t.phase >= GiantPhase.Yard && t.phase < GiantPhase.Dead) ?? false;
         break;
       case "hill": {
-        const holder = w.hills?.status(1).holder ?? -1;
+        const holder = w.hills?.holder ?? -1;
         this.done = Math.min(g.seconds, Math.floor(tick / 60));
         spent = holder === 0;
         won = tick >= g.seconds * 60 && holder === 1;

@@ -31,6 +31,7 @@ import {
   SALLY,
   sallyPost,
   MUSTER,
+  HILL_ROAD,
   ROUTE_HALF,
   ROUTE_NAMES,
   Unit,
@@ -323,7 +324,7 @@ export class Army {
    * Gang men keep their bridge's road.
    */
   setRoute(team: number, route: number) {
-    if (route < 0 || route > 2 || !this.nav.bridgeOpen(this.bridges[route])) return;
+    if (route < 0 || route > 2 || (!this.nav.bridgeOpen(this.bridges[route]) && !this.upHill(route, team))) return;
     const list = this.minions.list;
     for (let w = 0; w < this.waves; w++) {
       if (this.waveTeam[w] !== team || this.waveCrew[w] || this.waveRoute[w] === route) continue;
@@ -340,6 +341,21 @@ export class Army {
       this.waveRoute[w] = route;
       for (const m of list) if (m.wave === w && !detached(m)) m.route = route;
     }
+  }
+
+  /** 5.9: a road that goes by the hill, and the hill is not this team's: whoever is sent down it means to go up, and needs no bridge for that. */
+  private upHill(route: number, team: number): boolean {
+    return this.hills !== null && this.hills.holder !== team && ROUTE_NAMES[route] === HILL_ROAD;
+  }
+
+  /** Is there any use in sending a team's company down a road now (its bridge stands, or it is for the hill)? */
+  goes(route: number, team: number): boolean {
+    return this.bridgeOpen[route] || this.upHill(route, team);
+  }
+
+  /** 5.9: the hill has changed hands: whoever had a use for its road may have none now. */
+  rejudge() {
+    this.bridgeTopo = -1;
   }
 
   /** A new wave slot for a team (a crew never marches: no route, no cohesion, no rerouting). */
@@ -1100,8 +1116,8 @@ export class Army {
     for (let w = 0; w < this.waves; w++) {
       const n = counted[w];
       const r = this.waveRoute[w];
-      if (!n || this.waveCrew[w] || this.bridgeOpen[r]) continue;
       const team = this.waveTeam[w];
+      if (!n || this.waveCrew[w] || this.goes(r, team)) continue;
       const x = this.waveX[w] / n, z = this.waveZ[w] / n;
       const b = this.bridges[r];
       if (team === 1 ? z > b.z : z < b.z) continue; // already across

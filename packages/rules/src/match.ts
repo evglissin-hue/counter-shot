@@ -10,6 +10,7 @@
 // in a match against the AI), team 1 the one at z = -DIST (the player's).
 
 import {
+  mirrorZ,
   BRIDGES,
   BUILDING_KINDS,
   BUTTRESS_FACES,
@@ -22,11 +23,12 @@ import {
   GIANT_AIM,
   GIANT_SLOT,
   isGiant,
+  isGreat,
   KEEP_STOREYS,
-  HILL_MEN,
+  GREAT_GUN,
   HILL_SLOT,
+  HILL_WATCH,
   KEG,
-  Load,
   MATCH,
   MATCH_EMPLACEMENTS,
   MID_Z,
@@ -44,7 +46,6 @@ import {
   Unit,
   UNMANNED,
   UPGRADE_KINDS,
-  WAGON,
   WAVES,
   WEAPON_KINDS,
   weaponOf,
@@ -72,7 +73,7 @@ import {
   type WeaponKind,
 } from "@keepfall/content";
 import { DPI, dcos, dsin, dsqrt, hashBytes, hashString, hex8, Rng } from "@keepfall/core";
-import { CartState, clearOfCastle, GiantMode, isWorker, MinionState, Order, Role, SandboxSim, SapperTask, solveAim, Spin, stepAim, yawTowards, type Air, type Rapier, type SandboxInput } from "@keepfall/sim";
+import { clearOfCastle, GiantMode, isWorker, MinionState, Order, Role, SandboxSim, SapperTask, solveAim, Spin, stepAim, yawTowards, type Air, type Rapier, type SandboxInput } from "@keepfall/sim";
 import { Economy } from "./economy";
 import { Estate, firstSlot } from "./estate";
 import { PayRoads } from "./pay";
@@ -235,6 +236,8 @@ export interface TeamStats {
   wagonsLost: number;
   /** 5.4: giants of its own that fell. */
   giantsLost: number;
+  /** 5.9: ticks its men had the hill. */
+  hillHeld: number;
 }
 
 /** An emplacement's barrel and, when nobody mans it, what it is laying on. */
@@ -254,9 +257,8 @@ export interface Gun {
   marked: boolean;
   /** 3.7: there is somebody it would lay on, but it cannot see him through the smoke (for the page: not hashed). */
   blind: boolean;
-  /** What it is laying on that is not a man (-1: nothing): 5.2, a wagon by its id (the gun on a hill); 5.4, a giant (TALL_KEY and his id). And the wagons a hill's crew's last shots at any were for. */
-  cart: number;
-  had: number[];
+  /** What it is laying on that is not a man (-1: nothing): 5.4, a giant (TALL_KEY and his id). */
+  tall: number;
 }
 
 /** Which team an emplacement belongs to: the castle on its side of the field. */
@@ -346,7 +348,7 @@ function wellFormed(input: MatchInput): boolean {
 const LOOK_EVERY = 30;
 /** An unmanned gun fires when it is this close to its aim (rad). */
 const ON_MARK = 0.0015;
-/** 5.4: Gun.cart from here up is a giant (and his id). */
+/** 5.4: Gun.tall from here up is a giant (and his id). */
 const TALL_KEY = 100000;
 
 export class Match {
@@ -446,7 +448,7 @@ export class Match {
     this.guns = this.emplacements.map((e) => {
       const w = WEAPONS[e.weapon];
       const pitch = w.restPitch < w.minPitch ? w.minPitch : w.restPitch > w.maxPitch ? w.maxPitch : w.restPitch;
-      return { yaw: e.baseYaw, pitch, target: -1, aimYaw: e.baseYaw, aimPitch: pitch, charge: 1, errX: 0, errZ: 0, skip: -1, marked: false, blind: false, cart: -1, had: [-1, -1, -1, -1, -1, -1] };
+      return { yaw: e.baseYaw, pitch, target: -1, aimYaw: e.baseYaw, aimPitch: pitch, charge: 1, errX: 0, errZ: 0, skip: -1, marked: false, blind: false, tall: -1 };
     });
     this.rng = new Rng((hashString("unmanned") ^ opts.seed) >>> 0);
     this.barracks = opts.barracks !== false;
@@ -619,6 +621,7 @@ export class Match {
       this.siege?.before(tick);
       this.pay?.before(tick);
       if (this.autoFire[0] || this.autoFire[1]) this.gunnery(tick);
+      if (this.world.hills) this.greatGun(tick);
       this.register.beforeStep(tick);
     }
     const G = this.world.giants;
@@ -925,7 +928,7 @@ export class Match {
         if (hill) this.layHill(e, g, team);
         else if (!this.layTall(e, g, team, U)) this.lay(e, g, team, U);
       }
-      if (g.target < 0 && g.cart < 0) continue;
+      if (g.target < 0 && g.tall < 0) continue;
       const a = stepAim({ yaw: g.yaw, pitch: g.pitch }, { dYaw: g.aimYaw - g.yaw, dPitch: g.aimPitch - g.pitch, fine: false }, e, w);
       g.yaw = a.yaw;
       g.pitch = a.pitch;
@@ -933,13 +936,12 @@ export class Match {
       const dy = g.yaw - g.aimYaw, dp = g.pitch - g.aimPitch;
       if (dy > ON_MARK || dy < -ON_MARK || dp > ON_MARK || dp < -ON_MARK) continue;
       const m = this.world.minions.list[g.target];
-      const cart = g.cart;
-      g.target = g.cart = -1;
-      if (cart < 0 && (!m || m.state !== MinionState.Upright)) continue;
-      if (cart >= 0 && cart < TALL_KEY) g.had = [cart, ...g.had.slice(0, 5)];
+      const tall = g.tall;
+      g.target = g.tall = -1;
+      if (tall < 0 && (!m || m.state !== MinionState.Upright)) continue;
       this.autoShots[team]++;
       if (g.marked) this.autoOnMark[team]++;
-      this.world.queue(tick, { kind: "fire", emplacement: e.id, yaw: g.yaw, pitch: g.pitch, charge: g.charge, fuse: 0, spin: Spin.None, auto: true, reload: ((g.marked ? REGISTER.reload : hill ? HILL_MEN.reload : U.reload) * this.reloadScale()) / this.keen[team] });
+      this.world.queue(tick, { kind: "fire", emplacement: e.id, yaw: g.yaw, pitch: g.pitch, charge: g.charge, fuse: 0, spin: Spin.None, auto: true, reload: ((g.marked ? REGISTER.reload : hill ? HILL_WATCH.reload : U.reload) * this.reloadScale()) / this.keen[team] });
     }
   }
 
@@ -954,7 +956,7 @@ export class Match {
    */
   private layTall(e: Emplacement, g: Gun, team: Team, U: UnmannedDef): boolean {
     const G = this.world.giants;
-    if (g.cart >= TALL_KEY) g.cart = -1;
+    g.tall = -1;
     if (!G || e.weapon !== "longGun") return false;
     let best: (typeof G.list)[number] | null = null, near = Infinity;
     for (const t of G.list) {
@@ -972,7 +974,7 @@ export class Match {
     if (!s || !clearOfCastle(e, s.yaw, s.pitch, s.charge, team, p.x, p.z)) return false;
     g.target = -1;
     g.marked = g.blind = false;
-    g.cart = TALL_KEY + best.id;
+    g.tall = TALL_KEY + best.id;
     g.aimYaw = s.yaw;
     g.aimPitch = s.pitch;
     g.charge = s.charge;
@@ -1047,62 +1049,72 @@ export class Match {
     g.charge = s.charge;
   }
 
-  /**
-   * 5.2: the gun on a hill, when nobody rides it: its crew lay it on whatever the other side has on the road below (a wagon
-   * with something on it, where it will be when the shot gets there; a go or two at each), or else on the nearest of their men within reach.
-   */
+  /** A long gun on the hill (one siege has it: HILL_WATCH), when nobody rides it: its crew lay it on the nearest of the other side's men below. */
   private layHill(e: Emplacement, g: Gun, team: Team) {
-    const w = this.world, H = HILL_MEN;
+    const w = this.world, H = HILL_WATCH;
     const ground = (x: number, z: number) => w.terrain.heightAt(x, z);
-    let x = 0, z = 0, y = 0, key = -1, cart = -1, man = -1, best = Infinity;
-    for (const c of w.wagons?.list ?? []) {
-      if (c.team === team || c.load === Load.None || c.state > CartState.Turn || g.had.filter((id) => id === c.id).length >= H.goes) continue;
-      const dx = c.x - e.x, dz = c.z - e.z, d = dsqrt(dx * dx + dz * dz);
-      if (d > H.range || d >= best || yawTowards(e, c.x, c.z) === null || this.ownNear(team, c.x, c.z, 3.5)) continue;
-      const first = solveAim(e, c.x, ground(c.x, c.z) + WAGON.floor, c.z);
+    let x = 0, z = 0, man = -1, best = Infinity;
+    for (const m of w.minions.list) {
+      if (m.state !== MinionState.Upright || m.wave < 0 || m.team === team || isWorker(m)) continue;
+      const dx = m.x - e.x, dz = m.z - e.z, d = dsqrt(dx * dx + dz * dz);
+      if (d < H.from || d > H.range || d >= best || yawTowards(e, m.x, m.z) === null) continue;
+      if (nearBridge(m.x, m.z, 4) || this.ownNear(team, m.x, m.z, 4)) continue;
+      const first = solveAim(e, m.x, m.y + 1, m.z);
       if (!first) continue;
-      const to: [number, number] = [0, 0];
-      w.wagons!.ahead(c, first.time * 60 + 14, to);
-      if (nearBridge(to[0], to[1], 2.5)) continue;
       best = d;
-      cart = c.id;
-      key = -2 - c.id;
-      x = to[0];
-      z = to[1];
-      y = WAGON.floor;
-    }
-    if (cart < 0) {
-      for (const m of w.minions.list) {
-        if (m.state !== MinionState.Upright || m.wave < 0 || m.team === team || isWorker(m)) continue;
-        const dx = m.x - e.x, dz = m.z - e.z, d = dsqrt(dx * dx + dz * dz);
-        if (d < 9 || d > H.range || d >= best || yawTowards(e, m.x, m.z) === null) continue;
-        // (Nor at a man beside a wagon: they have had their goes at that.)
-        if (nearBridge(m.x, m.z, 4) || this.ownNear(team, m.x, m.z, 4) || w.wagons?.list.some((c) => dsqrt((c.x - m.x) * (c.x - m.x) + (c.z - m.z) * (c.z - m.z)) < H.beside)) continue;
-        const first = solveAim(e, m.x, m.y + 1, m.z);
-        if (!first) continue;
-        best = d;
-        man = key = m.id;
-        x = m.x + m.vx * first.time;
-        z = m.z + m.vz * first.time;
-        y = 1;
-      }
+      man = m.id;
+      x = m.x + m.vx * first.time;
+      z = m.z + m.vz * first.time;
     }
     g.target = man;
-    g.cart = cart;
+    g.tall = -1;
     g.marked = false;
-    if (key === -1) return;
+    if (man < 0) return;
     // Their error, drawn anew for every shot they lay.
-    const r = ((H.errBase + H.errPerM * best) * (cart < 0 ? 1 : H.wagon) * dsqrt(this.rng.next())) / this.keen[team], th = this.rng.range(0, 2 * DPI);
+    const r = ((H.errBase + H.errPerM * best) * dsqrt(this.rng.next())) / this.keen[team], th = this.rng.range(0, 2 * DPI);
     x += r * dcos(th);
     z += r * dsin(th);
-    const s = solveAim(e, x, ground(x, z) + y, z, this.air());
+    const s = solveAim(e, x, ground(x, z) + 1, z, this.air());
     if (!s) {
-      g.target = g.cart = -1;
+      g.target = -1;
       return;
     }
     g.aimYaw = s.yaw;
     g.aimPitch = s.pitch;
     g.charge = s.charge;
+  }
+
+  /** 5.9: ticks the great gun has stood loaded with nobody to lay it. */
+  private greatIdle = 0;
+
+  /**
+   * 5.9: the great gun, loaded, and nobody rides it: after a while its crew fire it themselves, at the other side's keep and
+   * not very well (GREAT_GUN). So whoever has the hill has something of it, whatever else he is busy with.
+   */
+  private greatGun(tick: number) {
+    const H = this.world.hills, team = H ? H.holder : -1, e = H && team >= 0 ? this.emplacements[H.guns[team]] : null;
+    if (!H || !e || e.empty || !isGreat(e.weapon) || !this.autoFire[team] || this.manned[team] === e.id || this.world.reload[e.id] > 0 || !this.world.mounts.up(e.id) || !H.ready(e.id)) {
+      this.greatIdle = 0;
+      return;
+    }
+    const g = this.guns[e.id], G = GREAT_GUN;
+    if (this.greatIdle === 0) {
+      const r = (G.err * dsqrt(this.rng.next())) / this.keen[team], th = this.rng.range(0, 2 * DPI);
+      const s = solveAim(e, r * dcos(th), G.at + r * 0.7 * dsin(th), mirrorZ((1 - team) as 0 | 1, CASTLE_SHAPE.keepZ), this.air());
+      if (!s) return;
+      g.aimYaw = s.yaw;
+      g.aimPitch = s.pitch;
+      g.charge = s.charge;
+    }
+    this.greatIdle++;
+    const a = stepAim({ yaw: g.yaw, pitch: g.pitch }, { dYaw: g.aimYaw - g.yaw, dPitch: g.aimPitch - g.pitch, fine: false }, e, weaponOf(e));
+    g.yaw = a.yaw;
+    g.pitch = a.pitch;
+    const dy = g.yaw - g.aimYaw, dp = g.pitch - g.aimPitch;
+    if (this.greatIdle < G.own || dy > ON_MARK || dy < -ON_MARK || dp > ON_MARK || dp < -ON_MARK) return;
+    this.greatIdle = 0;
+    this.autoShots[team]++;
+    this.world.queue(tick, { kind: "fire", emplacement: e.id, yaw: g.yaw, pitch: g.pitch, charge: g.charge, fuse: 0, spin: Spin.None, auto: true, reload: this.reloadScale() });
   }
 
   /** Is one of the team's own upright minions within r of a point? */
@@ -1171,6 +1183,7 @@ export class Match {
       wagonsRobbed: this.world.wagons?.count.robbed[team] ?? 0,
       wagonsLost: this.world.wagons?.count.lost[team] ?? 0,
       giantsLost: this.world.giants?.fallen[team] ?? 0,
+      hillHeld: this.world.hills?.held[team] ?? 0,
     };
   }
 
@@ -1183,7 +1196,8 @@ export class Match {
     nums.push(this.storm[0], this.storm[1], this.stormsBegun[0], this.stormsBegun[1], this.stormsHeld[0], this.stormsHeld[1]);
     for (const r of this.repairs) for (const k of REPAIR_KINDS) nums.push(r[k] ? 1 : 0);
     if (r) nums.push(r.reason === "keep" ? 0 : r.reason === "storm" ? 1 : r.reason === "goal" ? 3 : 2);
-    for (const g of this.guns) nums.push(g.yaw, g.pitch, g.target, g.aimYaw, g.aimPitch, g.charge, g.errX, g.errZ, g.marked ? 1 : 0, g.cart, ...g.had);
+    for (const g of this.guns) nums.push(g.yaw, g.pitch, g.target, g.aimYaw, g.aimPitch, g.charge, g.errX, g.errZ, g.marked ? 1 : 0, g.tall);
+    nums.push(this.greatIdle);
     // M3: gold earned and spent, open trick-shot tallies, what is built and bought, the enemy's build order, each barracks' waves.
     this.economy.hashInto(nums);
     this.estate.hashInto(nums);

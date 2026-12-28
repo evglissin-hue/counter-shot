@@ -1,11 +1,13 @@
-// The pay road and the gun hill (phase 5, 5.2), as data. A castle's gold comes
-// by road: on a wagon behind two oxen, out of the hills on its left, along its
-// own bank of the stream, to its gate. What is on a wagon can be shot off the
-// road, turned round and driven home by the other side, or guarded. Across the
-// stream from each of those roads stands a hill with a gun on it, which belongs
-// to the castle on that bank and is served by the first of its men to climb it.
-// So the three roads mean three things: left, what you protect; right, what
-// you attack from; centre, his gate. Lines and ground: map.ts.
+// The pay roads and the hill (phase 5, 5.2 and 5.9), as data. A castle's gold
+// comes by road: on a wagon behind two oxen, out of the hills, along its own
+// bank of the stream, to its gate. What is on a wagon can be shot off the
+// road, turned round and driven home by the other side, or guarded. Both
+// castles' roads are on the same side of the valley, one across the stream from
+// the other; on the other side, half way between the castles, stands a hill
+// with a great gun on it, which is whoever's men have the hill.
+// So the three roads mean three things, the same for both: one is the gold,
+// yours and his; one is the great gun; the centre is his gate. Lines and
+// ground: map.ts.
 // Starting numbers for tuning: everything here is data.
 
 import { DPI } from "@keepfall/core";
@@ -150,54 +152,59 @@ export const WAGON_LOAD: readonly (readonly WagonBitDef[])[] = [
   [],
 ];
 
-/** A castle's pay comes in down the road on its left, and its gun hill is on the road on its right. */
-export const PAY_ROAD: readonly [RouteName, RouteName] = ["right", "left"];
-export const HILL_ROAD: readonly [RouteName, RouteName] = ["left", "right"];
+/** Both castles' pay comes in on the same side of the valley, each on its own bank, and the hill is on the other (5.9). (The road's name is the player's: left is his left.) */
+export const PAY_ROAD: RouteName = "left";
+export const HILL_ROAD: RouteName = "right";
 
-/** The gun on the hill, and the men who serve it. */
+/**
+ * The men on the hill (5.9). Whoever comes by the foot of it goes up: a whole company while it is not theirs, as many as are
+ * missing while it is. Whose men stand up there alone for a while have it, and the great gun with it.
+ */
 export const HILL_MEN = {
-  /** Two serve the gun and two keep them company: the first of a company that comes by its foot. */
-  men: 4,
+  /** So many of a side stay on it once it is theirs: two serve the gun and the rest keep them company. */
+  men: 6,
   crew: 2,
-  /**
-   * December 28 (the owner: "the mechanics of the hill could be made more interesting"): of a company of the other side's that
-   * comes by while they have it, so many go up to clear it. (It was four, against four with the height of them. Six take it
-   * seven times in eight from men nobody helps. But they have to get there first, and the gun on the hill looks straight down
-   * the only road to it: between two AIs hardly a hill ever changes hands. What to do about that is with the owner:
-   * docs/phase-5.md, "What the hill is to become".)
-   */
-  raid: 6,
-  /** Men are told off for it as they come this near the foot of the way up (m). */
+  /** So many of a side at the most go up to take it. */
+  raid: 12,
+  /** Men are told off for it as they come this near the foot of a way up (m). */
   call: 12,
-  /** Where they stand, from the gun: across the way it points, and along it. The first two are the crew. */
-  posts: [[-1.35, -0.7], [1.35, -0.7], [-2.3, 1.1], [2.3, 1.1]] as ReadonlyArray<readonly [number, number]>,
+  /** Where they stand, from the middle: across the way the gun points, and along it (the gun looks straight down the other side's way up). The first two are the crew. */
+  posts: [[-1.5, -2.8], [1.5, -2.8], [-2.5, 3], [2.5, 3], [-3.3, 0.2], [3.3, 0.2]] as ReadonlyArray<readonly [number, number]>,
   /** They are on the hill within this far of its middle (m), and as high as this share of it. */
-  on: 6,
+  on: 6.5,
   high: 0.7,
-  /** Ticks they must stand there alone before the gun is ready: the first time (it is dug in under a cloth), and again after others had the hill. */
-  dig: 10 * 60,
-  /** Its crew lay it themselves on what is on the other side's road, and on men below: from so near to so far (m); its error at the mark (m, and more for each metre; at a wagon, which does not stand still, so many times as much), and its reload as a multiple of the gun's own. They have so many goes at a wagon and no more, nor do they fire at men this near one (m): whoever wants it stopped climbs up and lays the gun himself. */
-  range: 75,
-  errBase: 1.1,
-  errPerM: 0.05,
-  wagon: 2.2,
-  goes: 1,
-  beside: 6,
-  reload: 3.6,
-  /** Which way it points at rest (rad, from straight at the other bank), and how far it turns either way. */
-  yaw: 0.05,
-  yawLimit: 0.92,
-  /** Its trunnions over the ground (m). */
-  y: 1.15,
+  /** Ticks they must stand there alone to have it. */
+  take: 8 * 60,
+  /** How far the crew look for a fight, and the others (m). */
+  near: 3.4,
+  far: 7.5,
+  /** Which way the gun points at rest: from the hill straight at the middle of the enemy's castle (rad; a test holds it to that), how far it turns either way, and its trunnions over the ground (m). */
+  yaw: 0.7217,
+  yawLimit: 0.5,
+  y: 1.35,
   /**
-   * December 28: from up there they see the wind on the grass all the way across, and call it. While a castle's men have its
+   * December 28: from up there they see the wind on the grass all the way across, and call it. While a castle's men have the
    * hill, so much of the wind is read for its flat guns (1: all of it): the marks of your sight lean with it, and an AI
    * gunner holds off for it.
    */
   lookout: 1,
 } as const;
 
-/** The yaw at rest of a castle's gun on its hill. */
+/** The great gun on the hill (5.9; WEAPONS.bombard): it is whoever's men have the hill, turned to face the other side. */
+export const GREAT_GUN = {
+  /** Ticks from having the hill to the first shot: they turn it round and load it. */
+  turn: 20 * 60,
+  /** Loaded so long with nobody to lay it, its crew fire it themselves: at the keep, and so wide of its middle (m). */
+  own: 12 * 60,
+  err: 5.5,
+  /** ... at this height on it (m). */
+  at: 9,
+} as const;
+
+/** A long gun dug in on the hill, as one siege has it (lean.ts, The High Seat): its crew lay it on men below, from so near to so far (m); its error at the mark (m, and more for each metre), and its reload as a multiple of the gun's own. */
+export const HILL_WATCH = { from: 9, range: 75, errBase: 1.1, errPerM: 0.05, reload: 3.6 } as const;
+
+/** The yaw at rest of a castle's gun on the hill: straight at the other castle. */
 export function hillYaw(castle: number): number {
-  return castle === 1 ? HILL_MEN.yaw : HILL_MEN.yaw + DPI;
+  return castle === 1 ? HILL_MEN.yaw : DPI - HILL_MEN.yaw;
 }

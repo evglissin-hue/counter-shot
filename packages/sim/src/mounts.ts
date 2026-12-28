@@ -157,6 +157,8 @@ export class Mounts {
   timber = false;
   /** ... and which of them stand on it now (1 each). */
   readonly propped: Uint8Array;
+  /** 5.9: is there a gun in this emplacement now? (The great gun on the hill is in one of its two places: whoever's men have it.) */
+  live: (emp: number) => boolean = () => true;
   /** 3.6: men of a gun's crew at their posts (the household; null: always enough, the Practice range). A knocked-out gun is put back only with one. */
   crewAt: ((emp: number) => number) | null = null;
 
@@ -204,7 +206,7 @@ export class Mounts {
   /** Knock an armed gun out (once: a gun already out stays out as it was). */
   knockOut(emp: number, cause: OutCause, shot: number, tick: number) {
     const e = this.emplacements[emp], g = this.guns[emp];
-    if (!e || !g || e.empty || g.out) return;
+    if (!e || !g || e.empty || g.out || !this.live(emp)) return;
     g.out = true;
     this.propped[emp] = 0;
     g.at = tick;

@@ -3,8 +3,8 @@
 // positive yaw turns towards +X. Pitch 0 is level, positive is up.
 // Starting numbers for tuning: everything here is data.
 
-/** (The last is no gun: it is somebody who throws. See isGiant.) */
-export type WeaponKind = "longGun" | "mortar" | "chainShot" | "swivel" | "trebuchet" | "catapult" | "giant";
+/** (The giant is no gun: it is somebody who throws. See isGiant. The bombard is the great gun on the hill: 5.9, road.ts, GREAT_GUN.) */
+export type WeaponKind = "longGun" | "mortar" | "chainShot" | "swivel" | "trebuchet" | "catapult" | "giant" | "bombard";
 
 /**
  * Phase 5: the engines. Machines that throw because of what they weigh or how they are wound (engines.ts): they stand on open
@@ -308,7 +308,39 @@ export const WEAPONS: Record<WeaponKind, WeaponDef> = {
     burst: null,
     fov: [20, 62],
   },
+  // 5.9: the great gun on the hill. One stone a minute, as heavy as a trebuchet's and twice as fast: from the hill it takes two
+  // seconds to either castle, in an arc that just clears a front tower on its way to the upper half of the keep.
+  bombard: {
+    kind: "bombard",
+    name: "Great gun",
+    speed: 48,
+    minSpeed: 48,
+    minPitch: -0.12,
+    maxPitch: 0.6,
+    restPitch: 0.22,
+    // Six men and two levers.
+    yawRate: 0.16,
+    pitchRate: 0.12,
+    fine: 0.3,
+    keys: { rate: 0.6, spinUp: 1.0, coast: 0.5 },
+    reload: 60 * 60,
+    projectile: { radius: 0.56, density: 2719, gravity: 1, cd: 0.47, blast: 1, restitution: 0.1, power: 2.8 },
+    pellets: 1,
+    spread: 0,
+    fuseMin: 0,
+    fuseMax: 0,
+    chainLength: 0,
+    chainSpin: 0,
+    spinRate: 0,
+    arcSeconds: 1.0,
+    scatter: { angle: 0.004, speed: 0.006 },
+    burst: null,
+    fov: [14, 55],
+  },
 };
+
+/** 5.9: a gun that fires a stone of two tonnes: what it does is what a trebuchet's does. */
+export const isGreat = (kind: WeaponKind): boolean => kind === "bombard";
 
 /** Foundry upgrades (M3, arsenal.ts): one per gun, each a trade-off. */
 export type UpgradeKind = "heavyShot" | "rifled" | "heavyShell" | "quickLoader" | "longChain" | "heavyBalls" | "canister" | "longBarrel";

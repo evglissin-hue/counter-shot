@@ -53,15 +53,15 @@ export interface GiantWay {
 const PI = 3.141592653589793;
 
 /**
- * A giant's way for a castle down a road. He comes round his own castle on the side the pay road does not use, joins the road
- * before the gate, wades the stream beside the bridge and goes for the front wall on the side he came by (down the middle: on
- * the side his own hill looks at).
+ * A giant's way for a castle down a road. He comes round his own castle on the side the pay road does not use (the hill's side,
+ * for both castles: 5.9), joins the road before the gate, wades the stream beside the bridge and goes for the front wall on the
+ * side he came by (down the middle: on the hill's side).
  */
 export function giantWay(castle: 0 | 1, route: RouteName): GiantWay {
-  // As its owner sees it: a to his left, u forward from the middle of the valley.
-  const s = castle === 1 ? 1 : -1, put = (a: number, u: number) => ({ x: s * a, z: s * u + MID_Z });
+  // x across the valley (the pay roads on +x, the hill on -x), u forward from the middle of it as his own side sees it.
+  const s = castle === 1 ? 1 : -1, put = (x: number, u: number) => ({ x, z: s * u + MID_Z });
   const bridge = BRIDGES.find((b) => b.name === route)!;
-  const side = route === "left" ? 1 : route === "right" ? -1 : -s;
+  const side = route === "left" ? 1 : -1;
   // Along the road at u (forward), in the world. On the flanks he keeps to the grass on the inner side of it: the foot of a gun
   // hill comes down to the other side, and a slope across his way has him over as often as not.
   const beside = route === "centre" ? side : -side, x = bridge.x + beside * (bridge.width / 2 + GIANT_DUTY.ford);
@@ -71,7 +71,7 @@ export function giantWay(castle: 0 | 1, route: RouteName): GiantWay {
   if (route === "centre") way.push(put(-8, -43), on(-36), on(-26), on(-16));
   else {
     // The flank paths leave the road before the gate: the one on his own side at once, the other past the gate.
-    if (x * s < 0) way.splice(2, 2, put(-30, -50));
+    if (x < 0) way.splice(2, 2, put(-30, -50));
     else way.push(put(0, -43), put(24, -42));
     way.push(on(-32), on(-24), on(-16));
   }

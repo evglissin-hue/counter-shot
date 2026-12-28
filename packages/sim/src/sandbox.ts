@@ -4,7 +4,7 @@
 // world enters as an input tagged with its tick, so a session is just its
 // inputs and replays the same on every machine.
 
-import { BUDGET, BUILDING_KINDS, castleOfEmp, FIRE, HEAP, HILL_SLOT, isEngine, isGiant, MID_Z, PLOTS, roundDef, SLOTS_PER_CASTLE, sectionOf, GUN_HITS, HOUSEHOLD, isKeepPiece, MATCH_EMPLACEMENTS, PRACTICE_BUILDINGS, SKIP, SMOKE, STREAM, TURF, WAGON_HITS, WEAPONS, weaponOf, type BuildingKind, type BurstDef, type CastleLayout, type Emplacement, type Round, type WeaponDef } from "@keepfall/content";
+import { BUDGET, BUILDING_KINDS, castleOfEmp, FIRE, HEAP, GREAT_GUN, HILL_SLOT, isEngine, isGiant, isGreat, MID_Z, PLOTS, roundDef, SLOTS_PER_CASTLE, sectionOf, GUN_HITS, HOUSEHOLD, isKeepPiece, MATCH_EMPLACEMENTS, PRACTICE_BUILDINGS, SKIP, SMOKE, STREAM, TURF, WAGON_HITS, WEAPONS, weaponOf, type BuildingKind, type BurstDef, type CastleLayout, type Emplacement, type Round, type WeaponDef } from "@keepfall/content";
 import { dsqrt, hashBytes, hashString, hex8, Rng } from "@keepfall/core";
 import { aimDir, clampAim, muzzle } from "./aim";
 import { Army } from "./army";
@@ -356,7 +356,15 @@ export class SandboxSim {
     }
     // 5.2: the pay roads and the gun hills.
     this.wagons = this.army && opts.pay ? new Wagons(R, this.castle.world, this.minions, this.nav, this.army, emit, (x, y, z, burst, shot) => this.explode(x, y, z, burst, shot)) : null;
-    this.hills = this.army && this.emplacements.some((e) => !e.empty && e.id % SLOTS_PER_CASTLE === HILL_SLOT) ? new Hills(this.minions, this.army, this.nav, this.mounts, this.emplacements, emit) : null;
+    this.hills = this.army && this.emplacements.some((e) => !e.empty && e.id % SLOTS_PER_CASTLE === HILL_SLOT) ? new Hills(this.minions, this.army, this.nav, this.emplacements, emit) : null;
+    if (this.hills) {
+      const h = this.hills;
+      this.mounts.live = (emp) => !h.is(emp) || emp === h.guns[h.holder];
+      // 5.9: they have to turn the great gun round and load it before it is any use to them.
+      h.taken = (emp) => {
+        if (isGreat(this.emplacements[emp].weapon)) this.reload[emp] = GREAT_GUN.turn;
+      };
+    }
     this.giants = this.army && opts.giants ? new Giants(R, this.castle, this.minions, this.terrain, emit) : null;
     if (this.army) {
       this.army.wagons = this.wagons;
@@ -441,8 +449,8 @@ export class SandboxSim {
     this.organs?.step(tick);
     this.household?.afterStep(tick);
     this.wagons?.afterStep(tick);
-    // 5.2: its men carry powder up to a hill's gun, a bag at a time.
-    if (this.hills && this.carriers && tick % 90 === 0) for (const h of this.hills.list) if (this.hills.ready(h.emp)) this.carriers.top(h.emp);
+    // 5.2: its men carry powder up to the hill's gun, a bag at a time.
+    if (this.hills && this.carriers && tick % 90 === 0) for (const emp of this.hills.guns) if (this.hills.ready(emp)) this.carriers.top(emp);
     if (tick % 60 === 0) this.pruneShots(tick);
     if (tick % NAV_EVERY === NAV_EVERY - 1) this.nav.update();
     for (let i = 0; i < this.reload.length; i++) if (this.reload[i] > 0) this.reload[i]--;
@@ -535,7 +543,17 @@ export class SandboxSim {
       case "swivel":
         this.fireGrape(id, e, w, a.yaw, a.pitch, speed);
         break;
+      case "bombard":
+        this.fireGreat(id, e, w, a.yaw, a.pitch, speed);
+        break;
     }
+  }
+
+  /** 5.9: the great gun: a trebuchet's stone, out of a barrel. */
+  private fireGreat(id: number, e: Emplacement, w: WeaponDef, yaw: number, pitch: number, speed: number) {
+    const [mx, my, mz] = muzzle(e, yaw, pitch), [dx, dy, dz] = aimDir(yaw, pitch), p = w.projectile;
+    const slot = this.castle.fire(mx, my, mz, dx * speed, dy * speed, dz * speed, { radius: p.radius, density: p.density, restitution: p.restitution, blast: p.blast, ricochet: true, gravity: p.gravity, power: p.power, life: 60 * 40, heavy: true });
+    if (slot >= 0) this.addShot({ id, emplacement: e.id, kind: ProjectileKind.Boulder, slots: [slot], coef: flightCoef(p), spin: false, fuseAt: -1, landed: false, joint: null, auto: this.firingAuto, ...this.fresh() });
   }
 
   /** Phase 5: what an engine let go of this tick comes into the match's world, where it was and as it went. */

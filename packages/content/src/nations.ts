@@ -73,7 +73,7 @@ export const NATIONS: Record<NationName, Nation> = {
     kind: "the shooters",
     blurb: "Good guns, good crews, and a great engine that needs no powder. Keep them at a distance.",
     fort: "square",
-    guns: ["longGun", "mortar", "chainShot", "swivel", NONE, NONE, NONE, NONE, "trebuchet", "longGun"],
+    guns: ["longGun", "mortar", "chainShot", "swivel", NONE, NONE, NONE, NONE, "trebuchet", "bombard"],
     rigs: { trebuchet: 120 * 60 },
     places: [["longGun"], ["mortar"], ["chainShot"], ["swivel"], [], [], [], [], ["trebuchet"], []],
     // The swivel on the front left tower: nobody rides it, and it never sleeps.
@@ -128,7 +128,7 @@ export const NATIONS: Record<NationName, Nation> = {
     kind: "the army",
     blurb: "Big companies, few guns, and giants who take a wall apart by hand. Get to it.",
     fort: "cairn",
-    guns: ["swivel", NONE, "catapult", "catapult", NONE, NONE, NONE, NONE, NONE, "longGun"],
+    guns: ["swivel", NONE, "catapult", "catapult", NONE, NONE, NONE, NONE, NONE, "bombard"],
     rigs: {},
     places: [["swivel"], [], ["catapult"], ["catapult"], [], [], [], [], [], []],
     garrison: [],
