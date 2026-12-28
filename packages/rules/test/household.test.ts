@@ -291,6 +291,8 @@ test("skill rises with shots (10, 30, 60) and falls to green when a replacement 
 
 test("scatter by skill: the mean angle a shot leaves its aim by, level 3 against level 0 over 40 shots each, is 0.6 against 1.3 of the weapon's", () => {
   const m = quiet(21, { masons: false, powder: false });
+  // (Still air, and it stays so: a tick of wind moves a ball by about as much as a veteran's hand does.)
+  m.world.wind.step = () => {};
   m.world.wind.x = m.world.wind.z = 0;
   const h = hh(m);
   const g = station(m, 1, StationKind.Gun, 0);

@@ -686,8 +686,8 @@ export interface KeepOptions {
 /**
  * The match keep: thick, hard walls and floors that crack under the first shell and give way under the next; 3.4: a harder foot (and buttresses), so cutting it is a siege of its own.
  * December 28: the same stone, but every ball that strikes it brings some of it down, however often the same place is struck (BREACH), and a keep that has gone over, or of which only a ruin is left, is
- * a battle won (STRUCTURE.headless, ruin). A gunner with a long gun and a mortar who fires at whatever he can see of it over the wall has it down after some fourteen balls and five shells, where it was
- * twenty-six and nine, and as many as thirty-six and twelve.
+ * a battle won (STRUCTURE.headless, ruin, over). A gunner with a long gun and a mortar who fires at whatever he can see of it over the wall has it down in some seventy seconds with twenty balls and seven
+ * shells, where it took two minutes, thirty-two and eleven (packages/rules/scripts/keep-time.ts).
  */
 export const MATCH_KEEP: KeepOptions = { thick: 2.0, hard: 2, storeyHits: 2, footHard: 4 };
 

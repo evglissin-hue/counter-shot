@@ -55,7 +55,7 @@ test("the bell goes after five minutes; level castles are a draw, and a stone kn
 });
 
 test("no powder is burnt, and a gun nobody is at stays silent", () => {
-  const m = duel(), lay = solveAim(m.emplacements[0], 0, 9, 0)!;
+  const m = duel(), lay = solveAim(m.emplacements[0], 0, 1, -60)!; // (Into the meadow: four at a keep may be enough of them.)
   assert.equal(m.world.carriers, null);
   for (let k = 0; k < 6; k++) m.queue(k * 260 + 5, Team.Player, { kind: "fire", emplacement: 0, yaw: lay.yaw, pitch: lay.pitch, charge: 1, fuse: 0, spin: Spin.None });
   for (let i = 0; i < 6 * 260 + 20; i++) m.step();

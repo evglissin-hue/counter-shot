@@ -32,8 +32,8 @@ export interface AiLevel {
   /**
    * Ticks after a shot lands before the next one leaves (watching, correcting), on top of the reload. December 28: a gun that
    * jumps has to be laid again, by them as by you, so a Knight fires every six seconds or so and no longer as fast as he can
-   * load (it was 100, a Squire's 360, a Warlord's 40). With castles that give sooner two Knights were through in under five
-   * minutes the old way; now it is seven or eight.
+   * load (it was 100, a Squire's 360, a Warlord's 40). With castles that give sooner most battles between two Knights were over
+   * in under five minutes the old way; now they take five or six, some nine.
    */
   look: number;
   /**

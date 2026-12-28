@@ -34,9 +34,12 @@ export const BUDGET = { moving: 440, minFallBodies: 60 } as const;
  *
  * - A loose piece still in its place is masonry like any other to a ball that comes in at `still` m/s or more: it is broken
  *   up, or goes. (One that rolls among them has done its work.)
- * - Whatever a ball strikes square goes, cracked before or not: a great stone it strikes takes `blows` blows from it.
+ * - Whatever a ball strikes square goes, cracked before or not: a great stone it strikes takes `blows` blows from it, and one
+ *   that the weight on it holds where it sits has gone to dust there after `held` ticks.
  * - A ball that glances off fast enough takes the piece it brushed along.
  * - What comes loose round a hole in a keep is thrown back out of its face, the way there is room to go.
+ *
+ * Two tonnes of stone from an engine or a giant do what they did (HEAVY).
  */
 export const BREACH = {
   /** Blows that the stone struck takes from a ball square on, where a stone nearby takes one (Stone.tough: how many it stands). */
@@ -122,8 +125,9 @@ export const STRUCTURE = {
    * Rule 9 (December 28): a keep that goes over is a battle won. The banner on the part that goes is flung off with it, at
    * `fling` m/s or faster, wherever the break is; and where the floors had dropped it already, a break below course `headless`
    * (the middle floor) takes what is left of the floors along. Before, it dropped out of the falling roof onto whatever floor
-   * was left in the stump, behind the curtain wall, about every other time: the keep had fallen and the battle went on. Only a
-   * keep that is crushed higher up, or loses a head the banner no longer stood on, is judged again, lower than it was.
+   * was left in the stump, behind the curtain wall, three times in four: the keep had fallen and the battle went on, for another
+   * minute as a rule. Only a keep that is crushed higher up, or loses a head the banner no longer stood on, is judged again,
+   * lower than it was. (For masonry: a keep of logs goes over at a ball or two, as it always did, and is judged again.)
    */
   headless: 27,
   /** ... and so many ticks after such a fall the banner is down, wherever it has been left (across what stands of a wall, say). */
