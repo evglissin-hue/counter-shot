@@ -37,6 +37,7 @@ import { BOX_STRIDE, type PowderInfo } from "../protocol";
 import { Flags } from "./flags";
 import { Guns, newCrewInfo, type CrewInfo, type GunState } from "./guns";
 import { EngineModels, type EnginesState } from "./engines";
+import { GunFrames } from "./gunFrames";
 import { HillTops } from "./hillTops";
 import { WagonModels } from "./wagons";
 import { GiantModels } from "./giants";
@@ -142,6 +143,7 @@ export class GameRenderer implements GameRendererApi {
   private wagons: WagonModels;
   private giants: GiantModels;
   private hillTops: HillTops;
+  private gunFrames: GunFrames;
   private engineWind = { x: 0, z: 0 };
   private crews: Crews;
   /** 3.6: men at each emplacement's posts (the household's report); null in the Practice range (two at every gun). */
@@ -359,8 +361,9 @@ export class GameRenderer implements GameRendererApi {
     this.scene.add(this.engines.root);
     this.wagons = new WagonModels(this.noise, this.time);
     this.hillTops = new HillTops(this.wagons.material, this.guns.mats.wood, groundAt);
+    this.gunFrames = new GunFrames(this.wagons.material, groundAt);
     this.giants = new GiantModels(this.noise);
-    this.scene.add(this.wagons.root, this.hillTops.root, this.giants.root);
+    this.scene.add(this.wagons.root, this.hillTops.root, this.gunFrames.root, this.giants.root);
     this.crews = new Crews(this.minions.figures, this.minions.rig);
     this.scene.add(this.crews.root);
     this.decals = new Decals(this.time, this.noise);
@@ -1802,6 +1805,14 @@ export class GameRenderer implements GameRendererApi {
     } else if (e && out && !was) this.blows.strike(this.now, { x: e.x, y: e.y + 0.3, z: e.z, of: "iron", strength: 1, way: _way.set(0, 0, e.z < -75 ? -1 : 1), face: _face.set(0, 0.6, e.z < -75 ? 1 : -1).normalize() }, eventChance(this.frameTick, e.x, 5, e.z));
   }
 
+  setGunFrame(emplacement: number, up: number, struck = false): void {
+    const e = this.emplacementList.find((x) => x.id === emplacement);
+    if (!e) return;
+    const y = this.gunFloor(emplacement), high = this.gunFrames.set(emplacement, e, y, up);
+    if (!high || !struck) return;
+    for (const [dx, h, s] of [[0, 0.1, 1], [1.3, 0.35, 0.9], [-1.2, 0.6, 0.8], [0.8, 0.85, 0.6]]) this.blows.strike(this.now, { x: e.x + dx, y: y - high * h, z: e.z, of: "timber", strength: s, way: _way.set(0, 0, e.z < -75 ? -1 : 1), face: _face.set(0, 0.5, e.z < -75 ? 1 : -1).normalize() }, eventChance(this.frameTick, dx, h, e.x));
+  }
+
   castPath(points: Float32Array): PathHit | null {
     const n = Math.floor(points.length / 3);
     const stones = this.stones;
@@ -2403,6 +2414,7 @@ export class GameRenderer implements GameRendererApi {
     this.wagons.dispose();
     this.giants.dispose();
     this.hillTops.dispose();
+    this.gunFrames.dispose();
     this.crews.dispose();
     this.markers.dispose();
     this.chalk.dispose();

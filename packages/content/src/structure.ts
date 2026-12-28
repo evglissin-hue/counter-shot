@@ -25,6 +25,36 @@ export { BUTTRESS, BUTTRESS_FACES, type ButtressFace } from "./buttress";
  */
 export const BUDGET = { moving: 440, minFallBodies: 60 } as const;
 
+/**
+ * What a ball does to masonry it has been at before, and at an edge (the owner, December 28: "I can literally have direct
+ * hits, multiple times direct hits with a cannon, and not a single block would fall"). A piece knocked loose stays where it
+ * was laid while its neighbours hold it, and round a keep it is wedged there like the stones of an arch: a ball that struck
+ * one did nothing at all, however often it came, and one that caught an edge glanced off. (Six balls in ten at the Cairn's
+ * keep brought nothing down, and no keep fell to eighty of them.) So:
+ *
+ * - A loose piece still in its place is masonry like any other to a ball that comes in at `still` m/s or more: it is broken
+ *   up, or goes. (One that rolls among them has done its work.)
+ * - Whatever a ball strikes square goes, cracked before or not: a great stone it strikes takes `blows` blows from it, and one
+ *   that the weight on it holds where it sits has gone to dust there after `held` ticks.
+ * - A ball that glances off fast enough takes the piece it brushed along.
+ * - What comes loose round a hole in a keep is thrown back out of its face, the way there is room to go.
+ *
+ * Two tonnes of stone from an engine or a giant do what they did (HEAVY).
+ */
+export const BREACH = {
+  /** Blows that the stone struck takes from a ball square on, where a stone nearby takes one (Stone.tough: how many it stands). */
+  blows: 2,
+  /** No slower than this (m/s), a ball breaks up what is loose and still in its place. */
+  still: 30,
+  /** A ball that glances off no slower than this (m/s) takes its bite all the same. */
+  glance: 45,
+  /** A stone that was struck and has not left its place after so many ticks, for the weight on it, goes to dust there: the ball did break it. */
+  held: 30,
+  /** Pieces round a hole in a keep leave its face at this speed (m/s) in the middle of the blow and at `least` of it at the edge. */
+  out: 8.5,
+  least: 0.65,
+} as const;
+
 export const STRUCTURE = {
   /**
    * Rule 2: course c crushes when load(c) / carry(c) is above this. carry(c)
@@ -91,6 +121,25 @@ export const STRUCTURE = {
   dust: 0.85,
   /** Rule 12: masons drop other work for a keep or a tower past this share of the way to falling (its "holds" under 1 - urgent). */
   urgent: 0.5,
+  /**
+   * Rule 9 (December 28): a keep that goes over is a battle won. The banner on the part that goes is flung off with it, at
+   * `fling` m/s or faster, wherever the break is; and where the floors had dropped it already, a break below course `headless`
+   * (the middle floor) takes what is left of the floors along. Before, it dropped out of the falling roof onto whatever floor
+   * was left in the stump, behind the curtain wall, three times in four: the keep had fallen and the battle went on, for another
+   * minute as a rule. Only a keep that is crushed higher up, or loses a head the banner no longer stood on, is judged again,
+   * lower than it was. (For masonry: a keep of logs goes over at a ball or two, as it always did, and is judged again.)
+   */
+  headless: 27,
+  /** ... and so many ticks after such a fall the banner is down, wherever it has been left (across what stands of a wall, say). */
+  over: 150,
+  /**
+   * December 28: a keep with less than this share still standing of what stood over its lowest floor is a ruin, and comes down
+   * to its foot. Fired at all over rather than cut along one line, it crumbled away from the top and carried less and less, so
+   * it never went over: what was left was a stump of seven metres behind the curtain wall with the banner on it, and two more
+   * minutes of firing at something nobody could see.
+   */
+  ruin: 1 / 3,
+  fling: 6,
 } as const;
 
 /** What kind of structure: a keep (one a castle) or a tower (four a castle). */

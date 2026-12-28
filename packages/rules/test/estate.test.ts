@@ -165,10 +165,23 @@ test("a gun bought for an empty slot fires; an upgrade needs a working Foundry a
   assert.equal(rifled.scatter.angle, WEAPONS.longGun.scatter.angle * 0.4);
   assert.equal(rifled.reload, Math.round(WEAPONS.longGun.reload * 1.3));
   assert.equal(armedWeapon("longGun"), WEAPONS.longGun, "without an upgrade, the very same weapon");
-  // Heavy shot on the second long gun bought for slot 5: it flies slower.
+  // (With five guns there is no sixth to be had: December 28.)
   m.queue(m.tick, Team.Player, { kind: "buy", emplacement: 5, weapon: "longGun" });
-  m.queue(m.tick + 1, Team.Player, { kind: "upgrade", emplacement: 5, upgrade: "heavyShot" });
-  m.queue(m.tick + 2, Team.Player, { kind: "fire", emplacement: 5, yaw: 0, pitch: 0.05, charge: 1, fuse: 0, spin: Spin.None });
+  run(m, 2);
+  assert.equal(m.emplacements[5].empty, true);
+  assert.equal(m.world.reload[0], 0, "the rifled gun has not fired");
+  m.free();
+});
+
+test("heavy shot leaves the gun slower", () => {
+  const m = quiet();
+  m.gold[1] = 2000;
+  m.world.structures!.place(1, 3, FOUNDRY);
+  run(m, 11);
+  // A second long gun, for slot 4, with heavy shot.
+  m.queue(m.tick, Team.Player, { kind: "buy", emplacement: 4, weapon: "longGun" });
+  m.queue(m.tick + 1, Team.Player, { kind: "upgrade", emplacement: 4, upgrade: "heavyShot" });
+  m.queue(m.tick + 2, Team.Player, { kind: "fire", emplacement: 4, yaw: 0, pitch: 0.05, charge: 1, fuse: 0, spin: Spin.None });
   run(m, 4);
   const f = m.world.collect();
   let speed = 0;
@@ -177,7 +190,6 @@ test("a gun bought for an empty slot fires; an upgrade needs a working Foundry a
     speed = Math.max(speed, Math.hypot(f.projectiles[o + 6], f.projectiles[o + 7], f.projectiles[o + 8]));
   }
   assert.ok(Math.abs(speed - WEAPONS.longGun.speed * 0.88) < 3, `heavy shot leaves at ${speed.toFixed(1)} m/s`);
-  assert.equal(m.world.reload[0], 0, "the rifled gun has not fired");
   m.free();
 });
 

@@ -119,9 +119,15 @@ test("a row short of gold says how much; it is not drawn like a row that is not 
   assert.ok(g6.cls.includes("short"));
   assert.match(g6.need, /^need \d+ more$/);
   down.w.digit(7);
-  assert.ok(down.el.innerHTML.includes("Guns for slot 6"));
+  assert.ok(down.el.innerHTML.includes("<b>The front wall, right of the gate</b>: empty"));
   const all = row(make(10, START, { mountDown: ASHWRIGHT_SLOTS.map(() => true) }).el.innerHTML, "A gun for the wall");
   assert.ok(all.cls.includes("no") && !all.cls.includes("short") && all.need === "");
+});
+
+test("whoever has five guns, or a castle no gun is for sale in, is offered none", () => {
+  const five = ASHWRIGHT_SLOTS.map((e, i) => (i === 4 ? { ...e, empty: false } : e)), none = ASHWRIGHT_SLOTS.map((e) => ({ ...e, allowed: [] }));
+  for (const guns of [five, none]) for (const label of ["A gun for the wall", "A second mortar"]) assert.ok(!make(900, START, { guns }).el.innerHTML.includes(label), label);
+  assert.ok(make(900, START).el.innerHTML.includes("A second mortar"));
 });
 
 test("the shortfall is whole gold, rounded up", () => {
@@ -178,8 +184,8 @@ test("a built plot shows its sign and short name, a rising one a bar, a ruin its
 test("a gun slot's page has signs, no headers, and a way back that Esc takes", () => {
   const { w, el } = make(500, START);
   w.digit(7); // the first empty place, slot 5
-  assert.ok(el.innerHTML.includes('data-act="back"') && el.innerHTML.includes("Guns for slot 5"));
-  assert.ok(el.innerHTML.includes("Slot 5: empty"));
+  assert.ok(el.innerHTML.includes('data-act="back"') && el.innerHTML.includes("A gun for this place"));
+  assert.ok(el.innerHTML.includes("<b>The front wall, left of the gate</b>: empty"));
   assert.ok(!el.innerHTML.includes("cap-label sec"));
   assert.deepEqual(rows(el.innerHTML).map((r) => r.label), ["Long gun", "Chain shot", "Swivel gun"]);
   w.escape();

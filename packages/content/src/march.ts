@@ -266,6 +266,8 @@ export const SIEGES: MarchSiege[] = [
       gunnery: [false, false],
       hold: [false, false],
       powder: false,
+      // (Hardly a breath of it: here it is the distance that is learned.)
+      breeze: 1,
       waves: [],
       // An old castle nobody has mended: only its front still looks the part, and not all of that.
       ruins: [
@@ -305,6 +307,7 @@ export const SIEGES: MarchSiege[] = [
       gunnery: [false, true],
       hold: [false, false],
       powder: false,
+      breeze: 2,
       waves: [
         { at: 2, team: 0, route: "centre", units: pikes(8) },
         { at: 28, team: 0, route: "left", units: pikes(8) },

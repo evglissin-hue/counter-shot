@@ -55,6 +55,8 @@ const HINTS: Hint[] = [
   { id: "fill", keys: ["Hold", "let go"], touchKeys: ["Hold"], touchText: "the red button to fill the box, let go to pull the pin", text: "fill the box, and pull the pin", uses: 2, must: true, when: (c) => c.view === "sight" && c.gun === "trebuchet" && c.loaded && (c.locked || c.touch || c.keys) },
   // (The trebuchet's second press: under its dial, main.ts updateDial.)
   { id: "sling", keys: [], text: "", uses: 3, elsewhere: true, when: () => false },
+  // (The wind over the sight: the sergeant says it when the wind has had a ball, beats.ts.)
+  { id: "streamer", keys: [], text: "", uses: 6, elsewhere: true, when: () => false },
   { id: "wind", keys: ["Hold", "let go"], touchKeys: ["Hold"], touchText: "the red button to wind it, let go to loose", text: "wind the rope, and loose", uses: 2, must: true, when: (c) => c.view === "sight" && c.gun === "catapult" && c.loaded && (c.locked || c.touch || c.keys) },
   { id: "heave", keys: ["Hold", "let go"], touchKeys: ["Hold"], touchText: "the red button: he stops and takes a stone; let go to throw it", text: "he stops and takes a stone; let go, and he throws", uses: 2, must: true, when: (c) => c.view === "sight" && c.gun === "giant" && c.loaded && (c.locked || c.touch || c.keys) },
   { id: "fire", keys: ["Mouse", "Click"], touchKeys: ["Drag"], touchText: "to aim", text: "aim, and fire", uses: 3, must: true, when: (c) => c.view === "sight" && c.gun !== null && c.gun !== "mortar" && c.gun !== "trebuchet" && c.gun !== "catapult" && c.gun !== "giant" && c.loaded && (c.locked || c.touch || c.keys) },

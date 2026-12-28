@@ -34,13 +34,16 @@
 //   tower; and every storey board); the
 //   rest are brittle "ghosts": no body, posed and flown by this pass, dust at
 //   the first touch of the ground or standing masonry.
-// - A keep that falls takes its floors with it, so its banner comes down
-//   (rule 9).
+// - A keep that goes over takes its banner with it: flung off with the roof it
+//   stands on, wherever the break is, or down through the floors, if they had
+//   already dropped it, when the break is below the middle one (rule 9;
+//   STRUCTURE.headless). One that is only crushed higher up, or loses a head
+//   the banner no longer stood on, goes on being judged, lower than it was.
 //
 // Deterministic: structures and stones in a fixed order, + - * / and
 // comparisons, @keepfall/core's dsin, dcos and dsqrt. Its state is hashed.
 
-import { BUDGET, STRUCTURE, structureList, wedgeOf, halfOf, type CastleLayout, type StructureDef } from "@keepfall/content";
+import { BUDGET, CASTLE_SHAPE, KEEP_STOREYS, STRUCTURE, structureList, wedgeOf, halfOf, type CastleLayout, type StructureDef } from "@keepfall/content";
 import { dcos, dsin, dsqrt } from "@keepfall/core";
 import { DENSITY, type CastleSim } from "./castleSim";
 import { EventKind } from "./frame";
@@ -117,6 +120,8 @@ interface CourseEval {
 
 /** What a structure knows about its stones (computed once from the layout). */
 interface Struct {
+  /** Is it a keep of masonry (rule 9 is for those: a keep of logs goes over at a ball or two, and fire is what it is about)? */
+  stone: boolean;
   def: StructureDef;
   n: number;
   ids: Int32Array;
@@ -170,6 +175,9 @@ interface Struct {
 /** A toppling part: members, hinge, rotation (state), poses. */
 interface Group {
   s: number;
+  /** The course it goes over at: what stood above it is the part. Does its castle's banner stand on the part? */
+  course: number;
+  aboard: boolean;
   ids: number[];
   /** 1 for a member that is a ghost (no body). */
   ghost: Uint8Array;
@@ -456,6 +464,7 @@ export class Statics {
     }
     const z = (k: number) => new Float64Array(k);
     return {
+      stone: def.kind === "keep" && ids.some((id, k) => carry[k] && !butt[k] && layout.stones[id].material === "stone"),
       def, n, ids, course, mass, area, px, py, pz, carry, butt, storey, corners,
       snap: new Uint8Array(n), nC, nCarry, byCourse, builtCount, builtArea, builtMassAbove, courseTop, margin0,
       massC: z(nC + 1), mxC: z(nC + 1), myC: z(nC + 1), mzC: z(nC + 1), areaC: z(nC + 1),
@@ -577,6 +586,19 @@ export class Statics {
       heat.push(ev.heat);
       if (!dec && ev.mode) dec = ev;
       if (!best || ev.heat > best.heat) best = ev;
+    }
+    // A keep of which only a ruin is left over its lowest floor comes down to its foot, whatever each course could still carry.
+    const low = KEEP_STOREYS[0] - 1;
+    if (S.stone && low < S.nCarry && S.builtMassAbove[low] > 0) {
+      const left = S.aboveMass[low] / S.builtMassAbove[low], heat = left >= 1 ? 0 : (1 - left) / (1 - STRUCTURE.ruin);
+      if (heat > (best ? best.heat : 0)) {
+        best = this.judgeCourse(S, low, S.rC[low], half);
+        best.crushNear = best.heat = heat > 1 ? 1 : heat;
+        if (heat > 1 && (!dec || dec.course > low)) {
+          best.mode = CRUSH;
+          dec = best;
+        }
+      }
     }
     S.dec = dec;
     const st = statusOf(S.def.index, S.state);
@@ -823,11 +845,36 @@ export class Statics {
         this.castle.letGo(id, st.x, st.y, st.z, st.q[0], st.q[1], st.q[2], st.q[3], vx, 0, vz, 0, 0, 0);
       }
     }
+    const whole = this.whole(S, c, false);
+    // All of that comes down through the floors under it: they do not stop it, nor the banner with it.
+    if (whole) {
+      this.giveWay(S);
+      this.castle.keepOver(S.def.castle);
+    } else if (S.stone) this.castle.steadyBanner(S.def.castle);
     this.castle.supportNow();
-    this.setState(S, StaticState.Fallen);
+    this.setState(S, S.stone && !whole ? StaticState.Standing : StaticState.Fallen);
     this.emit(EventKind.Crush, i, c, S.def.cx, S.def.cz);
     this.emit(EventKind.Released, i, members.length, bodies, 0);
     void tick;
+  }
+
+  /** Rule 9: does a fall at this course end the keep, banner and all (below its middle floor, or with the banner on what goes over), or has it only lost its head? */
+  private whole(S: Struct, c: number, aboard: boolean): boolean {
+    return S.stone && (aboard || c < STRUCTURE.headless);
+  }
+
+  /** The course of the floor a castle's banner stands on (0: none, it is lower than any). */
+  private bannerFloor(castle: 0 | 1): number {
+    const y = this.castle.bannerAt(castle).y - 0.5;
+    let on = 0;
+    for (const c of KEEP_STOREYS) if (c * CASTLE_SHAPE.course <= y) on = c;
+    return on;
+  }
+
+  /** Every floor of a keep that still stands comes loose: what lay on them comes down. */
+  private giveWay(S: Struct) {
+    const dyn = this.castle.dynamic;
+    for (let k = 0; k < S.n; k++) if (S.storey[k] && !dyn[S.ids[k]]) this.castle.looseNow(S.ids[k]);
   }
 
   // ---- a topple ----
@@ -849,7 +896,7 @@ export class Statics {
     const n = members.length;
     const ghost = this.selectBodies(S, members);
     const g: Group = {
-      s: i, ids: [], ghost, p0: new Float64Array(n * 3), q0: new Float64Array(n * 4), mass: new Float64Array(n), lh: new Float64Array(n * 3),
+      s: i, course: c, aboard: S.stone && this.bannerFloor(S.def.castle) > c, ids: [], ghost, p0: new Float64Array(n * 3), q0: new Float64Array(n * 4), mass: new Float64Array(n), lh: new Float64Array(n * 3),
       pos: new Float64Array(n * 3), rot: new Float64Array(n * 4), hx: Hx, hy: Hy, hz: Hz, nx, nz, ux: nz, uz: -nx,
       theta: 0, omega: STRUCTURE.tipRate, start: tick, M: 0, d0: 0, h0: 0, I: 0, probes: [], touching: [], bodies: 0,
     };
@@ -1031,8 +1078,18 @@ export class Statics {
         this.castle.letGo(id, g.pos[j * 3], g.pos[j * 3 + 1], g.pos[j * 3 + 2], g.rot[j * 4], g.rot[j * 4 + 1], g.rot[j * 4 + 2], g.rot[j * 4 + 3], vx, vy, vz, wx, 0, wz);
       }
     }
+    // The banner on its roof goes the way the roof goes. (One that the floors had dropped to below the break comes down through what is left of them.)
+    const whole = this.whole(S, g.course, g.aboard);
+    if (whole && g.aboard) {
+      const p = this.castle.bannerAt(S.def.castle), along = (p.x - g.hx) * g.nx + (p.z - g.hz) * g.nz, out = Math.max(STRUCTURE.fling, w * (p.y - g.hy));
+      this.castle.flingBanner(S.def.castle, g.nx * out, -w * (along > 0 ? along : 0), g.nz * out);
+    } else if (whole) {
+      this.giveWay(S);
+      this.castle.supportNow();
+    }
+    if (whole) this.castle.keepOver(S.def.castle);
     S.group = null;
-    this.setState(S, StaticState.Fallen);
+    this.setState(S, S.stone && !whole ? StaticState.Standing : StaticState.Fallen);
     this.emit(EventKind.Released, S.def.index, n, g.bodies, 0);
   }
 

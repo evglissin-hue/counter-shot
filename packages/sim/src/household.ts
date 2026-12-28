@@ -427,7 +427,8 @@ export class Household {
     switch (st.kind) {
       case StationKind.Gun: {
         const f = st.footing[k];
-        if (!f || !f.length) return 1;
+        // (December 28: the timber a gun is set up on carries its men as well.)
+        if (!f || !f.length || d.mounts.propped[st.index]) return 1;
         const dyn = d.castle.dynamic;
         let n = 0;
         for (const id of f) if (!dyn[id]) n++;

@@ -27,7 +27,7 @@ import { KEG, MUSKET, UNITS, UNMANNED, WAVE_MIXES, WAVES } from "./army";
 import { GARRISON, LADDER, REPAIR, SALLY, STORM } from "./siege";
 import { WEAPONS } from "./weapons";
 import { REGISTER } from "./register";
-import { BUDGET, BUTTRESS, STRUCTURE } from "./structure";
+import { BREACH, BUDGET, BUTTRESS, STRUCTURE } from "./structure";
 import { HOUSEHOLD } from "./household";
 import { FIRE, ROUNDS, SKIP, SMOKE } from "./elements";
 
@@ -58,6 +58,7 @@ export const TUNING_ROOTS: Record<string, unknown> = {
   REGISTER,
   STRUCTURE,
   BUDGET,
+  BREACH,
   BUTTRESS,
   HOUSEHOLD,
   FIRE,

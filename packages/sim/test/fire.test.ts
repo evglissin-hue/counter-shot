@@ -260,6 +260,9 @@ test("rain: fire catches slower in it, and goes no farther", () => {
 test("a flat ball skips off hard ground, a steep one digs in, and a shell stays where it falls", () => {
   const go = (x: number, z: number, slot = 0) => {
     const sim = world();
+    // (Still air: how steeply it comes down is what counts here.)
+    sim.wind.step = () => {};
+    sim.wind.x = sim.wind.z = 0;
     shoot(sim, slot, x, 0, z);
     const ev = run(sim, 5 * 60);
     const skips = ev.filter((e) => e.kind === EventKind.Skip);

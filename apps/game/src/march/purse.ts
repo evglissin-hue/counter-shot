@@ -14,6 +14,7 @@ import {
   BUILDING_REBUILD,
   BUTTRESS,
   BUTTRESS_FACES,
+  GUNS_MOST,
   HIRE,
   PLOT_ORDER,
   priceOf,
@@ -44,7 +45,7 @@ export interface PurseView {
   gold: number;
   /** Your plots: kind index (-1: nothing) and state. */
   plots: ReadonlyArray<{ kind: number; state: number }>;
-  /** Your eight gun places, in order, and which stand on masonry that is down. */
+  /** Your gun places, in order, and which stand on masonry that is down. */
   guns: ReadonlyArray<Emplacement>;
   mountDown?: ReadonlyArray<boolean>;
   foundry: boolean;
@@ -105,7 +106,7 @@ function errandFor(w: Wish, v: PurseView): Errand | "had" | null {
     return plot === undefined ? null : { what: THING[k][0], cost: priceOf(v.nation, k), input: { kind: "build", plot, building: k }, said: "" };
   }
   if ("gun" in w) {
-    if (v.guns.filter((e) => !e.empty && e.weapon === w.gun).length >= w.n) return "had";
+    if (v.guns.filter((e) => !e.empty && e.weapon === w.gun).length >= w.n || v.guns.filter((e) => !e.empty).length >= GUNS_MOST) return "had";
     const free = v.guns.filter((e, i) => e.empty === true && (e.allowed ?? []).includes(w.gun) && !v.mountDown?.[i]);
     // (The last place on the walls looks out from the back tower: that is one for a long gun.)
     const e = w.gun === "longGun" ? free[free.length - 1] : free[0];

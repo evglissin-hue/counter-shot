@@ -119,6 +119,10 @@ export class Works {
   private hopeless = new Set<number>();
   /** Sections nobody can get near at the moment (looked at again as often). */
   private noWay = new Set<number>();
+  /** Stones just set, and when; and those that came loose again at once, and until when they are let be (REPAIR.leave). */
+  private fresh = new Map<number, number>();
+  private leave = new Map<number, number>();
+  private tick = 0;
   private sections: RepairSection[];
   private sectionOf: Int16Array;
   /** Per castle, per organ (ORGAN_KINDS order): its Works section (index into sections), or -1. */
@@ -180,9 +184,18 @@ export class Works {
 
   /** Every crew plans and every mason moves and works (after the army's step, before physics). */
   step(tick: number) {
+    this.tick = tick;
     if (tick % 120 === 0) {
       this.hopeless.clear();
       this.noWay.clear();
+      for (const [id, until] of this.leave) if (tick >= until) this.leave.delete(id);
+    }
+    if (tick % 15 === 0) {
+      for (const [id, at] of this.fresh) {
+        if (this.castle.dynamic[id]) this.leave.set(id, tick + REPAIR.leave);
+        else if (tick - at < REPAIR.gave) continue;
+        this.fresh.delete(id);
+      }
     }
     for (const crew of this.crews) {
       if (crew.wave < 0) continue;
@@ -222,7 +235,7 @@ export class Works {
 
   /** 3.4: may masons put this piece back (not a buttress that is not bought)? 3.5: and, with the crane down, only low work. */
   private may(id: number): boolean {
-    return !this.castle.busy[id] && (this.mendable === null || this.mendable(id)) && !this.high(id);
+    return !this.castle.busy[id] && !this.leave.has(id) && (this.mendable === null || this.mendable(id)) && !this.high(id);
   }
 
   /** 3.5: is this piece high work (its foot at CRANE.low or above) while its castle's crane does not work? The crane's own pieces are never high work. */
@@ -769,6 +782,7 @@ export class Works {
       return false;
     }
     this.castle.restore(id);
+    this.fresh.set(id, this.tick);
     this.emit(EventKind.Laid, id, wx, wy, wz);
     if (s.part === "gate") this.army.gateHits.delete(id);
     crew.laid++;
@@ -814,6 +828,7 @@ export class Works {
     for (const c of this.crews) {
       out.push(c.wave, c.job, c.next, c.hold, c.left, c.laid, c.cleared, c.spent, c.spotX, c.spotZ, ...c.masons, ...c.due, ...c.at, ...c.atX, ...c.atZ, ...c.pour);
     }
+    for (const [id, until] of this.leave) out.push(id, until);
   }
 }
 

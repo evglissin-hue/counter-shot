@@ -14,8 +14,9 @@ export interface FlightCoef {
   magnus: number;
   /** Gravity multiplier. */
   gravity: number;
-  /** The wind it feels is this many times the wind there is. */
+  /** The wind it feels is this many times the wind there is: across its way, and along it. */
   wind: number;
+  tail: number;
 }
 
 export function flightCoef(p: ProjectileDef): FlightCoef {
@@ -23,7 +24,7 @@ export function flightCoef(p: ProjectileDef): FlightCoef {
   const drag = (AIR_SCALE * 3 * AIR_DENSITY * p.cd) / (8 * p.radius * p.density);
   // Magnus lift ~ rho_air pi r^3 (w x v) / m = 3 rho_air / (4 rho).
   const magnus = (AIR_SCALE * 3 * AIR_DENSITY) / (4 * p.density) * 0.5;
-  return { drag, magnus, gravity: p.gravity, wind: p.wind ?? 1 };
+  return { drag, magnus, gravity: p.gravity, wind: p.wind ?? 1, tail: p.tail ?? p.wind ?? 1 };
 }
 
 /** Velocity change for one tick from drag and spin (not gravity). Writes into out. */
@@ -35,7 +36,15 @@ export function flightDv(
   c: FlightCoef,
   out: [number, number, number],
 ) {
-  const rx = v[0] - windX * c.wind, ry = v[1], rz = v[2] - windZ * c.wind;
+  let wx = windX * c.wind, wz = windZ * c.wind;
+  if (c.tail !== c.wind) {
+    // What of it blows along its way counts for `tail`, not `wind`.
+    const h2 = v[0] * v[0] + v[2] * v[2];
+    const k = h2 > 1e-6 ? ((windX * v[0] + windZ * v[2]) * (c.tail - c.wind)) / h2 : 0;
+    wx += v[0] * k;
+    wz += v[2] * k;
+  }
+  const rx = v[0] - wx, ry = v[1], rz = v[2] - wz;
   const s = dsqrt(rx * rx + ry * ry + rz * rz);
   let ax = -c.drag * s * rx, ay = -c.drag * s * ry, az = -c.drag * s * rz;
   if (spin) {

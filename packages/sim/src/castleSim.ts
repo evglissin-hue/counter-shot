@@ -21,7 +21,7 @@
 // same collapse on every machine when used with the deterministic build.
 
 import type RAPIER_NS from "@dimforge/rapier3d-deterministic-compat";
-import { CASTLE_SHAPE, keepStructure, structureList, tinder, wedgeOf, type CastleLayout, type Stone } from "@keepfall/content";
+import { BREACH, CASTLE_SHAPE, keepStructure, STRUCTURE as STATICS, structureList, tinder, wedgeOf, type CastleLayout, type Stone } from "@keepfall/content";
 import { aim } from "./ballistics";
 import { dsqrt, hashBytes, hex8 } from "@keepfall/core";
 
@@ -62,6 +62,12 @@ export interface SimOptions {
    * keeps fewer bodies. Undefined or 0: off (the lab, whose reference hash predates it).
    */
   budget?: number;
+  /**
+   * December 28 (content's BREACH): a ball treats loose masonry still in its place as masonry, takes the piece it strikes
+   * whatever it is made of, bites when it glances, and what it loosens round a keep is thrown out of the face. Off in the
+   * lab, whose reference hash predates it.
+   */
+  breach?: boolean;
 }
 
 /** settle: a piece slower than this (m/s, rad/s) for SETTLE_TICKS in a row is frozen where it lies (a heap under it would be as slow). */
@@ -271,6 +277,10 @@ export class CastleSim {
   private keepBoards: number[][] = [[], []];
   /** Each keep's banner has been let lean: its keep is going over. */
   private leaning = [false, false];
+  /** Ticks since each castle's keep was over (0: it is not). */
+  private overFor = [0, 0];
+  /** Stones a ball struck, each with the step it did (BREACH.held). */
+  private struckAt: number[] = [];
   private keepCx: number[] = [0, 0];
   private keepCz: number[] = [0, 0];
   private boardTop: Float64Array;
@@ -641,8 +651,12 @@ export class CastleSim {
       if (struck && struck.struck < 0) struck.struck = stoneId;
       if (bi === lastBall) continue; // one blast per ball per step
       const ball = this.balls[bi];
-      if (!ball || !ball.alive || (this.dynamic[stoneId] && !this.frozen[stoneId])) continue;
+      if (!ball || !ball.alive) continue;
       const speed2 = ball.vx * ball.vx + ball.vy * ball.vy + ball.vz * ball.vz;
+      // A piece knocked loose that has not left its place is still the wall, to the next ball. (Two tonnes of stone shoves what
+      // is loose out of its way as it is: HEAVY.sweep. With this as well, three of them had a tower down in the first minute.)
+      const still = this.opts.breach === true && !ball.heavy && speed2 >= BREACH.still * BREACH.still && this.dynamic[stoneId] === 1 && this.laidStill(stoneId);
+      if (this.dynamic[stoneId] && !this.frozen[stoneId] && !still) continue;
       if (speed2 < 64) continue; // under 8 m/s: just a bump
       lastBall = bi;
       const speed = dsqrt(speed2);
@@ -650,6 +664,7 @@ export class CastleSim {
       if (ball.ricochet && this.glancing(ball, stoneId, speed)) {
         this.glances.push([bi, stoneId]);
         this.impacts.push({ x: p.x, y: p.y, z: p.z, strength: Math.min(0.5, speed / 160) });
+        if (this.opts.breach && ball.blast >= 1 && speed >= BREACH.glance && this.bite(stoneId, ball.vx / speed, ball.vy / speed, ball.vz / speed)) changed = true;
         continue;
       }
       if (ball.blast <= 0) {
@@ -663,6 +678,7 @@ export class CastleSim {
         const r = (this.opts.blastBase + speed * this.opts.blastPerSpeed) * force;
         const dx = ball.vx / speed, dy = ball.vy / speed, dz = ball.vz / speed;
         this.loosenAround(p.x + dx * 0.4, p.y + dy * 0.4, p.z + dz * 0.4, r, dx, dy, dz, speed * force);
+        if (still) this.pushOut(stoneId, dx, dy, dz, speed * force * this.opts.push);
         const on = ball.hot > 0 ? 0.35 : 0.7;
         ball.body.setLinvel({ x: ball.vx * on, y: ball.vy * on, z: ball.vz * on }, true);
         this.impacts.push({ x: p.x, y: p.y, z: p.z, strength: Math.min(0.6, speed / 120) });
@@ -674,7 +690,7 @@ export class CastleSim {
       // (Rubble that lay settled: what it is made of no longer holds it together.)
       const lay = this.frozen[stoneId] === 1, loose = this.dynamic[stoneId] === 1;
       // The ball touches the face; the damage centres inside the masonry, a metre along the shot.
-      if (this.blast(p.x + dx, p.y + dy, p.z + dz, radius, dx, dy, dz, speed, ball.heavy, ball.heavy && !ball.felled && speed > HEAVY.floor)) ball.felled = true;
+      if (this.blast(p.x + dx, p.y + dy, p.z + dz, radius, dx, dy, dz, speed, ball.heavy, ball.heavy && !ball.felled && speed > HEAVY.floor, this.opts.breach ? stoneId : -1)) ball.felled = true;
       // Give the ball its momentum back (minus what breaking the bond cost; hard masonry costs it more, and two tonnes of stone least).
       const met = this.layout.stones[stoneId];
       // 5.3: a great stone that only cracked has stopped it: the solver's word on the ball stands.
@@ -708,6 +724,7 @@ export class CastleSim {
         breakFx++;
       }
     }
+    if (this.brokenWhereItSits()) changed = true;
     if (changed) this.supportCheck();
     this.freezeResting();
 
@@ -728,7 +745,7 @@ export class CastleSim {
     for (let c = 0; c < 2; c++) {
       if (this.toppled[c]) continue;
       const p = this.bodies[this.layout.bannerIds[c]].translation();
-      if (p.y < this.layout.bannerFallY) {
+      if (p.y < this.layout.bannerFallY || (this.overFor[c] > 0 && ++this.overFor[c] > STATICS.over)) {
         this.toppled[c] = true;
         continue;
       }
@@ -757,7 +774,7 @@ export class CastleSim {
   }
 
   /** Loosen every fixed piece whose centre lies within `radius`, with a push along the shot. */
-  private blast(x: number, y: number, z: number, radius: number, dx: number, dy: number, dz: number, speed: number, heavy = false, floors = false): boolean {
+  private blast(x: number, y: number, z: number, radius: number, dx: number, dy: number, dz: number, speed: number, heavy = false, floors = false, struck = -1): boolean {
     const r2 = radius * radius;
     const c0x = Math.floor((x - radius) / 2), c1x = Math.floor((x + radius) / 2);
     const c0y = Math.floor((y - radius) / 2), c1y = Math.floor((y + radius) / 2);
@@ -777,6 +794,14 @@ export class CastleSim {
         }
     this.thaw(x, y, z, radius);
     found.sort((p, q) => p - q);
+    // The piece it struck, if the blow is only just out of reach of its middle (an edge, a great stone): it goes all the same.
+    if (struck >= 0 && !this.dynamic[struck] && !found.includes(struck)) {
+      found.push(struck);
+      found.sort((p, q) => p - q);
+    }
+    const breach = this.opts.breach === true && !heavy;
+    if (breach) this.breakUp(x, y, z, r2, dx, dy, dz, speed, struck);
+    if (breach && struck >= 0) this.struckAt.push(struck, this.steps);
     if (heavy) {
       const near = r2 * HEAVY.sweep * HEAVY.sweep, banners = this.layout.bannerIds;
       for (const id of this.dynList) {
@@ -801,14 +826,17 @@ export class CastleSim {
       if (heavy && s.part === "banner") continue;
       const h = heavy ? 1 + ((s.hard ?? 1) - 1) * HEAVY.hard : s.hard ?? 1;
       const d2 = (ex * ex + ey * ey + ez * ez) * h * h;
-      if (d2 > r2 || (!floor && this.withstands(id))) continue;
+      const hit = id === struck && !floor;
+      if ((d2 > r2 && !hit) || (!floor && this.withstands(id, hit ? BREACH.blows : 1))) continue;
       if (floor) given = id;
-      if (d2 <= core2 && s.part !== "banner") {
+      // (A great stone of a keep is fetched out whole; it is only when it is loose already that a ball breaks it up.)
+      if (d2 <= core2 && s.part !== "banner" && !(breach && s.look === "boulder" && s.part === "keep")) {
         this.shatter(id);
         continue;
       }
       this.loosen(id);
       if (this.shattered[id]) continue; // T9: no room, it went to dust
+      if (breach && this.pushOut(id, dx, dy, dz, 0, d2 / r2)) continue;
       const body = this.bodies[id];
       const fall = 1 - d2 / r2; // 1 at the centre, 0 at the edge
       // Debris flies along the shot and bursts out from the point of impact, with a little lift.
@@ -822,6 +850,113 @@ export class CastleSim {
     // Phase 5: under two tonnes of stone a floor's boards do not go one by one: where one gives way, they all do.
     if (given >= 0) for (const id of this.keepBoards[this.castleOf[given]]) if (!this.dynamic[id] && Math.abs(this.layout.stones[id].y - this.layout.stones[given].y) < 0.5) this.loosen(id);
     return given >= 0;
+  }
+
+  /** Is this loose piece, settled or not, still where it was laid (never a banner, a floor board or one the statics pass is moving)? */
+  private laidStill(id: number): boolean {
+    const part = this.layout.stones[id].part;
+    return part !== "banner" && part !== "storey" && this.busy[id] === 0 && this.standsInPlace(id);
+  }
+
+  /**
+   * What is loose and still in its place within a blow's reach: broken up at its core (and the piece it struck, wherever its
+   * middle is), pushed out of the wall round it. Ordinary rubble is left to the ball itself.
+   */
+  private breakUp(x: number, y: number, z: number, r2: number, dx: number, dy: number, dz: number, speed: number, struck: number) {
+    const core2 = r2 * this.opts.shatter * this.opts.shatter;
+    let settled = false;
+    // (Whatever this wakes or breaks is on the list already: it does not grow under the loop.)
+    for (const id of this.dynList) {
+      if (this.shattered[id]) continue;
+      const s = this.layout.stones[id], h = s.hard ?? 1;
+      const ex = s.x - x, ey = s.y - y, ez = s.z - z, d2 = (ex * ex + ey * ey + ez * ez) * h * h;
+      if ((d2 > r2 && id !== struck) || !this.laidStill(id)) continue;
+      const wasSettled = this.frozen[id] === 1;
+      if ((d2 <= core2 || id === struck || (wasSettled && this.room() <= 0)) && !this.organKey[id]) {
+        this.shatter(id);
+        settled ||= wasSettled;
+        continue;
+      }
+      if (wasSettled) {
+        this.wake(id);
+        settled = true;
+      }
+      if (!this.pushOut(id, dx, dy, dz, 0, d2 / r2)) {
+        const k = this.bodies[id].mass() * speed * this.opts.push * (0.25 + 0.75 * (1 - d2 / r2));
+        this.bodies[id].applyImpulse({ x: dx * k, y: dy * k + 0.2 * k, z: dz * k }, true);
+      }
+    }
+    if (settled) this.frozenList = this.frozenList.filter((i) => this.frozen[i] === 1);
+  }
+
+  /**
+   * Throw a piece of a keep back out of its face: a stone right through the wall, or a wedge of a ring, has nowhere else to
+   * go (driven inwards it jams, like the stones of an arch). At BREACH.out in the middle of the blow (`far` 0, its share of
+   * the reach squared) and less at its edge, or at `speed` if that is given. Anything but a keep's own stone goes along the
+   * shot at `speed`, or is left to the caller (false).
+   */
+  private pushOut(id: number, dx: number, dy: number, dz: number, speed: number, far = 0): boolean {
+    const s = this.layout.stones[id];
+    if (s.part !== "keep" || s.material !== "stone" || !this.layout.keepFloors) {
+      if (speed <= 0) return false;
+      const k = this.bodies[id].mass() * speed;
+      this.bodies[id].applyImpulse({ x: dx * k, y: dy * k + 0.1 * k, z: dz * k }, true);
+      return true;
+    }
+    const c = this.castleOf[id], rx = s.x - this.keepCx[c], rz = s.z - this.keepCz[c];
+    let ox: number, oz: number;
+    if (s.shape === "wedge") {
+      const l = dsqrt(rx * rx + rz * rz) + 1e-6;
+      ox = rx / l;
+      oz = rz / l;
+    } else if (s.hz >= s.hx) {
+      // (It lies right through its wall: its long way is the way out.)
+      ox = 0;
+      oz = rz < 0 ? -1 : 1;
+    } else {
+      ox = rx < 0 ? -1 : 1;
+      oz = 0;
+    }
+    const near = far < 1 ? 1 - far : 0, v = speed > 0 ? speed : BREACH.out * (BREACH.least + (1 - BREACH.least) * near);
+    const k = this.bodies[id].mass() * v;
+    this.bodies[id].applyImpulse({ x: ox * k, y: 0.06 * k, z: oz * k }, true);
+    return true;
+  }
+
+  /** A ball that glances off takes its bite: the piece it brushed goes with it, as one struck square does (true if it went). */
+  private bite(id: number, dx: number, dy: number, dz: number): boolean {
+    const s = this.layout.stones[id];
+    if (s.part === "storey" || s.part === "banner") return false;
+    if (this.dynamic[id]) {
+      if (!this.laidStill(id)) return false;
+      if (this.frozen[id]) {
+        if (this.room() <= 0) return false;
+        this.wake(id);
+        this.frozenList = this.frozenList.filter((i) => this.frozen[i] === 1);
+      }
+    } else {
+      if (this.withstands(id, BREACH.blows)) return false;
+      this.loosen(id);
+      if (!this.dynamic[id] || this.shattered[id]) return this.dynamic[id] === 1;
+    }
+    if (!this.pushOut(id, dx, dy, dz, 0)) this.pushOut(id, dx, dy, dz, BREACH.out * 0.5);
+    this.struckAt.push(id, this.steps);
+    return true;
+  }
+
+  /** A stone struck half a second ago that the weight on it still holds where it was laid: it is broken all the same (BREACH.held). True if there was one. */
+  private brokenWhereItSits(): boolean {
+    let any = false, settled = false;
+    while (this.struckAt.length && this.steps - this.struckAt[1] >= BREACH.held) {
+      const id = this.struckAt[0], part = this.layout.stones[id].part;
+      this.struckAt.splice(0, 2);
+      if (!this.dynamic[id] || this.shattered[id] || this.busy[id] || this.organKey[id] || part === "storey" || part === "banner" || !this.standsInPlace(id)) continue;
+      settled ||= this.frozen[id] === 1;
+      this.shatter(id);
+      any = true;
+    }
+    if (settled) this.frozenList = this.frozenList.filter((i) => this.frozen[i] === 1);
+    return any;
   }
 
   /** Phase 5: a great stone has struck what lies loose inside a keep: the floor all of that rests on gives way, the whole of it. (Did one?) */
@@ -1013,6 +1148,37 @@ export class CastleSim {
       if (c < 2) this.bodies[this.layout.bannerIds[c]].wakeUp();
     }
     return true;
+  }
+
+  /** Rule 9: this castle's keep has fallen, and nothing that is left of it holds a banner up for long (STRUCTURE.over). */
+  keepOver(castle: 0 | 1) {
+    if (this.overFor[castle] === 0) this.overFor[castle] = 1;
+  }
+
+  /** Where a castle's banner is now. */
+  bannerAt(castle: 0 | 1): { x: number; y: number; z: number } {
+    return this.bodies[this.layout.bannerIds[castle]].translation();
+  }
+
+  /** Rule 9: the roof a banner stood on has gone over, and it goes with it. */
+  flingBanner(castle: 0 | 1, vx: number, vy: number, vz: number) {
+    const b = this.bodies[this.layout.bannerIds[castle]];
+    b.lockRotations(false, true);
+    b.setLinvel({ x: vx, y: vy, z: vz }, true);
+    b.setAngvel({ x: vz * 0.12, y: 0, z: -vx * 0.12 }, true);
+    this.leaning[castle] = true;
+  }
+
+  /** Rule 9: only the head of its keep has gone: a banner stands up on the next floor, wherever the fall had carried it. */
+  steadyBanner(castle: 0 | 1) {
+    const id = this.layout.bannerIds[castle], b = this.bodies[id], p = b.translation(), q = this.layout.stones[id].q, most = CASTLE_SHAPE.keepHalf - 2.6;
+    const dx = p.x - this.keepCx[castle], dz = p.z - this.keepCz[castle], v = b.linvel();
+    b.setTranslation({ x: this.keepCx[castle] + (dx < -most ? -most : dx > most ? most : dx), y: p.y, z: this.keepCz[castle] + (dz < -most ? -most : dz > most ? most : dz) }, true);
+    b.setRotation({ x: q[0], y: q[1], z: q[2], w: q[3] }, true);
+    b.setLinvel({ x: 0, y: v.y < 0 ? v.y : 0, z: 0 }, true);
+    b.setAngvel({ x: 0, y: 0, z: 0 }, true);
+    b.lockRotations(true, true);
+    this.leaning[castle] = false;
   }
 
   /** A standing piece comes loose with no push (a floor board under a falling keep). The caller runs supportNow() after. */
@@ -1352,12 +1518,13 @@ export class CastleSim {
 
   /**
    * M5: a tough piece takes a blast without breaking until its last: it
-   * cracks (counted, and reported for the page) and stays standing.
+   * cracks (counted, and reported for the page) and stays standing. A ball that strikes it square is worth more than one
+   * (BREACH.blows).
    */
-  private withstands(id: number): boolean {
+  private withstands(id: number, blows = 1): boolean {
     const tough = this.layout.stones[id].tough ?? 1;
-    if (tough <= 1 || this.hits[id] + 1 >= tough) return false;
-    this.hits[id]++;
+    if (tough <= 1 || this.hits[id] + blows >= tough) return false;
+    this.hits[id] += blows;
     this.cracked.push(id);
     return true;
   }

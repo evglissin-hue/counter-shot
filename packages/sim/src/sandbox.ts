@@ -53,7 +53,7 @@ import { Gangs } from "./gangs";
 import { Works } from "./works";
 
 /** Bump whenever the same inputs would play out differently. */
-export const RULES_VERSION = 26;
+export const RULES_VERSION = 27;
 
 /** M3: what is known about a shot, for bounties and trick shots: whose gun, fired by hand or not, did it glance off stone first, did it strike a keep. */
 export interface ShotInfo {
@@ -139,6 +139,8 @@ export interface SandboxOptions {
   ruin?: number[];
   /** 3.7: which castles have the timber gallery along their front wall (neither, unless given). */
   galleries?: [boolean, boolean];
+  /** December 28: crews set a gun up on timber where its wall stays down (REMOUNT.timber). */
+  timber?: boolean;
   /** 3.7: a steady wind of this speed (m/s) across the valley, from a side the seed picks, in place of one that turns. */
   breeze?: number;
   /** 3.7: nothing breaks the bridges. */
@@ -257,7 +259,7 @@ export class SandboxSim {
 
   constructor(R: Rapier, layout: CastleLayout, opts: SandboxOptions) {
     this.R = R;
-    this.castle = new CastleSim(R, layout, { ...DEFAULT_SIM, ground: false, settle: true, budget: BUDGET.moving });
+    this.castle = new CastleSim(R, layout, { ...DEFAULT_SIM, ground: false, settle: true, budget: BUDGET.moving, breach: true });
     this.terrain = new Terrain(R, this.castle.world);
     this.minions = new Minions(R, this.castle.world, this.terrain);
     this.rng = new Rng(opts.seed);
@@ -290,6 +292,7 @@ export class SandboxSim {
     this.minions.nav = this.nav;
     const emit = (k: EventKind, a: number, b: number, c: number, d: number) => this.event(k, a, b, c, d);
     this.mounts = new Mounts(this.castle, this.emplacements, emit);
+    this.mounts.timber = opts.timber === true;
     this.counted = opts.stones !== undefined;
     // (Or where one may be bought later.)
     this.engines = this.emplacements.some((e) => (isEngine(e.weapon) && !e.empty) || e.allowed?.some(isEngine)) ? new Engines(R, layout, this.emplacements, this.terrain, emit, opts.stones) : null;

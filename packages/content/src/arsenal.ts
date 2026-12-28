@@ -14,6 +14,15 @@ import { HILL_MEN, hillYaw } from "./road";
 import { GIANT_RIDE } from "./giants";
 import { ASHWRIGHT_EMPLACEMENTS, isEngine, WEAPONS, type Emplacement, type UpgradeKind, type WeaponDef, type WeaponKind } from "./weapons";
 
+/**
+ * The most guns a castle has of its own (the owner, December 28: "the number of guns right now is a little bit overwhelming.
+ * We can have maybe up to 4 or 5 max active guns per castle"). It used to come to ten: four to begin with, four more to buy, a
+ * great engine and the one on the hill. Now nations buy no guns at all: each has its three or four, all of them different,
+ * and the gun on the hill is the fifth, for as long as its men hold it (nations.ts). This is the rule behind that, for a
+ * siege in which a place is for sale: whoever has so many buys no more.
+ */
+export const GUNS_MOST = 5;
+
 /** Gold for a gun in an empty slot. */
 export const WEAPON_COST: Record<WeaponKind, number> = { longGun: 220, mortar: 300, chainShot: 160, swivel: 120, trebuchet: 360, catapult: 180, giant: 0 };
 
@@ -37,6 +46,8 @@ export const GUN_HITS = {
   /** A gun falls once less than this share of the masonry under it stands, and is put back only once this much stands again. */
   mountOut: 0.5,
   mountBack: 0.8,
+  /** A gun on a timber frame (REMOUNT.timber) is struck by whatever passes this near the middle of the frame (m), at any height of it. */
+  frame: 1.1,
   /** Masonry under a gun: pieces whose tops lie within this far below the floor it stands on (two courses). */
   mountDepth: 0.9,
   /** On a wall walk, pieces within this far of the gun (m); in a tower, the whole top of the ring. */
@@ -52,6 +63,13 @@ export const GUN_HITS = {
 export const REMOUNT = {
   /** Ticks from being knocked out until it can be put back. */
   ticks: 30 * 60,
+  /**
+   * December 28: with its masonry still down after so many ticks its crew sets it up on a timber frame where the wall was, good
+   * until the next ball that strikes it or until the wall is back. (In a battle, not in a siege of the march.) With walls that
+   * give to every ball a gun on one was out for four or five minutes of a battle of six, and with five guns that is a fifth of
+   * them gone at a stroke.
+   */
+  timber: 75 * 60,
   /** Gold, as a share of what the gun costs (rounded). */
   share: 0,
 } as const;

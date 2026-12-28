@@ -13,6 +13,7 @@ import {
   BUILDING_REBUILD,
   BUTTRESS,
   BUTTRESS_FACES,
+  GUNS_MOST,
   HIRE,
   HIRE_KINDS,
   allowedOn,
@@ -330,12 +331,12 @@ export class BuildWheel {
     };
     const gold = `<b class="goldtxt">${icon("coin")}${s.gold} gold</b>`;
     const slotGun = t >= SLOT && t < SLOT + SLOTS_PER_CASTLE ? s.guns[t - SLOT] : t === RIDDEN ? s.gun : null;
-    const slotNo = t === RIDDEN ? s.gunSlot : t - SLOT;
+    const place = (e: Emplacement) => (e.place ? `${e.place[0].toUpperCase()}${e.place.slice(1)}` : `Slot ${(t === RIDDEN ? s.gunSlot : t - SLOT) + 1}`);
     const sub =
       t < 0
         ? { name: "", small: "" }
         : slotGun
-        ? { name: slotGun.empty ? `Guns for slot ${slotNo + 1}` : `Upgrades for slot ${slotNo + 1}`, small: `<b>Slot ${slotNo + 1}: ${slotGun.empty ? "empty" : WEAPONS[slotGun.weapon].name}</b>${slotGun.place ? `, ${slotGun.place}` : ""}` }
+        ? { name: slotGun.empty ? "A gun for this place" : `Better: ${WEAPONS[slotGun.weapon].name.toLowerCase()}`, small: `<b>${place(slotGun)}</b>: ${slotGun.empty ? "empty" : WEAPONS[slotGun.weapon].name.toLowerCase()}` }
         : t === UPGRADE_LIST
           ? { name: "Upgrades", small: `<b>Upgrades</b>: one per gun, from a working Foundry` }
           : t === BUTTRESS_LIST
@@ -468,7 +469,8 @@ export class BuildWheel {
     // Guns: one row for the next empty place on the wall and one for the second mortar's (a place pressed in the rack opens its own page).
     const down = (slot: number) => s.mountDown?.[slot] === true;
     const mortarOnly = (e: Emplacement) => e.allowed?.length === 1 && e.allowed[0] === "mortar";
-    const free = s.guns.map((e, slot) => ({ e, slot })).filter((x) => x.e.empty);
+    const full = s.guns.filter((e) => !e.empty).length >= GUNS_MOST;
+    const free = full ? [] : s.guns.map((e, slot) => ({ e, slot })).filter((x) => x.e.empty && x.e.allowed?.length);
     const wall = free.filter((x) => !mortarOnly(x.e)), pit = free.filter((x) => mortarOnly(x.e));
     const next = wall.find((x) => !down(x.slot)) ?? wall[0];
     if (next) {
@@ -506,7 +508,9 @@ export class BuildWheel {
     s.guns.forEach((e, slot) => {
       if (e.empty || e.upgrade || !upgradesFor(e.weapon).length) return;
       const ups = upgradesFor(e.weapon);
-      out.push({ label: `Slot ${slot + 1}: ${WEAPONS[e.weapon].name}`, icon: "upgrade", detail: ups.map((u) => u.name).join(" or "), cost: Math.min(...ups.map((u) => u.cost)), from: true, ok: s.foundry, input: null, sub: SLOT + slot });
+      // (Where there are two of a kind, which.)
+      const twin = s.guns.some((q) => q !== e && !q.empty && q.weapon === e.weapon);
+      out.push({ label: `${WEAPONS[e.weapon].name}${twin && e.place ? `, ${e.place}` : ""}`, icon: "upgrade", detail: ups.map((u) => u.name).join(" or "), cost: Math.min(...ups.map((u) => u.cost)), from: true, ok: s.foundry, input: null, sub: SLOT + slot });
     });
     return out;
   }

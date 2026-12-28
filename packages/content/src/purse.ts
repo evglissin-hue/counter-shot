@@ -31,19 +31,13 @@ const REST: Wish[] = [
   { have: "barracks", n: 2 },
   { have: "mill", n: 1 },
   { have: "foundry", n: 1 },
-  { gun: "swivel", n: 2 },
-  { gun: "mortar", n: 2 },
   { better: "quickLoader" },
   { better: "heavyShot" },
   { have: "spotter", n: 1 },
   { have: "barracks", n: 3 },
-  { gun: "longGun", n: 2 },
-  { gun: "chainShot", n: 2 },
   { prop: "front" },
-  { better: "canister" },
   { better: "longChain" },
-  { better: "heavyShell" },
-  { better: "rifled" },
+  { better: "canister" },
   { prop: "left" },
   { prop: "right" },
   { prop: "back" },
@@ -52,8 +46,9 @@ const REST: Wish[] = [
 
 export const PURSE: Record<PurseLine, readonly Wish[]> = {
   men: [...FIRST, { have: "barracks", n: 2 }, { have: "mill", n: 1 }, { have: "barracks", n: 3 }, ...REST],
-  guns: [...FIRST, { have: "mill", n: 1 }, { gun: "swivel", n: 2 }, { have: "foundry", n: 1 }, { better: "quickLoader" }, { gun: "mortar", n: 2 }, { better: "heavyShot" }, { gun: "longGun", n: 2 }, { gun: "chainShot", n: 2 }, ...REST],
-  walls: [...FIRST, { have: "mill", n: 1 }, { prop: "front" }, { have: "barracks", n: 2 }, { have: "spotter", n: 1 }, { prop: "left" }, { prop: "right" }, { gun: "swivel", n: 2 }, ...REST],
+  // (Better guns, not more of them: GUNS_MOST.)
+  guns: [...FIRST, { have: "mill", n: 1 }, { have: "foundry", n: 1 }, { better: "heavyShot" }, { better: "quickLoader" }, { better: "longChain" }, { have: "spotter", n: 1 }, { better: "canister" }, ...REST],
+  walls: [...FIRST, { have: "mill", n: 1 }, { prop: "front" }, { have: "barracks", n: 2 }, { have: "spotter", n: 1 }, { prop: "left" }, { prop: "right" }, ...REST],
 };
 
 /** What the second and the third barracks of a castle send, so that the companies are not all alike (the first sends pikes). */

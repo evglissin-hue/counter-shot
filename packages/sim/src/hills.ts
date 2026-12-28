@@ -4,8 +4,8 @@
 // its foot climb it, two to serve the gun and two to keep them company, and
 // once they have stood there alone for a while the gun is their castle's to
 // use like any other. When they fall, it is silent until the next company
-// comes by. Men of the other side who come by while it is held go up as well:
-// they clear it, spike the gun and march on.
+// comes by. Men of the other side who come by while it is held go up as well,
+// twice as many: they clear it, spike the gun and march on.
 //
 // Deterministic: men are told off in the order they think, seats in order,
 // + - * / and comparisons only.
@@ -35,7 +35,7 @@ interface Hill {
   x: number;
   z: number;
   foot: { x: number; z: number };
-  /** Per team: the men told off for it, by seat (-1: none). The first HILL_MEN.crew of the castle's own serve the gun. */
+  /** Per team: the men told off for it, by seat (-1: none): HILL_MEN.men of the castle's own, the first HILL_MEN.crew of whom serve the gun, and HILL_MEN.raid of the other side's. */
   seats: [number[], number[]];
   /** Whose it is (-1: nobody's), whose men are alone on it and for how long (ticks), and has the gun been dug in once? */
   holder: number;
@@ -70,7 +70,7 @@ export class Hills {
       emp: (castle === 1 ? 0 : slots) + HILL_SLOT,
       ...at[castle],
       foot: hillFoot(castle),
-      seats: [none(), none()],
+      seats: [none(castle, 0), none(castle, 1)],
       holder: -1,
       alone: -1,
       ticks: 0,
@@ -120,7 +120,8 @@ export class Hills {
 
   /** Where a man of a seat stands: the castle's own by the way their gun points, the others by theirs. */
   private post(h: Hill, team: number, k: number): { x: number; z: number; yaw: number } {
-    const [across, along] = HILL_MEN.posts[k], yaw = (team === 1 ? 0 : 3.141592653589793) + HILL_MEN.yaw;
+    // (More of them than there are places to stand: the rest between.)
+    const P = HILL_MEN.posts, near = k < P.length ? 1 : 0.55, across = P[k % P.length][0] * near, along = P[k % P.length][1] * near, yaw = (team === 1 ? 0 : 3.141592653589793) + HILL_MEN.yaw;
     const s = dsin(yaw), c = dcos(yaw);
     return { x: h.x + across * c + along * s, z: h.z - across * s + along * c, yaw };
   }
@@ -240,7 +241,7 @@ export class Hills {
         // Their work is done: on with the others.
         const theirs = alone as 0 | 1;
         for (const id of h.seats[theirs]) if (id >= 0) this.dismiss(this.minions.list[id]);
-        h.seats[theirs] = none();
+        h.seats[theirs] = none(h.castle, theirs);
       }
       this.emit(EventKind.Hill, h.castle, HillNews.Taken, alone, 0);
     }
@@ -258,6 +259,7 @@ export class Hills {
   }
 }
 
-function none(): number[] {
-  return Array.from({ length: HILL_MEN.men }, () => -1);
+/** Nobody told off for a castle's hill, of this team's. */
+function none(castle: number, team: number): number[] {
+  return Array.from({ length: castle === team ? HILL_MEN.men : HILL_MEN.raid }, () => -1);
 }

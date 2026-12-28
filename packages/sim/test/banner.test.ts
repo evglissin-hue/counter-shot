@@ -1,9 +1,10 @@
 // A felled keep ends the match however its banner lands (rules version 16): the banner is down below bannerFallY, or once no storey
-// board is tipping and it no longer stands on its keep. The banner is held still at a chosen place (teleported every tick).
+// board is tipping and it no longer stands on its keep, or (rules version 27) a moment after its keep is over, wherever it was left.
+// The banner is held still at a chosen place (teleported every tick).
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import RD from "@dimforge/rapier3d-deterministic-compat";
-import { buildLayout, CASTLE_SHAPE, GAME_LAYOUT, mirrorZ, structureList } from "@keepfall/content";
+import { buildLayout, CASTLE_SHAPE, GAME_LAYOUT, mirrorZ, STRUCTURE, structureList } from "@keepfall/content";
 import { SandboxSim, type Rapier } from "@keepfall/sim";
 
 await RD.init();
@@ -102,14 +103,12 @@ test("banner caught on a curtain wall top outside the footprint after a higher f
   r.sim.free();
 });
 
-test("the same higher fall with the banner lying on the standing 7 m storey inside the keep: not down", () => {
+test("the same higher fall with the banner left lying on what still stands of the keep: down all the same, a moment later", () => {
   const r = fall(HIGH, { x: 0, y: 7.7, z: kz });
-  console.log("  higher fall, on the storey: tipped", r.tipped, "released", r.released, "down", r.down);
+  console.log("  higher fall, on the stump: tipped", r.tipped, "released", r.released, "down", r.down);
   assert.ok(r.tipped > 0 && r.released > 0, "the part was let go");
-  const low = boards().filter((id) => layout.stones[id].y < 9);
-  assert.ok(low.length > 0 && low.some((id) => r.sim.castle.dynamic[id] === 0), "the 7 m storey stands");
-  assert.equal(r.down, -1);
-  assert.ok(!r.sim.castle.toppled[0]);
+  assert.ok(!r.downWhileTipping);
+  assert.ok(r.down >= r.released && r.down <= r.released + STRUCTURE.over + 2, `down at ${r.down}`);
   r.sim.free();
 });
 

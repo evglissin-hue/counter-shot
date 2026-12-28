@@ -14,6 +14,8 @@ import {
   DIST,
   DUEL,
   ENGINE_SLOT,
+  GUNS_MOST,
+  HILL_MEN,
   HILL_SLOT,
   GIANT_RIDE,
   GIANT_SLOT,
@@ -115,6 +117,7 @@ import {
   shotsGone,
   updateImpactCam,
 } from "./impactCam";
+import { Glide, LOOKS, wantsGun, type Place } from "./shotCam";
 import { folkOf, fortsOf, nationsOf } from "./fortsOf";
 import { BOY_STRIDE, EARN_STRIDE, type FromWorker, type MasonInfo, type MatchInfo, type MatchSetup, type Mode, type RegisterInfo, type StructureInfo, type ToWorker } from "./protocol";
 import { bearWhy, MarkChips, newestMark, SalvoKeys, salvoLine } from "./marks";
@@ -149,7 +152,7 @@ import { loadRecords, saveRecords, recordResult, recordLine, outcomeOf, OnceGuar
 import { tipsFor, shuffled, TipLine } from "./ui/tips";
 import { tiles, adviceFor, fillIcons, renderTiles, renderTable, renderNews, type TableRow } from "./ui/endScreen";
 import { ARC_SHARE, KNOCK_NOTE, KNOCK_SECONDS, KNOCK_TOLD_KEY, knockEase, knockFor, knockScale, marksHold, parseAimHelp, type AimHelp } from "./ui/aimKnock";
-import { EYE, SightMarks, sightOf } from "./ui/sightMarks";
+import { EYE, seenAt, SightMarks, sightOf, SIGHTS } from "./ui/sightMarks";
 import { brightnessToSlider, loadPicture, pictureFor, savePicture, sliderToBrightness, parseColour } from "./ui/picture";
 import { Intro, introLines } from "./ui/intro";
 import { WorldLabels } from "./ui/worldLabels";
@@ -158,7 +161,7 @@ import { numberOf, placeOf } from "./march/rack";
 import "./march/march.css";
 import "./march/pages.css";
 import { dailyDay, dailyId, dailySiege, dayNumber, EVERY_SIEGE, honourHeld, marchSiege, ROADS, SIEGES, type MarchSiege, type SiegeShows } from "@keepfall/content";
-import { duelOptions, siegeOptions } from "@keepfall/rules";
+import { duelOptions, nationPlaces, siegeOptions } from "@keepfall/rules";
 import { Field, type GunToken } from "./march/field";
 import { Front, type FrontAct, type TodayPage } from "./march/front";
 import { layPaper } from "./march/paper";
@@ -270,7 +273,7 @@ const steward = createSteward({
   $,
   canvas,
   available: () => ready && isMatch() && (showsNow().army || showsNow().build || showsNow().works) && !player.playing && !film.active && !photo && !!matchInfo && !matchInfo.result && !ride && !!$("menu").hidden && !!$("end").hidden && !!$("gone").hidden,
-  view: () => (matchInfo && isMatch() ? buildView({ team: ME, nation: nations[ME], gold: matchInfo.gold[ME], plots: estate.ownPlots(), guns: EMP, mountDown: EMP.map((_, i) => (gunOut[gid(i) * 2] ?? 0) === 2), foundry: matchInfo.foundry[ME], barracks: matchInfo.barracks, repairs: matchInfo.repairs, order: matchInfo.order, route: matchInfo.route, riding: view === "sight" ? current : -1, standing: steward.standing(), powder: matchInfo.powder?.[ME] ?? null, buttresses: matchInfo.buttresses?.[ME], hire: hireNow(matchInfo) }) : null),
+  view: () => (matchInfo && isMatch() ? buildView({ team: ME, nation: nations[ME], gold: matchInfo.gold[ME], plots: estate.ownPlots(), guns: EMP, mountDown: EMP.map((_, i) => (gunOut[gid(i) * 2] ?? 0) === 2), numbers: numbersNow(), own: EMP.map((_, i) => garrisons(i)), foundry: matchInfo.foundry[ME], barracks: matchInfo.barracks, repairs: matchInfo.repairs, order: matchInfo.order, route: matchInfo.route, riding: view === "sight" ? current : -1, standing: steward.standing(), powder: matchInfo.powder?.[ME] ?? null, buttresses: matchInfo.buttresses?.[ME], hire: hireNow(matchInfo) }) : null),
   standingCtx: () => (matchInfo && isMatch() && !matchInfo.result ? { gateOpen: matchInfo.gateOpen[ME], gold: matchInfo.gold[ME], repairs: matchInfo.repairs, plots: estate.ownPlots(), powder: matchInfo.powder?.[ME] ?? null, nation: nations[ME] } : null),
   act: stewardAct,
   note: (text, ms) => showNote(text, ms),
@@ -573,8 +576,19 @@ let view: "sight" | "overview" = "sight";
 let reload: number[] = ASHWRIGHT_SLOTS.map(() => 0);
 /** After M5: every emplacement's gun as the worker last reported it: [state (0 up), ticks left] each (protocol's frame `out`). */
 let gunOut: Int16Array = new Int16Array(0);
-/** Which of your places hold a gun, or can be given one (for the numbers they answer to: march/rack.ts). */
-const placesNow = (): boolean[] => EMP.map((e) => !e.empty || (showsNow().build && (e.allowed?.length ?? 0) > 0));
+/** A gun the garrison serves by itself (your nation's: the swivel that looks after the gate): no number, no place on the rail, nothing for you to look after. */
+const garrisons = (i: number): boolean => nations[ME]?.garrison.includes(i) === true;
+/** Is there a hill with a gun on it to be had here (whoever has it now)? */
+const hillHere = (): boolean => isMatch() && !!matchInfo?.road?.hills;
+/** The place the next gun would be bought for (-1: none to be had: he spends the gold himself, or you have as many as there are). */
+const nextPlace = (): number => (purseOn() || !showsNow().build || EMP.filter((e, i) => !e.empty && i !== HILL_SLOT && i !== GIANT_SLOT).length >= GUNS_MOST ? -1 : EMP.findIndex((e) => e.empty && (e.allowed?.length ?? 0) > 0));
+/** Which of your places hold a gun, or are the next to be given one, and the hill's, which can be taken (for the numbers they answer to: march/rack.ts). */
+const placesNow = (): boolean[] => EMP.map((e, i) => !garrisons(i) && (!e.empty || (i === HILL_SLOT && hillHere()) || i === nextPlace()));
+/** The number each of them answers to (0: none). */
+const numbersNow = (): number[] => {
+  const open = placesNow();
+  return EMP.map((_, i) => (open[i] ? numberOf(i, open) : 0));
+};
 const isOut = (i: number) => (gunOut[gid(i) * 2] ?? 0) > 0 && !EMP[i]?.empty;
 let wind = { x: 0, z: 0 };
 let ready = false;
@@ -584,7 +598,24 @@ const recording = new Map<number, { emp: number; pts: number[] }>(); // shot id 
 const landing: Array<{ x: number; y: number; z: number; tick: number } | null> = ASHWRIGHT_SLOTS.map(() => null);
 /** When (page clock, ms) each slot's last shot came down: with the standard aim help its trail and mark go a while after. */
 const marksAt: number[] = ASHWRIGHT_SLOTS.map(() => -1e9);
-let follow: { id: number; lastX: number; lastY: number; lastZ: number; vx: number; vy: number; vz: number; until: number } | null = null;
+/** The shot camera behind a ball: where the ball is and how it goes; once it is down (`until`), the place it struck, and the camera left to itself. */
+interface Follow {
+  id: number;
+  started: number;
+  lastX: number;
+  lastY: number;
+  lastZ: number;
+  vx: number;
+  vy: number;
+  vz: number;
+  until: number;
+  at: Place;
+  look: Place;
+  glide: Glide | null;
+}
+let follow: Follow | null = null;
+/** How far the mouse has gone since the shot camera left the gun (px): enough of it, and he has his gun back (shotCam.ts). */
+let watchMoved = 0;
 let slowUntil = 0;
 /** Sim and effects speed (slow motion around impacts). */
 let timeScale = 1;
@@ -630,9 +661,7 @@ interface Ride {
   ox: number;
   oy: number;
   oz: number;
-  cx: number;
-  cy: number;
-  cz: number;
+  eye: Glide;
   lx: number;
   ly: number;
   lz: number;
@@ -848,7 +877,7 @@ function onFrame(f: FrameData) {
         const camOnShot = shotCam[slot] && slot === current && e.weapon !== "catapult" && e.weapon !== "giant";
         if (camOnShot) {
           if (e.weapon === "mortar" || e.weapon === "trebuchet") startRide(id, slot, now);
-          else follow = { id, lastX: 0, lastY: 0, lastZ: 0, vx: 0, vy: 0, vz: 0, until: 0 };
+          else startFollow(id, now);
         } else if (e.weapon !== "swivel" && e.weapon !== "catapult" && e.weapon !== "giant") {
           // The impact cam: a shot you fired by hand, when the main view is not already on it (the ride, the shot camera).
           const w = weaponOf(e);
@@ -935,7 +964,7 @@ function onFrame(f: FrameData) {
     } else if (kind === EventKind.GunOut) {
       gunKnockedOut(a, b, c);
     } else if (kind === EventKind.GunBack) {
-      gunBack(a);
+      gunBack(a, c === 1);
     } else if (kind === EventKind.HouseholdDown || kind === EventKind.HouseholdUp || kind === EventKind.Reserve) {
       householdEvent(kind, a, b, c, d, f.tick);
     } else if (kind === EventKind.MagazineBlew || kind === EventKind.MillBlew || kind === EventKind.Hoist || kind === EventKind.Boxed || kind === EventKind.KegBurst) {
@@ -1057,13 +1086,13 @@ function onFrame(f: FrameData) {
   }
   // The shot camera (other weapons): slow down when the followed shot lands, then hand back.
   if (follow) {
-    if (!seen.has(follow.id) || landedNow(f)) {
-      if (!follow.until) {
-        follow.until = now + 1600;
-        if (slowMo) {
-          slowUntil = now + 900;
-          setSlow(0.25);
-        }
+    const at = landedNow(f);
+    if (!follow.until && (!seen.has(follow.id) || at)) {
+      follow.until = now + (slowMo ? LOOKS.ball + 700 : LOOKS.ball);
+      follow.at = at ?? { x: follow.lastX, y: follow.lastY, z: follow.lastZ };
+      if (slowMo) {
+        slowUntil = now + 900;
+        setSlow(0.25);
       }
     }
   }
@@ -1112,12 +1141,12 @@ function showTally() {
 }
 let tallyTimer: ReturnType<typeof setTimeout> | undefined;
 
-function landedNow(f: FrameData): boolean {
+function landedNow(f: FrameData): Place | null {
   for (let k = 0; k < f.eventCount; k++) {
-    const kind = f.events[k * EVENT_STRIDE];
-    if ((kind === EventKind.Landed && f.events[k * EVENT_STRIDE + 1] === gid(current)) || kind === EventKind.Explosion) return true;
+    const o = k * EVENT_STRIDE, e = f.events;
+    if (e[o] === EventKind.Landed && e[o + 1] === gid(current)) return { x: e[o + 2], y: e[o + 3], z: e[o + 4] };
   }
-  return false;
+  return null;
 }
 
 /** Slow motion for the sim (sandbox only), the effects and new sounds. */
@@ -1135,6 +1164,7 @@ function startRide(id: number, emp: number, now: number) {
   const e = EMP[emp], a = aims[emp];
   const [fx, , fz] = aimDir(a.yaw, 0);
   follow = null;
+  watchMoved = 0;
   // Cut to a camera just behind the mortar, looking up along the barrel. (From a trebuchet's side the eye goes after the stone from where it is.)
   const eye = e.weapon === "trebuchet" ? { x: spot.x, y: spot.y, z: spot.z } : { x: e.x - fx * 7, y: e.y + 2.5, z: e.z - fz * 7 };
   ride = {
@@ -1142,21 +1172,59 @@ function startRide(id: number, emp: number, now: number) {
     sx: e.x, sy: e.y, sz: e.z, vx: 0, vy: 0, vz: 0, seenAt: now, alive: false, lostAt: 0,
     ix: predicted?.x ?? e.x + fx * 120, iy: predicted?.y ?? 0, iz: predicted?.z ?? e.z + fz * 120, tImpact: flightSeconds || 4,
     ox: eye.x - e.x, oy: e.weapon === "trebuchet" ? eye.y - 22 : 2.5, oz: eye.z - e.z,
-    cx: eye.x, cy: eye.y, cz: eye.z,
+    eye: new Glide(eye.x, eye.y, eye.z),
     lx: predicted?.x ?? e.x + fx * 120, ly: predicted?.y ?? 0, lz: predicted?.z ?? e.z + fz * 120,
     hold: false, boomAt: 0, bx: 0, by: 0, bz: 0,
   };
-  const [what, back] = $("ride-hint").querySelectorAll("span"), stone = e.weapon === "trebuchet";
-  what.textContent = stone ? "Riding the stone" : "Riding the shell";
-  back.textContent = stone ? "back to the engine" : "back to the mortar";
-  $("ride-hint").hidden = false;
+  rideHint(e.weapon === "trebuchet" ? ["Riding the stone", "back to the engine"] : ["Riding the shell", "back to the mortar"]);
 }
 
+/** The shot camera behind a ball (V at a flat gun). */
+function startFollow(id: number, now: number) {
+  const o = { x: 0, y: 0, z: 0 };
+  follow = { id, started: now, lastX: 0, lastY: 0, lastZ: 0, vx: 0, vy: 0, vz: 0, until: 0, at: o, look: o, glide: null };
+  watchMoved = 0;
+  rideHint(["Behind the ball", "back to the gun"]);
+}
+
+/** What the view is doing, and the key that ends it. */
+function rideHint(say: readonly [string, string] | null) {
+  if (say) $("ride-hint").querySelectorAll("span").forEach((el, i) => (el.textContent = say[i]));
+  $("ride-hint").hidden = !say;
+}
+
+/** Back to the gun, wherever the view had gone with a shot. */
 function endRide() {
-  if (!ride) return;
-  ride = null;
+  if (!ride && !follow) return;
+  ride = follow = null;
+  slowUntil = 0;
   setSlow(1);
-  $("ride-hint").hidden = true;
+  rideHint(null);
+}
+
+/** Behind a ball in the air; once it is down, past it and round where it struck. */
+function followPose(now: number, dt: number): CameraPose | null {
+  const f = follow!;
+  // (Nobody goes with one that has left the valley.)
+  if (f.until ? now >= f.until : now > f.started + 7000) {
+    endRide();
+    return null;
+  }
+  // (It has not been seen yet.)
+  if (!f.lastY) return null;
+  const eye = renderer.listener();
+  if (!f.until) {
+    if (f.glide) f.glide.to(eye.x, eye.y, eye.z, dt);
+    else f.glide = new Glide(eye.x, eye.y, eye.z);
+    const s = Math.hypot(f.vx, f.vy, f.vz) || 1;
+    f.look = { x: f.lastX + (f.vx / s) * 6, y: f.lastY + (f.vy / s) * 6, z: f.lastZ + (f.vz / s) * 6 };
+    return { mode: "follow", x: f.lastX, y: f.lastY, z: f.lastZ, vx: f.vx, vy: f.vy, vz: f.vz };
+  }
+  const g = (f.glide ??= new Glide(eye.x, eye.y, eye.z)), k = 1 - Math.exp(-dt * 7);
+  g.run(dt, f.at);
+  g.y = Math.max(g.y, renderer.groundAt(g.x, g.z) + 1.2);
+  f.look = { x: f.look.x + (f.at.x - f.look.x) * k, y: f.look.y + (f.at.y - f.look.y) * k, z: f.look.z + (f.at.z - f.look.z) * k };
+  return { mode: "free", x: g.x, y: g.y, z: g.z, tx: f.look.x, ty: f.look.y, tz: f.look.z, fov: 55 };
 }
 
 /** Where the ridden shell will come down, from its current state (runs every frame, cheap). */
@@ -1175,7 +1243,7 @@ function refreshImpact(r: Ride) {
 function ridePose(now: number, dt: number): CameraPose | null {
   const r = ride!;
   // (What a great stone hits takes longer to come down than a shell takes to burst.)
-  if ((r.boomAt && now > r.boomAt + (EMP[r.emp].weapon === "trebuchet" ? 4400 : 2900)) || (!r.boomAt && !r.alive && r.lostAt && now > r.lostAt + 900) || now > r.started + 16000) {
+  if ((r.boomAt && now > r.boomAt + (slowMo ? LOOKS.slow : EMP[r.emp].weapon === "trebuchet" ? LOOKS.stone : LOOKS.shell)) || (!r.boomAt && !r.alive && r.lostAt && now > r.lostAt + LOOKS.lost) || now > r.started + 16000) {
     endRide();
     return null;
   }
@@ -1217,24 +1285,17 @@ function ridePose(now: number, dt: number): CameraPose | null {
     r.ox += (-hx * 12 + rx * 3 - r.ox) * ko;
     r.oy += (4.5 + 9 * dive - r.oy) * ko;
     r.oz += (-hz * 12 + rz * 3 - r.oz) * ko;
-    r.cx = sx + r.ox;
-    r.cy = sy + r.oy;
-    r.cz = sz + r.oz;
+    r.eye.to(sx + r.ox, sy + r.oy, sz + r.oz, dt);
     // Look at where it will land, pulled a little towards the shell so both stay in frame.
     tx = r.ix + (sx - r.ix) * 0.25;
     ty = r.iy + (sy - r.iy) * 0.25;
     tz = r.iz + (sz - r.iz) * 0.25;
-    // Stop short of the target and let the shell go in alone.
+    // Fall behind short of the target and let the shell go in alone.
     if (r.alive && (r.tImpact < 0.6 || Math.hypot(sx - r.ix, sy - r.iy, sz - r.iz) < 30)) r.hold = true;
   } else {
-    // Holding: drift back and up a little to frame the burst, looking at the shell, then the burst.
+    // Left behind: it runs on a little, slower and slower, and then round the place, looking at the shell, then the burst.
     const ax = r.boomAt ? r.bx : r.ix, ay = r.boomAt ? r.by : r.iy, az = r.boomAt ? r.bz : r.iz;
-    const dx = r.cx - ax, dy = r.cy - ay, dz = r.cz - az;
-    const dl = Math.hypot(dx, dy, dz) || 1;
-    const drift = !r.boomAt || now < r.boomAt + 1500 ? 1.6 * dt : 0;
-    r.cx += (dx / dl) * drift;
-    r.cy += (dy / dl) * drift + 0.5 * drift;
-    r.cz += (dz / dl) * drift;
+    r.eye.run(dt, { x: ax, y: ay, z: az });
     if (r.boomAt || !r.alive) {
       tx = ax;
       ty = ay + 2;
@@ -1245,12 +1306,12 @@ function ridePose(now: number, dt: number): CameraPose | null {
       tz = (sz + az) / 2;
     }
   }
-  if (r.cy < 1.5) r.cy = 1.5;
+  if (r.eye.y < 1.5) r.eye.y = 1.5;
   const kl = 1 - Math.exp(-dt * (r.hold ? 4 : 6));
   r.lx += (tx - r.lx) * kl;
   r.ly += (ty - r.ly) * kl;
   r.lz += (tz - r.lz) * kl;
-  return { mode: "free", x: r.cx, y: r.cy, z: r.cz, tx: r.lx, ty: r.ly, tz: r.lz, fov: 55 };
+  return { mode: "free", x: r.eye.x, y: r.eye.y, z: r.eye.z, tx: r.lx, ty: r.ly, tz: r.lz, fov: 55 };
 }
 
 // ---- aiming at a fixed 60 Hz ------------------------------------------------------
@@ -1269,8 +1330,8 @@ function easeSpeed(v: number, target: number, up: number, down: number): number 
 }
 
 function aimTick() {
-  if (ride || !$("menu").hidden || !$("end").hidden) {
-    // No blind aiming while the camera rides a shell.
+  if (ride || follow || !$("menu").hidden || !$("end").hidden) {
+    // No blind aiming while the camera is away with a shot.
     keyVel.yaw = keyVel.pitch = 0;
     return;
   }
@@ -1329,7 +1390,8 @@ function aimTick() {
 }
 
 function applyMouse() {
-  if (!input.locked || view !== "sight" || ride) {
+  if (!input.locked || view !== "sight" || ride || follow) {
+    if (ride || follow) watchMoved += Math.hypot(input.mouseX, input.mouseY);
     input.mouseX = input.mouseY = 0;
     return;
   }
@@ -1763,16 +1825,25 @@ const firePending = new Map<number, number>();
 function step(dir: number) {
   for (let k = 1; k <= EMP.length; k++) {
     const i = (((current + dir * k) % EMP.length) + EMP.length) % EMP.length;
-    if (!EMP[i].empty) return select(i);
+    if (!EMP[i].empty && !garrisons(i)) return select(i);
   }
 }
+/** What he says to somebody who asks for the hill's gun while nobody of ours is up there. */
+const NO_HILL = ["Nobody of ours is on the hill. Send a company right, and the gun up there is yours.", "The hill first, captain. Right is the way to it.", "That one comes with the hill."];
+let hillAsked = 0;
 
 function select(i: number) {
   endRide();
   cancelCharge();
   const prev = current;
   const wasSight = view === "sight";
-  if (i >= EMP.length) return;
+  if (i >= EMP.length || garrisons(i)) return;
+  // The fifth gun is the hill's: whoever wants it has to have the hill.
+  if (i === HILL_SLOT && EMP[i].empty && hillHere()) {
+    sound.dryClick();
+    voice.say(NO_HILL[hillAsked++ % NO_HILL.length], { prio: 2, key: "no-hill", again: 5000 });
+    return;
+  }
   // (An empty place is for a captain who buys by hand.)
   if (purseOn() && EMP[((i % EMP.length) + EMP.length) % EMP.length]?.empty) return;
   current = ((i % EMP.length) + EMP.length) % EMP.length;
@@ -1905,10 +1976,10 @@ function cameraPose(now: number, dt: number): CameraPose {
     const p = ridePose(now, dt);
     if (p) return p;
   }
-  if (follow && (!follow.until || now < follow.until) && follow.lastY) {
-    return { mode: "follow" as const, x: follow.lastX, y: follow.lastY, z: follow.lastZ, vx: follow.vx, vy: follow.vy, vz: follow.vz };
+  if (follow) {
+    const p = followPose(now, dt);
+    if (p) return p;
   }
-  if (follow && follow.until && now >= follow.until) follow = null;
   if (view === "overview") return { mode: "overview" as const };
   const e = EMP[current], a = aims[current];
   if (e.weapon === "mortar") return mortarPose(dt);
@@ -2331,6 +2402,7 @@ function mountRepairs(id: number): RepairKind[] {
 /** "Out: back in 24 s" (or what it waits for), for a slot of yours. */
 function outShort(i: number): string {
   const id = gid(i), st = gunOut[id * 2] ?? 0, left = gunOut[id * 2 + 1] ?? 0;
+  if (st === 2 && left > 0) return `Out: up on timber in ${Math.ceil(left / 60)} s`;
   if (st === 2) {
     // Masons put its masonry back, unless you turned those repairs off: then say which, and the key.
     const off = matchInfo ? mountRepairs(id).filter((r) => matchInfo!.repairs[r] === false) : [];
@@ -2348,8 +2420,18 @@ function outShort(i: number): string {
  * of frames ahead of what is drawn, and only the event says a gun fell.)
  */
 let outSeen = "";
+/** The last of the time their crew needs, in which the timber under a gun comes up out of the rubble (ticks). */
+const FRAME_RISE = 12 * 60;
+/** The timber under the guns whose wall is down (mounts.ts report: -1 where it stands). */
+function gunTimber(out: ArrayLike<number>) {
+  for (let i = 0; i < ALL_EMP.length && i * 2 + 1 < out.length; i++) {
+    const left = out[i * 2 + 1];
+    renderer.setGunFrame(ALL_EMP[i].id, ALL_EMP[i].empty ? 0 : left < 0 ? 1 : out[i * 2] === 2 && left > 0 && left < FRAME_RISE ? 1 - left / FRAME_RISE : 0, out[i * 2] !== 0);
+  }
+}
 function onGunsOut(out: Int16Array) {
   gunOut = out;
+  gunTimber(out);
   let key = "";
   for (let i = 0; i < out.length; i += 2) key += out[i];
   if (key === outSeen) return;
@@ -2373,7 +2455,8 @@ function gunKnockedOut(emp: number, cause: number, shot: number) {
   const slot = emp - BASE;
   const name = WEAPONS[e.weapon].name.toLowerCase();
   if (slot >= 0 && slot < EMP.length) {
-    showNote(`Your ${name} is out: ${CAUSE_SHORT[cause]}`, 4000, "bad");
+    // (Where nothing is ever mended, or in a siege, nobody builds it a frame: REMOUNT.timber.)
+    showNote(`Your ${name} is out: ${CAUSE_SHORT[cause]}${cause === 1 && isMatch() && !siege && !duel ? ", and goes up on timber" : ""}`, 4000, "bad");
     if (isMatch()) logMoment(`Your ${name} was knocked out (${CAUSE_SHORT[cause]})`, true);
   } else {
     // Your open tally's shot did it, or the masonry it brought down under the gun.
@@ -2480,15 +2563,15 @@ function powderEvent(kind: number, a: number, b: number, c: number, d: number, n
   }
 }
 
-/** A knocked-out gun's crew has it back. */
-function gunBack(emp: number) {
+/** A knocked-out gun's crew has it back (`timber`: on a frame, its wall still down). */
+function gunBack(emp: number, timber = false) {
   const e = ALL_EMP[emp];
   if (!e) return;
   renderer.setGunOut(emp, false);
   const slot = emp - BASE;
   if (slot >= 0 && slot < EMP.length && !e.empty) {
     // Its crew has it on its mount again and loads it from empty: the loaded clack comes when it is ready.
-    showNote(`Your ${WEAPONS[e.weapon].name.toLowerCase()} is back, reloading`, 2600);
+    showNote(`Your ${WEAPONS[e.weapon].name.toLowerCase()} is back${timber ? " on timber" : ""}, reloading`, 2600);
   }
 }
 
@@ -2549,12 +2632,13 @@ function householdReset() {
   hhPanel.hidden = true;
   renderer.setCrews(null);
 }
-/** A gun's place for the panel: its slot's number and weapon ("2 Mortar"). */
+/** A gun's place for the panel: the number it answers to and what it is ("2 Mortar"). */
 function hhGunName(index: number): string | null {
   const e = ALL_EMP[index];
   const slot = index - BASE;
   if (!e || slot < 0 || slot >= SLOTS) return null;
-  return `${slot + 1} ${WEAPONS[e.weapon].name}`;
+  const n = numbersNow()[slot];
+  return `${n ? `${n} ` : ""}${WEAPONS[e.weapon].name}`;
 }
 let hhShown = "";
 function renderHousehold() {
@@ -2909,7 +2993,10 @@ function updateHud(force = false) {
   setReticleClass(e.weapon);
 }
 
-/** Phase 5: the marks on the sight, and how far off the thing under the cross is while your spotter's tower stands ("134 m"). */
+/** Do our men on the hill call the wind (HILL_MEN.lookout)? */
+const windCalled = (): boolean => isMatch() && HILL_MEN.lookout > 0 && hillNow(matchInfo).holder === "ours";
+
+/** Phase 5: the marks on the sight, the wind over it, and how far off the thing under the cross is while your spotter's tower stands ("134 m"). */
 const sightMarks = new SightMarks(hud.reticle);
 let spotterReads = "";
 let spotterAt = 0;
@@ -2928,7 +3015,9 @@ function updateSight(shownFov: number) {
     }
     spotterReads = d > 5 && d < 400 ? `${Math.round(d)} m` : "";
   }
-  sightMarks.update(on ? sightOf(weaponOf(e), e.barrel) : null, shownFov, canvas.clientHeight, spotterReads);
+  // The wind across the line you are looking along, and along it. The men on your hill call it.
+  const [fx, , fz] = aimDir(aims[current].yaw, 0);
+  sightMarks.update(on ? weaponOf(e) : null, e.barrel, shownFov, canvas.clientHeight, spotterReads, { across: wind.z * fx - wind.x * fz, along: wind.x * fx + wind.z * fz, called: windCalled() });
 }
 
 /** Where the wanted aim is on screen, relative to the barrel, for the lead marker. */
@@ -3110,8 +3199,9 @@ function startMode(m: Mode, net?: OnlineStart, replay?: ReplayFile, siegeId?: st
   nations = nationsOf(m, setup, replay);
   estate.nation = nations[ME];
   const built = siege ? siegeOptions(siege.rules, seed, layout) : m === "watch" && replay ? replay.setup.opts : duel ? duelOptions(seed) : null;
-  // (The range is as it is. A match says which of its places are empty as soon as it runs.)
-  (m === "practice" ? RANGE_EMPLACEMENTS : MATCH_EMPLACEMENTS).forEach((e, i) => Object.assign(ALL_EMP[i], e, { upgrade: undefined, empty: m === "practice" ? e.empty : undefined }, built?.emplacements?.[i] ?? {}));
+  // (The range is as it is. A match says which of its places are empty as soon as it runs. Between nations, what may be bought for a place is the nation's to say.)
+  const placed = built?.emplacements ?? (nations[0] && nations[1] ? nationPlaces([nations[0].name, nations[1].name]) : null);
+  (m === "practice" ? RANGE_EMPLACEMENTS : MATCH_EMPLACEMENTS).forEach((e, i) => Object.assign(ALL_EMP[i], e, { upgrade: undefined, empty: m === "practice" ? e.empty : undefined }, placed?.[i] ?? {}));
   begun = { ruin: built?.ruin ?? [], galleries: built?.galleries ?? [false, false] };
   masonryAtStart();
   rounds.fill(0);
@@ -3276,7 +3366,10 @@ function resetLocal() {
   gunOut = new Int16Array(0);
   outSeen = "";
   spot.primed = false; // the next spotter view starts where it is wanted, not swooping over from the old castle
-  for (let i = 0; i < ALL_EMP.length; i++) renderer.setGunOut(i, false);
+  for (let i = 0; i < ALL_EMP.length; i++) {
+    renderer.setGunOut(i, false);
+    renderer.setGunFrame(i, 0);
+  }
   tabs.forEach((b) => b.classList.remove("out"));
   renderer.resetWorld();
   recorder.reset();
@@ -4021,7 +4114,7 @@ function advise(info: MatchInfo) {
   const t = info.tick, gold = info.gold[ME];
   if (gold < 320 || t < 50 * 60 || t - advice.lastBuild < 45 * 60 || t - advice.at < 80 * 60 || advice.count >= 4 || estate.wheelOpen) return;
   // Only when there is something left to build or buy.
-  const plots = estate.emptyPlots(), slots = EMP.filter((e) => e.empty).length;
+  const plots = estate.emptyPlots(), slots = EMP.filter((e) => e.empty && e.allowed?.length).length;
   if (!plots && !slots) return;
   advice.at = t;
   advice.count++;
@@ -4037,7 +4130,7 @@ buildBtn.addEventListener("click", () => {
 });
 function nudgeBuild(info: MatchInfo) {
   const gold = info.gold[ME];
-  const room = estate.emptyPlots() > 0 || EMP.some((e) => e.empty);
+  const room = estate.emptyPlots() > 0 || EMP.some((e) => e.empty && e.allowed?.length);
   buildBtn.classList.toggle("nudge", !purseOn() && !info.result && !estate.wheelOpen && room && gold >= 160 && (advice.lastBuild === 0 || gold >= 450));
 }
 
@@ -4529,7 +4622,7 @@ function keyHintState(blocked: boolean) {
     following: !!follow,
     canMark: !markHint.hidden,
     buildOpen: estate.wheelOpen,
-    hasEmptySlot: EMP.some((g) => g.empty),
+    hasEmptySlot: EMP.some((g) => g.empty && g.allowed?.length),
     isMatch: isMatch(),
     hasMarks: (regInfo()?.marks.length ?? 0) > 0,
     hasRound: hasRound(current),
@@ -4698,6 +4791,7 @@ function replayExtras(e: FrameExtras, full: boolean) {
   if (e.guns) for (let i = 0; i < ALL_EMP.length && e.guns.length >= (i + 1) * 2; i++) renderer.setWeaponPose(i, e.guns[i * 2], e.guns[i * 2 + 1], false);
   if (e.reload) renderer.setReloads(e.reload);
   if (full && e.out) for (let i = 0; i < ALL_EMP.length && i * 2 < e.out.length; i++) renderer.setGunOut(ALL_EMP[i].id, e.out[i * 2] > 0);
+  if (e.out) gunTimber(e.out);
   if (e.storm) {
     renderer.setStorm(0, e.storm[0], e.storm[1] > 0);
     renderer.setStorm(1, e.storm[2], e.storm[3] > 0);
@@ -5397,9 +5491,9 @@ function frame(wall: number) {
     input.pinch = 1;
   }
   const shownFov = zoomIn ? w.fov[0] : fov[current];
-  if (ride) {
-    // Any fire or skip key takes you back to the gun; it never fires.
-    if (p.fire || p.skip) endRide();
+  if (ride || follow) {
+    // Any key of the gun's takes you back to it (it never fires), and so does the mouse once the shot is down.
+    if (wantsGun(p, watchMoved, ride ? ride.boomAt > 0 : follow!.until > 0)) endRide();
     cancelCharge();
   } else if (view !== "sight" || estate.wheelOpen || blocked) {
     cancelCharge();
@@ -6108,8 +6202,15 @@ const stonesLeft = (slot: number): number => {
 let falls = 0;
 function noteFall(slot: number, x: number, y: number, z: number) {
   const e = EMP[slot];
-  if (!siege || !e || e.empty) return;
+  if (!e || e.empty) return;
   falls++;
+  // How far the wind carried it: only a flat gun's, with a sight to lay it off by, and not while the men on the hill do that for him.
+  const far = Math.hypot(x - e.x, z - e.z) || 1, fx = (x - e.x) / far, fz = (z - e.z) / far, w = weaponOf(e);
+  const blown = SIGHTS[e.weapon] && far > 20 && !windCalled() ? Math.tan(seenAt(w, e.barrel, [far], wind.x * fx + wind.z * fz, wind.z * fx - wind.x * fz)[0].right) * far : undefined;
+  if (!siege) {
+    fall = { weapon: e.weapon, over: NaN, right: NaN, y, n: falls, blown };
+    return;
+  }
   let tx = 0, tz = 0;
   const goal = siege.rules.goal.kind;
   if (goal === "towers") {
@@ -6130,10 +6231,13 @@ function noteFall(slot: number, x: number, y: number, z: number) {
     if (!p) return;
     tx = p.x;
     tz = p.z;
-  } else return;
+  } else {
+    if (blown !== undefined && (goal === "match" || goal === "keep" || goal === "guns")) fall = { weapon: e.weapon, over: NaN, right: NaN, y, n: falls, blown };
+    return;
+  }
   const dx = tx - e.x, dz = tz - e.z, d = Math.hypot(dx, dz) || 1;
   const ox = x - tx, oz = z - tz;
-  fall = { weapon: e.weapon, over: (ox * dx + oz * dz) / d, right: (ox * -dz + oz * dx) / d, y, n: falls, let: e.weapon === "trebuchet" ? (letGo.slot === slot ? letGo.way : NaN) : undefined };
+  fall = { weapon: e.weapon, over: (ox * dx + oz * dz) / d, right: (ox * -dz + oz * dx) / d, y, n: falls, blown, let: e.weapon === "trebuchet" ? (letGo.slot === slot ? letGo.way : NaN) : undefined };
   letGo.slot = -1;
 }
 
@@ -6344,8 +6448,11 @@ function stageFrame(now: number, _dt: number, blocked: boolean) {
     }
     const t = (clock() - tookAt) / 1000;
     if (info && !info.result) {
-      const due = beats.due({ t, idle: (clock() - actedAt) / 1000, shots: info.shots[ME], info, me: ME, foe: FOE, gun: e && !e.empty ? e.weapon : null, view, fall, keepHolds: info.structures?.[FOE * 5]?.holds ?? 1, skipped: skips, hand: !purseOn(), heap: siege?.rules.stones ? { mine: stonesLeft(ENGINE_SLOT), gave: heap.gave, just: heap.just } : undefined, bell: duel ? { left: bellIn(info.tick), mine: keepsShown[ME], theirs: keepsShown[FOE] } : undefined });
-      for (const b of due) voice.say(pressWords(b.text, touch), b.o);
+      const due = beats.due({ t, idle: (clock() - actedAt) / 1000, shots: info.shots[ME], info, me: ME, foe: FOE, gun: e && !e.empty ? e.weapon : null, view, fall, keepHolds: info.structures?.[FOE * 5]?.holds ?? 1, skipped: skips, hand: !purseOn(), windKnown: !hints.fresh("streamer"), heap: siege?.rules.stones ? { mine: stonesLeft(ENGINE_SLOT), gave: heap.gave, just: heap.just } : undefined, bell: duel ? { left: bellIn(info.tick), mine: keepsShown[ME], theirs: keepsShown[FOE] } : undefined });
+      for (const b of due) {
+        voice.say(pressWords(b.text, touch), b.o);
+        if (b.o.key?.startsWith("blown")) hints.use("streamer");
+      }
     }
     fall = null;
     heap.just = null;
@@ -6362,6 +6469,7 @@ function stageFrame(now: number, _dt: number, blocked: boolean) {
   const goal = dressed?.rules.goal ?? null;
   const st = info?.siege ?? null;
   const keepsOn = !!info && (!dressed || goal?.kind === "match" || goal?.kind === "keep");
+  const numbers = numbersNow(), next = nextPlace();
   const tokens: GunToken[] = EMP.map((g, i) => {
     const w = g.empty ? null : WEAPONS[g.weapon];
     const left = g.empty ? 0 : rl(i), out = isOut(i), box = boxOf(info, gid(i));
@@ -6370,7 +6478,10 @@ function stageFrame(now: number, _dt: number, blocked: boolean) {
     const p = boxPips(box);
     const other = hasRound(i) ? roundNow(i) : null;
     const hill = i === HILL_SLOT;
-    return { hill, buy: (g.allowed?.length ?? 0) > 0, n: numberOf(i, placesNow()), weapon: g.empty ? null : g.weapon, name: hill ? "The hill" : roundDef(g.weapon, g.empty ? 0 : other ?? 0)?.name ?? (w ? w.name : ""), load: g.empty ? 0 : s.fill, state: TOKEN_STATE[s.cls], pips: sh.powder && p.total > 0 ? [p.lit, p.total] : null, round: other, blind: isMatch() && i !== current && !!((info?.blind ?? 0) & (1 << gid(i))) };
+    // The garrison's own gun is not on the rail; the hill's is, dimmed, while somebody else has it or nobody.
+    if (garrisons(i)) return { hill, buy: false, take: null, fought: false, n: 0, weapon: null, name: "", load: 0, state: "empty", pips: null, round: null, blind: false };
+    const take = hill && g.empty && hillHere() ? hillNow(info).holder : null, h = info?.road?.hills?.[ME];
+    return { hill, take, fought: hill && !take && payWatch.climbers > 1, buy: i === next, n: numbers[i], weapon: g.empty ? null : g.weapon, name: hill ? "The hill" : roundDef(g.weapon, g.empty ? 0 : other ?? 0)?.name ?? (w ? w.name : ""), load: take ? (h && h.alone === ME && h.holder !== ME ? h.share : 0) : g.empty ? 0 : s.fill, state: TOKEN_STATE[s.cls], pips: sh.powder && p.total > 0 ? [p.lit, p.total] : null, round: other, blind: isMatch() && i !== current && !!((info?.blind ?? 0) & (1 << gid(i))) };
   });
   const canVolley = !!r && r.salvoReady === 0 && r.canMark.length > 0;
   const t = (clock() - tookAt) / 1000;
@@ -6394,7 +6505,7 @@ function stageFrame(now: number, _dt: number, blocked: boolean) {
     volley: !sh.volley || !r || looking ? "none" : r.salvoReady > 0 ? r.salvoReady / 60 : canVolley || r.marks.length > 0 ? "ready" : "none",
     line,
     // (While you ride a shell or a stone the row says how to get back.)
-    hint: on && ready && !ride && (atGun || view === "overview") && line?.text.includes("Tab") !== true ? hints.next({ t, view, locked: input.locked || performance.now() - Math.max(unlockedAt, askedAt) < 900 || t < 0.9, keys: performance.now() - keyAimAt < 30000, noMouse: input.clickRefused, touch, pad: input.usedPad, gun: e && !e.empty && !isOut(current) ? e.weapon : null, loaded: rl(current) === 0, shots: info?.shots[ME] ?? falls, guns: EMP.filter((g) => !g.empty).length, shows: sh, round: hasRound(current) && rounds[current] === 0, canVolley, gold: info?.gold[ME] ?? 0, building: estate.wheelOpen, purse: purseOn(), tableDue: siege?.id !== "gate" || wordDue }) : null,
+    hint: on && ready && !ride && (atGun || view === "overview") && line?.text.includes("Tab") !== true ? hints.next({ t, view, locked: input.locked || performance.now() - Math.max(unlockedAt, askedAt) < 900 || t < 0.9, keys: performance.now() - keyAimAt < 30000, noMouse: input.clickRefused, touch, pad: input.usedPad, gun: e && !e.empty && !isOut(current) ? e.weapon : null, loaded: rl(current) === 0, shots: info?.shots[ME] ?? falls, guns: EMP.filter((g, i) => !g.empty && !garrisons(i)).length, shows: sh, round: hasRound(current) && rounds[current] === 0, canVolley, gold: info?.gold[ME] ?? 0, building: estate.wheelOpen, purse: purseOn(), tableDue: siege?.id !== "gate" || wordDue }) : null,
     seals: st ? st.honours : null,
     sealText: dressed?.honours ?? null,
     sealHeld: dressed?.rules.honours.map(honourHeld) ?? null,

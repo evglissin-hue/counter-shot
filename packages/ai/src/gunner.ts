@@ -1,15 +1,16 @@
 // The AI's gunner: it rides one gun at a time, like you, and its other guns
 // fire on their own. It lays the gun with the same flight prediction the aim
-// help uses (still air), plus an error: a new target's first shot is off by
+// help uses (still air), held off for as much of the wind as its level reads
+// (all of it while its men have the hill), plus an error: a new target's first shot is off by
 // the level's first error, every shot adds the hand's noise, and each landing
 // it sees takes a share of the miss out of its aim, so the wind and its eye
 // are corrected away over a few shots (as you do with your trail and landing
 // marker). The barrel turns at the gun's own rates, it waits for the reload,
 // and it waits to see where a shot came down before it fires again.
 
-import { BRIDGES, BUILDING_KINDS, crewPostXZ, Load, roundDef, SMOKE, keepStructure, MID_Z, ORGAN_KINDS, MUSTER, PLOTS, REGISTER, SLOTS_PER_CASTLE, shotCost, structureList, tinder, WAGON, weaponOf, type AiLevel, type Emplacement, type Round, type WeaponDef, type WeaponKind, GIANT_AIM } from "@keepfall/content";
+import { BRIDGES, BUILDING_KINDS, crewPostXZ, HILL_MEN, Load, roundDef, SMOKE, keepStructure, MID_Z, ORGAN_KINDS, MUSTER, PLOTS, REGISTER, SLOTS_PER_CASTLE, shotCost, structureList, tinder, WAGON, weaponOf, type AiLevel, type Emplacement, type Round, type WeaponDef, type WeaponKind, GIANT_AIM } from "@keepfall/content";
 import { DPI, dcos, dsin, dsqrt, Rng } from "@keepfall/core";
-import { CartState, GiantMode, clampAim, clearOfCastle, DEFAULT_SIM, solveAim, Spin, StaticState, stepAim, type AimSolution, type AimState } from "@keepfall/sim";
+import { CartState, GiantMode, clampAim, clearOfCastle, DEFAULT_SIM, holdOff, solveAim, Spin, StaticState, stepAim, type AimSolution, type AimState, type Air } from "@keepfall/sim";
 import { firstSlot, type Match, type MatchInput } from "@keepfall/rules";
 import * as V from "./view";
 
@@ -1141,7 +1142,13 @@ export class Gunner {
     this.lay = null;
   }
 
-  /** Lay a gun on a target: the still-air aim plus what it has learned, its first error on a new target, and the hand's noise. */
+  /** The wind as it reads it: as well as it can, or as its lookout calls it while its men have the hill. */
+  private air(): Air {
+    const w = this.m.world, called = w.hills?.status(this.team).holder === this.team ? HILL_MEN.lookout : 0;
+    return { x: w.wind.x, z: w.wind.z, read: Math.max(this.L.wind, called) };
+  }
+
+  /** Lay a gun on a target: the still-air aim held off for the wind it reads, plus what it has learned, its first error on a new target, and the hand's noise. */
   private layFor(e: Emplacement, w: WeaponDef, t: Target): Lay | null {
     const L = this.L, rng = this.rng;
     const lobbed = w.minSpeed < w.speed;
@@ -1179,7 +1186,9 @@ export class Gunner {
     }
     const s = reach(e, x, t.y, z);
     if (!s) return null;
-    const c = clampAim({ yaw: s.yaw + o.yaw + rng.range(-1, 1) * L.noise, pitch: s.pitch + o.pitch + rng.range(-1, 1) * L.noise * 0.5 }, e, w);
+    // It holds off for as much of the wind as it reads; the rest it learns from where the shot falls.
+    const h = holdOff(e, s, x, t.y, z, this.air());
+    const c = clampAim({ yaw: h.yaw + o.yaw + rng.range(-1, 1) * L.noise, pitch: h.pitch + o.pitch + rng.range(-1, 1) * L.noise * 0.5 }, e, w);
     if (!clearOfCastle(e, c.yaw, c.pitch, 1, this.team, x, z)) return null;
     return { yaw: c.yaw, pitch: c.pitch, charge: 1, sYaw: s.yaw, sPitch: s.pitch, x, y: t.y, z, time: s.time };
   }

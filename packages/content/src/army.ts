@@ -402,6 +402,9 @@ export interface UnmannedDef {
   errPerM: number;
 }
 
+/** December 28: how much of the wind the men at a gun nobody rides hold off for, on their own and in a volley (solveAim's Air: 1 all of it). They have served it for years. */
+export const GUNNERS_READ = 0.65;
+
 export const UNMANNED: Record<WeaponKind, UnmannedDef | null> = {
   longGun: { minRange: 50, maxRange: 170, clearOwn: 4, clearBridge: 4, overshoot: 70, reload: 3, errBase: 3, errPerM: 0.1 },
   mortar: null,

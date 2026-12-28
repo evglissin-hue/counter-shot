@@ -2,8 +2,9 @@
 // (and the AI player later). It flies the shot like the aim help does (drag
 // in still air, the weapon's own gravity) and solves the elevation, or for a
 // weapon with a charge (the mortar) the charge at a fixed elevation, by
-// bisection. It ignores the wind: part of why an unmanned gun is less
-// accurate than a gunner. Deterministic arithmetic only.
+// bisection. That is the aim in still air; a gunner who reads the wind holds
+// a flat gun off for as much of it as he can tell (Air). A shell's is learned
+// from where the last one fell. Deterministic arithmetic only.
 
 import { CASTLE_SHAPE, DIST, isEngine, weaponOf, type Emplacement, type WeaponDef } from "@keepfall/content";
 import { DPI, dsqrt } from "@keepfall/core";
@@ -19,6 +20,13 @@ export interface AimSolution {
   charge: number;
   /** Seconds the shot flies to the target. */
   time: number;
+}
+
+/** The wind (m/s along x and z), and how much of what it does to a flat shot is held off for: 0 none of it, 1 all. */
+export interface Air {
+  x: number;
+  z: number;
+  read: number;
 }
 
 const TWO_PI = 2 * DPI;
@@ -45,8 +53,26 @@ export function yawTowards(e: Emplacement, x: number, z: number): number | null 
   return yaw < e.baseYaw - e.yawLimit || yaw > e.baseYaw + e.yawLimit ? null : yaw;
 }
 
-/** Aim that lands a shot from `e` on (x, y, z) in still air, or null if it cannot (out of reach, too close below, outside its arc). */
-export function solveAim(e: Emplacement, x: number, y: number, z: number): AimSolution | null {
+/** Aim that lands a shot from `e` on (x, y, z) in still air, or in the wind as far as `air` says it is read; null if it cannot (out of reach, too close below, outside its arc). */
+export function solveAim(e: Emplacement, x: number, y: number, z: number, air?: Air): AimSolution | null {
+  const s = stillAim(e, x, y, z);
+  return s && air ? holdOff(e, s, x, y, z, air) : s;
+}
+
+/**
+ * A still-air aim for (x, y, z), held off for the wind: the shot is flown as it is laid and in this wind, and the lay moved
+ * against as much of the miss as is read. Flat fire only (a shell comes back as it was).
+ */
+export function holdOff(e: Emplacement, s: AimSolution, x: number, y: number, z: number, air: Air): AimSolution {
+  const w = weaponOf(e);
+  if (air.read <= 0 || w.minSpeed < w.speed) return s;
+  const dx = x - e.x, dz = z - e.z, dist = dsqrt(dx * dx + dz * dz), out = { y: 0, t: 0, x: 0, z: 0 };
+  if (!flyTo(e, w, s.yaw, s.pitch, w.speed, dist, out, air.x, air.z)) return s;
+  const yaw = yawTowards(e, x - (out.x - x) * air.read, z - (out.z - z) * air.read), pitch = s.pitch - ((out.y - y) * air.read) / dist;
+  return { yaw: yaw ?? s.yaw, pitch: pitch < w.minPitch ? w.minPitch : pitch > w.maxPitch ? w.maxPitch : pitch, charge: s.charge, time: s.time };
+}
+
+function stillAim(e: Emplacement, x: number, y: number, z: number): AimSolution | null {
   // The gun as it is armed: an upgrade that changes its speed changes its aim.
   const w = weaponOf(e);
   // (An engine is not laid like a gun: throwAt, throws.ts.)
@@ -108,10 +134,10 @@ export function solveAim(e: Emplacement, x: number, y: number, z: number): AimSo
 
 /**
  * Fly a shot until it has gone `dist` metres along the ground from the
- * emplacement's pivot: its height and time there into `out`. False if it
- * comes down far below first (or flies too long).
+ * emplacement's pivot: its height and time there into `out`, and its place if
+ * that is asked for. False if it comes down far below first (or flies too long).
  */
-function flyTo(e: Emplacement, w: WeaponDef, yaw: number, pitch: number, speed: number, dist: number, out: { y: number; t: number }): boolean {
+function flyTo(e: Emplacement, w: WeaponDef, yaw: number, pitch: number, speed: number, dist: number, out: { y: number; t: number; x?: number; z?: number }, windX = 0, windZ = 0): boolean {
   const c = flightCoef(w.projectile);
   const [mx, my, mz] = muzzle(e, yaw, pitch);
   const [ux, uy, uz] = aimDir(yaw, pitch);
@@ -126,7 +152,7 @@ function flyTo(e: Emplacement, w: WeaponDef, yaw: number, pitch: number, speed: 
   }
   const steps = MAX_FLIGHT * 60;
   for (let i = 1; i <= steps; i++) {
-    flightDv(v, null, 0, 0, c, dv);
+    flightDv(v, null, windX, windZ, c, dv);
     v[0] += dv[0];
     v[1] += dv[1] - G * c.gravity * DT;
     v[2] += dv[2];
@@ -136,6 +162,10 @@ function flyTo(e: Emplacement, w: WeaponDef, yaw: number, pitch: number, speed: 
       const f = next > along ? (dist - along) / (next - along) : 0;
       out.y = py + (qy - py) * f;
       out.t = (i - 1 + f) * DT;
+      if (out.x !== undefined) {
+        out.x = px + (qx - px) * f;
+        out.z = pz + (qz - pz) * f;
+      }
       return true;
     }
     px = qx;

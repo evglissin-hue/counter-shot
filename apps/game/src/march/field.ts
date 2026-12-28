@@ -17,7 +17,7 @@ export interface GunToken {
   n: number;
   weapon: WeaponKind | null;
   name: string;
-  /** 0..1 loaded. */
+  /** 0..1 loaded (the hill's gun while it is not yours: how far your men are with taking it). */
   load: number;
   state: "ready" | "loading" | "out" | "dry" | "nocrew" | "empty";
   /** Shots left in its box, of how many (powder only). */
@@ -28,7 +28,11 @@ export interface GunToken {
   blind: boolean;
   /** 5.2: it stands on your gun hill. */
   hill: boolean;
-  /** A gun can be bought for this place. */
+  /** ... and it is not yours now, but can be: who has the hill (null: it is yours, or there is none to be had). It shows all the same, so that you know what there is to take. */
+  take: "ours" | "theirs" | "nobody" | null;
+  /** The enemy's men are on their way up to it (the hill). */
+  fought: boolean;
+  /** The next gun would be bought for this place. */
   buy: boolean;
 }
 
@@ -104,7 +108,7 @@ export interface FieldActions {
 
 const LINE_NAME: Record<PurseLine, [string, string]> = {
   men: ["Men", "Barracks first: more companies"],
-  guns: ["Guns", "Guns first: more of them, and better"],
+  guns: ["Guns", "Guns first: better ones, not more of them"],
   walls: ["Walls", "Walls first: masons on everything, and piers for the keep"],
 };
 
@@ -368,11 +372,11 @@ export class Field {
       this.seen.clear();
     }
     // Where guns can be bought, one empty place shows: the next.
-    const next = s.gold !== null && !s.purse ? s.guns.findIndex((t) => t.weapon === null && t.buy) : -1;
+    const next = s.gold !== null ? s.guns.findIndex((t) => t.weapon === null && t.buy) : -1;
     s.guns.forEach((t, i) => {
       const b = this.tokens[i];
-      this.show(b, t.weapon !== null || i === next || i === s.current);
-      const cls = `gt ${t.state}${i === s.current ? " on" : ""}`;
+      this.show(b, t.weapon !== null || t.take !== null || i === next || i === s.current);
+      const cls = `gt ${t.state}${t.take ? ` take ${t.take}${t.load > 0 ? " digging" : ""}` : ""}${t.fought ? " fought" : ""}${i === s.current ? " on" : ""}`;
       if (b.className !== cls) b.className = cls;
       const load = String(Math.round(t.load * 60) / 60);
       if (b.style.getPropertyValue("--load") !== load) b.style.setProperty("--load", load);
@@ -382,8 +386,8 @@ export class Field {
       // 3.7: a flame by a gun that has another round to hand, burning when that is what it is loaded with (a puff of smoke for a smoke shell).
       const flame = t.round !== null && t.weapon ? `<span class="gt-round${t.round === 2 ? " puff" : t.round ? " lit" : ""}">${t.round === 2 ? PUFF : FLAME}</span>` : "";
       const blind = t.blind && t.weapon ? `<span class="gt-blind">${PUFF}</span>` : "";
-      this.set(b, `${t.weapon ? (t.hill ? HILL_GUN : GUN_ART[t.weapon]) : '<span class="gt-plus">+</span>'}<span class="gt-load"></span><span class="gt-n">${t.n % 10}</span>${pips ? `<span class="gt-pips">${pips}</span>` : ""}${flame}${blind}<span class="gt-name">${t.name}</span>`);
-      const title = t.weapon ? (t.blind ? `${t.name}: its crew cannot see for smoke` : t.name) : "Empty: buy a gun for this place";
+      this.set(b, `${t.weapon || t.take ? (t.hill ? HILL_GUN : GUN_ART[t.weapon!]) : '<span class="gt-plus">+</span>'}<span class="gt-load"></span><span class="gt-n">${t.n % 10}</span>${pips ? `<span class="gt-pips">${pips}</span>` : ""}${flame}${blind}<span class="gt-name">${t.name}</span>`);
+      const title = t.weapon ? (t.blind ? `${t.name}: its crew cannot see for smoke` : t.name) : t.take ? "The hill: send a company right, and the gun up there is yours" : "Empty: buy a gun for this place";
       if (b.title !== title) {
         b.title = title;
         b.setAttribute("aria-label", title);

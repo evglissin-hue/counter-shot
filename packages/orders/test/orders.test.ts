@@ -201,7 +201,9 @@ test("buy: a gun for an empty slot", () => {
 test("buy: refusals", () => {
   const full = viewWith((v) => v.guns.forEach((g) => (g.empty = false)));
   const down = viewWith((v) => v.guns.forEach((g) => (g.mountDown = g.empty)));
-  refuses(full, [["buy a swivel", "No empty slot takes a swivel gun"]]);
+  refuses(full, [["buy a swivel", "No more guns: this castle has all it can serve"]]);
+  // (A nation's castle: places stand empty, and nothing is for sale for them.)
+  refuses(viewWith((v) => v.guns.forEach((g) => (g.allowed = []))), [["buy a swivel", "No more guns: this castle has all it can serve"]]);
   refuses(fixture(), [
     ["a swivel for slot 8", "Slot 8 does not take a swivel gun"],
     ["a swivel for slot 1", "Slot 1 is taken"],
@@ -217,6 +219,20 @@ test("buy: refusals", () => {
     v.guns[4].mountDown = true;
   });
   accepts(one, [["buy a swivel", [buy(5, "swivel")]]]);
+});
+
+test("guns go by the numbers on the rail where those are not their places', and one that serves itself is not manned", () => {
+  // (As the Ashwright have them: the swivel is the garrison's, and the engine on the meadow is the fourth.)
+  const rail = viewWith((v) => {
+    v.guns.push({ slot: 8, id: 8, n: 4, place: "the meadow before the gate", empty: false, weapon: "trebuchet", allowed: [], upgrade: null, mountDown: false });
+    v.guns.forEach((g) => {
+      if (g.slot < 3) g.n = g.slot + 1;
+      else if (g.slot !== 8) g.n = 0;
+      if (g.slot === 3) g.own = true;
+    });
+  });
+  accepts(rail, [["man gun 4", [{ kind: "man", emplacement: 8 }]], ["man gun 2", [{ kind: "man", emplacement: 1 }]]]);
+  refuses(rail, [["man gun 5", "No slot 5"], ["man the swivel", "The swivel gun looks after itself"]]);
 });
 
 const up = (emplacement: number, upgrade: "heavyShot" | "rifled" | "heavyShell" | "quickLoader" | "longChain" | "heavyBalls" | "canister" | "longBarrel"): MatchInput => ({ kind: "upgrade", emplacement, upgrade });
