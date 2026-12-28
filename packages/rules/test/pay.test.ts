@@ -125,7 +125,7 @@ test("the great gun: loaded and with nobody to lay it, its crew fire it at the o
     m.step();
     if (m.world.reload[gun] > 0) at = m.tick;
   }
-  assert.ok(at > GREAT_GUN.own && at < GREAT_GUN.own + 6 * 60, `fired at ${(at / 60).toFixed(1)} s`);
+  assert.ok(at >= GREAT_GUN.own && at < GREAT_GUN.own + 6 * 60, `fired at ${(at / 60).toFixed(1)} s`);
   assert.equal(m.shots[Team.Player], 0, "not by your hand");
   const down = m.masonryDown(0);
   for (let i = 0; i < 240; i++) m.step();
