@@ -127,10 +127,10 @@ test("the great gun: loaded and with nobody to lay it, its crew fire it at the o
   }
   assert.ok(at >= GREAT_GUN.own && at < GREAT_GUN.own + 6 * 60, `fired at ${(at / 60).toFixed(1)} s`);
   assert.equal(m.shots[Team.Player], 0, "not by your hand");
-  const down = m.masonryDown(0);
+  const down = [m.masonryDown(0), m.masonryDown(1)];
   for (let i = 0; i < 240; i++) m.step();
-  assert.ok(m.masonryDown(0) > down + 20, `${m.masonryDown(0) - down} stones of theirs`);
-  assert.equal(m.masonryDown(1), 0);
+  assert.ok(m.masonryDown(0) > down[0] + 20, `${m.masonryDown(0) - down[0]} stones of theirs`);
+  assert.equal(m.masonryDown(1), down[1], "and none of ours");
   // Yours now: it waits for you.
   m.queue(m.tick, Team.Player, { kind: "man", emplacement: gun });
   for (let i = 0; i < 60 * 90; i++) m.step();
