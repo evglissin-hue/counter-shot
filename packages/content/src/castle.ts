@@ -686,10 +686,11 @@ export interface KeepOptions {
 /**
  * The match keep: thick, hard walls and floors that crack under the first shell and give way under the next; 3.4: a harder foot (and buttresses), so cutting it is a siege of its own.
  * December 28: the same stone, but every ball that strikes it brings some of it down, however often the same place is struck (BREACH), and a keep that has gone over, or of which only a ruin is left, is
- * a battle won (STRUCTURE.headless, ruin, over). A gunner with a long gun and a mortar who fires at whatever he can see of it over the wall has it down in some seventy seconds with nineteen balls and seven
- * shells, where it took two minutes, thirty-two and eleven (packages/rules/scripts/keep-time.ts).
+ * a battle won (STRUCTURE.headless, ruin, over). 5.9: a fifth harder again, for battles of about eight minutes. A gunner with a long gun and a mortar who fires at whatever he can see of it over the wall has it down in
+ * some hundred seconds with twenty-five balls and eight or nine shells (packages/rules/scripts/keep-time.ts; version 42: seventy, nineteen and seven; version 41: two minutes, thirty-two and eleven).
+ * With 2.2 and 4.4 it took eighty-five, but the army then had the brick keep down too soon: battles of seven minutes, and it won 14 of 22.
  */
-export const MATCH_KEEP: KeepOptions = { thick: 2.0, hard: 2, storeyHits: 2, footHard: 4 };
+export const MATCH_KEEP: KeepOptions = { thick: 2.0, hard: 2.4, storeyHits: 2, footHard: 4.8 };
 
 /** The game's world (practice range and matches): wedges mirrored properly, timber floors in the keeps, the valley's bridges, the courtyards' plots, the sturdy keep, the keep's buttresses (3.4), the organs (3.5), the timber galleries a siege may put up (3.7). */
 export const GAME_LAYOUT: LayoutOptions = { mirrorWedges: true, keepFloors: true, bridges: BRIDGES, plots: true, keep: MATCH_KEEP, buttresses: true, organs: true, galleries: true };

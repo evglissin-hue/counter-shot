@@ -16,10 +16,12 @@ export const GUN_ART: Record<WeaponKind, string> = {
   trebuchet: svg("0 0 48 32", '<g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M17 27.4 25.4 11.6 33.8 27.4" stroke-width="2.5"/><path d="M12.4 28.4h26" stroke-width="2.5"/><path d="M34.6 16.4 7.6 3.2" stroke-width="2.7"/><path d="M7.6 3.2C4.8 6.8 4 10.4 5.4 13.6" stroke-width="1.3"/></g><path d="M30.4 17h8.6v8h-8.6z"/><circle cx="6" cy="16.4" r="3.4"/>'),
   catapult: svg("0 0 48 32", '<g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M7 27h34" stroke-width="2.7"/><path d="M27.6 26V9.4" stroke-width="2.7"/><path d="M29 11.6 38 26" stroke-width="2"/><path d="M29.4 23.8 15.6 9.8" stroke-width="2.4"/></g><path d="M9.8 9.6c1.2 3.6 4.6 5 7.8 3.4l2-1.8-5.4-5z"/><circle cx="13" cy="6.4" r="2.1"/><circle cx="9.2" cy="6.2" r="1.8"/><circle cx="16.2" cy="3.6" r="1.7"/>'),
   giant: svg("0 0 48 32", '<g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M17 14.2 10 15.8 8.8 10.8" stroke-width="3.9"/><path d="M30.4 14.2l6 3.8 5.4-3.4" stroke-width="3.9"/><path d="M19.6 21 17.4 28.8M27.2 21l2.8 7.8" stroke-width="5.2"/></g><path d="M14.6 12.4c1.8-2 4.6-2.8 8.8-2.8s7 .8 8.8 2.8l-2 9.8H16.6z"/><path d="M19.2 4 20.8 2.3 23.8 2 25.4 3.8 25.2 8.8 19.4 9z"/><path d="M4.4 3.6 8.2 1.2 12.2 2.6 13.6 6.4 11 10.2 6.6 10.3 3.8 7.4z"/><path d="M28.7 10.4l.3-3.9h2.6l.5 4.6z"/><circle cx="30.3" cy="4.7" r="1.5"/>'),
+  // Hoops from end to end, on a sledge.
+  bombard: svg("0 0 48 32", '<g transform="rotate(-12 22 15)"><path d="M3.4 9.4h7.8v11.2H3.4c-1.2-3.4-1.2-7.8 0-11.2z"/><path fill-rule="evenodd" d="M12.4 6.2h27.4V5h3.4v20h-3.4v-1.2H12.4zM17 6.2v17.6h1.3V6.2zM23.6 6.2v17.6h1.3V6.2zM30.2 6.2v17.6h1.3V6.2z"/></g><path d="M5.6 24.6h31.8l3.6 4.8H3.2z" opacity=".9"/>'),
 };
 
-/** The gun on a hill: the long gun, seen from the road below. */
-export const HILL_GUN = svg("0 0 48 32", `<g transform="translate(6.5 -1.5) scale(.76)">${/^<svg[^>]*>(.*)<\/svg>$/.exec(GUN_ART.longGun)![1]}</g><path d="M1 31.4c6.4-5.6 11.6-8.4 15.8-8.9h14.8c5.2.4 10.2 3.2 15.4 8.9z" opacity=".62"/>`);
+/** The great gun on its hill, seen from the road below. */
+export const HILL_GUN = svg("0 0 48 32", `<g transform="translate(6.5 -1.5) scale(.76)">${/^<svg[^>]*>(.*)<\/svg>$/.exec(GUN_ART.bombard)![1]}</g><path d="M1 31.4c6.4-5.6 11.6-8.4 15.8-8.9h14.8c5.2.4 10.2 3.2 15.4 8.9z" opacity=".62"/>`);
 /** A hill with a flag on it: whose it is, and nobody's while the flag is only an outline. */
 export const HILL = svg("0 0 28 22", '<path d="M.8 21.4C5 14.4 9.4 11.8 14 11.8s9 2.6 13.2 9.6z"/><path d="M13.6 12.6V1.2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path class="flies" d="M14.6 1.6h9.6l-2.6 3.3 2.6 3.3h-9.6z"/>', "hill");
 

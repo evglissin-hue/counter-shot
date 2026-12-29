@@ -10,7 +10,7 @@ import * as THREE from "three/webgpu";
 import { float, uniform } from "three/tsl";
 import type { CastleLayout, Emplacement, NationName, RouteName, WeaponKind } from "@keepfall/content";
 import { EVENT_STRIDE, EventKind, GiantNews, PART_STRIDE, PROJECTILE_STRIDE, TERRAIN_GRID, TORN_TEAM, type FrameData, type TerrainPatch } from "@keepfall/sim";
-import { CASTLE_SHAPE, isEngine, STREAM } from "@keepfall/content";
+import { CASTLE_SHAPE, HILL_SLOT, SLOTS_PER_CASTLE, WEAPONS, isEngine, STREAM } from "@keepfall/content";
 import type { CameraPose, GameRendererApi, InsetPose, InsetRect, Listener, PathHit, Picture, QualityTier, RenderStats } from "./api";
 import { Burst, lieOfGround, type FlashLight } from "./bursts";
 import { BURSTS } from "./burstKinds";
@@ -39,6 +39,9 @@ import { Guns, newCrewInfo, type CrewInfo, type GunState } from "./guns";
 import { EngineModels, type EnginesState } from "./engines";
 import { GunFrames } from "./gunFrames";
 import { HillTops } from "./hillTops";
+import { GreatGun } from "./greatGun";
+import { Culvert } from "./culvert";
+import { rockMaterial } from "./engineModel";
 import { WagonModels } from "./wagons";
 import { GiantModels } from "./giants";
 import { Crews } from "./crews";
@@ -143,6 +146,10 @@ export class GameRenderer implements GameRendererApi {
   private wagons: WagonModels;
   private giants: GiantModels;
   private hillTops: HillTops;
+  private greatGun: GreatGun;
+  private culvert: Culvert;
+  /** 5.9: is there a hill to hold in this battle, with the great gun on it, and whose men have it (-1: nobody's)? */
+  private hill = { holder: -1, on: false };
   private gunFrames: GunFrames;
   private engineWind = { x: 0, z: 0 };
   private crews: Crews;
@@ -360,7 +367,10 @@ export class GameRenderer implements GameRendererApi {
     this.engines = new EngineModels(this.noise, this.guns.mats);
     this.scene.add(this.engines.root);
     this.wagons = new WagonModels(this.noise, this.time);
-    this.hillTops = new HillTops(this.wagons.material, this.guns.mats.wood, groundAt);
+    this.hillTops = new HillTops(this.wagons.material, this.guns.mats, rockMaterial(this.noise), groundAt);
+    this.greatGun = new GreatGun(this.guns.mats, groundAt);
+    this.culvert = new Culvert(this.wagons.material, groundAt);
+    this.scene.add(this.greatGun.root, this.culvert.root);
     this.gunFrames = new GunFrames(this.wagons.material, groundAt);
     this.giants = new GiantModels(this.noise);
     this.scene.add(this.wagons.root, this.hillTops.root, this.gunFrames.root, this.giants.root);
@@ -907,10 +917,24 @@ export class GameRenderer implements GameRendererApi {
     this.wagons.set(wagons, count, bits, bitCount, oxen, oxCount, this.now);
   }
 
-  /** 5.2: whose men have each castle's gun hill (-1: nobody's), and whether its gun is served; null: they are only hills here. */
-  setHills(holders: readonly [number, number] | null, served: readonly [boolean, boolean] = [false, false]): void {
-    this.hillTops.show(holders !== null);
-    if (holders) this.hillTops.set(holders, served);
+  /** 5.9: whose men have the hill (-1: nobody's), and the great gun on it; null: it is only a hill here. */
+  setHill(holder: number | null): void {
+    this.hill.holder = holder ?? -1;
+    this.hill.on = holder !== null;
+    this.hillTops.show(this.hill.on);
+    this.greatGun.show(this.hill.on);
+    if (holder !== null) this.hillTops.set(holder);
+  }
+
+  /** 5.9: the great gun is laid as the gun of whoever has the hill is; nobody's, it stays as it was left. */
+  private layGreatGun(dt: number) {
+    const { holder, on } = this.hill;
+    if (!on) return;
+    if (holder >= 0) {
+      const pose = this.guns.poseOf(holder === 1 ? HILL_SLOT : SLOTS_PER_CASTLE + HILL_SLOT);
+      if (pose) this.greatGun.aim(pose.yaw, pose.pitch, pose.back, pose.ridden, pose.out);
+    }
+    this.greatGun.update(dt);
   }
 
   /** M3: a world point on screen (CSS pixels from the canvas's top left), or null behind the camera. */
@@ -1335,6 +1359,8 @@ export class GameRenderer implements GameRendererApi {
     this.blood.clear();
     this.engines.sweep();
     this.guns.scour();
+    // A new battle: the great gun points between the two castles.
+    this.greatGun.set(Math.PI / 2, WEAPONS.bombard.restPitch);
     this.minions.clear();
     this.splashes.clear();
     this.marks.clear();
@@ -1540,6 +1566,8 @@ export class GameRenderer implements GameRendererApi {
     trebuchet: { light: 0, decay: 14, ring: 0, ringScale: 0, back: 0, up: 0 },
     catapult: { light: 0, decay: 14, ring: 0, ringScale: 0, back: 0, up: 0 },
     giant: { light: 0, decay: 14, ring: 0, ringScale: 0, back: 0, up: 0 },
+    // 5.9: a barrel of powder at once.
+    bombard: { light: 0.4, decay: 8, ring: 12, ringScale: 1.9, back: 2.6, up: 2.4 },
   };
 
   /** 3.6: the household's report of the crews (CREW_STRIDE numbers per emplacement, men first); null: two men at every gun. */
@@ -1561,6 +1589,8 @@ export class GameRenderer implements GameRendererApi {
     const p = this.tmpA, d = this.tmpB;
     if (!this.guns.muzzle(em, p, d)) return;
     const kind: WeaponKind = fired ? fired.kind : "longGun";
+    // 5.9: the great gun is drawn by itself, turned and laid as it is seen: its fire comes out of that.
+    if (kind === "bombard" && this.hill.on) this.greatGun.muzzle(p);
     const blast = GameRenderer.BLAST[kind];
     this.birds.noise(p.x, p.y, p.z, this.now);
     this.wear?.muzzle(p.x, p.y, p.z, d.x, d.y, d.z);
@@ -2221,6 +2251,7 @@ export class GameRenderer implements GameRendererApi {
     this.groundMarks.update();
     this.haze.update(this.now, dt, (x, z, out) => this.windField.sampleAt(x, z, out));
     this.guns.update(dt, this.now, cam.quaternion);
+    this.layGreatGun(dt);
     if (this.engines.any) {
       this.windField.sampleAt(0, -75, this.engineWind);
       this.engines.update(dt, this.now, this.guns, this.engineWind);
@@ -2414,6 +2445,8 @@ export class GameRenderer implements GameRendererApi {
     this.wagons.dispose();
     this.giants.dispose();
     this.hillTops.dispose();
+    this.greatGun.dispose();
+    this.culvert.dispose();
     this.gunFrames.dispose();
     this.crews.dispose();
     this.markers.dispose();

@@ -277,7 +277,7 @@ function matchInfo(): MatchInfo | null {
   return info;
 }
 
-/** 5.2: the pay roads and the gun hills. */
+/** 5.2: the pay roads and the hill. */
 function roadInfo(match: Match): RoadInfo | null {
   const w = match.world.wagons, h = match.world.hills;
   if (!w && !h) return null;
@@ -289,7 +289,7 @@ function roadInfo(match: Match): RoadInfo | null {
     home: n ? [n.home[0], n.home[1]] : [0, 0],
     robbed: n ? [n.robbed[0], n.robbed[1]] : [0, 0],
     lost: n ? [n.lost[0], n.lost[1]] : [0, 0],
-    hills: h ? [h.status(0), h.status(1)] : null,
+    hill: h ? { ...h.status(), load: h.holder < 0 ? -1 : match.world.reload[h.guns[h.holder]], men: [h.men(0), h.men(1)] } : null,
   };
 }
 
@@ -475,7 +475,7 @@ function estateInfo(m: Match): Pick<MatchInfo, "income" | "earned" | "goldEarned
   });
   const arms = new Int8Array(m.emplacements.length * 2);
   m.emplacements.forEach((e, i) => {
-    // (5.2: the gun on a hill is nobody's to use until its castle's men stand by it: an empty place, to the page.)
+    // (5.2: the gun on the hill is nobody's to use until his men stand by it: an empty place, to the page.)
     // (5.4: nor is a giant's shoulder, while there is none on his way.)
     if (isGiant(e.weapon)) arms[i * 2] = m.world.giants?.ready(i < SLOTS_PER_CASTLE ? 1 : 0) ? WEAPON_KINDS.indexOf(e.weapon) : -1;
     else arms[i * 2] = e.empty || m.world.hills?.ready(e.id) === false ? -1 : WEAPON_KINDS.indexOf(e.weapon);

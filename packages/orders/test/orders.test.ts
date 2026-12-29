@@ -6,7 +6,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ASHWRIGHT_SLOTS, BUTTRESS, type BuildingKind, type RepairKind } from "@keepfall/content";
+import { ASHWRIGHT_SLOTS, BUTTRESS, HILL_ROAD, PAY_ROAD, type BuildingKind, type RepairKind } from "@keepfall/content";
 import type { MatchInput } from "@keepfall/rules";
 import { parse, type GunView, type OrdersView, type ParseResult, type PlotView, type StandingId } from "@keepfall/orders";
 
@@ -760,4 +760,51 @@ test("the household (3.6): who the reserve replaces first, said ten ways, and th
   assert.ok(!parse("replace the reserve", fixture()).ok, "without first it says nothing");
   const buy = parse("buy powder", fixture({ powder: { stock: 0, cap: 40, magazine: 2 } }));
   assert.ok(buy.ok && inputs(buy)[0].kind === "powder", "powder alone is still a purchase");
+});
+
+test("a road by what it leads to (5.9): the hill, the wagons, and the seat behind the great gun when it is ours", () => {
+  const roads = { hill: true, pay: true }, hill: MatchInput[] = [{ kind: "route", route: HILL_ROAD }], gold: MatchInput[] = [{ kind: "route", route: PAY_ROAD }];
+  for (const team of [0, 1] as const) {
+    // (In the match's own words, whichever side he sits on: there is one hill.)
+    accepts(fixture({ team, roads }), [
+      ["take the hill", hill],
+      ["men to the hill", hill],
+      ["send the next company up the hill", hill],
+      ["the hill", hill],
+      ["hold the hill", hill],
+      ["get the hill back", hill],
+      ["clear them off the hill", hill],
+      ["men to the great gun", hill],
+      ["take the great gun", hill],
+      ["guard the wagons", gold],
+      ["stop their pay", gold],
+      ["waves on the pay road", gold],
+      ["rob their wagons", gold],
+      ["protect our gold", gold],
+    ]);
+  }
+  // Ours: the seat behind it; men sent to it still go.
+  const ours = viewWith((v) => {
+    v.guns.push({ slot: 9, id: 9, n: 5, place: "the hill", empty: false, weapon: "bombard", allowed: [], upgrade: null, mountDown: false });
+  }, { roads });
+  accepts(ours, [
+    ["take the great gun", [man(9)]],
+    ["man the great gun", [man(9)]],
+    ["the big gun", [man(9)]],
+    ["send men to the great gun", hill],
+    ["take the hill", hill],
+  ]);
+  refuses(fixture({ roads }), [
+    ["more gold", /^Not understood/],
+    ["get gold", /^Not understood/],
+    ["burn the hill with fire", /firing/],
+    ["put a mill on the hill", /./],
+  ]);
+  // The gold mill is a building, whatever comes in by road.
+  const mill = parse("build a gold mill", fixture({ roads }));
+  assert.ok(mill.ok && inputs(mill)[0].kind === "build", JSON.stringify(mill));
+  refuses(fixture(), [
+    ["take the hill", "There is no hill to hold here"],
+    ["guard the wagons", "No pay comes by road here"],
+  ]);
 });

@@ -22,6 +22,9 @@ import { flightCoef, predictPath } from "@keepfall/sim";
 
 /** Where you stand behind a gun: this far behind its pivot, and this far above it (m). */
 export const EYE = { back: 3.2, up: 1.1 } as const;
+/** (Behind the great gun on a mounting block: what it throws falls so far that you look over it from up there, or not at all.) */
+const EYE_GREAT = { back: 4.2, up: 3.4 } as const;
+export const eyeOf = (kind: WeaponKind): { readonly back: number; readonly up: number } => (kind === "bombard" ? EYE_GREAT : EYE);
 /** The wind across the line (m/s) that carries the ball from the middle of a mark to the end of its arm. */
 export const ARM = 5;
 
@@ -34,6 +37,8 @@ export const SIGHTS: Record<WeaponKind, { cross: number; marks: readonly number[
   trebuchet: null,
   catapult: null,
   giant: null,
+  // (From the hill the front towers are at 80 m and the keep at 100.)
+  bombard: { cross: 100, marks: [60, 80, 120] },
 };
 /** How far below the barrel's line a gun without marks looks (rad). */
 const PLAIN = 0.05;
@@ -45,13 +50,13 @@ const PLAIN = 0.05;
 export function seenAt(w: WeaponDef, barrel: number, distances: readonly number[], along = 0, across = 0): Array<{ below: number; right: number }> {
   // Laid level, high over the ground: what the flight falls does not hang on how the gun is laid (within these few degrees).
   // (It flies towards +z, and to the right of somebody who looks that way is -x.)
-  const H = 2000, path = predictPath([0, H, barrel], [0, 0, w.speed], null, -across, along, flightCoef(w.projectile), 6, 1);
+  const E = eyeOf(w.kind), H = 2000, path = predictPath([0, H, barrel], [0, 0, w.speed], null, -across, along, flightCoef(w.projectile), 6, 1);
   return distances.map((d) => {
     let i = 1;
     while ((i + 1) * 3 < path.length && path[i * 3 + 2] < d) i++;
     const z0 = path[i * 3 - 1], z1 = path[i * 3 + 2], k = z1 > z0 ? Math.max(0, Math.min(1, (d - z0) / (z1 - z0))) : 1;
     const x = path[i * 3 - 3] + (path[i * 3] - path[i * 3 - 3]) * k, y = path[i * 3 - 2] + (path[i * 3 + 1] - path[i * 3 - 2]) * k;
-    return { below: Math.atan2(H - y + EYE.up, d + EYE.back), right: Math.atan2(-x, d + EYE.back) };
+    return { below: Math.atan2(H - y + E.up, d + E.back), right: Math.atan2(-x, d + E.back) };
   });
 }
 

@@ -50,7 +50,7 @@
 // Prints one line per flag and a summary; exits 1 if anything was flagged.
 // npx rolldown packages/ai/scripts/dead-ends.ts --format esm --platform node -o node_modules/.scratch/dead-ends.mjs && node node_modules/.scratch/dead-ends.mjs [enemy=knight|idle] [player=knight|idle] [secs=720] [seed=21] [plots=full] [nations=graniteborn,ashwright]
 import RD from "@dimforge/rapier3d-deterministic-compat";
-import { allowedOn, layoutFor, NATION_NAMES, NATIONS, type NationName, BUILDING_KINDS, keepDoor, postFoot, StationKind, BUILDING_REBUILD, BUILDINGS, buildLayout, CRANE, ENGINE_SLOT, GAME_LAYOUT, holdMarker, inCourtyard, KEEP_STOREYS, masonYard, MEADOW, MUSTER, ORGAN_KINDS, ORGANS, PLOTS, powderFoot, REPAIR, repairSections, ROUTE_NAMES, sectionOf, SLOTS_PER_CASTLE, stoneBounds, Unit, WEAPON_COST, workSpot, type BuildingKind, type Difficulty, type Stone, tinder } from "@keepfall/content";
+import { allowedOn, layoutFor, NATION_NAMES, NATIONS, type NationName, BUILDING_KINDS, keepDoor, postFoot, StationKind, BUILDING_REBUILD, BUILDINGS, buildLayout, CRANE, ENGINE_SLOT, GAME_LAYOUT, HILL_SLOT, holdMarker, inCourtyard, KEEP_STOREYS, masonYard, MEADOW, MUSTER, ORGAN_KINDS, ORGANS, PLOTS, powderFoot, REPAIR, repairSections, ROUTE_NAMES, sectionOf, SLOTS_PER_CASTLE, stoneBounds, Unit, WEAPON_COST, workSpot, type BuildingKind, type Difficulty, type Stone, tinder } from "@keepfall/content";
 import { Action, breachField, EVENT_STRIDE, EventKind, FLOW_INF, GiantMode, GiantPhase, LadderState, LOCAL_INF, LocalFields, MasonTask, MinionState, Order, OrganWait, PlotState, Role, routeField, SeatState, StaticState, type Minion, type Rapier } from "@keepfall/sim";
 import { Match, nationOptions } from "@keepfall/rules";
 import { AiPlayer } from "@keepfall/ai";
@@ -786,7 +786,8 @@ for (let tick = 0; tick < secs * 60 && !m.result; tick++) {
     });
     for (let i = 0; i < n; i++) {
       const e = m.emplacements[i], c = castleOf(i);
-      const bare = !e.empty && M.up(i) && H.crew(i) === 0;
+      // (The hill's gun is served by the soldiers up there.)
+      const bare = !e.empty && M.up(i) && H.crew(i) === 0 && i % SLOTS_PER_CASTLE !== HILL_SLOT;
       if (!bare) {
         bareSince[i] = -1;
         continue;

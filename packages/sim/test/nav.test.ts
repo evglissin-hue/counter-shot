@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import RD from "@dimforge/rapier3d-deterministic-compat";
-import { BRIDGES, buildLayout, DECK_TOP, GAME_LAYOUT, MID_Z, STREAM, streamOffset } from "@keepfall/content";
+import { BRIDGES, buildLayout, DECK_TOP, GAME_LAYOUT, hillAt, MID_Z, STREAM, streamOffset } from "@keepfall/content";
 import { navCell, NavKind, NAV_GRID, SandboxSim, type Rapier } from "@keepfall/sim";
 
 /** The wading line: ground below this reads as water only inside the stream's channel. */
@@ -36,7 +36,7 @@ test("the nav grid: water blocks, bridges cross, walls and a closed gate keep yo
   sim.free();
 });
 
-test("blowing bridges closes their crossings, and all three cut the valley in two", () => {
+test("blowing bridges closes their crossings, and all three cut the valley in two but for the hill, under which the stream runs", () => {
   const sim = new SandboxSim(R, buildLayout(1, GAME_LAYOUT), { seed: 3, minions: 0 });
   const blow = (k: number) => {
     const s = sim.castle.layout.bridges[k].site;
@@ -49,8 +49,12 @@ test("blowing bridges closes their crossings, and all three cut the valley in tw
   blow(0);
   blow(2);
   assert.deepEqual(sim.bridgesOpen(), [false, false, false]);
+  // 5.9: up the hill from the one bank and down it to the other. Nothing brings that down.
+  assert.equal(reachable(sim)[navCell(0.3, -24)], 1, "over the hill");
+  const h = hillAt();
+  for (let dx = -8; dx <= 8; dx++) for (let dz = -1; dz <= 1; dz++) sim.nav.kind[navCell(h.x + dx, h.z + dz)] = NavKind.Blocked;
   const r = reachable(sim);
-  assert.equal(r[navCell(0.3, -24)], 0, "the far side is cut off");
+  assert.equal(r[navCell(0.3, -24)], 0, "the far side is cut off otherwise");
   assert.equal(r[navCell(0.3, -100)], 1, "the near side is still open");
   sim.free();
 });

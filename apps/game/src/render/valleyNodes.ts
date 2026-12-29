@@ -5,7 +5,8 @@
 // formulas but never feed the physics.
 
 import { abs, clamp, cos, float, max, min, select, sin, smoothstep, sqrt } from "three/tsl";
-import { MID_Z, STREAM_BEND } from "@keepfall/content";
+import { HILL, MID_Z, STREAM_BEND } from "@keepfall/content";
+import { UNDER_FAR } from "./valleyWays";
 import type { N } from "./tslUtils";
 
 const SK = (2 * Math.PI) / 144;
@@ -33,12 +34,18 @@ export function streamWidthNode(x: N): N {
   return float(6.6).add(cos(x.mul(0.07)).mul(1.4)).add(cos(x.mul(0.19)).mul(0.6));
 }
 
-/** Signed distance from the water's edge (negative in the water), and the stream half width. */
+/** How much of the stream runs under the hill at x (as content's streamUnder). */
+export function streamUnderNode(x: N): N {
+  const C = HILL.culvert;
+  return min(smoothstep(0, C.face, float(C.from).sub(x)), smoothstep(0, C.face, x.sub(C.to)));
+}
+
+/** Signed distance from the water's edge (negative in the water; far where the stream is under the hill), and the stream half width. */
 export function streamEdgeNode(x: N, z: N): { edge: N; half: N } {
   const s: N = streamSlopeNode(x);
   const d: N = abs(z.sub(MID_Z).sub(streamOffsetNode(x))).div(sqrt(s.mul(s).add(1)));
   const half: N = streamWidthNode(x).mul(0.5);
-  return { edge: d.sub(half), half };
+  return { edge: d.sub(half).add(streamUnderNode(x).mul(UNDER_FAR)), half };
 }
 
 /**

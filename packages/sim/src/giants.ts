@@ -392,7 +392,7 @@ export class Giants {
       if (spare && m.team === t.team) this.minions.yielding(m);
       else this.others.push(m);
     }
-    g.sweep(Object.assign(Object.create(this.minions) as Minions, { list: this.others }), tick, t.team);
+    g.sweep(this.minions, tick, t.team, this.others);
   }
 
   hashInto(out: number[]) {

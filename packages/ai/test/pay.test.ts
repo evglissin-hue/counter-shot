@@ -3,11 +3,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import RD from "@dimforge/rapier3d-deterministic-compat";
-import { AI_LEVELS, buildLayout, GAME_LAYOUT, Load, type AiLevel } from "@keepfall/content";
+import { AI_LEVELS, buildLayout, GAME_LAYOUT, HILL_ROAD, HILL_SLOT, Load, PAY_ROAD, SLOTS_PER_CASTLE, type AiLevel } from "@keepfall/content";
 import { Rng } from "@keepfall/core";
 import type { Rapier } from "@keepfall/sim";
 import { Match, Team, type MatchInput } from "@keepfall/rules";
-import { AIM_GROUPS, Gunner, Steward } from "@keepfall/ai";
+import { AIM_GROUPS, AiPlayer, Gunner, Steward } from "@keepfall/ai";
 
 await RD.init();
 const R = RD as unknown as Rapier;
@@ -60,20 +60,52 @@ test("one that does not care for money never shoots at it, and one that does spe
   m.free();
 });
 
-test("its companies go where the money is: to its own hill while nobody is on it, to its own road when wagons have been lost there", () => {
-  const m = start(), W = m.world.wagons!;
+test("its companies go where they matter: to the hill while it is not its own, to the pay roads when wagons have been lost there", () => {
+  const m = start(), W = m.world.wagons!, H = m.world.hills!;
   const sent: MatchInput[] = [];
   const s = new Steward(m, Team.Enemy, "knight", AI_LEVELS.knight, new Rng(4), (_t, input) => sent.push(input)) as unknown as { matters(n: number, open: boolean[]): string | null };
   const open = [true, true, true];
-  // The enemy's right is the player's left, and the other way about.
-  assert.equal(s.matters(0, open), "left", "its hill is empty");
+  assert.equal(s.matters(0, open), HILL_ROAD, "nobody has it yet");
   assert.equal(s.matters(1, open), null, "one company is enough for that");
-  m.world.hills!.garrison(Team.Enemy, m.army);
-  assert.equal(s.matters(0, open), null);
+  assert.equal(s.matters(0, [true, true, false]), HILL_ROAD, "nor does it want for a bridge");
+  m.waves[Team.Enemy] = 2;
+  assert.equal(s.matters(0, open), PAY_ROAD, "every third goes where the gold is");
+  m.waves[Team.Enemy] = 0;
+  H.garrison(Team.Enemy, m.army);
+  assert.equal(s.matters(0, open), null, "it has it, with all its men");
+  const all = [...H.seats[Team.Enemy]];
+  for (const k of [2, 3]) H.seats[Team.Enemy][k] = -1;
+  assert.equal(s.matters(0, open), HILL_ROAD, "two of them are gone: somebody has to take their places");
+  all.forEach((id, k) => (H.seats[Team.Enemy][k] = id));
   W.count.lost[Team.Enemy] = 2;
-  assert.equal(s.matters(0, open), "right", "two wagons gone: somebody had better walk with the next");
+  assert.equal(s.matters(0, open), PAY_ROAD, "two wagons gone: somebody had better walk with the next");
   assert.equal(sent.length, 0);
   m.free();
   const squire = new Steward(m, Team.Enemy, "squire", AI_LEVELS.squire, new Rng(4), () => {}) as unknown as { matters(n: number, open: boolean[]): string | null };
   assert.equal(squire.matters(0, open), null, "a Squire has not thought of it");
+});
+
+test("a Knight fires the great gun himself once it is his and loaded, and shells whoever else has the hill", () => {
+  const HILL_AIM = AIM_GROUPS.indexOf("hill");
+  // Theirs: their captain takes the great gun as soon as it is loaded, before his crew would.
+  const m = start(), ai = new AiPlayer(m, Team.Enemy, "knight", 5), gun = SLOTS_PER_CASTLE + HILL_SLOT;
+  m.world.hills!.garrison(Team.Enemy, m.army);
+  let rode = false;
+  for (let t = 0; t < 60 * 60 && !rode; t++) {
+    ai.step();
+    m.step();
+    if (m.manned[Team.Enemy] === gun && m.world.reload[gun] > 0) rode = true;
+  }
+  assert.ok(rode, `by hand, at ${(m.tick / 60).toFixed(0)} s`);
+  m.free();
+  // Ours: he has a shell for the men up there before long, and stays with it until it is gone, though he looks round every two
+  // seconds and there is always something else to shoot at.
+  const n = start(), foe = new AiPlayer(n, Team.Enemy, "knight", 5);
+  n.world.hills!.garrison(Team.Player, n.army);
+  for (let t = 0; t < 60 * 80 && foe.gunner.byAim[HILL_AIM] === 0; t++) {
+    foe.step();
+    n.step();
+  }
+  assert.ok(foe.gunner.byAim[HILL_AIM] > 0, "a shot at the hill");
+  n.free();
 });

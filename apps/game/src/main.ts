@@ -16,6 +16,8 @@ import {
   ENGINE_SLOT,
   GUNS_MOST,
   HILL_MEN,
+  isGreat,
+  HILL_ROAD,
   HILL_SLOT,
   GIANT_RIDE,
   GIANT_SLOT,
@@ -28,6 +30,7 @@ import {
   KEEP_STOREYS,
   MATCH_EMPLACEMENTS,
   MID_Z,
+  PAY_ROAD,
   plotCentre,
   RANGE_EMPLACEMENTS,
   RANGE_GUNS,
@@ -152,7 +155,7 @@ import { loadRecords, saveRecords, recordResult, recordLine, outcomeOf, OnceGuar
 import { tipsFor, shuffled, TipLine } from "./ui/tips";
 import { tiles, adviceFor, fillIcons, renderTiles, renderTable, renderNews, type TableRow } from "./ui/endScreen";
 import { ARC_SHARE, KNOCK_NOTE, KNOCK_SECONDS, KNOCK_TOLD_KEY, knockEase, knockFor, knockScale, marksHold, parseAimHelp, type AimHelp } from "./ui/aimKnock";
-import { EYE, seenAt, SightMarks, sightOf, SIGHTS } from "./ui/sightMarks";
+import { eyeOf, seenAt, SightMarks, sightOf, SIGHTS } from "./ui/sightMarks";
 import { brightnessToSlider, loadPicture, pictureFor, savePicture, sliderToBrightness, parseColour } from "./ui/picture";
 import { Intro, introLines } from "./ui/intro";
 import { WorldLabels } from "./ui/worldLabels";
@@ -174,6 +177,7 @@ import { BloodWatch, billText } from "./march/bloodWatch";
 import { FireWatch } from "./march/fireWatch";
 import { SmokeWatch } from "./march/smokeWatch";
 import { SallyWatch } from "./march/sallyWatch";
+import { Lead } from "./march/lead";
 import { RoadWatch } from "./march/roadWatch";
 import { giantPart, TallWatch } from "./march/tallWatch";
 import { Purse, type PurseView } from "./march/purse";
@@ -273,7 +277,7 @@ const steward = createSteward({
   $,
   canvas,
   available: () => ready && isMatch() && (showsNow().army || showsNow().build || showsNow().works) && !player.playing && !film.active && !photo && !!matchInfo && !matchInfo.result && !ride && !!$("menu").hidden && !!$("end").hidden && !!$("gone").hidden,
-  view: () => (matchInfo && isMatch() ? buildView({ team: ME, nation: nations[ME], gold: matchInfo.gold[ME], plots: estate.ownPlots(), guns: EMP, mountDown: EMP.map((_, i) => (gunOut[gid(i) * 2] ?? 0) === 2), numbers: numbersNow(), own: EMP.map((_, i) => garrisons(i)), foundry: matchInfo.foundry[ME], barracks: matchInfo.barracks, repairs: matchInfo.repairs, order: matchInfo.order, route: matchInfo.route, riding: view === "sight" ? current : -1, standing: steward.standing(), powder: matchInfo.powder?.[ME] ?? null, buttresses: matchInfo.buttresses?.[ME], hire: hireNow(matchInfo) }) : null),
+  view: () => (matchInfo && isMatch() ? buildView({ team: ME, nation: nations[ME], gold: matchInfo.gold[ME], plots: estate.ownPlots(), guns: EMP, mountDown: EMP.map((_, i) => (gunOut[gid(i) * 2] ?? 0) === 2), numbers: numbersNow(), own: EMP.map((_, i) => garrisons(i)), foundry: matchInfo.foundry[ME], barracks: matchInfo.barracks, repairs: matchInfo.repairs, order: matchInfo.order, route: matchInfo.route, riding: view === "sight" ? current : -1, standing: steward.standing(), powder: matchInfo.powder?.[ME] ?? null, buttresses: matchInfo.buttresses?.[ME], hire: hireNow(matchInfo), roads: { hill: hillHere(), pay: !!matchInfo.road?.pay } }) : null),
   standingCtx: () => (matchInfo && isMatch() && !matchInfo.result ? { gateOpen: matchInfo.gateOpen[ME], gold: matchInfo.gold[ME], repairs: matchInfo.repairs, plots: estate.ownPlots(), powder: matchInfo.powder?.[ME] ?? null, nation: nations[ME] } : null),
   act: stewardAct,
   note: (text, ms) => showNote(text, ms),
@@ -347,6 +351,15 @@ byHandBox.addEventListener("change", () => {
   if (purseOn()) purseInputs(purse.choose(purse.line));
   needsOf();
 });
+/** 5.9: where the companies go until the captain says so himself. */
+const lead = new Lead();
+/** Do they go where the sergeant sends them? (In a battle with a hill, and not for a captain who does everything by hand.) */
+const sergeantLeads = (): boolean => (mode === "versus" || mode === "online") && !siege && !duel && lead.on && purseOn() && !!matchInfo?.road?.hill;
+function leadStep(info: MatchInfo) {
+  if (!sergeantLeads() || info.result || player.playing) return;
+  const route = lead.road({ hill: info.road!.hill, me: ME, route: info.route, tick: info.tick });
+  if (route) sendRoute(route);
+}
 /** Is the gold the sergeant's to spend here? */
 const purseOn = (): boolean => (mode === "versus" || mode === "siege" || mode === "online") && !byHandBox.checked && showsNow().build;
 estate.mayOpen = () => !purseOn();
@@ -579,7 +592,7 @@ let gunOut: Int16Array = new Int16Array(0);
 /** A gun the garrison serves by itself (your nation's: the swivel that looks after the gate): no number, no place on the rail, nothing for you to look after. */
 const garrisons = (i: number): boolean => nations[ME]?.garrison.includes(i) === true;
 /** Is there a hill with a gun on it to be had here (whoever has it now)? */
-const hillHere = (): boolean => isMatch() && !!matchInfo?.road?.hills;
+const hillHere = (): boolean => isMatch() && !!matchInfo?.road?.hill;
 /** The place the next gun would be bought for (-1: none to be had: he spends the gold himself, or you have as many as there are). */
 const nextPlace = (): number => (purseOn() || !showsNow().build || EMP.filter((e, i) => !e.empty && i !== HILL_SLOT && i !== GIANT_SLOT).length >= GUNS_MOST ? -1 : EMP.findIndex((e) => e.empty && (e.allowed?.length ?? 0) > 0));
 /** Which of your places hold a gun, or are the next to be given one, and the hill's, which can be taken (for the numbers they answer to: march/rack.ts). */
@@ -830,7 +843,7 @@ function fireNews(f: FrameData) {
   for (const n of bloods.frame(f, ME)) if (isMatch() && goreLevel() === 2) voice.say(n.text, { prio: n.prio, tone: n.tone, key: n.key, again: 1e9 });
   if (isMatch()) for (const n of smokes.frame(f, ME, (e) => (ALL_EMP[e]?.z < MID_Z ? 1 : 0), !!matchInfo?.blind)) voice.say(n.text, { prio: n.prio, tone: n.tone, key: n.key, again: n.again });
   if (isMatch()) {
-    payWatch.frame(f, ME);
+    payWatch.frame(f, ME, sergeantLeads());
     tallWatch.frame(f, ME);
   }
 }
@@ -866,6 +879,8 @@ function onFrame(f: FrameData) {
       const slot = emp - BASE;
       const yours = slot >= 0 && slot < EMP.length;
       if (e) sound.fire(e.weapon, e.x, e.y, e.z, yours && slot === current && !auto && !throws(e.weapon));
+      // 5.9: the great gun shakes the valley, whoever fires it.
+      if (e && isGreat(e.weapon)) shake = { at: now, s: Math.max(0.12, Math.min(0.85, 1 - Math.hypot(e.x - ear.x, e.y - ear.y, e.z - ear.z) / 130)) };
       // A salvo: each gun's tab flashes as its gun fires.
       if (auto && yours && now < salvoWatch) flashTab(slot);
       if (!auto && yours && e) {
@@ -919,7 +934,7 @@ function onFrame(f: FrameData) {
     } else if (kind === EventKind.Landed) {
       if (a >= 0) shotLanded(a, b, c, d);
       const landed = ALL_EMP[a >= 0 ? a : -a - 1]?.weapon;
-      if (landed === "trebuchet") {
+      if (landed && heavyStone(landed)) {
         // Two tonnes coming down is felt wherever you stand; riding it, the camera stops here to see what it does.
         shake = { at: now, s: Math.max(0.1, Math.min(0.9, 1.1 - Math.hypot(b - ear.x, c - ear.y, d - ear.z) / 120)) };
         if (ride && !ride.boomAt && a >= 0 && a === gid(ride.emp)) Object.assign(ride, { boomAt: now, bx: b, by: c, bz: d, hold: true });
@@ -1569,6 +1584,8 @@ let firedAt = { needle: -1, range: 0, until: 0 };
 const armsDrawn = (): Emplacement[] => ALL_EMP.map((e) => (isGiant(e.weapon) ? { ...e, empty: true } : e));
 /** An engine, or a giant: what throws, and is told how hard. */
 const throws = (k: WeaponKind): boolean => isEngine(k) || isGiant(k);
+/** What comes down as two tonnes of stone: a trebuchet's, and the great gun's. */
+const heavyStone = (k: WeaponKind): boolean => k === "trebuchet" || isGreat(k);
 function needleAt(now: number): number {
   if (!charging) return -1;
   if (testHold) return testLevel;
@@ -1783,7 +1800,7 @@ function drawMap() {
     smoke: renderer.smoke.cells,
     wagons: timeline.wagons,
     giants: timeline.giants,
-    hills: info?.road?.hills ? info.road.hills.map((h, c) => ({ holder: h.holder, served: !ALL_EMP[(c === 1 ? 0 : SLOTS) + HILL_SLOT].empty })) : null,
+    hill: info?.road?.hill ?? null,
     ...mapPatch,
   });
 }
@@ -1829,7 +1846,9 @@ function step(dir: number) {
   }
 }
 /** What he says to somebody who asks for the hill's gun while nobody of ours is up there. */
-const NO_HILL = ["Nobody of ours is on the hill. Send a company right, and the gun up there is yours.", "The hill first, captain. Right is the way to it.", "That one comes with the hill."];
+const NO_HILL = ["Nobody of ours is on the hill. Send a company {hill}, and the great gun is yours.", "The hill first, captain. The road on the {hill} is the way to it.", "That one comes with the hill."];
+/** (While the sergeant sends them.) */
+const NO_HILL_LED = ["Not ours yet, captain. A company goes up the hill, and the great gun comes with it.", "That one comes with the hill. They are on their way."];
 let hillAsked = 0;
 
 function select(i: number) {
@@ -1841,7 +1860,8 @@ function select(i: number) {
   // The fifth gun is the hill's: whoever wants it has to have the hill.
   if (i === HILL_SLOT && EMP[i].empty && hillHere()) {
     sound.dryClick();
-    voice.say(NO_HILL[hillAsked++ % NO_HILL.length], { prio: 2, key: "no-hill", again: 5000 });
+    const no = sergeantLeads() ? NO_HILL_LED : NO_HILL;
+    voice.say(no[hillAsked++ % no.length].replace("{hill}", ownSide(HILL_ROAD)), { prio: 2, key: "no-hill", again: 5000 });
     return;
   }
   // (An empty place is for a captain who buys by hand.)
@@ -1936,10 +1956,16 @@ function giveOrder(order: number) {
 function setRoute(view: RouteName) {
   if (!playing() || !matchInfo || matchInfo.result) return;
   const route = ownSide(view);
-  send({ t: "input", input: { kind: "route", route } });
   sound.ui("click");
   guide.mark("waves");
   showNote(`Waves take the ${view === "centre" ? "centre road" : `${view} flank`}`, 2200);
+  lead.taken();
+  sendRoute(route);
+}
+/** A road for the companies (in the match's own words for left and right). */
+function sendRoute(route: RouteName) {
+  if (!matchInfo) return;
+  send({ t: "input", input: { kind: "route", route } });
   matchInfo.route = route;
   pending.route = { v: route, at: performance.now() };
   // The match sets every barracks of the team to it.
@@ -1985,8 +2011,8 @@ function cameraPose(now: number, dt: number): CameraPose {
   if (e.weapon === "mortar") return mortarPose(dt);
   if (isEngine(e.weapon) && !e.empty) return enginePose(dt);
   if (isGiant(e.weapon) && !e.empty) return giantPose(dt);
-  const [dx, dy, dz] = aimDir(a.yaw, a.pitch);
-  return { mode: "sight" as const, x: e.x - dx * EYE.back, y: e.y + EYE.up - dy * EYE.back, z: e.z - dz * EYE.back, yaw: a.yaw, pitch: a.pitch - sightOf(weaponOf(e), e.barrel).down, fov: fov[current] };
+  const [dx, dy, dz] = aimDir(a.yaw, a.pitch), E = eyeOf(e.weapon);
+  return { mode: "sight" as const, x: e.x - dx * E.back, y: e.y + E.up - dy * E.back, z: e.z - dz * E.back, yaw: a.yaw, pitch: a.pitch - sightOf(weaponOf(e), e.barrel).down, fov: fov[current] };
 }
 
 /** Smooth 0..1 step. */
@@ -2399,6 +2425,12 @@ function mountRepairs(id: number): RepairKind[] {
   return k;
 }
 
+/** How long until a gun of yours that is out is back, and the whole wait (ticks; 0: it hangs on gold or on masons). */
+function backOf(i: number): { left: number; of: number } {
+  const id = gid(i), st = gunOut[id * 2] ?? 0, left = Math.max(0, gunOut[id * 2 + 1] ?? 0);
+  return left > 0 && (st === 1 || st === 2) ? { left, of: st === 2 ? REMOUNT.timber : REMOUNT.ticks } : { left: 0, of: 0 };
+}
+
 /** "Out: back in 24 s" (or what it waits for), for a slot of yours. */
 function outShort(i: number): string {
   const id = gid(i), st = gunOut[id * 2] ?? 0, left = gunOut[id * 2 + 1] ?? 0;
@@ -2795,7 +2827,8 @@ function updateTabs() {
     const out = isOut(i);
     const dry = !e.empty && !out && left === 0 && !!dryState(boxOf(matchInfo, gid(i)));
     const crew = isMatch() && !e.empty ? crewOf(matchInfo?.crews, gid(i))?.men ?? null : null;
-    const st = tabState({ empty: !!e.empty, out, reloadLeft: left, reloadTotal: w ? w.reload : 0, dry, crew });
+    const back = out ? backOf(i) : null;
+    const st = tabState({ empty: !!e.empty, out, backIn: back?.left, backOf: back?.of, reloadLeft: left, reloadTotal: w ? w.reload : 0, dry, crew });
     const fill = Math.round(st.fill * 50) / 50;
     const title = e.empty ? `Slot ${i + 1}: ${st.label}` : `${w!.name}: ${st.label}`;
     const key = `${st.cls}|${fill}|${title}`;
@@ -3211,6 +3244,7 @@ function startMode(m: Mode, net?: OnlineStart, replay?: ReplayFile, siegeId?: st
   bloods.reset();
   sallies.reset();
   payWatch.reset();
+  lead.reset();
   tallWatch.reset();
   purse.reset(!duel && (!siege || siege.rules.barracks[ME]) ? "men" : "guns");
   purseTick = -1;
@@ -3703,7 +3737,13 @@ function updateWaves() {
     if (BUILDING_KINDS[p.kind] === "barracks" && p.state === 2 && r) roads.add(ownSide(r));
   });
   if (roads.size === 0) roads.add(ownSide(info.route));
-  routeChips.forEach((b) => b.setAttribute("aria-pressed", String(roads.has(b.dataset.route as RouteName))));
+  // 5.9: what each of them is for, where there is gold on one side of the valley and the great gun on the other.
+  const lanes: Partial<Record<RouteName, string>> = info.road?.pay && info.road.hill ? { [ownSide(PAY_ROAD)]: "the gold", centre: "their gate", [ownSide(HILL_ROAD)]: "the great gun" } : {};
+  routeChips.forEach((b) => {
+    const r = b.dataset.route as RouteName;
+    b.setAttribute("aria-pressed", String(roads.has(r)));
+    if (b.dataset.to !== (lanes[r] ?? "")) b.dataset.to = lanes[r] ?? "";
+  });
   // And they are marked on the war table's map (as the match names them).
   renderer.setRoads(showsNow().army ? [...roads].map(ownSide) : [], ME === 1 ? 1 : -1);
   const roadGroup = routeChips[0]?.parentElement;
@@ -3773,12 +3813,9 @@ function updateRepairs() {
   el.classList.toggle("wait", info.masons[ME].hold === 1 || info.masons[ME].hold === 3);
 }
 
-/** 5.2: whose men have each hill, and is its gun served (its arms say so: syncArms)? */
-function showHills(info: MatchInfo | null) {
-  const h = info?.road?.hills;
-  if (!h) return renderer.setHills(null);
-  const served = (castle: number) => !ALL_EMP[(castle === 1 ? 0 : SLOTS) + HILL_SLOT].empty;
-  renderer.setHills([h[0].holder, h[1].holder], [served(0), served(1)]);
+/** 5.9: whose men have the hill. */
+function showHill(info: MatchInfo | null) {
+  renderer.setHill(info?.road?.hill?.holder ?? null);
 }
 
 /** The storm meter: whoever is storming a courtyard now, how many against how many, how long they have held it. */
@@ -3863,7 +3900,7 @@ function onMatch(info: MatchInfo) {
   // M3: the rate it comes in, what was earned since, the guns as built and bought.
   $("gold-rate").textContent = `+${info.income[ME].toFixed(1)}/s`;
   syncArms(info.arms);
-  showHills(info);
+  showHill(info);
   powderBar.update(info, ME, (text) => showNote(text, 4500));
   markTabs(tabs, info, gid);
   // After M5: by slot, whether the masonry a gun would stand on is down (none can be bought for it until rebuilt).
@@ -3923,6 +3960,7 @@ function momentsOf(prev: MatchInfo, info: MatchInfo) {
     logMoment("You beat the enemy's storm off");
   }
   purseStep(info);
+  leadStep(info);
   // 3.7: men who form up behind a gate the enemy stands before, and go out together.
   for (const n of sallies.look(info.tick, ME, info.ranks, info.beset)) {
     voice.say(n.text, { prio: n.prio, tone: n.tone, key: n.key, again: n.again });
@@ -4246,6 +4284,8 @@ function showEnd() {
     ["Pay wagons home", st ? st[a].wagonsHome : "", st ? st[b].wagonsHome : ""],
     ["Pay wagons taken", st ? st[b].wagonsRobbed : "", st ? st[a].wagonsRobbed : ""],
     ["Pay wagons wrecked", st ? st[b].wagonsLost : "", st ? st[a].wagonsLost : ""],
+    // 5.9: how long each had the hill, and the great gun with it.
+    ["Time on the hill", st && st[a].hillHeld ? clockText(st[a].hillHeld) : "none", st && st[b].hillHeld ? clockText(st[b].hillHeld) : "none", st?.[a].hillHeld ?? 0, st?.[b].hillHeld ?? 0],
     ["Giants brought down", st ? st[b].giantsLost : "", st ? st[a].giantsLost : ""],
     ["Ladders raised", st ? st[a].laddersRaised : "", st ? st[b].laddersRaised : ""],
     ["Storms begun", st ? st[a].stormsBegun : "", st ? st[b].stormsBegun : ""],
@@ -5679,7 +5719,7 @@ const smokes = new SmokeWatch();
 const bloods = new BloodWatch();
 /** And about men who gather behind a gate, and come out of it. */
 const sallies = new SallyWatch();
-/** 5.2: and about the pay roads and the gun hills. */
+/** 5.2: and about the pay roads and the hill. */
 const payWatch = new RoadWatch();
 /** 5.4: and about giants. */
 const tallWatch = new TallWatch();
@@ -6402,9 +6442,9 @@ function frameTable() {
   renderer.setCovered(Math.min(0.4, top / h), Math.min(0.5, foot / h));
 }
 
-/** Your gun hill, for the line at the top: whose men have it, and how far the others are with taking it. */
+/** The hill, for the line at the top: whose men have it, and how far the others are with taking it. */
 function hillNow(info: MatchInfo | null): { holder: "ours" | "theirs" | "nobody"; taking: number } {
-  const h = info?.road?.hills?.[ME];
+  const h = info?.road?.hill;
   return { holder: !h || h.holder < 0 ? "nobody" : h.holder === ME ? "ours" : "theirs", taking: h && h.alone === FOE && h.holder !== FOE ? h.share : 0 };
 }
 
@@ -6474,14 +6514,15 @@ function stageFrame(now: number, _dt: number, blocked: boolean) {
     const w = g.empty ? null : WEAPONS[g.weapon];
     const left = g.empty ? 0 : rl(i), out = isOut(i), box = boxOf(info, gid(i));
     const crew = isMatch() && !g.empty ? crewOf(info?.crews, gid(i))?.men ?? null : null;
-    const s = tabState({ empty: !!g.empty, out, reloadLeft: left, reloadTotal: w ? Math.max(w.reload, left > w.reload ? w.reload + (ROUNDS[g.weapon]?.[0].reload ?? 0) : 0) : 0, dry: !g.empty && !out && left === 0 && !!dryState(box), crew });
+    const back = out ? backOf(i) : null;
+    const s = tabState({ empty: !!g.empty, out, backIn: back?.left, backOf: back?.of, reloadLeft: left, reloadTotal: w ? Math.max(w.reload, left > w.reload ? w.reload + (ROUNDS[g.weapon]?.[0].reload ?? 0) : 0) : 0, dry: !g.empty && !out && left === 0 && !!dryState(box), crew });
     const p = boxPips(box);
     const other = hasRound(i) ? roundNow(i) : null;
     const hill = i === HILL_SLOT;
     // The garrison's own gun is not on the rail; the hill's is, dimmed, while somebody else has it or nobody.
-    if (garrisons(i)) return { hill, buy: false, take: null, fought: false, n: 0, weapon: null, name: "", load: 0, state: "empty", pips: null, round: null, blind: false };
-    const take = hill && g.empty && hillHere() ? hillNow(info).holder : null, h = info?.road?.hills?.[ME];
-    return { hill, take, fought: hill && !take && payWatch.climbers > 1, buy: i === next, n: numbers[i], weapon: g.empty ? null : g.weapon, name: hill ? "The hill" : roundDef(g.weapon, g.empty ? 0 : other ?? 0)?.name ?? (w ? w.name : ""), load: take ? (h && h.alone === ME && h.holder !== ME ? h.share : 0) : g.empty ? 0 : s.fill, state: TOKEN_STATE[s.cls], pips: sh.powder && p.total > 0 ? [p.lit, p.total] : null, round: other, blind: isMatch() && i !== current && !!((info?.blind ?? 0) & (1 << gid(i))) };
+    if (garrisons(i)) return { hill, buy: false, take: null, fought: false, n: 0, weapon: null, name: "", load: 0, wait: 0, state: "empty", pips: null, round: null, blind: false };
+    const take = hill && g.empty && hillHere() ? hillNow(info).holder : null, h = info?.road?.hill;
+    return { hill, take, fought: hill && !take && payWatch.climbers > 1, buy: i === next, n: numbers[i], weapon: g.empty ? null : g.weapon, name: hill ? (take ? "The hill" : "Great gun") : roundDef(g.weapon, g.empty ? 0 : other ?? 0)?.name ?? (w ? w.name : ""), load: take ? (h && h.alone === ME && h.holder !== ME ? h.share : 0) : g.empty ? 0 : s.fill, wait: back ? Math.ceil(back.left / 60) : 0, state: TOKEN_STATE[s.cls], pips: sh.powder && p.total > 0 ? [p.lit, p.total] : null, round: other, blind: isMatch() && i !== current && !!((info?.blind ?? 0) & (1 << gid(i))) };
   });
   const canVolley = !!r && r.salvoReady === 0 && r.canMark.length > 0;
   const t = (clock() - tookAt) / 1000;

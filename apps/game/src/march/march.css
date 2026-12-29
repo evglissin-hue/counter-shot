@@ -128,7 +128,8 @@ body:not(.at-table) .side { display: none; }
 .gt.on.ready .gt-load { background: var(--hot); }
 .gt.loading > .art { opacity: 0.55; }
 .gt.out > .art, .gt.dry > .art, .gt.nocrew > .art { opacity: 0.45; }
-.gt.out .gt-load { background: repeating-linear-gradient(90deg, #ff7a62 0 5px, transparent 5px 9px); }
+.gt.out .gt-load { background: linear-gradient(90deg, #ff7a62 calc(var(--load, 0) * 100%), transparent 0), repeating-linear-gradient(90deg, #ff7a62 0 5px, transparent 5px 9px); }
+.gt.out .gt-name { color: #ffb3a2; }
 .gt.out::after { content: ""; position: absolute; left: 8%; right: 8%; top: 44%; height: 2.6px; border-radius: 2px; background: #ff7a62; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.8); transform: rotate(-28deg); }
 .gt.dry .gt-load, .gt.nocrew .gt-load { background: repeating-linear-gradient(90deg, #ffc05a 0 5px, transparent 5px 9px); }
 .gt.empty { opacity: 0.6; }
@@ -317,6 +318,8 @@ body.at-table:not(.has-army):not(.has-works) #command { display: none; }
 #command[hidden] { display: none !important; }
 .tb-group { display: grid; gap: 3px; justify-items: start; }
 .tb-group[hidden] { display: none; }
+/* What each road is for (5.9). */
+#command [data-route][data-to]:not([data-to=""])::after { content: attr(data-to); display: block; font: italic 400 14px/1.1 var(--fell); font-variant: normal; letter-spacing: 0; color: var(--press-dim); margin-top: 3px; }
 #command .tb-head, #command .cmd-head { font: italic 400 16px/1.2 var(--fell); color: var(--press-dim); display: flex; gap: 10px; text-transform: none; letter-spacing: 0; padding: 0; margin: 0; }
 #command .cmd-head span { font: inherit; color: inherit; }
 #command .seg { display: flex; gap: 0 18px; background: none; border: 0; padding: 0; width: auto; }

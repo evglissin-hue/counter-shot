@@ -167,7 +167,7 @@ export const TALL: MarchSiege[] = [
     rules: {
       goal: { kind: "match" },
       honours: [{ kind: "felled", min: 3 }, { kind: "time", max: 600 }, { kind: "court" }],
-      guns: [["swivel", NONE, "catapult", "catapult", NONE, NONE, NONE, NONE, NONE, "longGun"], ["longGun", "mortar", "chainShot", NONE, NONE, NONE, NONE, NONE, "trebuchet", "longGun"]],
+      guns: [["swivel", NONE, "catapult", "catapult", NONE, NONE, NONE, NONE, NONE, "bombard"], ["longGun", "mortar", "chainShot", NONE, NONE, NONE, NONE, NONE, "trebuchet", "bombard"]],
       buildings: [[{ plot: 0, kind: "barracks" }, { plot: 5, kind: "magazine" }], [{ plot: 0, kind: "barracks" }, { plot: 5, kind: "magazine" }, { plot: 1, kind: "mill" }]],
       gold: [200, 300],
       income: [1, 1],

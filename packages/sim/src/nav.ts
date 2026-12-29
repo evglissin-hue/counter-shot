@@ -362,7 +362,7 @@ export class NavGrid {
   }
 
   /** World-space axis-aligned bounds of a piece in its current pose. */
-  private pieceWorldBounds(id: number): [number, number, number, number, number, number] {
+  pieceWorldBounds(id: number): [number, number, number, number, number, number] {
     const L = this.castle.layout;
     const s = L.stones[id];
     const body = this.castle.bodies[id];
@@ -619,6 +619,24 @@ export class NavGrid {
     out.fill(0);
     if (start < 0 || !navWalkable(this.kind[start])) return 0;
     return this.flood([start], out, null);
+  }
+
+  /** Can at least so many cells be reached on foot from this one? (If not, whoever stands there is shut in: a gap among the rubble, the corner behind a heap.) */
+  roomy(start: number, cells: number): boolean {
+    if (start < 0 || !navWalkable(this.kind[start])) return false;
+    const q = [start], seen = new Set(q), nx = this.nx, nz = this.nz;
+    for (let head = 0; head < q.length && q.length < cells; head++) {
+      const c = q[head], i = c % nx, j = (c - i) / nx;
+      for (let k = 0; k < 4; k++) {
+        const ni = k === 0 ? i - 1 : k === 1 ? i + 1 : i, nj = k === 2 ? j - 1 : k === 3 ? j + 1 : j;
+        if (ni < 0 || nj < 0 || ni >= nx || nj >= nz) continue;
+        const n = nj * nx + ni;
+        if (seen.has(n) || !this.passable(c, n)) continue;
+        seen.add(n);
+        q.push(n);
+      }
+    }
+    return q.length >= cells;
   }
 
   /**

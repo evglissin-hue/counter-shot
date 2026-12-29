@@ -14,7 +14,7 @@
 // the routes, in the stream or on the castle pads.
 // No three.js in here, so Node can test it.
 
-import { BRIDGES, MID_Z, STREAM, streamOffset, streamSlope, streamWidth, valleyHeight } from "@keepfall/content";
+import { BRIDGES, HILL, MID_Z, STREAM, streamOffset, streamSlope, streamWidth, valleyHeight } from "@keepfall/content";
 import { Rng } from "@keepfall/core";
 import { CHURCH, FARM, FIELDS, MILL, ahead, beyondFloor, bothSides, coverAt, hash2, newCover, vnoise } from "./landCover";
 import { STREAM_STONES, bridgeDistance, castleDistance, hillEdge, inFiringLane, landHeight, landSlope, routeEdge, streamEdge } from "./valleyWays";
@@ -156,7 +156,7 @@ export function placeBushes(count: number): Spot[] {
     // Between the castles they stand in a few thickets, and the meadow between those is left open.
     const p = Math.max(0, (clump - 0.6) * 3) * (cover.wood > 0.7 ? 0.25 : 1) + bank * Math.max(0, clump - 0.3) * 2 + ridge * Math.max(0, clump - 0.3) + fringe * clump;
     if (r0 > p || cover.crop > 0.1 || cover.way > 0.75) continue;
-    if (routeEdge(x, z) < 1.2 || se < 0.8 || bridgeDistance(x, z) < 2.5 || castleDistance(x, z) < 26 || inYard(x, z) || hillEdge(x, z) < -2) continue;
+    if (routeEdge(x, z) < 1.2 || se < 0.8 || bridgeDistance(x, z) < 2.5 || castleDistance(x, z) < 26 || inYard(x, z) || hillEdge(x, z) < 1) continue;
     if (landSlope(x, z) > 0.9) continue;
     out.push({ x, y: landHeight(x, z) - 0.12, z, yaw: r1 * Math.PI * 2, s: 0.55 + r2 * 0.75, tint: rng.next(), variant: r3, near: Math.abs(x) < 110 });
   }
@@ -192,6 +192,8 @@ export function placeReeds(): Spot[] {
       if (r0 > Math.max(0, (clump - 0.42) * 2.6)) continue;
       let skip = false;
       for (const b of BRIDGES) if (Math.abs(x - b.x) < b.width / 2 + 1.2) skip = true;
+      // None under the hill or before the culvert's mouths.
+      if (x < HILL.culvert.from + 3 && x > HILL.culvert.to - 3) skip = true;
       if (skip) continue;
       const sl = streamSlope(x);
       const l = Math.hypot(1, sl);
@@ -225,7 +227,7 @@ export function placeRocks(count: number): Spot[] {
     const big = r1 < (up > 4 || knoll ? 0.22 : 0.06);
     const s = big ? 1.4 + r3 * 1.8 : 0.25 + r3 * 0.75;
     // Keep a stone's own size clear of the routes, the water and the bridges.
-    if (routeEdge(x, z) < 1 + s || streamEdge(x, z) < 0.6 + s * 1.2 || bridgeDistance(x, z) < 3 + s || castleDistance(x, z) < 24 || inYard(x, z) || hillEdge(x, z) < s - 2) continue;
+    if (routeEdge(x, z) < 1 + s || streamEdge(x, z) < 0.6 + s * 1.2 || bridgeDistance(x, z) < 3 + s || castleDistance(x, z) < 24 || inYard(x, z) || hillEdge(x, z) < s + 0.5) continue;
     coverAt(x, z, cover);
     if (cover.crop > 0.1 || cover.way > 0.8) continue;
     out.push({ x, y: landHeight(x, z) - 0.12, z, yaw: r2 * Math.PI * 2, s, tint: r4, variant: r5, near: nearBattlefield(x, z) && Math.abs(x) < 120, tilt: (r5 - 0.5) * 0.5 });

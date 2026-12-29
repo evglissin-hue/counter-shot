@@ -5,7 +5,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import RD from "@dimforge/rapier3d-deterministic-compat";
-import { buildLayout, CATAPULT, ENGINE_SLOT, GAME_LAYOUT, HEAP, MATCH_EMPLACEMENTS, SLOTS_PER_CASTLE, THROWS, TREBUCHET, type EngineKind } from "@keepfall/content";
+import { buildLayout, CASTLE_SHAPE, CATAPULT, ENGINE_SLOT, GAME_LAYOUT, HEAP, KEEP_STOREYS, MATCH_EMPLACEMENTS, SLOTS_PER_CASTLE, THROWS, TREBUCHET, WEAPONS, type EngineKind } from "@keepfall/content";
 import { ENGINE_STRIDE, EnginePhase, EventKind, EVENT_STRIDE, Fling, NavKind, navCell, PROJECTILE_STRIDE, ProjectileKind, SandboxSim, Spin, Swing, throwAt, throwOnce, throwRange, type Flung, type Rapier } from "@keepfall/sim";
 
 await RD.init();
@@ -197,4 +197,31 @@ test("where great stones are counted, what comes down on your grass is yours, th
   for (let i = 0; i < HEAP.dig + 5; i++) sim.step();
   assert.deepEqual(left(), [2, 1]);
   sim.free();
+});
+
+test("two tonnes on a keep's roof: in a siege the floor goes with it at once, in a battle it cracks under the first and goes with the second; out of the great gun, flat, the same in both", () => {
+  // The boards of each floor that still hang where they were built, the topmost first.
+  const floors = [...KEEP_STOREYS].reverse().map((c) => c * CASTLE_SHAPE.course);
+  const boards = (sim: SandboxSim) => floors.map((y) => layout.stones.filter((s) => s.castle === 0 && s.part === "storey" && Math.abs(s.y - y) < 0.8 && !sim.castle.dynamic[s.id]).length);
+  const high = layout.stones.filter((s) => s.castle === 0 && s.part === "storey" && Math.abs(s.y - floors[0]) < 0.8).sort((a, b) => a.x - b.x || a.z - b.z);
+  // (The second a little way from the first, which is still lying up there.)
+  const drop = (sim: SandboxSim, flat: boolean, top = high[0]) => {
+    const p = WEAPONS.trebuchet.projectile;
+    // (Down through the roof, from well over the battlements.)
+    sim.castle.fire(top.x, top.y + 14, top.z, 0, -34, 0, { radius: p.radius, density: p.density, restitution: p.restitution, blast: p.blast, power: p.power, heavy: true, flat, life: 60 * 40 });
+    for (let i = 0; i < 150; i++) sim.step();
+  };
+  for (const [battle, flat, first] of [[false, false, 0], [true, false, 1], [false, true, 1]] as const) {
+    const sim = new SandboxSim(R, layout, { seed: 3, minions: 0, battle });
+    const whole = boards(sim)[0];
+    assert.ok(whole > 0);
+    drop(sim, flat);
+    const one = boards(sim)[0];
+    assert.ok(first ? one > whole * 0.5 : one < whole * 0.2, `battle ${battle}, flat ${flat}: ${one} of ${whole} boards hang after the first`);
+    if (first) {
+      drop(sim, flat, high[high.length - 1]);
+      assert.ok(boards(sim)[0] < whole * 0.2, `battle ${battle}, flat ${flat}: ${boards(sim)[0]} of ${whole} after the second`);
+    }
+    sim.free();
+  }
 });

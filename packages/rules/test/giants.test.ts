@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import RD from "@dimforge/rapier3d-deterministic-compat";
 import { GIANT_HURT, GIANT_SLOT, giantWay, layoutFor, marchSiege, MID_Z, NATIONS, ROUTE_NAMES, SLOTS_PER_CASTLE, type SiegeRules } from "@keepfall/content";
 import { Match, nationOptions, siegeOptions, Team } from "@keepfall/rules";
-import { EVENT_STRIDE, EventKind, giantAsk, giantThrows, GiantMode, GiantPhase, Order, type Rapier } from "@keepfall/sim";
+import { Cause, EVENT_STRIDE, EventKind, giantAsk, giantThrows, GiantMode, GiantPhase, MinionState, Order, type Rapier } from "@keepfall/sim";
 
 await RD.init();
 const R = RD as unknown as Rapier;
@@ -14,15 +14,16 @@ const siege = (id: string, over: Partial<SiegeRules> = {}) => {
   return new Match(R, L, siegeOptions(rules, 1, L));
 };
 
-test("a giant's way: round his own castle, through the stream beside the bridge, to the wall; each side's is the other's turned round", () => {
-  // (Turned round, the left road is the right one.)
-  const turned = { left: "right", centre: "centre", right: "left" } as const;
+test("a giant's way: round his own castle, through the stream beside the bridge, to the wall; each side's is the other's in a mirror", () => {
   for (const route of ROUTE_NAMES) {
-    const [a, b] = [giantWay(0, turned[route]), giantWay(1, route)];
+    const [a, b] = [giantWay(0, route), giantWay(1, route)];
     assert.equal(a.way.length, b.way.length);
     a.way.forEach((p, i) => {
-      assert.ok(Math.abs(p.x + b.way[i].x) < 1.5, `${route} ${i}: ${p.x} and ${b.way[i].x}`);
-      assert.ok(Math.abs(p.z - MID_Z + (b.way[i].z - MID_Z)) < 1e-6, `${route} ${i}`);
+      // (The middle road bends one way before the bridge and the other way after it.)
+      assert.ok(Math.abs(p.x - b.way[i].x) < (route === "centre" ? 6 : 1.5), `${route} ${i}: ${p.x} and ${b.way[i].x}`);
+      // (But at the ford: the stream bends, and is not the same from both banks.)
+      const off = Math.abs(p.z - MID_Z + (b.way[i].z - MID_Z));
+      assert.ok(off < (Math.abs(p.z - MID_Z) < 14 ? 9 : 1e-6), `${route} ${i}: ${off}`);
     });
     // (Never farther apart than he is seen to walk straight.)
     for (let i = 1; i < b.way.length; i++) assert.ok(Math.hypot(b.way[i].x - b.way[i - 1].x, b.way[i].z - b.way[i - 1].z) < 32, `${route}: from ${i - 1} to ${i}`);
@@ -102,6 +103,25 @@ test("nobody rides a giant who is at work on a wall, or one who has fallen, or o
   assert.ok(t.g.mode >= GiantMode.Dead);
   assert.deepEqual(G.fallen, [1, 0]);
   assert.equal(m.siege!.status().done, 1);
+  m.free();
+});
+
+test("in a match he treads down the other side's men who are in his way, whatever their number on the roll", () => {
+  // (He looked them up by their number in the short list of those near him, and trod on nobody.)
+  const m = siege("knock"), G = m.world.giants!, men = m.world.minions;
+  for (let i = 0; i < 5 * 60; i++) m.step();
+  const from = men.list.length, last = () => { const c = G.list[0].g.middle; return { x: c.x, z: c.z }; };
+  const a = last();
+  for (let i = 0; i < 60; i++) m.step();
+  const b = last(), d = Math.hypot(b.x - a.x, b.z - a.z), ux = (b.x - a.x) / d, uz = (b.z - a.z) / d;
+  assert.ok(d > 0.3, "he walks");
+  // Eight of ours, right before his feet (any farther off, and they walk on ahead of him).
+  m.army.spawnWave(1, 1, 8, { x: b.x + ux, z: b.z + uz });
+  const ours = men.list.slice(from).filter((x) => x.team === 1);
+  assert.ok(from >= 20 && ours.length === 8, `${from} on the roll before them`);
+  for (let i = 0; i < 3 * 60; i++) m.step();
+  const trodden = ours.filter((x) => x.state !== MinionState.Upright && x.downCause === Cause.Masonry).length;
+  assert.ok(trodden >= 3, `${trodden} of ours under his feet`);
   m.free();
 });
 

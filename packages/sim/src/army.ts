@@ -31,6 +31,8 @@ import {
   SALLY,
   sallyPost,
   MUSTER,
+  HILL_MEN,
+  HILL_ROAD,
   ROUTE_HALF,
   ROUTE_NAMES,
   Unit,
@@ -190,6 +192,20 @@ function routeWeights(): Uint8Array[] {
 
 export type Emit = (kind: EventKind, a: number, b: number, c: number, d: number) => void;
 
+/** The push a man gives a loose gate leaf he walks into (CastleSim.shove's measure): it goes over at a walk and faster. */
+const BARGE = 25;
+/**
+ * Room for a man to appear in: this far (m) from any loose stone lower than this over his feet, and this far from another who has
+ * just appeared; and where he can walk about from (so many cells of the nav grid: no gap among the rubble that shuts him in).
+ */
+const ROOM = { side: 0.35, head: 1.9, apart: 0.85, cells: 240 } as const;
+/** Where else he may appear than where he was meant to: half metres from that, the nearest first, up to six metres off. */
+const AROUND: ReadonlyArray<readonly [number, number]> = (() => {
+  const l: Array<[number, number]> = [];
+  for (let j = -12; j <= 12; j++) for (let i = -12; i <= 12; i++) if ((i !== 0 || j !== 0) && i * i + j * j <= 144) l.push([i * 0.5, j * 0.5]);
+  return l.sort((a, b) => a[0] * a[0] + a[1] * a[1] - (b[0] * b[0] + b[1] * b[1]) || a[1] - b[1] || a[0] - b[0]);
+})();
+
 export class Army {
   /** Fields: each team's three route fields (doors: the enemy gate), then each team's breach field. */
   readonly flow: FlowFields;
@@ -258,6 +274,11 @@ export class Army {
   /** 5.2: the gun hills men are told off for, and the wagons on the pay roads (the sandbox sets them where pay comes by road). */
   hills: Hills | null = null;
   wagons: Wagons | null = null;
+  /** Scratch, not state: ticks thought through; and, per castle, what lay loose about it when men last appeared there (x0, x1, z0, z1 a stone), where those men are, and which of them had to stand aside (room). */
+  private thought = 0;
+  private lying: Array<{ at: number; stones: number[]; men: number[]; aside: number[] }> = [0, 1].map(() => ({ at: -1, stones: [], men: [], aside: [] }));
+  /** Both castles' gate leaves. */
+  private leaves: number[] = [];
   private steerOut: Steer = { mx: 0, mz: 0, speed: 0, face: NaN, action: 0 };
   private berth: [number, number] = [0, 0];
 
@@ -285,6 +306,7 @@ export class Army {
       let sum = 0, n = 0;
       for (const s of castle.layout.stones) {
         if (s.part !== "gate" || s.castle !== c) continue;
+        this.leaves.push(s.id);
         sum += s.z;
         n++;
       }
@@ -323,7 +345,7 @@ export class Army {
    * Gang men keep their bridge's road.
    */
   setRoute(team: number, route: number) {
-    if (route < 0 || route > 2 || !this.nav.bridgeOpen(this.bridges[route])) return;
+    if (route < 0 || route > 2 || (!this.nav.bridgeOpen(this.bridges[route]) && !this.upHill(route, team))) return;
     const list = this.minions.list;
     for (let w = 0; w < this.waves; w++) {
       if (this.waveTeam[w] !== team || this.waveCrew[w] || this.waveRoute[w] === route) continue;
@@ -340,6 +362,21 @@ export class Army {
       this.waveRoute[w] = route;
       for (const m of list) if (m.wave === w && !detached(m)) m.route = route;
     }
+  }
+
+  /** 5.9: a road that goes by the hill, and the hill is not this team's: whoever is sent down it means to go up, and needs no bridge for that. */
+  private upHill(route: number, team: number): boolean {
+    return this.hills !== null && this.hills.holder !== team && ROUTE_NAMES[route] === HILL_ROAD;
+  }
+
+  /** Is there any use in sending a team's company down a road now (its bridge stands, or it is for the hill)? */
+  goes(route: number, team: number): boolean {
+    return this.bridgeOpen[route] || this.upHill(route, team);
+  }
+
+  /** 5.9: the hill has changed hands: whoever had a use for its road may have none now. */
+  rejudge() {
+    this.bridgeTopo = -1;
   }
 
   /** A new wave slot for a team (a crew never marches: no route, no cohesion, no rerouting). */
@@ -374,6 +411,7 @@ export class Army {
 
   /** A minion of a wave, standing at (x, z), facing yaw. */
   spawnAt(team: number, wave: number, unit: Unit, x: number, z: number, yaw: number): Minion {
+    [x, z] = this.room(team, x, z);
     const def = UNIT_DEFS[unit];
     const m = this.minions.spawn(team, x, z, x, z, x, z, false);
     m.wave = wave;
@@ -384,8 +422,49 @@ export class Army {
     const c = navCell(x, z);
     m.y = c >= 0 ? this.surface(x, z, c) : this.terrain.heightAt(x, z);
     m.action = Action.Stand;
+    // (5.9: nor does a soldier push stones about: one that a man's foot had set going killed the man beside him. What does stand in his way and gives, a loose gate leaf, he throws down: barge.)
+    this.minions.yielding(m);
     this.minions.place(m);
     return m;
+  }
+
+  /**
+   * Where a man appears who was meant to at (x, z): there, or, where a loose stone lies or somebody who had to stand aside has just
+   * appeared, on the nearest open ground on the same side of his castle's walls. (What overlaps is thrown apart: a company that formed up in
+   * a heap of rubble was killed by it on the spot, all eight of them, so nobody ever threw a storm out of a yard with rubble in it.)
+   */
+  room(team: number, x: number, z: number): readonly [number, number] {
+    const L = this.lying[team], C = this.castle, cz = C.layout.castleZ[team];
+    if (L.at !== this.thought) {
+      L.at = this.thought;
+      L.stones.length = L.men.length = L.aside.length = 0;
+      for (const id of C.dynList) {
+        if (C.shattered[id] || id === C.layout.bannerIds[team]) continue;
+        const t = C.bodies[id].translation();
+        if (t.z - cz > 30 || cz - t.z > 30 || t.x > 30 || t.x < -30) continue;
+        const b = this.nav.pieceWorldBounds(id), y = this.terrain.heightAt(t.x, t.z);
+        if (b[1] < y + ROOM.head && b[4] > y + 0.1) L.stones.push(b[0] - ROOM.side, b[3] + ROOM.side, b[2] - ROOM.side, b[5] + ROOM.side);
+      }
+    }
+    const S = L.stones, inside = inCourtyard(team, x, z), own = navCell(x, z);
+    const free = (px: number, pz: number, others: number[]) => {
+      for (let k = 0; k < S.length; k += 4) if (px > S[k] && px < S[k + 1] && pz > S[k + 2] && pz < S[k + 3]) return false;
+      for (let k = 0; k < others.length; k += 2) if ((px - others[k]) * (px - others[k]) + (pz - others[k + 1]) * (pz - others[k + 1]) < ROOM.apart * ROOM.apart) return false;
+      return true;
+    };
+    if (own < 0 || !navWalkable(this.nav.kind[own]) || !free(x, z, L.aside) || (S.length && !this.nav.roomy(own, ROOM.cells))) {
+      for (const [dx, dz] of AROUND) {
+        // (As in a mirror for the two castles.)
+        const px = x + dx, pz = team === 0 ? z + dz : z - dz, c = navCell(px, pz);
+        if (c < 0 || this.nav.kind[c] !== NavKind.Ground || inCourtyard(team, px, pz) !== inside || !free(px, pz, L.men) || !this.nav.roomy(c, ROOM.cells)) continue;
+        x = px;
+        z = pz;
+        L.aside.push(x, z);
+        break;
+      }
+    }
+    L.men.push(x, z);
+    return [x, z];
   }
 
   /**
@@ -526,6 +605,7 @@ export class Army {
   /** Every army minion thinks and moves (before the physics step), then the flow fields get their share of work. */
   step(tick: number) {
     const list = this.minions.list;
+    this.thought++;
     this.rebuildHash();
     if (this.cost.length < list.length) this.cost = grow64(this.cost, list.length);
     this.waveSum.fill(0, 0, this.waves);
@@ -566,6 +646,7 @@ export class Army {
     if (this.nav.topo !== this.bridgeTopo) this.reroute(counted);
     this.countAims();
     for (const m of list) if (m.state === MinionState.Upright && m.wave >= 0) this.think(m, tick);
+    for (const id of this.leaves) if (this.castle.dynamic[id] && this.castle.standsInPlace(id)) this.barge(id);
     this.flow.step(FLOW_BUDGET);
   }
 
@@ -1100,8 +1181,8 @@ export class Army {
     for (let w = 0; w < this.waves; w++) {
       const n = counted[w];
       const r = this.waveRoute[w];
-      if (!n || this.waveCrew[w] || this.bridgeOpen[r]) continue;
       const team = this.waveTeam[w];
+      if (!n || this.waveCrew[w] || this.goes(r, team)) continue;
       const x = this.waveX[w] / n, z = this.waveZ[w] / n;
       const b = this.bridges[r];
       if (team === 1 ? z > b.z : z < b.z) continue; // already across
@@ -1410,7 +1491,8 @@ export class Army {
   private blow(m: Minion, t: Minion, ux: number, uz: number, unit: UnitDef, tick: number) {
     m.act = 0;
     m.cool = unit.blowMin + Math.floor(this.rng.next() * (unit.blowMax - unit.blowMin + 1));
-    if (this.rng.next() >= unit.hit) return;
+    // (5.9: at men who hold the hill, up the slope of it.)
+    if (this.rng.next() >= (t.role === Role.Hill && this.hills?.holder === t.team ? unit.hit * HILL_MEN.uphill : unit.hit)) return;
     this.minions.knock({ minion: t.id, vx: ux * unit.knock, vy: 1.4, vz: uz * unit.knock, px: t.x - ux * 0.25, py: t.y + 1.25, pz: t.z - uz * 0.25, extra: 0.8, cause: Cause.Blow }, tick);
     this.emit(EventKind.Blood, t.x, t.y + 1.25, t.z, 0.45);
     m.target = -1;
@@ -1427,6 +1509,19 @@ export class Army {
     // would batter it for ever; one still moving from the blow that loosed it is left to fall (a shove on top of that blow
     // drives it along its frame and cracks the wall over it).
     if (hits >= GATE_BLOWS && !this.castle.knockLoose(leaf, ux * 2.2, 0.3, uz * 2.2) && this.castle.atRest(leaf)) this.castle.shove(leaf, ux * 2.2, 0.3, uz * 2.2);
+  }
+
+  /** 5.9: a gate leaf that has come loose and still stands in its frame goes over before the first man who walks into it. */
+  private barge(leaf: number) {
+    const s = this.castle.layout.stones[leaf], v = this.castle.bodies[leaf].linvel();
+    if (v.x * v.x + v.y * v.y + v.z * v.z > 0.5) return; // it is on its way
+    for (const m of this.minions.list) {
+      if (m.state !== MinionState.Upright || m.wave < 0 || m.y > 2) continue;
+      const dx = m.x - s.x, dz = m.z - s.z;
+      if (dx > s.hx + 0.2 || dx < -s.hx - 0.2 || dz > 0.8 || dz < -0.8 || m.vz * dz >= 0) continue;
+      this.castle.shove(leaf, 0, 0, dz < 0 ? BARGE : -BARGE);
+      return;
+    }
   }
 
   /** Its floor is gone: it falls, keeping its own speed. */

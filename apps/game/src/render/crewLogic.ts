@@ -138,6 +138,18 @@ export const PLACES: Record<WeaponKind, Places> = {
     gunnerReady: post("giant", 0),
     pushZ: 0,
   },
+  // (Nor the great gun on the hill but the soldiers who hold it: they are drawn as what they are.)
+  bombard: {
+    box: [1.5, -2.8],
+    ammo: [-1.5, -2.8],
+    boxAt: [1.5, -2.8],
+    ammoAt: [-1.5, -2.8],
+    frontR: [-1.5, 0, 0],
+    frontL: [1.5, 0, 0],
+    rest: [post("bombard", 0), post("bombard", 1)],
+    gunnerReady: post("bombard", 0),
+    pushZ: 0,
+  },
 };
 
 /** The engines' reload: they watch it swing, wind it down again, load it, stand clear. The page turns the winch and lays the arm by the same table (engines.ts). */

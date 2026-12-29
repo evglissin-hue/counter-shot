@@ -8,7 +8,7 @@
 import type { WeaponKind } from "@keepfall/content";
 
 /** Metres the gun's carriage and barrel roll back on a shot (the mortar's and the swivel's are their own kick, see `kick`). */
-export const RECOIL_BACK: Record<WeaponKind, number> = { longGun: 0.55, chainShot: 0.6, mortar: 0, swivel: 0.12, trebuchet: 0, catapult: 0, giant: 0 };
+export const RECOIL_BACK: Record<WeaponKind, number> = { longGun: 0.55, chainShot: 0.6, mortar: 0, swivel: 0.12, trebuchet: 0, catapult: 0, giant: 0, bombard: 0.9 };
 /** How long the leap back takes (s), eased to a stop; how much farther the ropes let it go as they take it up (m), and for how long. */
 export const LEAP_TIME = 0.07;
 const STRETCH = 0.026, STRETCH_TIME = 0.17;
@@ -27,7 +27,7 @@ export const MORTAR_PITCH = 0.03;
 export const MORTAR_TIME = 0.25;
 /** The swivel's barrel springs back along its axis in this time (s). */
 export const SWIVEL_TIME = 0.2;
-/** Guns that are run out again late in the reload (the mortar and the swivel are not). */
+/** Guns that are run out again late in the reload (the mortar and the swivel are not; the great gun on its sledge is, but it has no ropes to hum). */
 export function runsOut(kind: WeaponKind): boolean {
   return kind === "longGun" || kind === "chainShot";
 }
@@ -63,7 +63,7 @@ export function kick(kind: WeaponKind, age: number, stage: number, out: Kick = {
   out.down = 0;
   out.pitch = 0;
   if (age < 0) age = 0;
-  if (kind === "longGun" || kind === "chainShot") {
+  if (kind === "longGun" || kind === "chainShot" || kind === "bombard") {
     const u = Math.min(1, age / LEAP_TIME);
     const leap = 1 - (1 - u) * (1 - u) * (1 - u);
     const give = (age - LEAP_TIME) / STRETCH_TIME;

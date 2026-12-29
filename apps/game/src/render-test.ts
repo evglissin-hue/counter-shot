@@ -7,6 +7,7 @@
 // q cycles quality, g toggles gore, r resets the world.
 // URL: ?cam=overview|sight|follow|mortar &quality=low|medium|high|ultra
 //      &shot=1 (hide text) &dt=0.05 (fixed step) ; #webgl forces WebGL2.
+//      &hill=1 shows the hill and its great gun, whose holder and lay change by themselves.
 //      &scene=anim stages the animation scenes of render-anim.ts instead
 //      (&crowd=N adds N marching men for timing). __test.advance() steps
 //      the page by hand and __test.sheet() tiles screenshots into a contact
@@ -14,7 +15,7 @@
 //      drawing.
 
 import * as THREE from "three/webgpu";
-import { ASHWRIGHT_EMPLACEMENTS, GAME_LAYOUT, GIANT_PARTS, LADDER, Load, MID_Z, PLOTS, valleyHeight, WAGON, WagonBit, WEAPONS, buildLayout, ladderSpots, streamOffset } from "@keepfall/content";
+import { ASHWRIGHT_EMPLACEMENTS, GAME_LAYOUT, GIANT_PARTS, HILL_SLOT, LADDER, MATCH_EMPLACEMENTS, SLOTS_PER_CASTLE, hillYaw, Load, MID_Z, PLOTS, valleyHeight, WAGON, WagonBit, WEAPONS, buildLayout, ladderSpots, streamOffset } from "@keepfall/content";
 import {
   BIT_CART,
   BIT_STRIDE,
@@ -51,7 +52,8 @@ window.addEventListener("error", (e) => (errorEl.textContent += `${e.message}\n`
 window.addEventListener("unhandledrejection", (e) => (errorEl.textContent += `${String(e.reason)}\n`));
 
 const layout = buildLayout(1, GAME_LAYOUT);
-const ems = ASHWRIGHT_EMPLACEMENTS;
+// (?hill=1 needs both castles' places: the great gun is laid from either.)
+const ems = params.get("hill") === "1" ? MATCH_EMPLACEMENTS : ASHWRIGHT_EMPLACEMENTS;
 const r = new GameRenderer(canvas);
 const state = { ready: false, frames: 0, backend: "", lost: "" };
 (window as unknown as { __test: unknown }).__test = { state, r };
@@ -571,6 +573,16 @@ async function main() {
   }
   if (anim) works.set([0, laidStone.x, laidStone.y, laidStone.z, -6, -12.6, laidStone.id, 2], 0);
   let last = performance.now();
+  // ?hill=1: the hill with the great gun, whose holder and lay change by themselves every few seconds.
+  const hillStage = params.get("hill") === "1";
+  const hillShow = () => {
+    const k = Math.floor(t / 4), holder = [1, 0, -1][k % 3];
+    r.setHill(holder);
+    if (holder < 0) return;
+    const em = holder === 1 ? HILL_SLOT : SLOTS_PER_CASTLE + HILL_SLOT;
+    r.setWeaponPose(em, hillYaw(holder) + Math.sin(k * 2.3) * 0.45, 0.1 + Math.abs(Math.sin(k * 1.7)) * 0.4, false);
+  };
+  if (hillStage) fixedCam = [-48, 16, -92, -66, 7.5, -75, 45];
   /** One frame: a sim frame every `every` rendered frames (2 draws a 120 Hz screen). */
   const tickOnce = (dt: number, sim = true) => {
     r.setWeaponPose(0, lgDir.yaw, lgDir.pitch, camMode === "sight");
@@ -582,7 +594,8 @@ async function main() {
       r.applyFrame(f);
       r.setWagons(f.wagons, f.wagonCount, f.wagonBits, f.wagonBitCount, f.oxen, f.oxCount);
       r.setGiants(f.giants, f.giantCount);
-      r.setHills([0, 1], [false, false]);
+      if (hillStage) hillShow();
+      else r.setHill(1);
     } else t += dt;
     r.setCamera(pose());
     r.render(dt);

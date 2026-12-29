@@ -8,6 +8,9 @@ export interface TabInput {
   empty: boolean;
   /** Knocked out. */
   out: boolean;
+  /** Ticks until a gun that is out is back, and the whole wait (0 or nothing: that hangs on something else, gold or masons). */
+  backIn?: number;
+  backOf?: number;
   /** Ticks of reload left (0: loaded) and the whole reload. */
   reloadLeft: number;
   reloadTotal: number;
@@ -31,7 +34,11 @@ export function tabState(t: TabInput): TabState {
   const loading = t.reloadLeft > 0;
   const secs = Math.max(1, Math.ceil(t.reloadLeft / 60));
   if (t.empty) return { cls: "emptyslot", fill: 0, label: "empty. Click to buy a gun for it" };
-  if (t.out) return { cls: "out", fill: 0, label: "knocked out" };
+  if (t.out) {
+    const left = t.backIn ?? 0, of = t.backOf ?? 0;
+    if (left <= 0 || of <= 0) return { cls: "out", fill: 0, label: "knocked out" };
+    return { cls: "out", fill: Math.max(0, Math.min(1, 1 - left / of)), label: `knocked out, back in ${Math.ceil(left / 60)} s` };
+  }
   if (t.crew !== null && t.crew <= 0) return { cls: "nocrew", fill: loading ? progress : 1, label: "no crew, fires only by your own hand" };
   if (t.dry && !loading) return { cls: "dry", fill: 1, label: "loaded, waiting for powder" };
   if (loading) return { cls: "loading", fill: progress, label: `reloading, ${secs} s` };

@@ -2,8 +2,8 @@
 // test plays (seed 7, MATCH_OPTIONS: no waves, no plan, no masons), the
 // player's mortar lays each shell on the floor under the enemy banner as soon
 // as it is loaded (the nearest board of it that stands), and its long gun works
-// the keep's face just under that floor (left, middle, right in turn, held off
-// for the wind of that moment), until the banner is down. Prints the inputs to paste.
+// the keep's face just under that floor and beside it (five marks from side to side,
+// one after the other, held off for the wind of that moment), until the banner is down. Prints the inputs to paste.
 // npx rolldown packages/rules/scripts/keep-script.ts --format esm --platform node -o node_modules/.scratch/keep-script.mjs && node node_modules/.scratch/keep-script.mjs
 import RD from "@dimforge/rapier3d-deterministic-compat";
 import { buildLayout, CASTLE_SHAPE, GAME_LAYOUT, KEEP_STOREYS } from "@keepfall/content";
@@ -29,7 +29,7 @@ for (let t = 0; t < 60 * 400 && !m.result; t++) {
     const b = m.world.castle.bodies[m.world.castle.layout.bannerIds[0]].translation();
     let floor = floors[0];
     for (const y of floors) if (y <= b.y - 0.5) floor = y;
-    const s = solveAim(lg, [-2.6, 0, 2.6][lgShots % 3], Math.max(10.5, floor - 1.5), FACE, { x: m.world.wind.x, z: m.world.wind.z, read: 1 });
+    const s = solveAim(lg, [-3.6, 1.2, -1.2, 3.6, 0][lgShots % 5], Math.max(10.5, floor - 1.5 + (lgShots % 2) * 1.2), FACE, { x: m.world.wind.x, z: m.world.wind.z, read: 1 });
     if (s) {
       add(t, { kind: "fire", emplacement: 0, yaw: +s.yaw.toFixed(4), pitch: +s.pitch.toFixed(4), charge: 1, fuse: 0, spin: Spin.None });
       lgShots++;

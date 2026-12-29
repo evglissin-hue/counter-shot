@@ -87,8 +87,8 @@ test("after M5: a ball must strike a gun square to knock it out; one passing ove
   assert.deepEqual(near(1.6), [], "a ball 1.6 m over it flies on");
 });
 
-test("in a battle a gun whose wall stays down is set up again on timber; a ball anywhere at the frame has it down, and it goes when the wall is back", () => {
-  const sim = new SandboxSim(R, layout, { seed: 3, minions: 0, timber: true });
+test("in a battle a gun whose wall stays down is set up again on timber; a ball through its posts leaves it up, one at the planks has it down, and the timber goes when the wall is back", () => {
+  const sim = new SandboxSim(R, layout, { seed: 3, minions: 0, battle: true });
   sim.wind.step = () => {};
   sim.wind.x = sim.wind.z = 0;
   const M = sim.mounts, g = sim.emplacements[HIS], report = () => {
@@ -109,11 +109,16 @@ test("in a battle a gun whose wall stays down is set up again on timber; a ball 
   const back = run(sim, 20, [EventKind.GunBack]);
   assert.deepEqual(back.map((e) => [e[1], e[3]]), [[HIS, 1]], "up again, on timber");
   assert.deepEqual([M.up(HIS), M.propped[HIS], ...report()], [true, 1, 0, -1]);
-  // Two metres under the gun, where a ball would have gone by a gun on a wall: it has the legs away.
-  const s = solveAim(sim.emplacements[0], g.x, g.y - 2.3, g.z)!;
-  sim.queue(sim.tick, { kind: "fire", emplacement: 0, yaw: s.yaw, pitch: s.pitch, charge: 1, fuse: 0, spin: Spin.None });
-  const outs = run(sim, 120, [EventKind.GunOut]).filter((e) => e[1] === HIS);
-  assert.deepEqual(outs.map((e) => e[2]), [OutCause.Shot]);
+  const shoot = (under: number) => {
+    const s = solveAim(sim.emplacements[0], g.x, g.y - under, g.z)!;
+    sim.queue(sim.tick, { kind: "fire", emplacement: 0, yaw: s.yaw, pitch: s.pitch, charge: 1, fuse: 0, spin: Spin.None });
+    return run(sim, 360, [EventKind.GunOut]).filter((e) => e[1] === HIS).map((e) => e[2]);
+  };
+  // Half way down between the posts a ball for the keep behind goes through.
+  assert.deepEqual(shoot(3.6), []);
+  assert.deepEqual([M.up(HIS), M.propped[HIS]], [true, 1]);
+  // At the planks, where it would have gone by a gun on a wall: that has it down.
+  assert.deepEqual(shoot(0.9), [OutCause.Shot]);
   assert.equal(M.propped[HIS], 0, "firewood");
   // Up once more; then the masons are done under it, and it stands on stone again without being out for a moment.
   run(sim, REMOUNT.timber + 20, []);

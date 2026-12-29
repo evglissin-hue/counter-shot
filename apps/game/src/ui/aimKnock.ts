@@ -33,6 +33,8 @@ export const KNOCK_DEG: Record<WeaponKind, { yaw: number; pitch: number }> = {
   trebuchet: { yaw: 0, pitch: 0 },
   catapult: { yaw: 0.9, pitch: 0 },
   giant: { yaw: 0, pitch: 0 },
+  // Nine tonnes of iron on a sledge: it goes back, not aside. And a minute goes by before the next.
+  bombard: { yaw: 0.5, pitch: 0.3 },
 };
 
 /** The most a kind jumps (a kind not in the table jumps as the long gun). */

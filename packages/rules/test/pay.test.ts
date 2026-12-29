@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import RD from "@dimforge/rapier3d-deterministic-compat";
-import { buildLayout, GAME_LAYOUT, HILL_SLOT, hillAt, Load, marchSiege, MATCH, MID_Z, PAY, payLines, type SiegeRules } from "@keepfall/content";
+import { buildLayout, GAME_LAYOUT, GREAT_GUN, HILL_SLOT, Load, marchSiege, MATCH, PAY, SLOTS_PER_CASTLE, type SiegeRules } from "@keepfall/content";
 import { CartState, solveAim, Spin, type Rapier } from "@keepfall/sim";
 import { duelOptions, GUIDED_OPTIONS, Match, siegeOptions, Team } from "@keepfall/rules";
 
@@ -47,10 +47,10 @@ test("no roads where there is no gold, where the keep is to earn it all, or befo
   for (const id of ["toll", "winter", "keepfall", "stones"]) assert.equal(marchSiege(id)!.rules.wagons, undefined, id);
 });
 
-test("a gun on a hill nobody holds cannot be fired, bought or improved", () => {
-  const m = quiet(), e = m.emplacements[HILL_SLOT], h = hillAt(0);
+test("the great gun on a hill nobody holds cannot be fired, bought or improved", () => {
+  const m = quiet(), e = m.emplacements[HILL_SLOT];
   assert.ok(!e.empty && !(e.allowed ?? []).length);
-  const lay = solveAim(e, -h.x + 20, 3, h.z)!;
+  const lay = solveAim(e, 0, 10, 0);
   m.queue(2, Team.Player, { kind: "man", emplacement: HILL_SLOT });
   m.queue(4, Team.Player, { kind: "fire", emplacement: HILL_SLOT, yaw: lay?.yaw ?? 0, pitch: lay?.pitch ?? 0, charge: 1, fuse: 0, spin: Spin.None });
   m.queue(5, Team.Player, { kind: "upgrade", emplacement: HILL_SLOT, upgrade: 0 } as never);
@@ -99,11 +99,10 @@ test("the high seat: your men and your gun are on the hill from the start, and s
   const m = siege("seat", { waves: [], goal: { kind: "hill", seconds: 4 } }), H = m.world.hills!;
   for (let i = 0; i < 30; i++) m.step();
   assert.ok(H.ready(HILL_SLOT));
-  assert.equal(H.status(1).holder, 1);
-  assert.ok(Math.abs(m.emplacements[HILL_SLOT].z - MID_Z) > 15);
-  // What it is up there for: her pay road and her bridge lie open below it.
-  const road = payLines(0).home, k = 2 * Math.floor(road.length / 6), x = road[k], z = road[k + 1];
-  assert.ok(solveAim(m.emplacements[HILL_SLOT], x, m.world.terrain.heightAt(x, z) + 0.9, z), "her pay road");
+  assert.equal(H.holder, 1);
+  // What it is up there for: her towers and her keep, one stone a minute, the first of them now.
+  assert.equal(m.world.reload[HILL_SLOT], 0);
+  for (const [x, y, z] of [[-15, 8, -15], [15, 9, -15], [0, 12, 0]]) assert.ok(solveAim(m.emplacements[HILL_SLOT], x, y, z), `${x}, ${z}`);
   for (let i = 0; i < 60 * 5 && !m.result; i++) m.step();
   assert.deepEqual([m.result?.winner, m.result?.reason], [Team.Player, "goal"]);
   assert.equal(m.result!.tick, 4 * 60);
@@ -114,6 +113,29 @@ test("the high seat: with nobody at the guns her companies take the hill, and th
   const m = siege("seat");
   for (let i = 0; i < 60 * 170 && !m.result; i++) m.step();
   assert.deepEqual([m.result?.winner, m.result?.reason], [Team.Enemy, "goal"]);
-  assert.equal(m.world.hills!.status(1).holder, 0);
+  assert.equal(m.world.hills!.holder, 0);
+  m.free();
+});
+
+test("the great gun: loaded and with nobody to lay it, its crew fire it at the other side's keep; whoever rides it has it to himself", () => {
+  const m = new Match(R, layout, { seed: 5, plan: false, barracks: false, garrison: false, masons: false }), H = m.world.hills!, gun = HILL_SLOT;
+  H.garrison(1, m.army);
+  let at = -1;
+  for (let i = 0; i < 60 * 30 && at < 0; i++) {
+    m.step();
+    if (m.world.reload[gun] > 0) at = m.tick;
+  }
+  assert.ok(at >= GREAT_GUN.own && at < GREAT_GUN.own + 6 * 60, `fired at ${(at / 60).toFixed(1)} s`);
+  assert.equal(m.shots[Team.Player], 0, "not by your hand");
+  const down = [m.masonryDown(0), m.masonryDown(1)];
+  for (let i = 0; i < 240; i++) m.step();
+  assert.ok(m.masonryDown(0) > down[0] + 20, `${m.masonryDown(0) - down[0]} stones of theirs`);
+  assert.equal(m.masonryDown(1), down[1], "and none of ours");
+  // Yours now: it waits for you.
+  m.queue(m.tick, Team.Player, { kind: "man", emplacement: gun });
+  for (let i = 0; i < 60 * 90; i++) m.step();
+  assert.equal(m.world.reload[gun], 0, "loaded, and nobody has touched it");
+  assert.ok(m.stats(Team.Player).hillHeld > 60 * 90 && m.stats(Team.Enemy).hillHeld === 0);
+  assert.equal(m.world.reload[SLOTS_PER_CASTLE + gun], 0);
   m.free();
 });

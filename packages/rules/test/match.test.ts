@@ -49,8 +49,9 @@ test("the scripted match: long gun hits and shells down the sturdy enemy keep wi
   // 5.2: and on the new ground, with another wind: eight more for the last floor.
   // 5.7: written again for a keep that no longer comes apart by itself, with shells laid on boards that still stand: as many shots as before.
   // 5.8: and for balls that always bring something down, held off for a wind that matters: twelve shots fewer.
-  assert.ok(a.result.tick > 3165 && a.result.tick < 3405, `won at tick ${a.result.tick}, after the last shot`);
-  assert.deepEqual(a.shots, [0, 19], "the shell and the shot after the end and the enemy's borrowed gun were refused");
+  // 5.9: and for a keep a little harder, at five marks in turn and not three (a ball through a hole does little): nine shots more.
+  assert.ok(a.result.tick > 4845 && a.result.tick < 5075, `won at tick ${a.result.tick}, after the last shot`);
+  assert.deepEqual(a.shots, [0, 28], "the shell and the shot after the end and the enemy's borrowed gun were refused");
   const incomeTicks = Math.floor((a.result.tick + 1) / MATCH.incomeEvery);
   // (5.2: and one wagon has come home on each side.)
   const income = incomeTicks * PAY.keep + PAY.gold;

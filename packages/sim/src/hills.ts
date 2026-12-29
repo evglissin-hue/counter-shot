@@ -1,249 +1,274 @@
-// The gun hills (phase 5, 5.2): on each castle's right, on its own bank, a hill
-// that looks across the stream at the other side's pay road, with a long gun
-// dug in on top. Nobody lives there: the first men of a company that comes by
-// its foot climb it, two to serve the gun and two to keep them company, and
-// once they have stood there alone for a while the gun is their castle's to
-// use like any other. When they fall, it is silent until the next company
-// comes by. Men of the other side who come by while it is held go up as well,
-// twice as many: they clear it, spike the gun and march on.
+// The hill (phase 5, 5.9): one, half way between the castles, with a great gun
+// on top that is whoever's men have it. Nobody lives there. Men who come by the
+// foot of it go up: a whole company while it is not theirs, as many as are
+// missing while it is. Whose men have stood up there alone for a while have the
+// hill; those there is no work for march on, and the rest stay, two at the gun
+// and the others round it, until somebody throws them off.
 //
 // Deterministic: men are told off in the order they think, seats in order,
 // + - * / and comparisons only.
 
-import { HILL, HILL_MEN, HILL_SLOT, hillAt, hillFoot, MARCH, Unit, type Emplacement } from "@keepfall/content";
+import { HILL, HILL_MEN, HILL_SLOT, hillAt, hillFoot, hillYaw, MARCH, Unit, type Emplacement } from "@keepfall/content";
 import { dcos, dsin, dsqrt } from "@keepfall/core";
 import type { Army } from "./army";
 import { Action, climbing } from "./army";
 import { EventKind } from "./frame";
 import { LocalFields, LOCAL_INF } from "./local";
 import { MinionState, Role, isWorker, type Minion, type Minions } from "./minions";
-import { OutCause, type Mounts } from "./mounts";
 import type { NavGrid } from "./nav";
 
 /** What a Hill event tells (its second number). */
 export const enum HillNews {
-  /** A side's men have the hill: its own have their gun, the others the gun's silence. */
+  /** A side's men have the hill, and the gun on it. */
   Taken = 0,
   /** Nobody is left of those who had it. */
   Lost = 1,
 }
 
-interface Hill {
-  castle: 0 | 1;
-  /** Its gun's emplacement. */
-  emp: number;
-  x: number;
-  z: number;
-  foot: { x: number; z: number };
-  /** Per team: the men told off for it, by seat (-1: none): HILL_MEN.men of the castle's own, the first HILL_MEN.crew of whom serve the gun, and HILL_MEN.raid of the other side's. */
-  seats: [number[], number[]];
-  /** Whose it is (-1: nobody's), whose men are alone on it and for how long (ticks), and has the gun been dug in once? */
-  holder: number;
-  alone: number;
-  ticks: number;
-  dug: boolean;
-}
-
 /** Ticks between looks at who is on top. */
 const LOOK = 10;
-/** Half the side of the box men find their way in (m): the hill, its foot and the path beside it. */
-const BOX = 21;
+/** A man who has stood so long with no way up (ticks) gives it up. */
+const GIVE_UP = 10 * 60;
+/** Where else on the top the ways may lead to (m from its middle). */
+const ASIDE: ReadonlyArray<readonly [number, number]> = [[0, 0], [3, 0], [0, 3], [0, -3], [-3, 0], [3, 3], [3, -3], [-3, 3], [-3, -3]];
+/** Half the side of the box men find their way in (m): the hill, the feet of both ways up and the path beside them. */
+const BOX = 24;
 
 export class Hills {
-  readonly list: Hill[];
+  readonly x: number;
+  readonly z: number;
+  /** The gun's emplacement for each castle: one gun, in a place of each (the enemy's, yours: by castle). */
+  readonly guns: readonly [number, number];
+  /** Whose it is (-1: nobody's), whose men are alone on it, and for how long (ticks). */
+  holder = -1;
+  alone = -1;
+  ticks = 0;
+  /** Per team: the men told off for it, by seat (-1: none). Of whoever has it only the first HILL_MEN.men are filled, and the first HILL_MEN.crew of those serve the gun. */
+  readonly seats: [number[], number[]] = [none(), none()];
+  /** Ticks each side has had it, and how often it has taken it (from the other, or from nobody). */
+  readonly held: [number, number] = [0, 0];
+  readonly takes: [number, number] = [0, 0];
+  /** Somebody has it now: what the gun of this emplacement needs before it can be fired (the sandbox sets its reload). */
+  taken: (emp: number) => void = () => {};
+  private feet = [hillFoot(0), hillFoot(1)];
   private ways: LocalFields;
   private dir: [number, number] = [0, 0];
+  /** The point on the top the ways lead to: its middle, or another where something lies on that. */
+  private goal: { x: number; z: number };
+  /** Per team: until when nobody is told off for it, because those who were found no way up (tick). */
+  private shut: [number, number] = [0, 0];
+  private now = 0;
 
   constructor(
     private minions: Minions,
     private army: Army,
     nav: NavGrid,
-    private mounts: Mounts,
     emplacements: Emplacement[],
     private emit: (kind: EventKind, a: number, b: number, c: number, d: number) => void,
   ) {
-    const at = [hillAt(0), hillAt(1)];
-    this.ways = new LocalFields(nav, at.map((p) => p.z), BOX, BOX, at.map((p) => p.x));
+    const at = hillAt();
+    this.x = at.x;
+    this.z = at.z;
+    this.goal = at;
+    this.ways = new LocalFields(nav, [at.z], BOX, BOX, [at.x]);
     const slots = emplacements.length / 2;
-    this.list = ([0, 1] as const).map((castle) => ({
-      castle,
-      emp: (castle === 1 ? 0 : slots) + HILL_SLOT,
-      ...at[castle],
-      foot: hillFoot(castle),
-      seats: [none(castle, 0), none(castle, 1)],
-      holder: -1,
-      alone: -1,
-      ticks: 0,
-      dug: false,
-    }));
+    this.guns = [slots + HILL_SLOT, HILL_SLOT];
   }
 
-  private of(emp: number): Hill | undefined {
-    return this.list.find((h) => h.emp === emp);
-  }
-
-  /** Is this the gun on a hill? */
+  /** Is this the gun on the hill? */
   is(emp: number): boolean {
-    return this.of(emp) !== undefined;
+    return emp === this.guns[0] || emp === this.guns[1];
   }
 
-  /** May a hill's gun be fired (its castle's men have the hill)? Any other gun: yes. */
+  /** May the hill's gun be fired from this emplacement (its castle's men have the hill, and are at it)? Any other gun: yes. */
   ready(emp: number): boolean {
-    const h = this.of(emp);
-    return !h || (h.holder === h.castle && this.crew(emp) > 0);
+    return !this.is(emp) || this.crew(emp) > 0;
   }
 
-  /** Men of a hill's crew at their gun now. */
+  /** Men of its crew at the hill's gun now, for the castle this emplacement is of. */
   crew(emp: number): number {
-    const h = this.of(emp);
-    if (!h || h.holder !== h.castle) return 0;
+    const team = emp === this.guns[1] ? 1 : 0;
+    if (!this.is(emp) || this.holder !== team) return 0;
     let n = 0;
     for (let k = 0; k < HILL_MEN.crew; k++) {
-      const id = h.seats[h.castle][k];
+      const id = this.seats[team][k];
       if (id < 0) continue;
-      const m = this.minions.list[id], p = this.post(h, h.castle, k);
+      const m = this.minions.list[id], p = this.post(team, k);
       const dx = m.x - p.x, dz = m.z - p.z;
       if (m.state === MinionState.Upright && dx * dx + dz * dz < 1.2) n++;
     }
     return n;
   }
 
-  /** Whose the hill is (-1: nobody's), and how far those on it are with taking it (0..1). */
-  status(castle: number): { holder: number; alone: number; share: number } {
-    const h = this.list[castle];
-    return { holder: h.holder, alone: h.alone, share: h.holder === h.alone ? 1 : Math.min(1, h.ticks / this.takes(h)) };
+  /** Whose the hill is (-1: nobody's), whose men are alone up there, and how far those are with taking it (0..1). */
+  status(): { holder: number; alone: number; share: number } {
+    return { holder: this.holder, alone: this.alone, share: this.holder === this.alone ? 1 : Math.min(1, this.ticks / HILL_MEN.take) };
   }
 
-  private takes(h: Hill): number {
-    return h.dug ? HILL_MEN.dig / 3 : HILL_MEN.dig;
+  /** So many of a team's men are told off for it now. */
+  men(team: number): number {
+    let n = 0;
+    for (const id of this.seats[team]) if (id >= 0) n++;
+    return n;
   }
 
-  /** Where a man of a seat stands: the castle's own by the way their gun points, the others by theirs. */
-  private post(h: Hill, team: number, k: number): { x: number; z: number; yaw: number } {
-    // (More of them than there are places to stand: the rest between.)
-    const P = HILL_MEN.posts, near = k < P.length ? 1 : 0.55, across = P[k % P.length][0] * near, along = P[k % P.length][1] * near, yaw = (team === 1 ? 0 : 3.141592653589793) + HILL_MEN.yaw;
+  /** Is he up there behind the baskets (HILL_MEN.cover)? Men on their way up have nothing before them. */
+  covers(m: Minion): boolean {
+    const dx = m.x - this.x, dz = m.z - this.z;
+    return m.role === Role.Hill && dx * dx + dz * dz <= HILL.top * HILL.top && m.y >= HILL.h * HILL_MEN.high;
+  }
+
+  /** Where a man of a seat stands: by the way his side's gun points. (More of them than there are places to stand: the rest between.) */
+  private post(team: number, k: number): { x: number; z: number; yaw: number } {
+    const P = HILL_MEN.posts, near = k < P.length ? 1 : 0.55, across = P[k % P.length][0] * near, along = P[k % P.length][1] * near, yaw = hillYaw(team);
     const s = dsin(yaw), c = dcos(yaw);
-    return { x: h.x + across * c + along * s, z: h.z - across * s + along * c, yaw };
+    return { x: this.x + across * c + along * s, z: this.z - across * s + along * c, yaw };
   }
 
-  /** Do any of a team's men told off for this hill still stand? */
-  private held(h: Hill, team: number): boolean {
-    return h.seats[team].some((id) => id >= 0);
-  }
-
-  /** A marching man passes a hill's foot: is he told off for it? His own while it wants for men; the enemy's while they have it. */
+  /** A marching man passes the foot of a way up: is he told off for the hill? */
   call(m: Minion): boolean {
-    if (m.role !== Role.March || (m.unit !== Unit.Pikeman && m.unit !== Unit.Musketeer) || m.task !== 0) return false;
-    for (const h of this.list) {
-      const dx = m.x - h.foot.x, dz = m.z - h.foot.z;
-      if (dx * dx + dz * dz > HILL_MEN.call * HILL_MEN.call) continue;
-      if (h.castle !== m.team && !this.held(h, h.castle)) continue;
-      const k = h.seats[m.team].indexOf(-1);
-      if (k < 0) continue;
-      h.seats[m.team][k] = m.id;
-      m.role = Role.Hill;
-      m.aux = h.castle;
-      m.post = k;
-      return true;
+    if (m.role !== Role.March || (m.unit !== Unit.Pikeman && m.unit !== Unit.Musketeer) || m.task !== 0 || this.now < this.shut[m.team]) return false;
+    let near = false;
+    for (const f of this.feet) {
+      const dx = m.x - f.x, dz = m.z - f.z;
+      if (dx * dx + dz * dz <= HILL_MEN.call * HILL_MEN.call) near = true;
     }
-    return false;
+    if (!near) return false;
+    const k = this.seats[m.team].indexOf(-1);
+    if (k < 0 || k >= (this.holder === m.team ? HILL_MEN.men : HILL_MEN.raid)) return false;
+    this.seats[m.team][k] = m.id;
+    m.role = Role.Hill;
+    m.aux = 0;
+    m.post = k;
+    return true;
   }
 
-  /** A castle's men are on its hill from the start, and its gun is dug in. */
+  /** A castle's men have the hill from the start (a siege). */
   garrison(team: 0 | 1, army: Army) {
-    const h = this.list[team], wave = army.newWave(team, team === 1 ? 2 : 0);
+    const wave = army.newWave(team, 2);
     for (let k = 0; k < HILL_MEN.men; k++) {
-      const p = this.post(h, team, k), m = army.spawnAt(team, wave, Unit.Pikeman, p.x, p.z, p.yaw);
+      const p = this.post(team, k), m = army.spawnAt(team, wave, Unit.Pikeman, p.x, p.z, p.yaw);
       m.role = Role.Hill;
-      m.aux = team;
+      m.aux = 0;
       m.post = k;
-      h.seats[team][k] = m.id;
+      this.seats[team][k] = m.id;
     }
-    h.holder = team;
-    h.dug = true;
+    this.holder = this.alone = team;
   }
 
-  /** How far a man on hill duty looks for a fight (m): the crew only at who is upon them. */
+  /** How far a man on hill duty looks for a fight (m): the gun's crew only at who is upon them. */
   sight(m: Minion): number {
-    return this.list[m.aux]?.castle === m.team && m.post < HILL_MEN.crew ? 3.4 : 7;
+    return this.holder === m.team && m.post < HILL_MEN.crew ? HILL_MEN.near : HILL_MEN.far;
   }
 
   /** The way for a man on hill duty with nobody to fight: up, and to his seat. Leaves the direction in `out`; the yaw to stand by when he is there. */
   steer(m: Minion, out: [number, number]): { go: boolean; yaw: number } {
-    const h = this.list[m.aux];
-    const p = this.post(h, m.team, m.post);
+    const p = this.post(m.team, m.post);
     const dx = p.x - m.x, dz = p.z - m.z, d2 = dx * dx + dz * dz;
     if (d2 < 0.04) return { go: false, yaw: p.yaw };
-    const ox = m.x - h.x, oz = m.z - h.z;
-    if (ox * ox + oz * oz < HILL.top * HILL.top * 2 && this.army.walkLine(m.x, m.z, p.x, p.z)) {
+    const ox = m.x - this.x, oz = m.z - this.z;
+    if (ox * ox + oz * oz < HILL.top * HILL.top * 1.4 && this.army.walkLine(m.x, m.z, p.x, p.z)) {
       const d = dsqrt(d2);
       out[0] = dx / d;
       out[1] = dz / d;
       return { go: true, yaw: NaN };
     }
-    if (this.ways.covers(h.castle, m.x, m.z) && this.ways.steer(h.castle, h.x, h.z, m.x, m.z, this.dir)) {
+    if (this.ways.covers(0, m.x, m.z) && this.ways.steer(0, this.goal.x, this.goal.z, m.x, m.z, this.dir)) {
       out[0] = this.dir[0];
       out[1] = this.dir[1];
+      m.aux = 0;
       return { go: true, yaw: NaN };
     }
-    // Called while still short of the ground the way up is reckoned over: along the path to its foot.
-    if (!this.ways.covers(h.castle, m.x, m.z)) {
-      const fx = h.foot.x - m.x, fz = h.foot.z - m.z, d = dsqrt(fx * fx + fz * fz) + 1e-6;
+    // Called while still short of the ground the ways up are reckoned over: along the path to the foot on his own bank.
+    if (!this.ways.covers(0, m.x, m.z)) {
+      const f = this.feet[m.team], fx = f.x - m.x, fz = f.z - m.z, d = dsqrt(fx * fx + fz * fz) + 1e-6;
       out[0] = fx / d;
       out[1] = fz / d;
       return { go: true, yaw: NaN };
     }
+    m.aux++;
     return { go: false, yaw: NaN };
   }
 
   /** The way up is shot away under him, or he has been thrown off it: he climbs with his hands to the nearest place that leads on. */
   clamber(m: Minion): boolean {
-    const h = this.list[m.aux];
-    return this.army.clamber(m, (_c, x, z) => this.ways.cost(h.castle, h.x, h.z, x, z) < LOCAL_INF, MARCH.ladder, MARCH.ladder);
+    return this.army.clamber(m, (_c, x, z) => this.ways.cost(0, this.goal.x, this.goal.z, x, z) < LOCAL_INF, MARCH.ladder, MARCH.ladder);
+  }
+
+  /** Where on the top the ways up lead to: its middle, or the nearest place beside it that can be walked to from the foot of one of them (a great stone may lie in the middle of it). */
+  private aim() {
+    const open = (x: number, z: number) => this.feet.some((f) => this.ways.cost(0, x, z, f.x, f.z) < LOCAL_INF);
+    if (open(this.goal.x, this.goal.z)) return;
+    for (const [dx, dz] of ASIDE) if (open(this.x + dx, this.z + dz)) {
+      this.goal = { x: this.x + dx, z: this.z + dz };
+      return;
+    }
   }
 
   /** Who is up there (before the army's step). */
   step(tick: number) {
-    for (const h of this.list) {
-      for (const team of [0, 1] as const) {
-        const seats = h.seats[team];
-        for (let k = 0; k < seats.length; k++) {
-          const m = seats[k] >= 0 ? this.minions.list[seats[k]] : null;
-          if (m && (m.state !== MinionState.Upright || m.role !== Role.Hill)) seats[k] = -1;
+    this.now = tick;
+    if (tick % LOOK === 0) this.aim();
+    for (const team of [0, 1] as const) {
+      const seats = this.seats[team];
+      for (let k = 0; k < seats.length; k++) {
+        const m = seats[k] >= 0 ? this.minions.list[seats[k]] : null;
+        if (m && (m.state !== MinionState.Upright || m.role !== Role.Hill)) seats[k] = -1;
+        else if (m && m.aux > GIVE_UP) {
+          // No way up for him, whatever shut it: he marches on, and nobody else is told off for a while.
+          seats[k] = -1;
+          this.dismiss(m);
+          this.shut[team] = tick + GIVE_UP * 2;
         }
       }
-      if (tick % LOOK !== 0) continue;
-      const on = [0, 0];
-      const r2 = HILL_MEN.on * HILL_MEN.on, high = HILL.h * HILL_MEN.high;
-      for (const m of this.minions.list) {
-        if (m.state !== MinionState.Upright || m.wave < 0 || isWorker(m) || climbing(m) || m.y < high) continue;
-        const dx = m.x - h.x, dz = m.z - h.z;
-        if (dx * dx + dz * dz <= r2) on[m.team]++;
+      // Whoever has it: the first seats are the ones that matter, so those who are left close up.
+      if (this.holder === team) this.close(team);
+    }
+    if (this.holder >= 0) this.held[this.holder]++;
+    if (tick % LOOK !== 0) return;
+    const on = [0, 0];
+    const r2 = HILL_MEN.on * HILL_MEN.on, high = HILL.h * HILL_MEN.high;
+    for (const m of this.minions.list) {
+      if (m.state !== MinionState.Upright || m.wave < 0 || isWorker(m) || climbing(m) || m.y < high) continue;
+      const dx = m.x - this.x, dz = m.z - this.z;
+      if (dx * dx + dz * dz <= r2) on[m.team]++;
+    }
+    const alone: number = on[0] > 0 && on[1] === 0 ? 0 : on[1] > 0 && on[0] === 0 ? 1 : -1;
+    if (alone !== this.alone) this.ticks = 0;
+    this.alone = alone;
+    if (alone < 0) {
+      // Nobody up there: whoever had it has lost it. Both: it is being fought for, and stays whose it was.
+      if (on[0] === 0 && this.holder >= 0) {
+        this.emit(EventKind.Hill, this.holder, HillNews.Lost, this.holder, 0);
+        this.holder = -1;
       }
-      const alone: number = on[0] > 0 && on[1] === 0 ? 0 : on[1] > 0 && on[0] === 0 ? 1 : -1;
-      if (alone !== h.alone) h.ticks = 0;
-      h.alone = alone;
-      if (alone < 0) {
-        // Nobody up there: whoever had it has lost it. Both: it is being fought for, and stays whose it was.
-        if (on[0] === 0 && h.holder >= 0) {
-          this.emit(EventKind.Hill, h.castle, HillNews.Lost, h.holder, 0);
-          h.holder = -1;
-        }
-        continue;
-      }
-      if (h.holder === alone) continue;
-      h.ticks += LOOK;
-      if (h.ticks < this.takes(h)) continue;
-      h.holder = alone;
-      if (alone === h.castle) h.dug = true;
-      else {
-        this.mounts.knockOut(h.emp, OutCause.Spiked, -1, tick);
-        // Their work is done: on with the others.
-        const theirs = alone as 0 | 1;
-        for (const id of h.seats[theirs]) if (id >= 0) this.dismiss(this.minions.list[id]);
-        h.seats[theirs] = none(h.castle, theirs);
-      }
-      this.emit(EventKind.Hill, h.castle, HillNews.Taken, alone, 0);
+      return;
+    }
+    if (this.holder === alone) return;
+    this.ticks += LOOK;
+    if (this.ticks < HILL_MEN.take) return;
+    this.holder = alone;
+    this.takes[alone]++;
+    this.ticks = 0;
+    this.close(alone as 0 | 1);
+    this.taken(this.guns[alone]);
+    this.army.rejudge();
+    this.emit(EventKind.Hill, alone, HillNews.Taken, alone, 0);
+  }
+
+  /** The men of whoever has the hill take the first seats, in their order; those there is none for march on. */
+  private close(team: 0 | 1) {
+    const seats = this.seats[team];
+    let n = 0;
+    for (let k = 0; k < seats.length; k++) {
+      const id = seats[k];
+      if (id < 0) continue;
+      const m = this.minions.list[id];
+      seats[k] = -1;
+      if (n < HILL_MEN.men) {
+        seats[n] = id;
+        m.post = n++;
+      } else this.dismiss(m);
     }
   }
 
@@ -255,11 +280,11 @@ export class Hills {
   }
 
   hashInto(out: number[]) {
-    for (const h of this.list) out.push(h.holder, h.alone, h.ticks, h.dug ? 1 : 0, ...h.seats[0], ...h.seats[1]);
+    out.push(this.goal.x, this.goal.z, this.shut[0], this.shut[1], this.holder, this.alone, this.ticks, this.held[0], this.held[1], this.takes[0], this.takes[1], ...this.seats[0], ...this.seats[1]);
   }
 }
 
-/** Nobody told off for a castle's hill, of this team's. */
-function none(castle: number, team: number): number[] {
-  return Array.from({ length: castle === team ? HILL_MEN.men : HILL_MEN.raid }, () => -1);
+/** Nobody told off. */
+function none(): number[] {
+  return Array.from({ length: HILL_MEN.raid }, () => -1);
 }

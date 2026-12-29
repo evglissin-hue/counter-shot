@@ -3,27 +3,41 @@
 // shader's versions are in valleyNodes.ts. Render only: these follow
 // @keepfall/content's map.ts but never feed the physics. No three.js in here.
 
-import { BRIDGES, HILL, MID_Z, PAY_FROM, PAY_HALF, ROUTE_HALF, VALLEY_GRID, flankX, hillAt, payU, roadX, streamOffset, streamSlope, streamWidth, valleyGrid, valleyHeight } from "@keepfall/content";
+import { BRIDGES, HILL, MID_Z, PAY_FROM, PAY_HALF, ROUTE_HALF, VALLEY_GRID, flankX, hillAt, hillFoot, payU, roadX, streamOffset, streamSlope, streamUnder, streamWidth, valleyGrid, valleyHeight } from "@keepfall/content";
 
-/** Distance (m) from the water's edge: negative in the water. */
+/** Where the stream runs under the hill, the water counts as this much further off (m). */
+export const UNDER_FAR = 40;
+
+/** Distance (m) from the water's edge: negative in the water. Far where the stream is under the hill. */
 export function streamEdge(x: number, z: number): number {
   const s = streamSlope(x);
-  return Math.abs(z - MID_Z - streamOffset(x)) / Math.sqrt(1 + s * s) - streamWidth(x) / 2;
+  return Math.abs(z - MID_Z - streamOffset(x)) / Math.sqrt(1 + s * s) - streamWidth(x) / 2 + streamUnder(x) * UNDER_FAR;
 }
 
-/** Distance (m) from the edge of the nearest pay road (negative on it), from where it leaves the flank path to where it comes out of the hills. */
-function payEdge(x: number, u: number): number {
-  const one = (px: number, pu: number) => (px < 50 || px > PAY_FROM ? Infinity : Math.abs(pu - payU(px)) - PAY_HALF);
-  return Math.min(one(x, u), one(-x, -u));
+/** Distance (m) from the edge of the nearest pay road (negative on it), from where it leaves the flank path to where it comes out of the hills. Both are on the +x side: the enemy's is the player's at -u. */
+export function payEdge(x: number, u: number): number {
+  if (x < 50 || x > PAY_FROM) return Infinity;
+  return Math.min(Math.abs(u - payU(x)), Math.abs(-u - payU(x))) - PAY_HALF;
 }
 
-/** Distance (m) from the foot of the nearest gun hill (negative on the hill). */
+/** Distance (m) from the foot of the hill (negative on it). */
 export function hillEdge(x: number, z: number): number {
-  const a = hillAt(0), b = hillAt(1);
-  return Math.min(Math.hypot(x - a.x, z - a.z), Math.hypot(x - b.x, z - b.z)) - HILL.foot;
+  const h = hillAt();
+  return Math.hypot(x - h.x, z - h.z) - HILL.foot;
 }
 
-/** Distance (m) from the nearest road's edge, pay roads too (negative on it); Infinity beyond them. */
+/** Distance (m) from the edge of the nearer way up the hill (negative on it). */
+export function wayUpEdge(x: number, z: number): number {
+  const h = hillAt();
+  let best = Infinity;
+  for (const c of [0, 1]) {
+    const f = hillFoot(c), dx = h.x - f.x, dz = h.z - f.z, t = Math.max(0, Math.min(1, ((x - f.x) * dx + (z - f.z) * dz) / (dx * dx + dz * dz)));
+    best = Math.min(best, Math.hypot(x - f.x - dx * t, z - f.z - dz * t));
+  }
+  return best - HILL.way.half;
+}
+
+/** Distance (m) from the nearest road's edge, pay roads and the ways up the hill too (negative on it); Infinity beyond them. */
 export function routeEdge(x: number, z: number): number {
   const u = z - MID_Z;
   if (Math.abs(u) > 61) return Infinity;
@@ -34,7 +48,7 @@ export function routeEdge(x: number, z: number): number {
   const k = Math.sqrt(1 + fs * fs);
   const left = Math.abs(x - flankX(u)) / k - ROUTE_HALF.left;
   const right = Math.abs(x + flankX(u)) / k - ROUTE_HALF.right;
-  return Math.min(road, left, right, payEdge(x, u));
+  return Math.min(road, left, right, payEdge(x, u), wayUpEdge(x, z));
 }
 
 /** Distance (m) from the nearest bridge's footprint. */
@@ -67,7 +81,7 @@ export const PIER_POSTS: Array<[number, number]> = BRIDGES.flatMap((b) => [
 /** Stones the stream breaks on: x, z and size (m) of each, clear of the bridges. */
 export const STREAM_STONES: ReadonlyArray<readonly [number, number, number]> = (
   [
-    [-66, 0.35, 0.8], [-59, -0.5, 0.5], [-38, 0.55, 0.62], [-29.5, -0.3, 0.85], [-27.6, -0.62, 0.45], [-15.5, 0.6, 0.5],
+    [-38, 0.55, 0.62], [-29.5, -0.3, 0.85], [-27.6, -0.62, 0.45], [-15.5, 0.6, 0.5],
     [8.5, -0.55, 0.55], [18, 0.4, 0.78], [20.2, 0.68, 0.42], [30, -0.45, 0.6], [38.5, 0.2, 0.9], [57, -0.4, 0.66], [68, 0.5, 0.7],
   ] as const
 ).map(([x, k, r]) => [x, MID_Z + streamOffset(x) + (k * streamWidth(x)) / 2, r] as const);

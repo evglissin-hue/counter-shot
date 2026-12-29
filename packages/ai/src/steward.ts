@@ -13,7 +13,9 @@ import {
   BUTTRESS,
   GUN_HITS,
   HIRE,
-  hillAt,
+  HILL_MEN,
+  HILL_ROAD,
+  PAY_ROAD,
   keepStructure,
   MIX_NAMES,
   PLOTS,
@@ -375,7 +377,7 @@ export class Steward {
         const r = this.matters(plots.indexOf(p), open) ?? this.bestRoute(open, p);
         if (r) route = r;
       }
-      if (!open[ROUTE_NAMES.indexOf(route)]) {
+      if (!m.army.goes(ROUTE_NAMES.indexOf(route), team)) {
         // Its bridge is down: the next one standing (its waves would reroute anyway, all together).
         const k = [0, 1, 2].find((i) => open[(ROUTE_NAMES.indexOf(route) + i) % 3]);
         if (k !== undefined) route = ROUTE_NAMES[(ROUTE_NAMES.indexOf(route) + k) % 3];
@@ -405,25 +407,23 @@ export class Steward {
   }
 
   /**
-   * 5.2, from a Knight up: the road that matters now, for its nth working barracks. Its own hill while nobody of its own is
-   * on it (men called up it need no bridge); its own pay road when two wagons have been lost there in the last three
-   * minutes, or the enemy's men hold one now; and every third wave the road to the enemy's pay. One company each, and the
-   * rest go where bestRoute sends them.
+   * 5.2, from a Knight up: the road that matters now, for its nth working barracks. The hill (5.9) while it is not its own, two
+   * companies of three, and while it is, when there are places to fill up there or the others are coming up; the pay roads when
+   * two wagons have been lost there in the last three minutes, or the enemy's men hold one now, and else every third wave.
+   * One company each, and the rest go where bestRoute sends them.
    */
   private matters(n: number, open: boolean[]): RouteName | null {
     const m = this.m, w = m.world.wagons, team = this.team;
     if (!this.L.roads || !w || !m.world.hills) return null;
-    const side = Math.sign(hillAt(team).x);
-    const flank = (s: number) => [0, 1, 2].find((r) => Math.sign(V.bridgeOf(r).x) === s && Math.abs(V.bridgeOf(r).x) > 10) ?? -1;
-    const own = flank(side), pay = flank(-side);
+    const hill = ROUTE_NAMES.indexOf(HILL_ROAD), pay = ROUTE_NAMES.indexOf(PAY_ROAD), H = m.world.hills, wave = m.waves[team];
     const tick = m.tick, lost = w.count.lost[team] + w.count.robbed[team];
     if (lost > this.lostSeen) this.lostAt.push(...Array<number>(lost - this.lostSeen).fill(tick));
     this.lostSeen = lost;
     this.lostAt = this.lostAt.filter((t) => tick - t < 180 * 60);
     const want: number[] = [];
-    if (m.world.hills.status(team).holder !== team) want.push(own);
+    if (H.holder !== team ? wave % 3 !== 2 : H.men(team) < HILL_MEN.men - 1 || H.men(1 - team) > 1) want.push(hill);
     if (this.lostAt.length >= 2 || w.list.some((c) => c.castle === team && c.team !== team && c.load !== 0)) want.push(pay);
-    if (!want.includes(own) && open[own] && m.waves[team] % 3 === 2) want.push(own);
+    if (!want.includes(pay) && open[pay] && wave % 3 === 2) want.push(pay);
     const r = want[n];
     return r === undefined || r < 0 ? null : ROUTE_NAMES[r];
   }

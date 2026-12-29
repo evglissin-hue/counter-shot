@@ -17,6 +17,14 @@ test("each state reads as itself", () => {
   assert.equal(s({ empty: true }).fill, 0);
 });
 
+test("a gun that is out fills as its crew brings it back; where that hangs on gold or masons it says only that it is out", () => {
+  assert.deepEqual(s({ out: true, backIn: 45 * 60, backOf: 60 * 60 }), { cls: "out", fill: 0.25, label: "knocked out, back in 45 s" });
+  assert.deepEqual(s({ out: true, backIn: 1, backOf: 60 * 60 }).label, "knocked out, back in 1 s");
+  assert.deepEqual(s({ out: true, backIn: 0, backOf: 60 * 60 }), { cls: "out", fill: 0, label: "knocked out" });
+  // (A wall that falls again starts the wait anew: never more than the whole of it, never less than nothing.)
+  assert.equal(s({ out: true, backIn: 90 * 60, backOf: 60 * 60 }).fill, 0);
+});
+
 test("one man or no household is not a missing crew", () => {
   assert.equal(s({ crew: 1 }).cls, "loaded");
   assert.equal(s({ crew: null }).cls, "loaded");

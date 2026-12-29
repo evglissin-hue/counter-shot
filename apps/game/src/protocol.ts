@@ -268,13 +268,13 @@ export interface MatchInfo extends RegisterInfo {
   stationKinds: Int8Array | null;
   /** The march: how the siege's goal and its three honours stand; null in any other match. */
   siege: SiegeStatus | null;
-  /** 5.2: the pay roads and the gun hills; null in a match without either. */
+  /** 5.2: the pay roads and the hill; null in a match without either. */
   road: RoadInfo | null;
 }
 
-/** 5.2: the pay roads and the gun hills as the page is told of them (the wagons themselves are in the frame). */
+/** 5.2: the pay roads and the hill as the page is told of them (the wagons themselves are in the frame). */
 export interface RoadInfo {
-  /** Does pay come by road (else there are only the hills)? Ticks to the next wagon, and how many of each castle's wait in the hills while the enemy is on their road. */
+  /** Does pay come by road (else there is only the hill)? Ticks to the next wagon, and how many of each castle's wait in the hills while the enemy is on their road. */
   pay: boolean;
   next: number;
   waiting: [number, number];
@@ -282,13 +282,17 @@ export interface RoadInfo {
   home: [number, number];
   robbed: [number, number];
   lost: [number, number];
-  /** Per castle: whose men have its hill (-1: nobody's), whose are up there alone now (-1: nobody, or both), and how far they are with taking it (0 to 1). Null where the hills have no guns. */
-  hills: [HillInfo, HillInfo] | null;
+  /** 5.9: whose men have the hill (-1: nobody's), whose are up there alone now (-1: nobody, or both), and how far they are with taking it (0 to 1). Null where there is no gun on it. */
+  hill: HillInfo | null;
 }
 export interface HillInfo {
   holder: number;
   alone: number;
   share: number;
+  /** Ticks until the great gun can be fired again by whoever has the hill (0: it is loaded; -1: nobody has it). */
+  load: number;
+  /** Men of each side told off for the hill: up there, or on their way. */
+  men: [number, number];
 }
 
 /** 3.6: ticks between MatchInfo.household rosters. */

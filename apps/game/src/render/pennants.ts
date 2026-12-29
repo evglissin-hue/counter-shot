@@ -57,8 +57,16 @@ export class Pennants {
   private planted: ReadonlyArray<{ x: number; y: number; z: number }> | null = null;
   private flown: readonly number[] = [];
 
-  constructor() {
+  private readonly pole: number;
+  private readonly long: number;
+  private readonly deep: number;
+
+  /** `size`: a bigger one than the towers' (the hill's): how high its staff is, how long and how deep its cloth (m). */
+  constructor(size: { pole: number; long: number; deep: number } = { pole: POLE, long: LONG, deep: DEEP }) {
     this.root.name = "pennants";
+    this.pole = size.pole;
+    this.long = size.long;
+    this.deep = size.deep;
   }
 
   build(layout: CastleLayout, taken: ReadonlySet<number>) {
@@ -80,6 +88,7 @@ export class Pennants {
 
   private make(spots: PennantSpot[]) {
     this.dispose();
+    const { pole: POLE, long: LONG, deep: DEEP } = this;
     this.spots = spots;
     const n = spots.length;
     if (!n) return;
@@ -133,6 +142,7 @@ export class Pennants {
   }
 
   private material(): THREE.MeshStandardNodeMaterial {
+    const { pole: POLE, long: LONG, deep: DEEP } = this;
     const m = new THREE.MeshStandardNodeMaterial();
     m.name = "pennants";
     m.side = THREE.DoubleSide;
@@ -162,7 +172,7 @@ export class Pennants {
     const vY: N = varying(g.y, "vPenY");
     const cloth: N = mix(WEATHER.cloth[0], WEATHER.cloth[1], vTeam);
     // A pale stripe down the middle.
-    const stripe: N = float(1).sub(smoothstep(0.05, 0.075, vY.abs())).mul(float(1).sub(smoothstep(0.55, 0.75, vU)));
+    const stripe: N = float(1).sub(smoothstep((0.05 * DEEP) / 0.62, (0.075 * DEEP) / 0.62, vY.abs())).mul(float(1).sub(smoothstep(0.55, 0.75, vU)));
     const dyed: N = mix(cloth, mix(WEATHER.charge[0], WEATHER.charge[1], vTeam), stripe.mul(0.75));
     m.colorNode = select(vKind.lessThan(0.5), dyed, select(vKind.lessThan(1.5), color(0x55483a), color(0xb08a3c)));
     // The sun through the cloth, so its shaded side still shows its colour.

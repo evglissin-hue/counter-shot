@@ -99,6 +99,9 @@ export const WEAPON_WORDS: Array<{ kind: WeaponKind | null; phrases: string[] }>
   { kind: null, phrases: ["gun"] },
 ];
 
+/** 5.9: the great gun is whoever's men have the hill: its name takes the seat behind it when it is ours, and sends men for it when it is not. */
+export const GREAT_PHRASES = ["great gun", "big gun", "huge gun", "bombard"];
+
 /** A part that asks for an upgrade without naming one is answered with the choices. */
 export const UPGRADE_VERBS = new Set(["upgrade", "improve"]);
 /** Upgrade phrases (the Foundry's names, and short forms). Taken before weapons, so "long chain" is not a chain shot gun. */
@@ -203,6 +206,21 @@ export const WAVE_FILLER = new Set([
   "waves", "wave", "all", "order", "orders", "them", "they", "enemy", "enemies", "minion", "minions", "gate", "line", "position",
   "out", "ahead", "through", "lads", "boys", "soldiers", "soldier", "forces", "attackers", "side", "flank", "road", "route", "next",
   "lane", "path", "way", "castle",
+]);
+/**
+ * 5.9: a road said by what it leads to: "take the hill", "men up the hill", "guard the wagons", "stop their pay". The names, and
+ * every other word such a part may hold (whatever it says is to be done there, men sent down that road do it).
+ */
+export const HILL_NAMES = new Set(["hill", "hilltop"]);
+export const PAY_NAMES = new Set(["wagon", "wagons", "cart", "carts", "pay", "gold", "convoy"]);
+/** What men are sent to do there. (Gold alone, or more of it, is no order: with "gold" or "pay" one of these has to be said, or a road.) */
+export const GOAL_VERBS = new Set([
+  "go", "march", "move", "send", "take", "attack", "charge", "storm", "advance", "push", "hold", "stop", "defend", "guard", "protect", "watch", "cover", "escort",
+  "rob", "raid", "seize", "capture", "clear",
+]);
+export const GOAL_FILLER = new Set([
+  ...WAVE_FILLER, ...GOAL_VERBS, "get", "grab", "win", "climb", "forward", "stay", "keep", "back", "up", "onto", "off", "from",
+  "company", "companies", "more", "some", "their", "theirs", "ours", "his", "after", "down", "top", "towards",
 ]);
 /** A line that is only these is who the order is for ("Waves, advance."): it joins the next part. */
 export const WAVE_ADDRESS = new Set(["waves", "wave", "all", "lads", "boys", "soldiers", "soldier", "minions", "minion", "forces", "attackers"]);

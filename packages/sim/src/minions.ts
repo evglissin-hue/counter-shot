@@ -364,7 +364,8 @@ export class Minions {
   /**
    * 3.6: an upright minion's capsule still reports what touches it (a stone, a ball) but pushes on nothing: the household,
    * which keeps clear of slow stone (HOUSEHOLD.stone), would otherwise stand in the rubble as immovable posts that loose
-   * stones are pinned against, breaking the masonry beside them (a keep's foot broke by the mortar pit's men).
+   * stones are pinned against, breaking the masonry beside them (a keep's foot broke by the mortar pit's men). 5.9: and so
+   * is every soldier (Army.spawnAt).
    */
   yielding(m: Minion) {
     m.capsule?.collider(0).setSolverGroups(0);

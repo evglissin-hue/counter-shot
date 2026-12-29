@@ -157,6 +157,8 @@ export class Mounts {
   timber = false;
   /** ... and which of them stand on it now (1 each). */
   readonly propped: Uint8Array;
+  /** 5.9: is there a gun in this emplacement now? (The great gun on the hill is in one of its two places: whoever's men have it.) */
+  live: (emp: number) => boolean = () => true;
   /** 3.6: men of a gun's crew at their posts (the household; null: always enough, the Practice range). A knocked-out gun is put back only with one. */
   crewAt: ((emp: number) => number) | null = null;
 
@@ -204,7 +206,7 @@ export class Mounts {
   /** Knock an armed gun out (once: a gun already out stays out as it was). */
   knockOut(emp: number, cause: OutCause, shot: number, tick: number) {
     const e = this.emplacements[emp], g = this.guns[emp];
-    if (!e || !g || e.empty || g.out) return;
+    if (!e || !g || e.empty || g.out || !this.live(emp)) return;
     g.out = true;
     this.propped[emp] = 0;
     g.at = tick;
@@ -239,8 +241,8 @@ export class Mounts {
       const kind: WeaponKind = e.weapon, on = this.propped[i] === 1;
       const r = (on ? GUN_HITS.frame : GUN_HITS.body[kind]) + ballR;
       const [cx, cy, cz] = this.centre(i);
-      // (On timber, anywhere from the gun down to the ground.)
-      if (segPoint2(ax, ay, az, bx, by, bz, cx, on && ay < cy ? ay : cy, cz) <= r * r) this.knockOut(i, OutCause.Shot, shot, tick);
+      // (On timber the gun, its crew's planks and the heads of the posts; a ball lower down goes through between them.)
+      if (segPoint2(ax, ay, az, bx, by, bz, cx, cy, cz) <= r * r) this.knockOut(i, OutCause.Shot, shot, tick);
     }
   }
 

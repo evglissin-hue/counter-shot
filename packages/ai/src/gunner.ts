@@ -8,7 +8,7 @@
 // marker). The barrel turns at the gun's own rates, it waits for the reload,
 // and it waits to see where a shot came down before it fires again.
 
-import { BRIDGES, BUILDING_KINDS, crewPostXZ, HILL_MEN, Load, roundDef, SMOKE, keepStructure, MID_Z, ORGAN_KINDS, MUSTER, PLOTS, REGISTER, SLOTS_PER_CASTLE, shotCost, structureList, tinder, WAGON, weaponOf, type AiLevel, type Emplacement, type Round, type WeaponDef, type WeaponKind, GIANT_AIM } from "@keepfall/content";
+import { BRIDGES, BUILDING_KINDS, crewPostXZ, HILL, HILL_MEN, Load, roundDef, SMOKE, keepStructure, MID_Z, ORGAN_KINDS, MUSTER, PLOTS, REGISTER, SLOTS_PER_CASTLE, shotCost, structureList, tinder, WAGON, weaponOf, type AiLevel, type Emplacement, type Round, type WeaponDef, type WeaponKind, GIANT_AIM } from "@keepfall/content";
 import { DPI, dcos, dsin, dsqrt, Rng } from "@keepfall/core";
 import { CartState, GiantMode, clampAim, clearOfCastle, DEFAULT_SIM, holdOff, solveAim, Spin, StaticState, stepAim, type AimSolution, type AimState, type Air } from "@keepfall/sim";
 import { firstSlot, type Match, type MatchInput } from "@keepfall/rules";
@@ -40,12 +40,14 @@ export const enum Aim {
   Wagon = 60,
   /** 5.4: a giant, at his legs: + who he is (by thirties). */
   Giant = 61,
+  /** 5.9: the other side's men on the hill, or on their way up it. */
+  Hill = 95,
   /** 3.2: ranging a spot of ground to mark: + the spot's number (see spots()). */
   Range = 100,
 }
 
 /** The kinds of target shots are counted by (for tools): Aim.Raid + plot counts as "raid", Aim.Gun + emplacement as "gun". */
-export const AIM_GROUPS = ["keep", "crowd", "breach", "raid", "masons", "gun", "range", "open", "cut", "bell", "crane", "mast", "veil", "wagon", "giant"] as const;
+export const AIM_GROUPS = ["keep", "crowd", "breach", "raid", "masons", "gun", "range", "open", "cut", "bell", "crane", "mast", "veil", "wagon", "giant", "hill"] as const;
 
 /** The index in AIM_GROUPS of a target's key. */
 function aimGroup(key: number): number {
@@ -54,6 +56,7 @@ function aimGroup(key: number): number {
   if (key === Aim.Open) return 7;
   if (key >= Aim.Range) return 6;
   if (key === Aim.Wagon) return 13;
+  if (key === Aim.Hill) return 15;
   if (key >= Aim.Giant) return 14;
   if (key >= Aim.Gun) return 5;
   if (key >= Aim.Masons) return 4;
@@ -136,6 +139,10 @@ const ON_MARK = 0.0015;
 const AIM_EVERY = 8;
 /** Longest a shot is waited for (ticks) before it is given up for lost. */
 const LOST = 10 * 60;
+/** 5.9: ticks between two shots at the men on the hill, and how long one who was not minded to (AiLevel.hill) leaves it before he thinks of it again. */
+const HILL_REST = 30 * 60, HILL_LOOK = 10 * 60;
+/** ... and when it clears the top for a company of its own: from this level of AiLevel.hill, with so many of them within `far` of it and none nearer than `near` (m), not twice in `rest` ticks. */
+const HILL_HELP = { from: 0.3, men: 4, near: 19, far: 52, rest: 8 * 60 };
 /** After M5: an enemy gun that hit its castle within this long (ticks) is one it may go after. */
 const HURT_TICKS = 20 * 60;
 /** A2: a gate mark with less than this left (ticks) is ranged again, so it stands when its waves arrive. */
@@ -221,6 +228,7 @@ export class Gunner {
     private veilRng: Rng = new Rng(0x7665696c + team),
     /** 5.2: and one for choosing to go for a wagon. */
     private cartRng: Rng = new Rng(0x63617274 + team),
+    private hillRng: Rng = new Rng(0x68696c6c + team),
   ) {
     // No shot by hand before its warm-up is over (it takes and lays its gun meanwhile).
     this.readyAt = L.warmup;
@@ -431,6 +439,11 @@ export class Gunner {
     this.shotsFired++;
     this.byAim[aimGroup(this.target.key)]++;
     if (this.target.cart !== undefined) this.carts.set(this.target.cart, (this.carts.get(this.target.cart) ?? 1) - 1);
+    if (this.target.key === Aim.Hill) {
+      this.onHill = false;
+      this.hillUntil = tick + HILL_REST;
+      this.helpUntil = tick + HILL_HELP.rest;
+    }
     const L = this.lay;
     this.flight = { emp: e.id, tick, lobbed: w.minSpeed < w.speed, x: L.x, y: L.y, z: L.z, sYaw: L.sYaw, sPitch: L.sPitch, mark: this.markFor(this.target) };
     if (this.target.key === Aim.Keep) this.faceStep++;
@@ -636,6 +649,8 @@ export class Gunner {
       if (!pick && tick < this.veilFor) pick = this.veilPick();
     }
     if (!pick && L.arson > 0 && this.fireRng.next() < L.arson) pick = this.arsonPick();
+    // 5.9: the great gun, once it is loaded or nearly so: one stone a minute is not to be left to its crew.
+    if (!pick && m.world.hills) pick = this.greatPick() ?? this.hillPick(tick);
     if (!pick && L.counter > 0 && tick >= this.counterUntil && this.rng.next() < L.counter) {
       // After M5: the gun that has been hitting it. On a wall or a tower its crew is swept off by the chain shot; a mortar in its pit takes a shell.
       const g = this.threat(tick);
@@ -833,6 +848,64 @@ export class Gunner {
     }
     return best;
   }
+
+  /** 5.9: the great gun on the hill, while its men have it: at the keep, a little under the floor its banner stands on, over the front tower. */
+  private greatPick(): { e: Emplacement; t: Target } | null {
+    const e = this.guns("bombard")[0];
+    if (!e || this.m.world.reload[e.id] > this.L.settle + this.L.react + 60 || (e.id === this.stuck.emp && this.m.tick < this.stuck.until)) return null;
+    const b = V.banner(this.m, this.foe), y = b.floor - 1.5 > 9 ? b.floor - 1.5 : 9;
+    return { e, t: { key: Aim.Keep, x: b.x, y, z: b.z, vx: 0, vz: 0 } };
+  }
+
+  /**
+   * 5.9: a shell, else a chain shot, on the other side's men on top of the hill while they have it or are taking it, and none
+   * of its own are up there: now and then (AiLevel.hill), and from a Knight up whenever a company of its own is on its way to
+   * the top, so that they do not come up at eight men who are waiting for them.
+   */
+  private hillPick(tick: number): { e: Emplacement; t: Target } | null {
+    const m = this.m, H = m.world.hills!, was = this.onHill, list = m.world.minions.list;
+    this.onHill = false;
+    if (this.L.hill <= 0 || H.men(this.foe) < 2) return null;
+    let coming = 0, near = Infinity;
+    for (const id of H.seats[this.team]) {
+      if (id < 0) continue;
+      const d = V.flat(list[id].x, list[id].z, H.x, H.z);
+      if (d < HILL_HELP.far) coming++;
+      if (d < near) near = d;
+    }
+    // (Once it has made up its mind it stays with it until the shot is gone: it looks round every two seconds, and laying takes longer.)
+    if (!was && !(this.L.hill >= HILL_HELP.from && coming >= HILL_HELP.men && near > HILL_HELP.near && tick >= this.helpUntil)) {
+      if (tick < this.hillUntil) return null;
+      if (this.hillRng.next() >= this.L.hill) {
+        this.hillUntil = tick + HILL_LOOK;
+        return null;
+      }
+    }
+    // The middle of those of them who are up there already.
+    let x = 0, z = 0, n = 0;
+    for (const id of H.seats[this.foe]) {
+      const p = id >= 0 ? list[id] : null;
+      if (!p || V.flat(p.x, p.z, H.x, H.z) > HILL.top + 1.5) continue;
+      x += p.x;
+      z += p.z;
+      n++;
+    }
+    if (n < 2) return null;
+    x /= n;
+    z /= n;
+    const y = m.world.terrain.heightAt(x, z);
+    for (const kind of ["mortar", "chainShot"] as const) {
+      const up = kind === "mortar" ? 0.4 : 1.2, e = this.soonest(kind, x, y + up, z);
+      // (A shell takes men on the slope from further off than those behind the baskets.)
+      if (!e || m.world.reload[e.id] >= 90 || V.ownNear(m, this.team, x, z, kind === "mortar" ? 13 : 7)) continue;
+      this.onHill = true;
+      return { e, t: { key: Aim.Hill, x, y: y + up, z, vx: 0, vz: 0 } };
+    }
+    return null;
+  }
+  private helpUntil = 0;
+  private hillUntil = 0;
+  private onHill = false;
 
   /** The shots it still means to spend on each wagon it has seen; and those of its own it has seen in the enemy's hands. */
   private carts = new Map<number, number>();
@@ -1144,7 +1217,7 @@ export class Gunner {
 
   /** The wind as it reads it: as well as it can, or as its lookout calls it while its men have the hill. */
   private air(): Air {
-    const w = this.m.world, called = w.hills?.status(this.team).holder === this.team ? HILL_MEN.lookout : 0;
+    const w = this.m.world, called = w.hills?.holder === this.team ? HILL_MEN.lookout : 0;
     return { x: w.wind.x, z: w.wind.z, read: Math.max(this.L.wind, called) };
   }
 

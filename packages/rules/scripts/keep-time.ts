@@ -4,7 +4,7 @@
 // turn (`at=three`), held off for the wind; the shells on the floor under the banner. Prints for each seed when the keep went
 // over or was crushed, when the banner was down (which ends a battle) and what it took, then the median and the mean. It is
 // the number behind MATCH_KEEP, the forts' keeps and STRUCTURE.headless, ruin and over: run it after any change to those.
-// npx rolldown packages/rules/scripts/keep-time.ts --format esm --platform node -o node_modules/.scratch/keep-time.mjs && node node_modules/.scratch/keep-time.mjs [fort=square|cairn|hold] [seeds=1-6] [how=both|balls|shells] [at=any|three] [hard=]
+// npx rolldown packages/rules/scripts/keep-time.ts --format esm --platform node -o node_modules/.scratch/keep-time.mjs && node node_modules/.scratch/keep-time.mjs [fort=square|cairn|hold] [seeds=1-6] [how=both|balls|shells] [at=any|three] [hard=] [foot=] [hard=]
 import RD from "@dimforge/rapier3d-deterministic-compat";
 import { CASTLE_SHAPE, KEEP_STOREYS, layoutFor, type FortName } from "@keepfall/content";
 import { Rng } from "@keepfall/core";
@@ -13,12 +13,12 @@ import { Match, MATCH_OPTIONS, Team } from "@keepfall/rules";
 
 await RD.init();
 const arg = (k: string, d: string) => process.argv.find((a) => a.startsWith(k + "="))?.slice(k.length + 1) ?? d;
-const fort = arg("fort", "square") as FortName, how = arg("how", "both"), at = arg("at", "any"), hard = Number(arg("hard", "0"));
+const fort = arg("fort", "square") as FortName, how = arg("how", "both"), at = arg("at", "any"), hard = Number(arg("hard", "0")), foot = Number(arg("foot", "0"));
 const [s0, s1] = arg("seeds", "1-6").split("-").map(Number), most = 300;
 const FACE = CASTLE_SHAPE.keepZ - CASTLE_SHAPE.keepHalf, floors = KEEP_STOREYS.map((c) => c * CASTLE_SHAPE.course);
 const layout = layoutFor([fort, "square"]);
-// hard=: try a keep of another hardness above its lowest floor.
-if (hard) for (const s of layout.stones) if (s.castle === 0 && s.part === "keep" && s.course >= KEEP_STOREYS[0]) s.hard = hard;
+// hard=, foot=: try a keep of another hardness above its lowest floor, and in it.
+if (hard) for (const s of layout.stones) if (s.castle === 0 && s.part === "keep" && (s.hard ?? 1) > 1) s.hard = s.course >= KEEP_STOREYS[0] ? hard : foot || s.hard;
 
 const all: number[] = [];
 for (let seed = s0; seed <= (s1 ?? s0); seed++) {
@@ -60,4 +60,4 @@ for (let seed = s0; seed <= (s1 ?? s0); seed++) {
   m.free();
 }
 all.sort((a, b) => a - b);
-console.log(`${fort}, ${how}, ${at}${hard ? `, hard ${hard}` : ""}: median ${((all[(all.length - 1) >> 1] + all[all.length >> 1]) / 2).toFixed(0)} s, mean ${(all.reduce((a, b) => a + b, 0) / all.length).toFixed(0)} s`);
+console.log(`${fort}, ${how}, ${at}${hard ? `, hard ${hard}${foot ? `/${foot}` : ""}` : ""}: median ${((all[(all.length - 1) >> 1] + all[all.length >> 1]) / 2).toFixed(0)} s, mean ${(all.reduce((a, b) => a + b, 0) / all.length).toFixed(0)} s`);

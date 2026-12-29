@@ -30,9 +30,10 @@ export const MATCH = {
   keen: 1,
   /**
    * 3.7: ticks a courtyard must be held to storm it in an ordinary match (a siege of the march: STORM.hold, 20 s). A castle
-   * with no men left still shells its own yard every 12 s: one good shell in 20 s, two or three in 30.
+   * with no men left still shells its own yard every 12 s: one good shell in 20 s, two or three in 30. 5.9: forty, so that a
+   * battle lasts, and so that whoever is at the great gun can come back and do something about it.
    */
-  hold: 30 * 60,
+  hold: 40 * 60,
 } as const;
 
 /**
@@ -56,7 +57,7 @@ export const GOLD = {
      * design, so the mortar needs more for a trick. A shot's tally closes
      * `multiWait` ticks after its last knockdown.
      */
-    multiMin: { longGun: 3, chainShot: 3, swivel: 4, mortar: 6, trebuchet: 3, catapult: 5, giant: 3 } as Record<WeaponKind, number>,
+    multiMin: { longGun: 3, chainShot: 3, swivel: 4, mortar: 6, trebuchet: 3, catapult: 5, giant: 3, bombard: 3 } as Record<WeaponKind, number>,
     multiPer: 5,
     multiWait: 45,
     /** A shot whose first touch is the enemy keep. */
