@@ -362,7 +362,7 @@ export class NavGrid {
   }
 
   /** World-space axis-aligned bounds of a piece in its current pose. */
-  private pieceWorldBounds(id: number): [number, number, number, number, number, number] {
+  pieceWorldBounds(id: number): [number, number, number, number, number, number] {
     const L = this.castle.layout;
     const s = L.stones[id];
     const body = this.castle.bodies[id];

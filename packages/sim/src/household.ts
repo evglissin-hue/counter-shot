@@ -756,7 +756,8 @@ export class Household {
     }
     // (Phase 5: those of an engine on the meadow come up the road to the gate, as the companies do.)
     const door = this.afield(st) ? MUSTER[team] : keepDoor(team);
-    const m = this.spawn(team, door.x, d.terrain.heightAt(door.x, door.z), door.z, team === 0 ? 3.141592653589793 : 0, Action.Walk, si, k);
+    const [x, z] = d.army.room(team, door.x, door.z);
+    const m = this.spawn(team, x, d.terrain.heightAt(x, z), z, team === 0 ? 3.141592653589793 : 0, Action.Walk, si, k);
     seat.minion = m.id;
     seat.state = SeatState.Walking;
     seat.gx = NaN;

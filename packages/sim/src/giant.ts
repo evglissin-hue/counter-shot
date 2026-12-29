@@ -21,7 +21,7 @@
 import { GIANT_CRASH, GIANT_GAIT, GIANT_GAZE, GIANT_HANDS, GIANT_HURT, GIANT_JOINTS, GIANT_PARTS, GIANT_POISE, GIANT_SWEEP, GIANT_TEMPER, GIANT_THROW, Joints, Limb } from "@keepfall/content";
 import { DPI, dcos, dsin, dsqrt } from "@keepfall/core";
 import type { CastleSim, Rapier } from "./castleSim";
-import { Cause, MinionState, type Minions } from "./minions";
+import { Cause, MinionState, type Minion, type Minions } from "./minions";
 
 type World = InstanceType<Rapier["World"]>;
 type Body = ReturnType<World["createRigidBody"]>;
@@ -1918,13 +1918,13 @@ export class Giant {
   /**
    * Men too near him, after the step: what moves of him sweeps them off their feet, and what comes down on them treads on them. He
    * does not so much as notice. Those of the other side who are still on their feet hack at his (`team`: his own side; -1: nobody
-   * does). Which men he got.
+   * does), or only at those of `among`. Which men he got.
    */
-  sweep(men: Minions, tick: number, team = -1): number[] {
+  sweep(men: Minions, tick: number, team = -1, among: readonly Minion[] = men.list): number[] {
     const S = GIANT_SWEEP, got: number[] = [], c = this.middle, reach = this.mode === GiantMode.Dead ? S.far : S.near, at = [0, 0];
     let foes = 0, nearest: number = GIANT_TEMPER.near;
     if (this.mode === GiantMode.Still) return got;
-    for (const m of men.list) {
+    for (const m of among) {
       if (m.state !== MinionState.Upright || (m.x - c.x) * (m.x - c.x) + (m.z - c.z) * (m.z - c.z) > reach * reach) continue;
       // (A man on his feet is a post to the engine, and he would trip over him.)
       men.yielding(m);

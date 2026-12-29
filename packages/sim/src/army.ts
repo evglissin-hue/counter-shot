@@ -192,6 +192,15 @@ function routeWeights(): Uint8Array[] {
 
 export type Emit = (kind: EventKind, a: number, b: number, c: number, d: number) => void;
 
+/** Room for a man to appear in: this far (m) from any loose stone lower than this over his feet, and this far from another who has just appeared. */
+const ROOM = { side: 0.35, head: 1.9, apart: 0.85 } as const;
+/** Where else he may appear than where he was meant to: half metres from that, the nearest first, up to six metres off. */
+const AROUND: ReadonlyArray<readonly [number, number]> = (() => {
+  const l: Array<[number, number]> = [];
+  for (let j = -12; j <= 12; j++) for (let i = -12; i <= 12; i++) if ((i !== 0 || j !== 0) && i * i + j * j <= 144) l.push([i * 0.5, j * 0.5]);
+  return l.sort((a, b) => a[0] * a[0] + a[1] * a[1] - (b[0] * b[0] + b[1] * b[1]) || a[1] - b[1] || a[0] - b[0]);
+})();
+
 export class Army {
   /** Fields: each team's three route fields (doors: the enemy gate), then each team's breach field. */
   readonly flow: FlowFields;
@@ -260,6 +269,9 @@ export class Army {
   /** 5.2: the gun hills men are told off for, and the wagons on the pay roads (the sandbox sets them where pay comes by road). */
   hills: Hills | null = null;
   wagons: Wagons | null = null;
+  /** Scratch, not state: ticks thought through; and, per castle, what lay loose about it when men last appeared there (x0, x1, z0, z1 a stone), where those men are, and which of them had to stand aside (room). */
+  private thought = 0;
+  private lying: Array<{ at: number; stones: number[]; men: number[]; aside: number[] }> = [0, 1].map(() => ({ at: -1, stones: [], men: [], aside: [] }));
   private steerOut: Steer = { mx: 0, mz: 0, speed: 0, face: NaN, action: 0 };
   private berth: [number, number] = [0, 0];
 
@@ -391,6 +403,7 @@ export class Army {
 
   /** A minion of a wave, standing at (x, z), facing yaw. */
   spawnAt(team: number, wave: number, unit: Unit, x: number, z: number, yaw: number): Minion {
+    [x, z] = this.room(team, x, z);
     const def = UNIT_DEFS[unit];
     const m = this.minions.spawn(team, x, z, x, z, x, z, false);
     m.wave = wave;
@@ -401,8 +414,47 @@ export class Army {
     const c = navCell(x, z);
     m.y = c >= 0 ? this.surface(x, z, c) : this.terrain.heightAt(x, z);
     m.action = Action.Stand;
+    this.minions.yielding(m);
     this.minions.place(m);
     return m;
+  }
+
+  /**
+   * Where a man appears who was meant to at (x, z): there, or, where a loose stone lies or somebody who had to stand aside has just
+   * appeared, on the nearest open ground on the same side of his castle's walls. (What overlaps is thrown apart: a company that formed up in
+   * a heap of rubble was killed by it on the spot, all eight of them, so nobody ever threw a storm out of a yard with rubble in it.)
+   */
+  room(team: number, x: number, z: number): readonly [number, number] {
+    const L = this.lying[team], C = this.castle, cz = C.layout.castleZ[team];
+    if (L.at !== this.thought) {
+      L.at = this.thought;
+      L.stones.length = L.men.length = L.aside.length = 0;
+      for (const id of C.dynList) {
+        if (C.shattered[id] || id === C.layout.bannerIds[team]) continue;
+        const t = C.bodies[id].translation();
+        if (t.z - cz > 30 || cz - t.z > 30 || t.x > 30 || t.x < -30) continue;
+        const b = this.nav.pieceWorldBounds(id), y = this.terrain.heightAt(t.x, t.z);
+        if (b[1] < y + ROOM.head && b[4] > y + 0.1) L.stones.push(b[0] - ROOM.side, b[3] + ROOM.side, b[2] - ROOM.side, b[5] + ROOM.side);
+      }
+    }
+    const S = L.stones, inside = inCourtyard(team, x, z), own = navCell(x, z);
+    const free = (px: number, pz: number, others: number[]) => {
+      for (let k = 0; k < S.length; k += 4) if (px > S[k] && px < S[k + 1] && pz > S[k + 2] && pz < S[k + 3]) return false;
+      for (let k = 0; k < others.length; k += 2) if ((px - others[k]) * (px - others[k]) + (pz - others[k + 1]) * (pz - others[k + 1]) < ROOM.apart * ROOM.apart) return false;
+      return true;
+    };
+    if (own < 0 || !navWalkable(this.nav.kind[own]) || !free(x, z, L.aside)) {
+      for (const [dx, dz] of AROUND) {
+        const px = x + dx, pz = z + dz, c = navCell(px, pz);
+        if (c < 0 || this.nav.kind[c] !== NavKind.Ground || inCourtyard(team, px, pz) !== inside || !free(px, pz, L.men)) continue;
+        x = px;
+        z = pz;
+        L.aside.push(x, z);
+        break;
+      }
+    }
+    L.men.push(x, z);
+    return [x, z];
   }
 
   /**
@@ -543,6 +595,7 @@ export class Army {
   /** Every army minion thinks and moves (before the physics step), then the flow fields get their share of work. */
   step(tick: number) {
     const list = this.minions.list;
+    this.thought++;
     this.rebuildHash();
     if (this.cost.length < list.length) this.cost = grow64(this.cost, list.length);
     this.waveSum.fill(0, 0, this.waves);

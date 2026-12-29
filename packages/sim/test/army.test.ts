@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import RD from "@dimforge/rapier3d-deterministic-compat";
-import { buildLayout, COURTYARD, DECK_TOP, GAME_LAYOUT, holdMarker, MATCH_EMPLACEMENTS, STREAM } from "@keepfall/content";
+import { buildLayout, COURTYARD, DECK_TOP, GAME_LAYOUT, GARRISON, holdMarker, inCourtyard, MATCH_EMPLACEMENTS, MUSTER, STREAM, Unit } from "@keepfall/content";
 import { Action, MinionState, navCell, NavKind, Order, SandboxSim, type Minion, type Rapier } from "@keepfall/sim";
 
 await RD.init();
@@ -156,5 +156,40 @@ test("a man left on a stone that settled under him lets himself down and marches
   assert.equal(fell, 0, "he got down on his feet");
   assert.ok(low.y < 0.6 && low.z > from[0] + 3, `he is down and on his way (y ${low.y.toFixed(2)}, ${(low.z - from[0]).toFixed(1)} m on)`);
   assert.ok(high.state === MinionState.Upright && Math.abs(high.y - top) < 0.05 && Math.abs(high.z - from[1]) < 0.8, `the other stays where he is (y ${high.y.toFixed(2)})`);
+  sim.free();
+});
+
+test("a company that forms up where rubble lies appears beside it, before the gate and in its yard, and nobody is killed by it", () => {
+  // (Eight men who formed up in a heap in their stormed yard were all killed by it on the spot: their own bodies sent the stones flying.)
+  const sim = world(), C = sim.castle, muster = MUSTER[0], G = GARRISON.muster;
+  // Stones of its own rear wall where the ranks form up: a few before the gate, and a heap of them, four high, inside.
+  const spare = layout.stones.filter((s) => s.castle === 0 && s.part === "wall" && s.course >= 5 && s.z > 10 && s.hx < 1.2 && s.hz < 1.2).slice(0, 22);
+  assert.equal(spare.length, 22);
+  spare.forEach((s, k) => {
+    const j = k - 6, at = k < 6 ? { x: muster.x - 1.9 + (k % 3) * 1.9, y: 0.3, z: muster.z + Math.floor(k / 3) * 1.6 } : { x: G.x + G.beside[1] + (j % 2) * 1.3, y: 0.3 + Math.floor(j / 4) * 0.52, z: G.z - (Math.floor(j / 2) % 2) * 2.4 };
+    C.knockLoose(s.id, 0, 0, 0);
+    C.bodies[s.id].setTranslation(at, true);
+  });
+  run(sim, 1);
+  const before = upright(sim, 0).length;
+  sim.army!.spawnMix(0, CENTRE, new Array(8).fill(Unit.Pikeman));
+  sim.army!.spawnMix(0, CENTRE, new Array(8).fill(Unit.Pikeman), 0, undefined, { inside: true, nth: 1 });
+  const men = upright(sim, 0).slice(before);
+  assert.equal(men.length, 16);
+  for (const [k, m] of men.entries()) {
+    assert.equal(inCourtyard(0, m.x, m.z), k >= 8, `man ${k} on his own side of the wall`);
+    for (const o of men) assert.ok(o === m || Math.hypot(o.x - m.x, o.z - m.z) > 0.8, "nobody in another's place");
+    for (const s of spare) {
+      const t = C.bodies[s.id].translation();
+      assert.ok(Math.hypot(t.x - m.x, t.z - m.z) > 0.45, "nobody in a stone");
+    }
+  }
+  // And they walk off among loose stones without sending those into each other.
+  run(sim, 2);
+  assert.deepEqual(men.filter((m) => m.state !== MinionState.Upright).map((m) => men.indexOf(m)), [], "all on their feet");
+  // Where nothing lies they form up in their ranks as before.
+  const near = sim.minions.list.length;
+  sim.army!.spawnWave(1, CENTRE, 4);
+  for (const m of sim.minions.list.slice(near)) assert.ok(Math.abs(m.z - MUSTER[1].z) < 0.2, "in the front rank");
   sim.free();
 });
