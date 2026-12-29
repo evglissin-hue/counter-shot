@@ -137,7 +137,7 @@ export const CREW_POSTS: Record<WeaponKind, [[number, number], [number, number]]
   longGun: [[-1.25, -1.75], [1.55, -1.7]],
   chainShot: [[-1.1, -1.7], [1.7, -1.7]],
   // (As far to the one side as to the other: the two castles' pits are as in a mirror (5.9), and beside each a buttress of the keep may stand.)
-  mortar: [[-1.2, -0.2], [1.2, -0.5]],
+  mortar: [[-1.2, -0.2], [1.2, -0.2]],
   swivel: [[-0.7, -1.5], [0.7, -1.5]],
   // (At the winch either side of a trebuchet's frame, clear of the arm, the box and the stone; behind a catapult's.)
   trebuchet: [[-3.0, -5.1], [3.0, -5.1]],

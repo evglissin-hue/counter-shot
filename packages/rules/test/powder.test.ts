@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import RD from "@dimforge/rapier3d-deterministic-compat";
-import { BUILDINGS, buildLayout, GAME_LAYOUT, MATCH, POWDER, START_BUILDINGS, PRACTICE_BUILDINGS } from "@keepfall/content";
+import { BUILDINGS, buildLayout, GAME_LAYOUT, HILL_SLOT, MATCH, POWDER, shotCost, START_BUILDINGS, PRACTICE_BUILDINGS } from "@keepfall/content";
 import { PlotState, Spin, Role, type Rapier } from "@keepfall/sim";
 import { GUIDED_OPTIONS, Match, MATCH_OPTIONS, Team, teamOf, type MatchInput } from "@keepfall/rules";
 
@@ -23,6 +23,7 @@ const run = (m: Match, ticks: number, each?: (m: Match) => void) => {
 const MILL = 1;
 const fire = (emplacement: number, pitch = 0.03): MatchInput => ({ kind: "fire", emplacement, yaw: 0, pitch, charge: 1, fuse: 0, spin: Spin.None });
 const drain = (m: Match, id: number) => {
+  assert.ok(shotCost(m.emplacements[id]) > 0, `gun ${id} takes powder from a box`);
   while (m.world.carriers!.pay(id)) {
     /* empty its box */
   }
@@ -219,7 +220,8 @@ test("guns nobody mans with an empty box lay on nothing and fire nothing; once t
   const m = new Match(R, layout, { seed: 3 });
   m.queue(0, Team.Player, { kind: "man", emplacement: 0 });
   m.army.spawnWave(Team.Enemy, 1, 8, { x: 0, z: -97 });
-  const unmanned = m.emplacements.filter((e) => !e.empty && teamOf(e) === Team.Player && e.id !== 0);
+  // (5.9: the great gun has no box: its powder is up there with it.)
+  const unmanned = m.emplacements.filter((e) => !e.empty && teamOf(e) === Team.Player && e.id !== 0 && e.id !== HILL_SLOT);
   run(m, 2);
   for (const e of unmanned) drain(m, e.id);
   run(m, 6 * 60, () => {
