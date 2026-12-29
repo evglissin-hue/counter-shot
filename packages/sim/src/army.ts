@@ -445,7 +445,8 @@ export class Army {
     };
     if (own < 0 || !navWalkable(this.nav.kind[own]) || !free(x, z, L.aside)) {
       for (const [dx, dz] of AROUND) {
-        const px = x + dx, pz = z + dz, c = navCell(px, pz);
+        // (As in a mirror for the two castles.)
+        const px = x + dx, pz = team === 0 ? z + dz : z - dz, c = navCell(px, pz);
         if (c < 0 || this.nav.kind[c] !== NavKind.Ground || inCourtyard(team, px, pz) !== inside || !free(px, pz, L.men)) continue;
         x = px;
         z = pz;

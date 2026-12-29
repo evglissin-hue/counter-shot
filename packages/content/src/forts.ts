@@ -157,7 +157,7 @@ function cairn(b: Mason) {
     ring(b, "tower", x, z, CAIRN_TOWER.ring, middle(CAIRN_TOWER), CAIRN_TOWER.count, 0.5, TOWER_TOP, () => ({ tough: 2, hard: 1.15 }));
     standing(b, x, z, TOWER_R - 0.34, 9, TOWER_TOP, TOWER_COURSE);
   }
-  ring(b, "keep", 0, KEEP_Z, CAIRN_KEEP.ring, middle(CAIRN_KEEP), CAIRN_KEEP.count, 0.5, KEEP_TOP, (y) => ({ tough: 2, hard: y < STOREYS[0] ? 4.4 : 2.6 }));
+  ring(b, "keep", 0, KEEP_Z, CAIRN_KEEP.ring, middle(CAIRN_KEEP), CAIRN_KEEP.count, 0.5, KEEP_TOP, (y) => ({ tough: 2, hard: y < STOREYS[0] ? 5 : 3 }));
   roundFloors(b, CAIRN_KEEP.rIn, 2);
   standing(b, 0, KEEP_Z, KEEP_HALF - 0.36, 12, KEEP_TOP, KEEP_COURSE, { hard: 2 });
 }
