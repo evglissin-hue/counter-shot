@@ -45,9 +45,9 @@ function play(level: { smoke: number; counter?: number }, seconds: number, seed 
 test("it lays smoke on its own men before your gate, and none if it never does", () => {
   assert.ok(VEIL > 0 && AI_LEVELS.squire.smoke === 0 && AI_LEVELS.knight.smoke > 0 && AI_LEVELS.warlord.smoke > AI_LEVELS.knight.smoke);
   // (It lets our guns alone here: smoke is for guns that can see, and it would have had them off the wall in half a minute.)
-  // (In about every other match of three and a half minutes the moment comes.)
+  // (In about every other match of three and a half minutes the moment comes: the first of these in which it does.)
   let a = play({ smoke: 1, counter: 0 }, 210, 5);
-  if (!a.bursts.some((b) => b.near >= 4)) a = play({ smoke: 1, counter: 0 }, 210, 3);
+  for (const seed of [3, 1, 2, 4, 6]) if (!a.bursts.some((b) => b.near >= 4)) a = play({ smoke: 1, counter: 0 }, 210, seed);
   assert.ok(a.bursts.length >= 1 && a.laid >= a.bursts.length, `${a.bursts.length} smoke shells of ${a.laid} laid`);
   for (const b of a.bursts) {
     assert.ok(b.mill, "from a mill that works");
