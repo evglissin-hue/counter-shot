@@ -25,7 +25,7 @@ import { Match, Team, type MatchInput, type MatchOptions, type MatchResult } fro
 export const MATCH_TICKS = 6000;
 
 /** Pinned: change only on purpose, and bump RULES_VERSION or MATCH_RULES_VERSION when play changes. */
-export const MATCH_HASH = { state: "8a8f2224", world: "5ca359f0" } as const;
+export const MATCH_HASH = { state: "3fc777a2", world: "145242e8" } as const;
 
 const fire = (emplacement: number, yaw: number, pitch: number, charge = 1): MatchInput => ({ kind: "fire", emplacement, yaw, pitch, charge, fuse: 0, spin: Spin.None });
 
@@ -96,7 +96,7 @@ export function runMatchSession(R: Rapier, ticks = MATCH_TICKS, script = MATCH_S
 export const WAVE_MATCH_TICKS = 4800;
 
 /** Pinned: change only on purpose, and bump RULES_VERSION or MATCH_RULES_VERSION when play changes. */
-export const WAVE_MATCH_HASH = { state: "3d345c69", world: "b1976e9c" } as const;
+export const WAVE_MATCH_HASH = { state: "23b88e89", world: "9e188e11" } as const;
 
 /** The long gun at the foot of the enemy front wall, west of the gate (yaw towards x = -8.5 and -7.5 at the wall). */
 const wall = (yaw: number): MatchInput => ({ kind: "fire", emplacement: 0, yaw, pitch: 0.0252, charge: 1, fuse: 0, spin: Spin.None });
@@ -138,7 +138,7 @@ export const ESTATE_MATCH_TICKS = 6900;
 export const ESTATE_MATCH_EXTRA_GOLD = 250;
 
 /** Pinned: change only on purpose, and bump RULES_VERSION or MATCH_RULES_VERSION when play changes. */
-export const ESTATE_MATCH_HASH = { state: "ada46487", world: "1e89238c" } as const;
+export const ESTATE_MATCH_HASH = { state: "b22db8a6", world: "3679161e" } as const;
 
 export const ESTATE_MATCH_SCRIPT: Array<[number, Team, MatchInput]> = [
   [0, Team.Player, { kind: "man", emplacement: 0 }],
