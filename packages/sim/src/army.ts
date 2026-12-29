@@ -194,8 +194,11 @@ export type Emit = (kind: EventKind, a: number, b: number, c: number, d: number)
 
 /** The push a man gives a loose gate leaf he walks into (CastleSim.shove's measure): it goes over at a walk and faster. */
 const BARGE = 25;
-/** Room for a man to appear in: this far (m) from any loose stone lower than this over his feet, and this far from another who has just appeared. */
-const ROOM = { side: 0.35, head: 1.9, apart: 0.85 } as const;
+/**
+ * Room for a man to appear in: this far (m) from any loose stone lower than this over his feet, and this far from another who has
+ * just appeared; and where he can walk about from (so many cells of the nav grid: no gap among the rubble that shuts him in).
+ */
+const ROOM = { side: 0.35, head: 1.9, apart: 0.85, cells: 240 } as const;
 /** Where else he may appear than where he was meant to: half metres from that, the nearest first, up to six metres off. */
 const AROUND: ReadonlyArray<readonly [number, number]> = (() => {
   const l: Array<[number, number]> = [];
@@ -449,11 +452,11 @@ export class Army {
       for (let k = 0; k < others.length; k += 2) if ((px - others[k]) * (px - others[k]) + (pz - others[k + 1]) * (pz - others[k + 1]) < ROOM.apart * ROOM.apart) return false;
       return true;
     };
-    if (own < 0 || !navWalkable(this.nav.kind[own]) || !free(x, z, L.aside)) {
+    if (own < 0 || !navWalkable(this.nav.kind[own]) || !free(x, z, L.aside) || (S.length && !this.nav.roomy(own, ROOM.cells))) {
       for (const [dx, dz] of AROUND) {
         // (As in a mirror for the two castles.)
         const px = x + dx, pz = team === 0 ? z + dz : z - dz, c = navCell(px, pz);
-        if (c < 0 || this.nav.kind[c] !== NavKind.Ground || inCourtyard(team, px, pz) !== inside || !free(px, pz, L.men)) continue;
+        if (c < 0 || this.nav.kind[c] !== NavKind.Ground || inCourtyard(team, px, pz) !== inside || !free(px, pz, L.men) || !this.nav.roomy(c, ROOM.cells)) continue;
         x = px;
         z = pz;
         L.aside.push(x, z);

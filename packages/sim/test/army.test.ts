@@ -193,3 +193,18 @@ test("a company that forms up where rubble lies appears beside it, before the ga
   for (const m of sim.minions.list.slice(near)) assert.ok(Math.abs(m.z - MUSTER[1].z) < 0.2, "in the front rank");
   sim.free();
 });
+
+test("nobody appears in a gap among the rubble that he could not walk out of", () => {
+  const sim = world(), C = sim.castle, nav = sim.nav as unknown as { kind: Uint8Array; roomy(c: number, n: number): boolean }, P = { x: MUSTER[0].x + 0.7, z: MUSTER[0].z };
+  assert.ok(nav.roomy(navCell(P.x, P.z), 240), "open ground before the gate");
+  // Shut in, a metre and a half all round him; and there is rubble about.
+  for (let i = -4; i <= 4; i++) for (let j = -4; j <= 4; j++) if (Math.max(Math.abs(i), Math.abs(j)) >= 3) nav.kind[navCell(P.x + i * 0.5, P.z + j * 0.5)] = NavKind.Blocked;
+  assert.ok(!nav.roomy(navCell(P.x, P.z), 240));
+  const s = layout.stones.find((q) => q.castle === 0 && q.part === "wall" && q.course >= 5 && q.z > 10)!;
+  C.knockLoose(s.id, 0, 0, 0);
+  C.bodies[s.id].setTranslation({ x: 6, y: 0.3, z: MUSTER[0].z }, true);
+  const [x, z] = sim.army!.room(0, P.x, P.z);
+  assert.ok(Math.max(Math.abs(x - P.x), Math.abs(z - P.z)) > 1.9 && Math.hypot(x - P.x, z - P.z) < 4, `put at ${x.toFixed(1)}, ${z.toFixed(1)}`);
+  assert.ok(nav.roomy(navCell(x, z), 240));
+  sim.free();
+});
