@@ -192,6 +192,8 @@ function routeWeights(): Uint8Array[] {
 
 export type Emit = (kind: EventKind, a: number, b: number, c: number, d: number) => void;
 
+/** The push a man gives a loose gate leaf he walks into (CastleSim.shove's measure): it goes over at a walk and faster. */
+const BARGE = 25;
 /** Room for a man to appear in: this far (m) from any loose stone lower than this over his feet, and this far from another who has just appeared. */
 const ROOM = { side: 0.35, head: 1.9, apart: 0.85 } as const;
 /** Where else he may appear than where he was meant to: half metres from that, the nearest first, up to six metres off. */
@@ -272,8 +274,8 @@ export class Army {
   /** Scratch, not state: ticks thought through; and, per castle, what lay loose about it when men last appeared there (x0, x1, z0, z1 a stone), where those men are, and which of them had to stand aside (room). */
   private thought = 0;
   private lying: Array<{ at: number; stones: number[]; men: number[]; aside: number[] }> = [0, 1].map(() => ({ at: -1, stones: [], men: [], aside: [] }));
-  /** Men who held their yard and are on their way out of it: once out they push again (Minions.yielding). */
-  private leaving: number[] = [];
+  /** Both castles' gate leaves. */
+  private leaves: number[] = [];
   private steerOut: Steer = { mx: 0, mz: 0, speed: 0, face: NaN, action: 0 };
   private berth: [number, number] = [0, 0];
 
@@ -301,6 +303,7 @@ export class Army {
       let sum = 0, n = 0;
       for (const s of castle.layout.stones) {
         if (s.part !== "gate" || s.castle !== c) continue;
+        this.leaves.push(s.id);
         sum += s.z;
         n++;
       }
@@ -416,6 +419,8 @@ export class Army {
     const c = navCell(x, z);
     m.y = c >= 0 ? this.surface(x, z, c) : this.terrain.heightAt(x, z);
     m.action = Action.Stand;
+    // (5.9: nor does a soldier push stones about: one that a man's foot had set going killed the man beside him. What does stand in his way and gives, a loose gate leaf, he throws down: barge.)
+    this.minions.yielding(m);
     this.minions.place(m);
     return m;
   }
@@ -490,10 +495,8 @@ export class Army {
       }
       const m = this.spawnAt(team, wave, Unit.Pikeman, x, z, face);
       if (inside) {
-        // (Among the rubble of their yard they push no stone about, as the household does not: one a man's foot had set going killed the man beside him. On the march, out of the yard, they do: a loose gate leaf goes down before them.)
         m.role = Role.Defend;
         m.home = team;
-        this.minions.yielding(m);
       }
     }
     if (ladder) {
@@ -575,7 +578,6 @@ export class Army {
       m.role = Role.Garrison;
       m.home = team;
       m.post = k;
-      this.minions.yielding(m);
       n++;
     }
     return n;
@@ -641,13 +643,7 @@ export class Army {
     if (this.nav.topo !== this.bridgeTopo) this.reroute(counted);
     this.countAims();
     for (const m of list) if (m.state === MinionState.Upright && m.wave >= 0) this.think(m, tick);
-    if (this.leaving.length) this.leaving = this.leaving.filter((id) => {
-      const m = list[id];
-      if (m.state !== MinionState.Upright) return false;
-      if (inCourtyard(m.team, m.x, m.z)) return true;
-      this.minions.yielding(m, false);
-      return false;
-    });
+    for (const id of this.leaves) if (this.castle.dynamic[id] && this.castle.standsInPlace(id)) this.barge(id);
     this.flow.step(FLOW_BUDGET);
   }
 
@@ -742,7 +738,6 @@ export class Army {
         // The courtyard is clear: the wave marches.
         m.role = Role.March;
         m.home = -1;
-        this.leaving.push(m.id);
       }
       if (m.task === Climb.ToLadder && this.ladders) {
         const foot = this.ladders.foot(m.aux);
@@ -1511,6 +1506,19 @@ export class Army {
     // would batter it for ever; one still moving from the blow that loosed it is left to fall (a shove on top of that blow
     // drives it along its frame and cracks the wall over it).
     if (hits >= GATE_BLOWS && !this.castle.knockLoose(leaf, ux * 2.2, 0.3, uz * 2.2) && this.castle.atRest(leaf)) this.castle.shove(leaf, ux * 2.2, 0.3, uz * 2.2);
+  }
+
+  /** 5.9: a gate leaf that has come loose and still stands in its frame goes over before the first man who walks into it. */
+  private barge(leaf: number) {
+    const s = this.castle.layout.stones[leaf], v = this.castle.bodies[leaf].linvel();
+    if (v.x * v.x + v.y * v.y + v.z * v.z > 0.5) return; // it is on its way
+    for (const m of this.minions.list) {
+      if (m.state !== MinionState.Upright || m.wave < 0 || m.y > 2) continue;
+      const dx = m.x - s.x, dz = m.z - s.z;
+      if (dx > s.hx + 0.2 || dx < -s.hx - 0.2 || dz > 0.8 || dz < -0.8 || m.vz * dz >= 0) continue;
+      this.castle.shove(leaf, 0, 0, dz < 0 ? BARGE : -BARGE);
+      return;
+    }
   }
 
   /** Its floor is gone: it falls, keeping its own speed. */
