@@ -95,11 +95,10 @@ function hand(m: Match, s: MarchSiege, rng: Rng, err: number, wait: number) {
       const tower = front ?? back;
       if (s.rules.guns[1][ENGINE_SLOT]) shot = !!tower && sling(ENGINE_SLOT, tower.cx, 5.5, tower.cz - 2.5);
       // And the guns beside it, at the foot of the one nearest them.
-      if (!shot && front && s.rules.guns[1][ENGINE_SLOT]) for (const slot of [0, 4, 5]) if (s.rules.guns[1][slot] === "longGun" && fire(slot, front.cx, 2, front.cz - 3.4)) {
+      if (!shot && front) for (const slot of s.rules.guns[1][ENGINE_SLOT] ? [0, 4, 5] : [0]) if (s.rules.guns[1][slot] === "longGun" && fire(slot, front.cx, 2, front.cz - 3.4)) {
         shot = true;
         break;
       }
-      else if (front && !s.rules.guns[1][ENGINE_SLOT]) shot = fire(0, front.cx, 2, front.cz - 3.4);
       // The back towers: over the wall at what shows of them, or a shell at their foot.
       if (!shot && back && !s.rules.guns[1][ENGINE_SLOT]) shot = (m.shots[1] % 3 !== 2 && fire(0, back.cx, 8.6, back.cz - 3.2)) || fire(1, back.cx, 1.5, back.cz - 4.2);
     } else if (g.kind === "magazine") {
