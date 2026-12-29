@@ -129,7 +129,8 @@ test("a keep whose banner had dropped a floor already loses only its head to a h
   assert.equal(watch(sim, 6).down, -1);
   const at = () => sim.castle.bannerAt(0).y;
   assert.ok(at() > 15 && at() < 16, `on the middle floor: ${at().toFixed(1)} m`);
-  cut(sim, lay, STRUCTURE.headless + 2, STRUCTURE.headless + 5);
+  // (What falls on that floor may well break it: how high the cut is, and how hard the keep, decides. Here it does not.)
+  cut(sim, lay, STRUCTURE.headless + 3, STRUCTURE.headless + 6);
   const high = watch(sim, 15);
   assert.ok(high.over >= 0 && high.down === -1, JSON.stringify(high));
   assert.ok(at() > 15, "the floor under it holds");

@@ -364,10 +364,11 @@ export class Minions {
   /**
    * 3.6: an upright minion's capsule still reports what touches it (a stone, a ball) but pushes on nothing: the household,
    * which keeps clear of slow stone (HOUSEHOLD.stone), would otherwise stand in the rubble as immovable posts that loose
-   * stones are pinned against, breaking the masonry beside them (a keep's foot broke by the mortar pit's men).
+   * stones are pinned against, breaking the masonry beside them (a keep's foot broke by the mortar pit's men). 5.9: and so
+   * for whoever holds his own courtyard, until he marches out of it (`on` false: he pushes again).
    */
-  yielding(m: Minion) {
-    m.capsule?.collider(0).setSolverGroups(0);
+  yielding(m: Minion, on = true) {
+    m.capsule?.collider(0).setSolverGroups(on ? 0 : 0xffffffff);
   }
 
   /** Turn an upright minion into a ragdoll and push it. */

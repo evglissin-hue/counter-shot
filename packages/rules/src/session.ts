@@ -22,7 +22,7 @@ import { buildLayout, GAME_LAYOUT } from "@keepfall/content";
 import { Order, Spin, type Rapier } from "@keepfall/sim";
 import { Match, Team, type MatchInput, type MatchOptions, type MatchResult } from "./match";
 
-export const MATCH_TICKS = 4200;
+export const MATCH_TICKS = 6000;
 
 /** Pinned: change only on purpose, and bump RULES_VERSION or MATCH_RULES_VERSION when play changes. */
 export const MATCH_HASH = { state: "ee19e4e7", world: "cc8021db" } as const;
@@ -52,9 +52,20 @@ export const MATCH_SCRIPT: Array<[number, Team, MatchInput]> = [
   [2910, Team.Player, fire(1, 0, 0.9642)],
   [2925, Team.Player, fire(0, -0.0199, 0.1254)],
   [3165, Team.Player, fire(0, -0.0005, 0.1253)],
+  [3405, Team.Player, fire(0, 0.0191, 0.1253)],
+  [3630, Team.Player, fire(1, 0, 0.9642)],
+  [3645, Team.Player, fire(0, -0.0195, 0.1254)],
+  [3885, Team.Player, fire(0, -0.0004, 0.1252)],
+  [4125, Team.Player, fire(0, 0.0205, 0.1138)],
+  [4350, Team.Player, fire(1, 0, 0.9872)],
+  [4365, Team.Player, fire(0, -0.0194, 0.1139)],
+  [4605, Team.Player, fire(0, 0.0022, 0.1125)],
+  [4845, Team.Player, fire(0, 0.023, 0.1122)],
+  [5070, Team.Player, fire(1, 0, 0.9872)],
+  [5075, Team.Player, fire(0, -0.0182, 0.1124)],
   // The keep has fallen by now, and both guns are loaded: these are refused.
-  [3920, Team.Player, fire(1, -0.0039, 0.9958)],
-  [3950, Team.Player, fire(0, 0.02, 0.0837)],
+  [5900, Team.Player, fire(1, -0.0039, 0.9958)],
+  [5930, Team.Player, fire(0, 0.02, 0.0837)],
   // Not the enemy's emplacement: refused.
   [100, Team.Enemy, fire(0, 0, 0.0837)],
 ];

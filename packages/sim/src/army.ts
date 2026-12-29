@@ -272,6 +272,8 @@ export class Army {
   /** Scratch, not state: ticks thought through; and, per castle, what lay loose about it when men last appeared there (x0, x1, z0, z1 a stone), where those men are, and which of them had to stand aside (room). */
   private thought = 0;
   private lying: Array<{ at: number; stones: number[]; men: number[]; aside: number[] }> = [0, 1].map(() => ({ at: -1, stones: [], men: [], aside: [] }));
+  /** Men who held their yard and are on their way out of it: once out they push again (Minions.yielding). */
+  private leaving: number[] = [];
   private steerOut: Steer = { mx: 0, mz: 0, speed: 0, face: NaN, action: 0 };
   private berth: [number, number] = [0, 0];
 
@@ -414,7 +416,6 @@ export class Army {
     const c = navCell(x, z);
     m.y = c >= 0 ? this.surface(x, z, c) : this.terrain.heightAt(x, z);
     m.action = Action.Stand;
-    this.minions.yielding(m);
     this.minions.place(m);
     return m;
   }
@@ -489,8 +490,10 @@ export class Army {
       }
       const m = this.spawnAt(team, wave, Unit.Pikeman, x, z, face);
       if (inside) {
+        // (Among the rubble of their yard they push no stone about, as the household does not: one a man's foot had set going killed the man beside him. On the march, out of the yard, they do: a loose gate leaf goes down before them.)
         m.role = Role.Defend;
         m.home = team;
+        this.minions.yielding(m);
       }
     }
     if (ladder) {
@@ -572,6 +575,7 @@ export class Army {
       m.role = Role.Garrison;
       m.home = team;
       m.post = k;
+      this.minions.yielding(m);
       n++;
     }
     return n;
@@ -637,6 +641,13 @@ export class Army {
     if (this.nav.topo !== this.bridgeTopo) this.reroute(counted);
     this.countAims();
     for (const m of list) if (m.state === MinionState.Upright && m.wave >= 0) this.think(m, tick);
+    if (this.leaving.length) this.leaving = this.leaving.filter((id) => {
+      const m = list[id];
+      if (m.state !== MinionState.Upright) return false;
+      if (inCourtyard(m.team, m.x, m.z)) return true;
+      this.minions.yielding(m, false);
+      return false;
+    });
     this.flow.step(FLOW_BUDGET);
   }
 
@@ -731,6 +742,7 @@ export class Army {
         // The courtyard is clear: the wave marches.
         m.role = Role.March;
         m.home = -1;
+        this.leaving.push(m.id);
       }
       if (m.task === Climb.ToLadder && this.ladders) {
         const foot = this.ladders.foot(m.aux);
