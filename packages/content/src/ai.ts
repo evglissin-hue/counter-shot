@@ -166,8 +166,10 @@ export interface AiLevel {
    * (LINE.safe), and lets it breathe down to `back` of that. Over 1 the strands part one after the other: it goes on so only while
    * less than `frays` of the rope is gone, or while it can tell that the other end will give first. And `greedy` and `timid`: the
    * shares of its ropes on which it forgets all that, and winds whatever it hears, or lets go as soon as the rope comes tight.
+   * `band`: how broad a band of the keep it pulls at (m, from the curtain wall up): a narrow one cuts it through, a broad one only
+   * makes holes. And is it at the engine before the next dart is laid (`brisk`), or does it see by and by that it is?
    */
-  winch: { to: number; back: number; frays: number; greedy: number; timid: number };
+  winch: { to: number; back: number; frays: number; greedy: number; timid: number; band: number; brisk: boolean };
 }
 
 /** The numbers every level's orders share. */
@@ -231,7 +233,7 @@ export const AI_LEVELS: Record<AiName, AiLevel> = {
     wagonShots: 0,
     roads: false,
     hill: 0.12,
-    winch: { to: 0.9, back: 0.55, frays: 0.15, greedy: 0.34, timid: 0.33 },
+    winch: { to: 0.9, back: 0.55, frays: 0.15, greedy: 0.34, timid: 0.33, band: 6, brisk: false },
   },
   knight: {
     name: "Knight",
@@ -278,7 +280,7 @@ export const AI_LEVELS: Record<AiName, AiLevel> = {
     wagonShots: 2,
     roads: true,
     hill: 0.35,
-    winch: { to: 0.98, back: 0.86, frays: 0, greedy: 0, timid: 0 },
+    winch: { to: 0.98, back: 0.86, frays: 0, greedy: 0, timid: 0, band: 2.4, brisk: true },
   },
   warlord: {
     name: "Warlord",
@@ -325,7 +327,7 @@ export const AI_LEVELS: Record<AiName, AiLevel> = {
     wagonShots: 3,
     roads: true,
     hill: 0.6,
-    winch: { to: 1.12, back: 1, frays: 0.55, greedy: 0, timid: 0 },
+    winch: { to: 1.12, back: 1, frays: 0.55, greedy: 0, timid: 0, band: 1.9, brisk: true },
   },
   // M6: the guided first match's castle. Placeholder numbers (a slower,
   // looser Squire); the tutor's stages (TUTOR) decide when it does anything at all.
@@ -374,7 +376,7 @@ export const AI_LEVELS: Record<AiName, AiLevel> = {
     wagonShots: 0,
     roads: false,
     hill: 0,
-    winch: { to: 0.8, back: 0.4, frays: 0, greedy: 0, timid: 0.5 },
+    winch: { to: 0.8, back: 0.4, frays: 0, greedy: 0, timid: 0.5, band: 8, brisk: false },
   },
 };
 

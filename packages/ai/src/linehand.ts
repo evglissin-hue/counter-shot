@@ -37,8 +37,13 @@ const GUNS: Partial<Record<WeaponKind, readonly [number, number]>> = {
 };
 /** How long a hit is remembered (ticks); and how long guns are left alone after a dart for one of them (after one that was fetched: AiLevel.counterRest). */
 const LATELY = 25 * 60, GUNS_REST = 30 * 60;
-/** The keep: the heights (m) between which it pulls at it, and where it begins. */
-const KEEP = { low: 7.5, high: 17, from: 11.5 };
+/**
+ * The keep. It pulls at one narrow band of it from `low` up (m), as low as a dart comes over the curtain wall, and widens that until it
+ * goes right across (AiLevel.winch.band): spread over the whole front the same ropes never bring it down. With nothing of that band in
+ * sight any more it looks so much higher (`more`). And once the keep holds no more than `over`, it pulls as high up as it can reach
+ * (from `top`): there the rope has the longest lever, and over it goes.
+ */
+const KEEP = { low: 9, more: 3, over: 0.16, top: 14.5 };
 /** It looks at so many pieces of the keep at a time, and a dart takes along what stands so near (m). */
 const LOOKS = 26;
 /** The engine is on its lay within this (rad); on somebody who walks, within this. */
@@ -104,7 +109,7 @@ export class LineHand {
   /** Guns are left alone until then (ticks). */
   private gunsAt = 0;
   private leaves: number[][] | null = null;
-  private face: number[] | null = null;
+  private face: Array<readonly [number, number]> | null = null;
 
   /** Its castle's harpoon (null: it has none, and needs no line hand). */
   static engineOf(m: Match, team: number): Emplacement | null {
@@ -139,7 +144,7 @@ export class LineHand {
 
   /** Ticks before the dart is laid at which it goes to the engine: time to take the seat and to turn it. */
   private get early(): number {
-    return this.L.react + this.L.settle + 40;
+    return this.L.winch.brisk ? this.L.react + this.L.settle + 40 : 0;
   }
 
   step(tick: number) {
@@ -175,7 +180,10 @@ export class LineHand {
     if (this.winds) this.haul(tick, false);
     if (!this.mark) {
       this.at = false;
-      if (left > this.early || tick + left < this.L.warmup || tick < this.nextLook || this.busy()) return;
+      if (left > this.early || tick + left < this.L.warmup || this.busy()) return;
+      // (Not brisk: it sees at its next look round that the dart is laid.)
+      if (!this.L.winch.brisk && this.nextLook < tick - 1) this.nextLook = tick + this.L.think;
+      if (tick < this.nextLook) return;
       const k = this.choose(tick);
       if (!k) {
         this.nextLook = tick + 60;
@@ -311,7 +319,7 @@ export class LineHand {
 
   /** Ticks until what it has hold of comes out at this strain; and until the rope parts. */
   private gives(l: Line): number {
-    const hold = l.on === LineOn.Gun ? LINE.gun : l.on === LineOn.Stone ? holdOf(this.m.world.castle.layout.stones[l.id]) : 0;
+    const C = this.m.world.castle, hold = l.on === LineOn.Gun ? LINE.gun : l.on === LineOn.Stone ? holdOf(C.layout.stones[l.id]) * (C.dynamic[l.id] ? LINE.loose : 1) : 0;
     if (!hold || l.pull <= 0) return Infinity;
     const r = l.pull / hold;
     return (1 - l.worn) / ((r * r * (0.4 + 0.6 * r) * (5 / LINE.wear)) / 60);
@@ -401,50 +409,64 @@ export class LineHand {
     return out;
   }
 
-  /** The pieces of their keep it may pull at: on the side that looks this way, over the curtain wall. */
-  private facing(): number[] {
+  /** The pieces of their keep it may pull at, and how far over on its own side each is (1: on the face that looks this way): that face, and the sides as far back as the middle. */
+  private facing(): Array<readonly [number, number]> {
     if (this.face) return this.face;
-    const layout = this.m.world.castle.layout, k = structureList(layout)[keepStructure(this.foe)], dx = this.e.x - k.cx, dz = this.e.z - k.cz, d = dsqrt(dx * dx + dz * dz);
-    return (this.face = k.stones.filter((id) => {
-      const s = layout.stones[id];
-      return s.part === "keep" && s.y > KEEP.low && s.y < KEEP.high && ((s.x - k.cx) * dx + (s.z - k.cz) * dz) / d > k.half * 0.5;
-    }));
+    const layout = this.m.world.castle.layout, k = structureList(layout)[keepStructure(this.foe)], dx = this.e.x - k.cx, dz = this.e.z - k.cz, d = dsqrt(dx * dx + dz * dz), out: Array<readonly [number, number]> = [];
+    for (const id of k.stones) {
+      const s = layout.stones[id], on = ((s.x - k.cx) * dx + (s.z - k.cz) * dz) / (d * k.half);
+      if (s.part === "keep" && s.y > KEEP.low && on > -0.1) out.push([id, on]);
+    }
+    return (this.face = out);
   }
 
   /**
-   * Where to pull at the keep: beside where it has been pulled at before, at the same height, where there is enough standing to come
-   * along; so the hole grows into a slot, and what stands over a slot leans. Worth more the less the keep still holds.
+   * Where to pull at the keep: in its band, beside where it has been pulled at before, where there is enough standing to come along, the
+   * near side first; so the hole grows into a slot and the slot goes on round the corners, and what stands over it leans this way. Whoever
+   * has a spotter's tower sees what each of a few such holes would leave (3.5), and takes the worst of them. Worth more the less the keep holds.
    */
   private keep(from: Emplacement = this.e): readonly [number, Mark] | null {
-    const m = this.m, C = m.world.castle, stones = C.layout.stones, all = this.facing(), st = m.world.statics, i = keepStructure(this.foe);
-    const status = st?.status(i);
-    if (!all.length || status?.state === StaticState.Toppling || status?.state === StaticState.Fallen) return null;
-    // The hole there is: its middle height, by how much of each course is gone.
-    let gone = 0, high = 0;
-    for (const id of all) if (C.dynamic[id]) {
-      gone++;
-      high += stones[id].y;
-    }
-    const level = gone >= 4 ? high / gone : KEEP.from;
-    let best: Mark | null = null, most = -Infinity;
-    for (let n = 0; n < LOOKS; n++) {
-      const id = all[(this.rng.next() * all.length) | 0], s = stones[id];
+    const m = this.m, st = m.world.statics, status = st?.status(keepStructure(this.foe));
+    if (status?.state === StaticState.Toppling || status?.state === StaticState.Fallen) return null;
+    const holds = status?.holds ?? 1, band = this.L.winch.band, last = holds <= KEEP.over && band < 4;
+    const k = (last ? this.pulled(from, KEEP.top, Infinity, true) : null) ?? this.pulled(from, KEEP.low, KEEP.low + band, false) ?? this.pulled(from, KEEP.low + band, KEEP.low + band + KEEP.more, false);
+    return k ? [38 + 40 * (1 - holds), k] : null;
+  }
+
+  private pulled(from: Emplacement, low: number, high: number, last: boolean): Mark | null {
+    const m = this.m, C = m.world.castle, stones = C.layout.stones, all = this.facing().filter(([id]) => stones[id].y > low && stones[id].y < high), st = m.world.statics;
+    const eye = !last && st !== null && this.L.cutTries > 0 && m.spotter(this.team), ki = keepStructure(this.foe);
+    let best: Mark | null = null, most = -Infinity, seen = 0;
+    for (let n = 0; n < LOOKS && all.length; n++) {
+      const [id, on] = all[(this.rng.next() * all.length) | 0], s = stones[id];
       if (C.dynamic[id]) continue;
-      let open = 0, fast = 0;
-      for (const o of all) {
-        const q = stones[o], dx = q.x - s.x, dy = q.y - s.y, dz = q.z - s.z, d2 = dx * dx + dy * dy + dz * dz;
-        if (d2 > 9) continue;
-        if (C.dynamic[o]) open++;
-        else if (d2 <= LINE.tear * LINE.tear) fast++;
+      let worth = this.rng.next();
+      const along: Array<readonly [number, number]> = [];
+      if (last) worth += s.y;
+      else {
+        let open = 0;
+        for (const [o] of all) {
+          const q = stones[o], dx = q.x - s.x, dy = q.y - s.y, dz = q.z - s.z, d2 = dx * dx + dy * dy + dz * dz;
+          if (d2 > 9) continue;
+          if (C.dynamic[o]) open++;
+          else if (d2 <= LINE.tear * LINE.tear) along.push([d2, o]);
+        }
+        worth += on * 4 + (open > 6 ? 6 : open) * 1.1 + (along.length > 7 ? 7 : along.length) * 0.7;
       }
-      const up = s.y - level, worth = (open > 6 ? 6 : open) * 1.1 + (fast > 7 ? 7 : fast) * 0.7 - (up < 0 ? -up : up) * 1.5 + this.rng.next();
-      if (worth <= most) continue;
+      if (!eye && worth <= most) continue;
       const [x, z] = V.faceOf(C.layout, id, from.x, from.z);
       if (!this.sees(x, s.y, z, from)) continue;
+      if (eye) {
+        // (What would be left without this one and what comes along with it.)
+        along.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+        worth = -st.whatIf(ki, along.slice(0, LINE.takes.brick + 1).map((a) => a[1])).holds + worth * 0.002;
+        if (++seen > this.L.cutTries) break;
+        if (worth <= most) continue;
+      }
       most = worth;
       best = { prey: Prey.Keep, id, x, y: s.y, z };
     }
-    return best ? [38 + 40 * (1 - (status?.holds ?? 1)), best] : null;
+    return best;
   }
 
   /** Where the keep wants a bolt, from a gun of its own: beside the hole. */
