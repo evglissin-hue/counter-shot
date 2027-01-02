@@ -5,7 +5,7 @@
 
 import type { MarchSiege } from "@keepfall/content";
 import { Burin, type Mark, type Pt } from "./engrave";
-import { boarded, boulders, cow, giant, IDLE, palisade, rock } from "./props";
+import { boarded, boulders, cow, giant, hawser, IDLE, leaning, palisade, rock } from "./props";
 
 /** Every engraving's own size: they stand on y = 80, and what flies is above. */
 export const PLATE_W = 132, PLATE_H = 96;
@@ -120,6 +120,22 @@ function wagon(b: Burin, x: number, y: number, s: number) {
   let rays = "";
   for (let k = 0; k < 8; k++) rays += `M${n(x + 37 * s + Math.cos((k * Math.PI) / 4 + 0.4) * 3.4 * s)} ${n(y - 16.6 * s + Math.sin((k * Math.PI) / 4 + 0.4) * 3.4 * s)}l${n(Math.cos((k * Math.PI) / 4 + 0.4) * 2.4 * s)} ${n(Math.sin((k * Math.PI) / 4 + 0.4) * 2.4 * s)}`;
   b.mark("a", rays);
+}
+
+/** The harpoon's drum on its sledge, its bars through it, and whoever leans on them (`lads`: how many). Gives back where the rope leaves it. */
+function winch(b: Burin, x: number, y: number, s: number, lads = 2): Pt {
+  const p = (u: number, v: number): Pt => [x + u * s, y - v * s], c = p(0, 11), r = 7.4 * s;
+  beam(b, p(-15, 1.2), p(17, 1.2), 2.6 * s);
+  beam(b, p(-9, 2), p(1.5, 15), 2 * s);
+  for (const a of [0.5, 2.07, 3.64, 5.21]) b.line("c", [[c[0] + Math.cos(a) * r * 0.5, c[1] + Math.sin(a) * r * 0.5], [c[0] + Math.cos(a) * r * 1.62, c[1] + Math.sin(a) * r * 1.62]], false, 0);
+  b.mark("p", round(c[0], c[1], r)).mark("w roof", round(c[0], c[1], r)).mark("c", round(c[0], c[1], r)).mark("a", round(c[0], c[1], r * 0.83) + round(c[0], c[1], r * 0.67) + round(c[0], c[1], r * 0.51)).mark("b", round(c[0], c[1], r * 0.35)).mark("k", round(c[0], c[1], r * 0.14));
+  beam(b, p(10, 2), p(-0.5, 15), 2 * s);
+  // (Bent to it: all of their weight on the bar.)
+  for (let k = 0; k < lads; k++) {
+    const q = (u: number, v: number): Pt => [x + (-17.5 - k * 6.4 + u) * s, y + (1.4 + k * 0.8 - v) * s];
+    b.fill("k", [q(-3.6, 0), q(-2.2, 0), q(0.2, 4), q(1.2, 0.2), q(2.5, 0.2), q(2, 5), q(3.2, 8.6), q(6.6, 9.6), q(6.4, 10.8), q(2.6, 10.6), q(0, 8.8), q(-0.8, 5)]).mark("k", round(q(3.3, 12)[0], q(3.3, 12)[1], 1.55 * s));
+  }
+  return [c[0] + r * 0.36, c[1] - r * 0.92];
 }
 
 /** A few of our stones, or theirs, in a heap. */
@@ -449,6 +465,50 @@ const SCENES: Record<string, (b: Burin) => void> = {
     giant(b, 108, 87, 6.1, { ...IDLE, arms: [[[-2.6, 4.7], [-3.3, 3.2]], [[2.2, 4.5], [2.3, 2.85]]], look: -1 });
     giant(b, 26, 89, 7.3, { arms: [[[-2.3, 4.6], [-2.6, 3]], [[2.5, 4.9], [3.3, 3.5]]], legs: [[[-0.8, 2.1], [-1.2, 0]], [[1.05, 2.5], [1.35, 0.5]]], lean: 0.06, look: 0.9 });
     b.ground(4, 128, 90, 2);
+  },
+  // One of them is loose already, and here is somebody with a rope.
+  teeth: (b) => {
+    b.blot("w sky", 66, 42, 60, 32);
+    b.sun(24, 24, 6.2).birds([88, 15, 3.4], [97, 20, 3], [80, 21, 2.8]).hill(30, 66, 50, 9).hill(112, 68, 44, 9);
+    b.keep(97, 70, 15, 37, 7).flag(104, 34, 15, 13);
+    // A wall with nothing along the top of it but his guns, like teeth.
+    const wall: Pt[] = [[84, 64], [130, 64], [130, 81], [84, 80]];
+    b.fill("p", wall).fill("w stone", wall).joints(86, 68, 42, 10, 9).hatch("a", [[84, 64], [130, 64], [130, 66.2], [84, 66.2]], 0, 0.9).line("c", [[84, 64], [130, 64]]).line("b", [[84, 66.4], [130, 66.4]]);
+    for (const x of [93.6, 108.6, 123.6]) {
+      const barrel: Pt[] = [[x - 6.6, 58.8], [x - 6.6, 54.6], [x + 4.4, 53.6], [x + 4.4, 59.4]];
+      b.fill("p", barrel).fill("w roof", barrel).line("c", barrel, true, 0).line("b", [[x - 1, 54.2], [x - 1, 59]]).fill("k", [[x - 7.8, 59.8], [x - 7.8, 53.6], [x - 5.4, 53.6], [x - 5.4, 59.8]]);
+      wheel(b, x + 0.6, 60.4, 3.5);
+    }
+    const at = leaning(b, 68, 81, 19, 42, 0.26);
+    // What stood on top of it has gone on ahead.
+    b.fill("p", [[36.6, 31.4], [51.4, 24.6], [53.4, 28.8], [38.2, 35]]).fill("w roof", [[36.6, 31.4], [51.4, 24.6], [53.4, 28.8], [38.2, 35]]).line("c", [[36.6, 31.4], [51.4, 24.6], [53.4, 28.8], [38.2, 35]], true, 0).line("b", [[41.4, 29.2], [43, 33]]).line("b", [[46.8, 26.8], [48.6, 30.8]]).fill("k", [[35.4, 31], [37.6, 30], [39.6, 34.6], [37.4, 35.6]]);
+    wheel(b, 50.4, 32.6, 3.6);
+    for (const [x, y] of [[57.4, 25.4], [58.6, 30.4], [55, 21]]) b.line("a", [[x, y], [x + 6.6, y - 3]], false, 0.4);
+    const drum = winch(b, 30, 90, 0.94), dart = at(1.2, 32);
+    hawser(b, drum, dart);
+    b.fill("k", [[dart[0] - 3.4, dart[1] + 3.6], [dart[0] + 2.6, dart[1] - 2.4], [dart[0] + 1, dart[1] + 2.2]]);
+    b.ground(62, 128, 84, 3).ground(44, 78, 90, 2).tuft(56, 90).tuft(118, 90, 0.9);
+    rock(b, [64, 86.6], 5, 3.8);
+    rock(b, [71.6, 87.6], 3.4, 2.8, 0.4);
+  },
+  // Feet first. He has brothers.
+  boys: (b) => {
+    b.blot("w sky", 74, 42, 58, 32);
+    b.sun(112, 66, 7.6, true).hill(70, 70, 50, 7).hill(116, 71, 40, 9);
+    giant(b, 119, 75, 3.7, { ...IDLE, look: -1 });
+    b.ground(40, 128, 86, 3);
+    palisade(b, -3, 29, 84, 25);
+    // The bolt came from up there.
+    beam(b, [13, 58], [13, 48], 2.4);
+    beam(b, [1, 44.6], [27.4, 48.2], 2.6);
+    b.mark("c", "M23.6 33.6c-2.6 4.4-1.4 7.2.6 10.4c1.4 2.4 1.2 5.6-.8 8.8c-1.4 2.2-3.4 4.2-5.6 5.8").line("b", [[23.6, 33.6], [5.4, 45.4], [17.8, 58.6]], false, 0).fill("k", [[27.4, 46.6], [32.4, 48.9], [27.2, 49.9]]);
+    b.ground(0, 34, 87, 2);
+    giant(b, 84, 86, 7.1, { arms: [[[-3, 6.3], [-4.9, 6.6]], [[1.1, 7.6], [-0.9, 8.9]]], legs: [[[-0.8, 2.1], [-0.3, 0]], [[1.9, 2.7], [3.3, 1.4]]], lean: -0.44, look: -1 });
+    // ... and went on through his foot into the ground.
+    b.line("c", [[66.6, 69.6], [84.6, 88.4]], false, 0).fill("k", [[65, 65.6], [69.4, 67], [70.6, 71.6], [67, 70.4]]).line("b", [[66.6, 69.6], [63.4, 64.4]], false, 0);
+    const drum = winch(b, 18, 96, 0.82, 0);
+    hawser(b, drum, [79, 76.4]);
+    b.tuft(54, 92).tuft(104, 90, 0.9).tuft(44, 88, 0.8);
   },
 };
 

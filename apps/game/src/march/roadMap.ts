@@ -65,6 +65,15 @@ export const SHEETS: readonly Sheet[] = [
     dry: false,
     high: true,
   },
+  {
+    name: "The slack year",
+    begin: "No powder on this road at all, and nobody asks which of the others you have walked. Bring gloves.",
+    over: "Whatever could be pulled over on this road has been. Fight any of them again for the seals you missed.",
+    seed: 2203,
+    woods: 0.6,
+    dry: false,
+    high: false,
+  },
 ];
 
 const r = (v: number) => Math.round(v * 10) / 10;

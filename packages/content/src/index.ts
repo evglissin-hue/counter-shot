@@ -22,6 +22,7 @@ export * from "./daily";
 export * from "./dry";
 export * from "./lean";
 export * from "./tall";
+export * from "./rope-road";
 export * from "./purse";
 export * from "./wounds";
 export * from "./engines";
