@@ -42,15 +42,18 @@ export const LINE = {
   /** The rope on the drum (m): a dart that flies further is brought up short. */
   rope: 138,
   /** How stiff the rope is (N a metre it is stretched). What is in it when something gives goes into that. */
-  stiff: 90000,
-  /** How fast the drum turns with nothing on it (m/s), and the most its crew can wind against (N): the nearer that, the slower. */
-  winch: 5.2,
-  crew: 330000,
+  stiff: 42000,
+  /**
+   * How fast the drum turns with nothing on it (m/s), and the most its crew can wind against (N): the nearer that, the slower. A
+   * strain that fetches a brick out of its wall takes them three seconds, what the rope just bears six.
+   */
+  winch: 1.75,
+  crew: 420000,
   /** Nobody winds: they wait so long (ticks) for their captain, and then go at it by themselves, at so much of that speed and no harder than so much of that pull. */
   waits: 100,
-  own: { speed: 0.5, pull: 0.62 },
+  own: { speed: 0.6, pull: 0.6 },
   /** Not wound, it runs back round the drum so fast (m/s): the strain goes out of it. */
-  ease: 0.35,
+  ease: 0.5,
   /**
    * The rope: over `safe` (N) its strands part, one after the other: it lasts so many ticks at `snap`, and fewer the more of that it
    * has had. At `snap` it goes at once.
@@ -78,9 +81,15 @@ export const LINE = {
   share: 0.5,
   most: 9,
   up: 0.16,
-  /** It keeps hold of what it fetched out for so many ticks, or until that is so near (m). */
+  /**
+   * What it has fetched out they bring in: so fast at first (m/s), and no harder than this (N). It keeps hold of it for so many ticks,
+   * or until that is so near (m), and lets go of what lies fast for so many.
+   */
+  brings: 7,
+  light: 60000,
   drags: 150,
   near: 9,
+  stuck: 40,
   /** What holds a gun on its bed (N), and how much longer than any other way its crew need to have it up again (ticks): it is down on the field. */
   gun: 130000,
   remount: 45 * 60,
@@ -90,7 +99,7 @@ export const LINE = {
    * A giant: what of the pull goes into the part it has hold of is all of it; it tears out of him at more than this (N), or after so
    * long (ticks), and takes as much of him along as a blow of so much (N s).
    */
-  giant: { holds: 330000, lasts: 20 * 60, tears: 14000 },
+  giant: { winch: 5.2, crew: 330000, holds: 300000, lasts: 20 * 60, tears: 14000 },
   /**
    * A rope as low as this over the ground (m) is cut by men of the other side who stand so near it (m): so many ticks for one of them,
    * half for two. A burst as near as so much of its radius cuts it, and a ball or a chain that goes through it.

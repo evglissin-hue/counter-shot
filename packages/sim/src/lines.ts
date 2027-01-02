@@ -95,6 +95,8 @@ export interface Line {
   t: number;
   hacked: number;
   broken: boolean;
+  /** For so many ticks what it brings in has hardly moved. */
+  stuck: number;
   /** The ball that is the dart while it flies (-1), its shot, and where it was before this step. */
   slot: number;
   shot: number;
@@ -148,7 +150,7 @@ export class Lines {
   ) {
     for (const e of emplacements) {
       if (e.weapon !== "harpoon" || e.empty) continue;
-      this.list.push({ emp: e.id, team: e.id < SLOTS_PER_CASTLE ? 1 : 0, state: LineState.Coiled, on: LineOn.Turf, id: -1, part: 0, x: e.x, y: e.y, z: e.z, dx: 0, dy: 0, dz: 1, at: [0, 0, 0], way: [0, 0, 1], len: 0, pull: 0, worn: 0, frayed: 0, heave: false, idle: 0, t: 0, hacked: 0, broken: false, slot: -1, shot: -1, from: [e.x, e.y, e.z] });
+      this.list.push({ emp: e.id, team: e.id < SLOTS_PER_CASTLE ? 1 : 0, state: LineState.Coiled, on: LineOn.Turf, id: -1, part: 0, x: e.x, y: e.y, z: e.z, dx: 0, dy: 0, dz: 1, at: [0, 0, 0], way: [0, 0, 1], len: 0, pull: 0, worn: 0, frayed: 0, heave: false, idle: 0, t: 0, hacked: 0, broken: false, stuck: 0, slot: -1, shot: -1, from: [e.x, e.y, e.z] });
     }
   }
 
@@ -172,7 +174,7 @@ export class Lines {
   cast(emp: number, slot: number, shot: number) {
     const l = this.of(emp), e = this.emplacements[emp];
     if (!l) return;
-    Object.assign(l, { state: LineState.Out, on: LineOn.Turf, id: -1, part: 0, len: 0, pull: 0, worn: 0, frayed: 0, heave: false, idle: 0, t: 0, hacked: 0, broken: false, slot, shot });
+    Object.assign(l, { state: LineState.Out, on: LineOn.Turf, id: -1, part: 0, len: 0, pull: 0, worn: 0, frayed: 0, heave: false, idle: 0, t: 0, hacked: 0, broken: false, stuck: 0, slot, shot });
     l.from = [e.x, e.y, e.z];
     l.x = e.x;
     l.y = e.y;
@@ -215,13 +217,15 @@ export class Lines {
 
   /** The drum: how long the rope is now, how hard it pulls, and what that does to it. */
   private wind(l: Line, far: number) {
-    const L = LINE, own = !l.heave && l.idle++ > L.waits;
-    const most = L.crew * (own ? L.own.pull : 1), speed = L.winch * (own ? L.own.speed : 1);
-    if (l.heave || own || l.state === LineState.Drag) {
+    const L = LINE, own = !l.heave && l.idle++ > L.waits, drag = l.state === LineState.Drag, big = l.on === LineOn.Giant;
+    // (What has come loose is brought in at a run. A giant who leans on the rope has to be taken off his feet before he has his balance again.)
+    const most = drag && !big ? L.light : (big ? L.giant.crew : L.crew) * (own ? L.own.pull : 1), speed = drag && !big ? L.brings : (big ? L.giant.winch : L.winch) * (own ? L.own.speed : 1);
+    if (l.heave || own || drag) {
       // (Slack is taken in at once: it only has to be picked up.)
       if (l.len > far) l.len = far;
       const k = 1 - l.pull / most;
       if (k > 0) l.len -= (speed * k) / 60;
+      else if (drag) l.len = far - most / L.stiff;
     } else l.len += (L.ease * (l.pull > 0 ? 1 : 0)) / 60;
     l.pull = far > l.len ? (far - l.len) * L.stiff : 0;
     if (l.pull > L.safe) {
@@ -246,6 +250,7 @@ export class Lines {
       if (C.frozen[l.id]) C.shove(l.id, 0, 0, 0);
       const v = b.linvel(), fast = v.x * x + v.y * y + v.z * z;
       if (fast < L.most) b.applyImpulse({ x: x * J, y: y * J + J * 0.1, z: z * J }, true);
+      l.stuck = fast < 0.5 ? l.stuck + 1 : 0;
       return;
     }
     if (l.on === LineOn.Gun) return this.work(l, L.gun);
@@ -416,9 +421,9 @@ export class Lines {
         // (It has come down by itself, or somebody else has had it down: it is fetched all the same.)
         if (this.castle.dynamic[l.id]) {
           l.state = LineState.Drag;
-          l.t = 0;
+          l.t = l.stuck = 0;
         } else if (l.worn >= 1) this.fetch(l);
-      } else if (l.t >= L.drags || this.close(l)) this.back(l);
+      } else if (l.t >= L.drags || l.stuck >= L.stuck || this.close(l)) this.back(l);
     } else if (l.on === LineOn.Gun) {
       if (l.worn < 1) return;
       this.mounts.knockOut(l.id, OutCause.Hauled, l.shot, tick);
@@ -487,10 +492,10 @@ export class Lines {
     this.emit(EventKind.Line, l.emp, LineNews.Gives + LineOn.Stone * 8, l.x, l.z);
     if (C.shattered[l.id]) return this.back(l);
     l.state = LineState.Drag;
-    l.t = 0;
+    l.t = l.stuck = 0;
     l.worn = 0;
     // (It has spent most of what was in it.)
-    l.len += (l.pull / L.stiff) * L.share;
+    l.len = d - L.light / L.stiff;
   }
 
   /** Men of the other side at the rope, where they can reach it: have they got through? */
@@ -549,7 +554,7 @@ export class Lines {
   }
 
   hashInto(out: number[]) {
-    for (const l of this.list) out.push(l.emp, l.state, l.on, l.id, l.part, l.x, l.y, l.z, l.len, l.pull, l.worn, l.frayed, l.heave ? 1 : 0, l.idle, l.t, l.hacked, l.broken ? 1 : 0, l.slot, l.shot);
+    for (const l of this.list) out.push(l.emp, l.state, l.on, l.id, l.part, l.x, l.y, l.z, l.len, l.pull, l.worn, l.frayed, l.heave ? 1 : 0, l.idle, l.t, l.hacked, l.broken ? 1 : 0, l.stuck, l.slot, l.shot);
     for (const f of this.fetched) out.push(...f);
   }
 
