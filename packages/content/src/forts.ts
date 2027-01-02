@@ -20,8 +20,10 @@
 import { DPI, dcos, dsin, dsqrt, quatY } from "@keepfall/core";
 import type { Mason, Quat, Stone } from "./castle";
 
-export type FortName = "square" | "cairn" | "hold";
-export const FORT_NAMES: FortName[] = ["square", "cairn", "hold"];
+export type FortName = "square" | "cairn" | "hold" | "rigged";
+export const FORT_NAMES: FortName[] = ["square", "cairn", "hold", "rigged"];
+/** Is it built of whole trees? */
+export const ofLogs = (f: FortName) => f === "hold" || f === "rigged";
 
 export interface Fort {
   name: FortName;
@@ -165,7 +167,7 @@ function cairn(b: Mason) {
 // ---------------------------------------------------------------------------
 // The Timber Hold
 
-const LOG = { material: "wood", look: "log" } as const;
+const LOGS = { material: "wood", look: "log" } as const;
 /** How thick its logs are, the palisade's and the towers'. */
 const POLE = 0.6, BEAM = 0.5;
 /** The joints of its upright poles: no two neighbours are cut at one height (m). */
@@ -173,7 +175,7 @@ const JOINTS = [[2.9, 5.4], [2, 4.6], [3.4, 5.9], [2.5, 5]];
 const WALK = 0.24;
 
 /** A palisade: two rows of poles on end, planks across their heads to walk on, stakes before whoever does. */
-function palisade(b: Mason, w: WallLine) {
+function palisade(b: Mason, w: WallLine, LOG: Partial<Piece> & { material: "wood" }) {
   const head = WALL_TOP - WALK, gated = w.along === "x" && w.at < 0, sill = GATE_TOP + POLE;
   // The front wall is three runs: the poles over the gate stand on a beam, and the beam on the poles beside it.
   const runs = gated ? [[-END, -GATE_HALF], [-GATE_HALF, GATE_HALF], [GATE_HALF, END]] : [[-END, END]];
@@ -199,9 +201,10 @@ function palisade(b: Mason, w: WallLine) {
 }
 
 /** A square tower of logs laid crosswise, each side cut in two or three, the cuts never over one another. */
-function crib(b: Mason, part: "tower" | "keep", cx: number, cz: number, half: number, top: number, cuts: ReadonlyArray<ReadonlyArray<number>>, more: Partial<Piece> = {}) {
+function crib(b: Mason, part: "tower" | "keep", cx: number, cz: number, half: number, top: number, cuts: ReadonlyArray<ReadonlyArray<number>>, LOG: Partial<Piece> & { material: "wood" }, over: (course: number) => Partial<Piece>) {
   const courses = Math.ceil(top / COURSE - 0.01);
   for (let c = 0; c < courses; c++) {
+    const more = over(c);
     const y0 = c * COURSE, y1 = Math.min(top, y0 + COURSE), xFirst = (c & 1) === 0, share = cuts[c % cuts.length];
     for (const along of ["x", "z"] as const) {
       const long = (along === "x") === xFirst, h = long ? half : half - BEAM;
@@ -216,7 +219,7 @@ function crib(b: Mason, part: "tower" | "keep", cx: number, cz: number, half: nu
 }
 
 /** Stakes round the head of a square tower, with a gap in the middle of each side. */
-function stakes(b: Mason, cx: number, cz: number, half: number, y: number, course: number) {
+function stakes(b: Mason, cx: number, cz: number, half: number, y: number, course: number, LOG: Partial<Piece> & { material: "wood" }) {
   const off = half - 0.28;
   for (const along of ["x", "z"] as const) for (const s of [-1, 1]) for (const a of [-0.86, -0.7, -0.38, 0.38, 0.7, 0.86]) {
     if (along === "z" && Math.abs(a) > 0.8) continue;
@@ -225,27 +228,45 @@ function stakes(b: Mason, cx: number, cz: number, half: number, y: number, cours
   }
 }
 
-function hold(b: Mason) {
-  for (const w of WALLS) palisade(b, w);
+/** How good its timber is: what a ball does to its towers and its keep (hard, by the course), and how much longer than dry wood it takes to light. */
+interface Timber {
+  tower: number;
+  keep: number;
+  foot: number;
+  slow: number;
+}
+/** What Reeve Twigg cut down and stood on end: dry, and in a hurry. */
+const DRY_WOOD: Timber = { tower: 1, keep: 1, foot: 1, slow: 1 };
+/**
+ * 5.5: what the nation of rope lives in, and has to last a battle: green oak, pegged and lashed, wet hides nailed over it. A ball
+ * takes as much of its keep as of a brick one. Fire takes its time to get hold of it, and then it has it.
+ */
+export const GREEN_OAK: Timber = { tower: 1.25, keep: 2.6, foot: 4.8, slow: 2.6 };
+
+function hold(b: Mason, wood: Timber) {
+  const LOG = { ...LOGS, ...(wood.slow > 1 ? { slow: wood.slow } : {}) };
+  const hard = (h: number): Partial<Piece> => (h > 1 ? { hard: h } : {});
+  for (const w of WALLS) palisade(b, w, LOG);
   leaves(b);
   const half = TOWER_R - 0.14, deck = TOWER_TOP - WALK;
   for (const [x, z] of [[-T, -T], [T, -T], [-T, T], [T, T]] as const) {
-    crib(b, "tower", x, z, half, deck, [[-0.2], [0.24], [-0.02]]);
+    crib(b, "tower", x, z, half, deck, [[-0.2], [0.24], [-0.02]], LOG, () => hard(wood.tower));
     // Its floor: planks from side to side on the top logs.
     for (let k = 0; k < 7; k++) {
       const w = (2 * half) / 7;
-      lay(b, { part: "tower", material: "wood", hx: half - GAP, hy: WALK / 2 - GAP, hz: w / 2 - GAP, x, y: TOWER_TOP - WALK / 2, z: z - half + w * (k + 0.5), course: TOWER_COURSE - 1 });
+      lay(b, { part: "tower", ...LOG, look: undefined, hx: half - GAP, hy: WALK / 2 - GAP, hz: w / 2 - GAP, x, y: TOWER_TOP - WALK / 2, z: z - half + w * (k + 0.5), course: TOWER_COURSE - 1 });
     }
-    stakes(b, x, z, half, TOWER_TOP, TOWER_COURSE);
+    stakes(b, x, z, half, TOWER_TOP, TOWER_COURSE, LOG);
   }
-  crib(b, "keep", 0, KEEP_Z, KEEP_HALF, KEEP_TOP, [[-0.4, 0.3], [-0.28, 0.38], [-0.34, 0.2]]);
+  crib(b, "keep", 0, KEEP_Z, KEEP_HALF, KEEP_TOP, [[-0.4, 0.3], [-0.28, 0.38], [-0.34, 0.2]], LOG, (c) => hard(c * COURSE < STOREYS[0] - 0.01 ? wood.foot : wood.keep));
   const inner = KEEP_HALF - BEAM, bw = (2 * inner) / 6;
   for (const y of STOREYS) for (let k = 0; k < 6; k++) lay(b, { part: "storey", ...LOG, hx: inner - GAP, hy: 0.15 - GAP, hz: bw / 2 - GAP, x: 0, y: y - 0.15, z: KEEP_Z - inner + bw * (k + 0.5), course: courseAt(y) - 1, tough: 2 });
-  stakes(b, 0, KEEP_Z, KEEP_HALF, KEEP_TOP, KEEP_COURSE);
+  stakes(b, 0, KEEP_Z, KEEP_HALF, KEEP_TOP, KEEP_COURSE, LOG);
 }
 
 export const FORTS: Record<FortName, Fort> = {
   square: { name: "square", title: "The Square", blurb: "Brick on brick: any ball makes a hole, and holes add up", rings: [], fabric: "brick", build: () => {} },
   cairn: { name: "cairn", title: "The Cairn", blurb: "Great rough stones: one blow cracks one, the second fetches it out, and a good deal with it", rings: [CAIRN_TOWER, CAIRN_KEEP], fabric: "boulder", build: cairn },
-  hold: { name: "hold", title: "The Timber Hold", blurb: "Logs on end: a ball goes straight through, and it burns like a bonfire", rings: [], fabric: "timber", build: hold },
+  hold: { name: "hold", title: "The Timber Hold", blurb: "Logs on end: a ball goes straight through, and it burns like a bonfire", rings: [], fabric: "timber", build: (b) => hold(b, DRY_WOOD) },
+  rigged: { name: "rigged", title: "The Timber Hold", blurb: "Green oak under wet hides, lashed and guyed: it takes a ball as well as brick does, and fire badly", rings: [], fabric: "timber", build: (b) => hold(b, GREEN_OAK) },
 };
