@@ -126,7 +126,7 @@ function washers(b: Bow, side: number, thick: number): { iron: Geo[]; rope: Geo[
     iron.push(paint(cyl(R, R * 0.94, 0.045, 16, 0, 0, 0), 1.05, 1.05, 1.05).rotateX(s > 0 ? 0 : Math.PI).translate(side * b.x, y, b.z));
     iron.push(paint(box(R * 2.15, 0.05, 0.045, 0, 0, 0), 1.25, 1.25, 1.25).rotateY(turn).translate(side * b.x, y + s * 0.045, b.z));
     for (const k of [-1, 0, 1]) {
-      const g = grainRound(new THREE.TorusGeometry(b.r * 0.42, b.r * 0.2, 5, 8, Math.PI), 1.3 * b.r, 0, 0, true, STUFF.rope);
+      const g = grainRound(new THREE.TorusGeometry(b.r * 0.34, b.r * 0.19, 5, 8, Math.PI), 1.1 * b.r, 0, 0, true, STUFF.rope).scale(1, 0.72, 1);
       if (s < 0) g.rotateX(Math.PI);
       rope.push(paint(g.rotateY(Math.PI / 2).translate(k * b.r * 0.42, 0, 0).rotateY(turn).translate(side * b.x, y + s * 0.02, b.z), 0.95 - Math.abs(k) * 0.1, 0.93 - Math.abs(k) * 0.1, 0.88));
     }
@@ -263,7 +263,7 @@ export function springaldGeos(drop: number, end: number | null): SpringGeos {
   for (const z of [0.96, 0.24, -0.3, -0.86]) head.iron.push(box(0.216, 0.142, 0.05, 0, -0.104, z));
   head.iron.push(box(0.226, 0.05, 0.03, 0, -0.01, 1.0));
   head.wood.push(timber(block(0.17, 0.12, 0.62, 0, -0.225, 0.02, 0.014), 0.9), beam([0, -0.22, -0.3], [0, -0.33, 0.4], 0.12, 0.1, 0.9), timber(block(0.26, 0.16, 0.3, 0, -0.255, B.z, 0.012), 0.9));
-  frame(B, 0.69, 0.36, 0.1, head.wood, head.iron);
+  frame(B, 0.71, 0.36, 0.1, head.wood, head.iron);
   for (const s of [-1, 1]) {
     head.wood.push(...skein(B, s));
     const w = washers(B, s, 0.1);
@@ -413,13 +413,13 @@ export function harpoonGeos(): SpringGeos {
   head.wood.push(timber(block(0.31, 0.13, 0.4, 0, -0.29, 0, 0.016), 0.9), timber(block(0.4, 0.27, 0.44, 0, -0.375, B.z, 0.016), 0.9));
   for (const s of [-1, 1]) head.iron.push(cyl(0.085, 0.085, 0.09, 14, 0, 0, 0).rotateZ(Math.PI / 2).translate(s * 0.2, 0, 0), box(0.02, 0.2, 0.3, s * 0.17, -0.06, 0));
   head.wood.push(beam([0, -0.34, 0.1], [0, -0.5, 0.92], 0.18, 0.14, 0.92));
-  frame(B, 1.13, 0.5, 0.15, head.wood, head.iron);
+  frame(B, 1.19, 0.5, 0.13, head.wood, head.iron);
   for (const s of [-1, 1]) {
     head.wood.push(...skein(B, s));
-    const w = washers(B, s, 0.15);
+    const w = washers(B, s, 0.13);
     head.iron.push(...w.iron);
     head.wood.push(...w.rope);
-    for (const t of [-1, 1]) head.wood.push(...bound(0.5, 0.15, 4, 0.024).map((g) => g.rotateY(Math.PI / 2).translate(s * 0.965 - 0.07, t * (B.half + 0.075), B.z)));
+    for (const t of [-1, 1]) head.wood.push(...bound(0.5, 0.13, 4, 0.024).map((g) => g.rotateY(Math.PI / 2).translate(s * 1.025 - 0.07, t * (B.half + 0.065), B.z)));
   }
   // The eye the rope runs out through, in a block under the nose.
   head.wood.push(timber(block(0.34, 0.2, 0.16, 0, -0.2, 1.84, 0.014), 0.95));

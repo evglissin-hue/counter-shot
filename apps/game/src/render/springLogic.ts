@@ -32,8 +32,8 @@ export interface Bow {
   barrel: number;
 }
 
-export const SPRINGALD: Bow = { x: 0.41, z: 0.5, arm: 0.74, half: 0.34, r: 0.125, rest: 0.29, drawn: -0.95, splits: { out: [0.05, 0.17], wind: [0.19, 0.64], lay: [0.52, 0.93] }, barrel: 0.075 };
-export const HARPOON: Bow = { x: 0.7, z: 1.05, arm: 0.94, half: 0.46, r: 0.18, rest: 0.76, drawn: -0.5, splits: { out: [0.03, 0.13], wind: [0.15, 0.6], lay: [0.56, 0.93] }, barrel: 0.17 };
+export const SPRINGALD: Bow = { x: 0.43, z: 0.5, arm: 0.74, half: 0.3, r: 0.125, rest: 0.29, drawn: -0.95, splits: { out: [0.05, 0.17], wind: [0.19, 0.64], lay: [0.52, 0.93] }, barrel: 0.075 };
+export const HARPOON: Bow = { x: 0.76, z: 1.05, arm: 0.94, half: 0.42, r: 0.18, rest: 0.76, drawn: -0.5, splits: { out: [0.03, 0.13], wind: [0.15, 0.6], lay: [0.53, 0.88] }, barrel: 0.17 };
 export const bowOf = (kind: string): Bow => (kind === "harpoon" ? HARPOON : SPRINGALD);
 
 /** Half the string, from an arm's end to its middle: it is straight when nothing holds it. */
@@ -79,9 +79,9 @@ export const RACK = { springald: [-0.84, -0.44, -0.16], harpoon: [-1.92, 0.98 - 
 /** His way with it, in the frame that turns with the aim: how far he is, its middle, and how far its nose is down (rad). The last two are on the stock, and tilt with it. */
 const WAYS: Record<"springald" | "harpoon", ReadonlyArray<readonly [u: number, x: number, y: number, z: number, nose: number]>> = {
   // Lifted off the rack and drawn back, over the winch, let down and slid home.
-  springald: [[0.3, -0.72, 0.02, -0.66, 0.03], [0.6, -0.05, 0.2, -0.6, 0.12], [0.76, 0, 0.06, -0.48, 0.07], [1, 0, 0, 0.13, 0]],
-  // Shouldered, carried up on to the cheek, and laid down between the posts from the side.
-  harpoon: [[0.26, -1.34, 0.12, 0.02, 0.05], [0.6, -0.5, 0.42, 0.5, 0.06], [0.84, 0, 0.13, 0.74, 0.02], [1, 0, 0, 0.74, 0]],
+  springald: [[0.3, -0.72, -0.02, -0.66, 0.05], [0.6, -0.05, 0.13, -0.6, 0.12], [0.76, 0, 0.05, -0.48, 0.07], [1, 0, 0, 0.13, 0]],
+  // Shouldered, and over his head as he jumps up on to the cheek; laid down between the posts from the side.
+  harpoon: [[0.2, -1.52, -0.12, -0.1, 0.04], [0.4, -1.06, 0.5, 0.16, 0.06], [0.54, -0.66, 0.84, 0.4, 0.06], [0.7, -0.24, 0.56, 0.64, 0.05], [0.86, 0, 0.13, 0.74, 0.02], [1, 0, 0, 0.74, 0]],
 };
 /** Where a bolt's middle is when he is `u` of his way with it (out: x, y, z, nose down, turned from the aim). `back`: how far the frame that stays is turned from the aim (rad), `pitch`: the stock's. */
 export function carriedAt(kind: "springald" | "harpoon", u: number, back: number, pitch: number, out: number[]): number[] {
@@ -109,8 +109,8 @@ export function carriedAt(kind: "springald" | "harpoon", u: number, back: number
 
 /** The harpoon's drum: the bare barrel's radius, how long it is between its cheeks, how thick the rope lies, where its axle is (in the frame of the carriage: y from the pivot, z), and how long its bars are. */
 export const DRUM = { core: 0.2, wide: 0.92, rope: 0.056, y: -0.88, z: -0.95, bar: 0.86, x: 0.98 } as const;
-/** The springald's crank: where its axle is (in the stock's frame), how far its handles are from that, and how far out to the side a hand takes hold (m). One points up when the other points down. */
-export const CRANK = { y: 0.055, z: -1.3, r: 0.25, x: 0.57, from: 0.5 } as const;
+/** The springald's crank: where its axle is (in the stock's frame), how far its handles are from that, and how far out to the side a hand takes hold (m). One points up when the other points down; drawn, they lie level, the one at the right forward, out of the way of who lays the bolt. */
+export const CRANK = { y: 0.055, z: -1.3, r: 0.25, x: 0.57, from: -1.45 } as const;
 /** So much is added to the square of its radius by a metre of rope. */
 const LAYS = (DRUM.rope * DRUM.rope * 1.02) / (Math.PI * DRUM.wide);
 

@@ -15,7 +15,7 @@ import { CASTLE_SHAPE, ladderSpots } from "@keepfall/content";
 import { LADDER_STRIDE } from "@keepfall/sim";
 import { mergeGeometries } from "./geometry";
 import { applyCloudShadow } from "./clouds";
-import { carriedHookGeo, grapnelGeo, hookRopeGeo, throwGeo } from "./hookRope";
+import { IRON, carriedHookGeo, grapnelGeo, hookRopeGeo, throwGeo } from "./hookRope";
 
 const MAX = 32;
 /** Length of the ladder model (m): the sim's LADDER.length. */
@@ -114,13 +114,16 @@ export class Ladders {
       const a = (k / at) ** 1.4 * Math.PI * 2 * 1.75, r = 0.5 + 0.35 * (k / at);
       _p.set(hx, hy + Math.cos(a) * r, hz + out * Math.sin(a) * r);
     } else {
-      const t = (k - at) / (1 - at), from = hy + 0.75, rise = Math.sin(Math.PI * Math.min(1, t * 0.86)) * 1.6;
-      _p.set(hx + (x - hx) * t, from + (best.topY + 0.15 - from) * (1 - (1 - t) * (1 - t)) + rise * (t < 1 ? 1 : 0), hz - out * 0.2 + (best.topZ - (hz - out * 0.2)) * t);
+      // (It comes down on the wall, over the edge, and there it lies.)
+      const t = (k - at) / (1 - at), from = hy + 0.75, rise = Math.sin(Math.PI * t) * 1.5, land = best.topZ - out * IRON.in;
+      _p.set(hx + (x - hx) * t, from + (best.topY - IRON.under - from) * (1 - (1 - t) * (1 - t)) + rise, hz - out * 0.2 + (land - (hz - out * 0.2)) * t);
     }
     // The iron turns over as it flies; the rope hangs from it in a curve to his hands.
     _d.set(hx - _p.x, hy - _p.y, hz - _p.z);
     const far = _d.length() || 1;
-    _q.setFromUnitVectors(_y, _a.copy(_d).multiplyScalar(-1 / far));
+    _a.copy(_d).multiplyScalar(-1 / far);
+    if (k > 0.86) _a.lerp(_s.set(0, 0.24, -out), ((k - 0.86) / 0.14) ** 2).normalize();
+    _q.setFromUnitVectors(_y, _a);
     H.iron.setMatrixAt(which, _m.compose(_p, _q, _one));
     const ax = _p.x, ay = _p.y, az = _p.z, sag = k < at ? 0.02 : Math.min(1.1, far * 0.16) * (1 - 0.6 * k);
     const point = (u: number, v: THREE.Vector3) => v.set(ax + (hx - ax) * u, ay + (hy - ay) * u - 4 * sag * u * (1 - u), az + (hz - az) * u + out * 1.4 * sag * u * (1 - u));

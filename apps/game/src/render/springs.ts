@@ -62,6 +62,8 @@ export interface Haul {
   jolt: number;
   /** How far over the whole of it lies, knocked off its sledge (0: it stands). */
   wreck: number;
+  /** How far they have come to the bars since the dart struck (0 clear of them, 1 at them). */
+  near: number;
 }
 
 interface Machine {
@@ -280,7 +282,7 @@ export class Springs {
     this.root.add(root);
     return {
       slot, bow, line, tilts: G.tilts, root, tip, turn, head, arms, slide, crank, coil, bolt, hank, cords, rope, lay,
-      haul: { state: LineState.Coiled, strain: 0, winds: false, bars: 0.35, rate: 0, since: 1e6, jolt: 0, wreck: 0 },
+      haul: { state: LineState.Coiled, strain: 0, winds: false, bars: 0.35, rate: 0, since: 1e6, jolt: 0, wreck: 0, near: 1 },
       sag: 0, sagV: 0, out: 0, far0: 1, row: new Float32Array(LINE_STRIDE), live: false, was: 0, wreck: 0, out1: false, pitch: 0,
     };
   }
@@ -491,6 +493,8 @@ export class Springs {
     H.state = m.live ? R[1] : LineState.Coiled;
     H.strain = m.live ? R[9] : 0;
     H.winds = m.live && (R[1] === LineState.Back || (R[1] !== LineState.Out && R[13] > 0));
+    // (They keep clear while it runs out, and are at the bars half a second after.)
+    H.near = H.state === LineState.Out ? 0 : Math.min(1, H.near + (dt > 0.25 ? 1 : dt / 0.5));
     S.whip *= Math.exp(-dt * 3.2);
     S.ring = null;
     let home = 1;

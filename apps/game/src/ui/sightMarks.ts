@@ -24,8 +24,11 @@ import { flightCoef, predictPath } from "@keepfall/sim";
 export const EYE = { back: 3.2, up: 1.1 } as const;
 /** (Behind the great gun on a mounting block: what it throws falls so far that you look over it from up there, or not at all.) */
 const EYE_GREAT = { back: 4.2, up: 3.4 } as const;
-/** (5.5: a bow stands across the view: over a springald's skeins one sees who comes up the road. Behind a harpoon one has its drum before one as well, and the men at its bars.) */
-const EYE_SPRING = { back: 3.4, up: 1.45 } as const, EYE_LINE = { back: 5.6, up: 2.1 } as const;
+/**
+ * (5.5: a bow stands right across the view, and its skeins are as tall as a child: one looks over them, or sees the field through a slit. Behind a
+ * springald high enough for who comes up the road forty metres off; behind a harpoon so far back that one has its drum and its men before one too.)
+ */
+const EYE_SPRING = { back: 4.3, up: 1.9 } as const, EYE_LINE = { back: 6.6, up: 2.9 } as const;
 export const eyeOf = (kind: WeaponKind): { readonly back: number; readonly up: number } => (kind === "bombard" ? EYE_GREAT : kind === "springald" ? EYE_SPRING : kind === "harpoon" ? EYE_LINE : EYE);
 /** The wind across the line (m/s) that carries the ball from the middle of a mark to the end of its arm. */
 export const ARM = 5;

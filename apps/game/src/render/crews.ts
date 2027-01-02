@@ -293,8 +293,10 @@ export class Crews {
     const breath = Math.sin(t * 1.6 + id * 1.9), sway = 0.018 * Math.sin(t * 1.3 + id * 1.9) + 0.01 * Math.sin(t * 2.7 + id * 0.7);
     const lean = f.lean + sway + 0.05 * pace + 0.04, half = f.stride / 2;
     let y = MAN.hip + 0.014 - f.crouch - 0.02 * pace - 0.02 * Math.abs(half) - 0.05 * Math.max(0, f.lean) - 0.05 * f.ears;
-    P[P_PEL] = 0.04 * ease + 0.02 * list * pace;
-    const pz = -0.16 * Math.sin(Math.max(0, f.lean)) - 0.1 * f.crouch;
+    // (Hips out over his feet: he reaches.)
+    const ox = (f.ox * c - f.oz * s) / size, oz = (f.ox * s + f.oz * c) / size;
+    P[P_PEL] = 0.04 * ease + 0.02 * list * pace + ox;
+    const pz = -0.16 * Math.sin(Math.max(0, f.lean)) - 0.1 * f.crouch + oz;
     for (const side of [1, -1]) {
       const a = side > 0 ? P_ANK_L : P_ANK_R, k = side > 0 ? P_FOOT_L : P_FOOT_R, slack = Math.max(0, -side * ease);
       const uu = (((ph + (side > 0 ? 0 : 0.5)) % 1) + 1) % 1;
@@ -314,9 +316,9 @@ export class Crews {
     // His work, in his own frame.
     const mine = (p: V3, o: V3) => {
       const dx = p[0] - f.px, dz = p[2] - f.pz;
-      o[0] = dx * c - dz * s;
-      o[1] = p[1] - f.py;
-      o[2] = dx * s + dz * c;
+      o[0] = (dx * c - dz * s) / size;
+      o[1] = (p[1] - f.py) / size;
+      o[2] = (dx * s + dz * c) / size;
     };
     const l = this.ph, r = this.pb;
     mine(f.hl, l);

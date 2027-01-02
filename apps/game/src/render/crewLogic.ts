@@ -132,7 +132,7 @@ export const PLACES: Record<WeaponKind, Places> = {
   springald: {
     box: [CRANK.x, CRANK.z],
     ammo: [-0.84, -1.0],
-    boxAt: [0.99, -1.56],
+    boxAt: [0.98, -1.46],
     ammoAt: [-1.0, -1.5],
     frontR: [-0.72, -1.42, 1],
     frontL: [0.9, -1.6, 1],
@@ -190,7 +190,7 @@ export function wound(kind: "trebuchet" | "catapult", stage: number): number {
   return smooth01((stage - a) / (b - a)) * 0.35 + clamp01((stage - a) / (b - a)) * 0.65;
 }
 
-/** The sight camera: behind the pivot and above it (metres), and the cone round its view's centre, with the band below the crosshair, that nobody may stand in (radians). */
+/** The sight camera: behind the pivot and above it (metres), and the cone round its view's centre, with the band below the crosshair, that nobody may stand in (radians). (5.5: behind a springald and a harpoon one stands higher, and looks over one's men: ui/sightMarks.ts.) */
 export const SIGHT = { back: 3.2, up: 1.1, azimuth: 0.11, below: 0.3, above: 0.08 };
 /** A figure whose head comes this near the camera is hidden (metres). */
 export const HIDE_NEAR = 0.8;
@@ -239,6 +239,8 @@ export interface HaulView {
   since: number;
   jolt: number;
   wreck: number;
+  /** How far they have come to the bars since the dart struck (0 clear of them, 1 at them). */
+  near: number;
 }
 
 export function newCrewGun(): CrewGun {
@@ -292,10 +294,13 @@ export interface Figure {
   long: number;
   /** His hands over his ears (0 to 1): he waits for the shot like that, and keeps them there till it has gone. */
   ears: number;
+  /** 5.5: how far his hips are out from over his feet (the gun's frame, m): he reaches for something. */
+  ox: number;
+  oz: number;
 }
 
 export function newFigure(): Figure {
-  return { role: 0, px: 0, pz: 0, py: 0, face: 0, lean: 0, crouch: 0, stride: 0, hw: 0, hl: [0, 0, 0], hr: [0, 0, 0], tool: 0, ta: [0, 0, 0], tb: [0, 0, 0], carry: 0, cp: [0, 0, 0], glow: 0, way: 0, pace: 0, strides: 0, long: 1, ears: 0 };
+  return { role: 0, px: 0, pz: 0, py: 0, face: 0, lean: 0, crouch: 0, stride: 0, hw: 0, hl: [0, 0, 0], hr: [0, 0, 0], tool: 0, ta: [0, 0, 0], tb: [0, 0, 0], carry: 0, cp: [0, 0, 0], glow: 0, way: 0, pace: 0, strides: 0, long: 1, ears: 0, ox: 0, oz: 0 };
 }
 
 export function newFigures(n = CREW_MEN): Figure[] {
@@ -311,7 +316,7 @@ function reset(f: Figure, role: number) {
   f.crouch = 0;
   f.stride = 0;
   f.lean = 0;
-  f.way = f.pace = f.strides = f.ears = 0;
+  f.way = f.pace = f.strides = f.ears = f.ox = f.oz = 0;
   f.long = 1;
   for (const v of [f.hl, f.hr, f.ta, f.tb, f.cp]) set3(v, 0, 0, 0);
 }
@@ -326,6 +331,9 @@ const win = (s: number, w: readonly [number, number]) => clamp01((s - w[0]) / (w
 const inWin = (s: number, a: number, b: number) => s >= a && s < b;
 /** n strokes over u in 0..1: 0 at both ends and between, 1 at the middle of each. */
 const strokes = (u: number, n: number) => 0.5 * (1 - Math.cos(2 * Math.PI * n * u));
+
+/** How far out of the straight way from a to b he goes round something: 0 at both, 1 in the middle. */
+const bulge = (s: number, a: number, b: number) => Math.sin(Math.PI * clamp01((s - a) / (b - a))) ** 2;
 
 /** A point turned about the vertical by `a` (the same turn the gun's yaw makes): a point in a frame turned by `a` into the frame it stands in. */
 export function turned(x: number, z: number, a: number, out: [number, number]) {
@@ -369,7 +377,7 @@ let posing: CrewGun | null = null;
  * steps aside, out to the cone's edge and the width of his shoulders. (The camera sits behind the gun and turns with it.)
  */
 function clearOfSight(g: CrewGun, f: Figure) {
-  if (!g.ridden) return;
+  if (!g.ridden || isBolt(g.kind) || isLine(g.kind)) return;
   const c = Math.cos(g.turn), s = Math.sin(g.turn);
   // Into the gun's frame (the way `inSightLine` does).
   let x = f.px * c - f.pz * s;
@@ -974,12 +982,54 @@ function onWalk(g: CrewGun, f: Figure) {
 }
 
 const _o: number[] = [0, 0, 0, 0, 0];
-/** His hands under the bolt, or the dart, he is laying: `from` and `to` along it from its middle (m, towards its point). */
-function handsUnder(f: Figure, g: CrewGun, kind: "springald" | "harpoon", u: number, from: number, to: number) {
+/** How far from over his feet a man gets hold of something without letting himself fall on it (m). */
+const NEAR = 0.86;
+/** His hands under the bolt, or the dart, he is laying: `from` and `to` along it from its middle (m, towards its point), or as near to that as he can get hold of it; at the last he pushes at its tail. `swap`: which of them has his left hand (0 the one before, 1 the one behind). */
+function handsUnder(f: Figure, g: CrewGun, kind: "springald" | "harpoon", u: number, from: number, to: number, swap: number) {
   const o = carriedAt(kind, u, g.propTurn, g.pitch, _o), cn = Math.cos(o[3]), dx = Math.sin(o[4]) * cn, dy = -Math.sin(o[3]), dz = Math.cos(o[4]) * cn;
   set3(_v, o[0], g.drop + o[1], o[2]);
-  gripOn(f, _v, dx, dy, dz, to, from);
+  const x = f.px - o[0], z = f.pz - o[2], by = x * dx + z * dz, off = x * x + z * z - by * by, far = Math.sqrt(Math.max(0.01, NEAR * NEAR - off)), tail = -(kind === "harpoon" ? LINE.length : BOLT.length) / 2 + 0.06;
+  const head = Math.max(tail + 0.05, Math.min(to, by + far)), rear = Math.max(tail, Math.min(head - Math.min(to - from, 0.3), Math.max(from, by - far)));
+  gripOn(f, _v, dx, dy, dz, lerp(head, rear, swap), lerp(rear, head, swap));
 }
+
+/** From the joint of a man's shoulder to the hollow of his hand, his arm straight; and how far he can put his hips out from over his feet and still stand (m). */
+const ARM = 0.56, OUT = 0.45;
+/**
+ * A man goes after what his hands are at: he turns to it, goes down to it when it lies low, and when it is further off than his arms are long he puts
+ * his hips out over his feet. (His shoulders are where crews.ts has them, near enough.)
+ */
+function reachOut(f: Figure) {
+  if (f.hw < 0.01) return;
+  const mx = (f.hl[0] + f.hr[0]) / 2 - f.px, mz = (f.hl[2] + f.hr[2]) / 2 - f.pz;
+  let b = Math.atan2(mx, mz) - f.face;
+  b -= 2 * Math.PI * Math.round(b / (2 * Math.PI));
+  // (Not to what is right over his head.)
+  b *= sm((Math.hypot(mx, mz) - 0.14) / 0.3);
+  const more = Math.abs(b) > 0.7 ? b - 0.7 * Math.sign(b) : 0;
+  f.face += more * f.hw;
+  b -= more;
+  const L = f.lean + 0.04, way = f.face + 0.4 * b, wide = f.face + 0.55 * b, sx = Math.cos(wide) * MAN_WIDE, sz = -Math.sin(wide) * MAN_WIDE;
+  for (let n = 0; n < 4; n++) {
+    const ahead = -0.16 * Math.sin(Math.max(0, f.lean)) - 0.1 * f.crouch + 0.13 * Math.sin(0.45 * L) + 0.195 * Math.sin(0.75 * L) + 0.165 * Math.sin(L), high = f.py + 0.929 - f.crouch - 0.05 * Math.max(0, f.lean) + 0.13 * Math.cos(0.45 * L) + 0.195 * Math.cos(0.75 * L) + 0.165 * Math.cos(L);
+    for (const h of [f.hl, f.hr]) {
+      const side = h === f.hl ? 1 : -1, dx = h[0] - (f.px + f.ox + ahead * Math.sin(way) + side * sx), dz = h[2] - (f.pz + f.oz + ahead * Math.cos(way) + side * sz), dy = h[1] - high, d = Math.hypot(dx, dz);
+      if (d * d + dy * dy <= ARM * ARM) continue;
+      if (dy < -0.44 && n < 3) f.crouch += Math.min(0.3, (-0.44 - dy) * 0.5) * f.hw;
+      const e = (d - Math.sqrt(Math.max(0.03, ARM * ARM - dy * dy))) * f.hw;
+      if (e <= 0 || d < 1e-4) continue;
+      f.ox += (dx / d) * e;
+      f.oz += (dz / d) * e;
+    }
+    const out = Math.hypot(f.ox, f.oz);
+    if (out > OUT) {
+      f.ox *= OUT / out;
+      f.oz *= OUT / out;
+    }
+  }
+}
+/** Half the breadth of his shoulders (m). */
+const MAN_WIDE = 0.222;
 
 /** Where a crank's handle is (`side`: -1 the gunner's right), at a stage of the reload. */
 function handleAt(g: CrewGun, side: number, o: V3): V3 {
@@ -994,14 +1044,17 @@ function handleAt(g: CrewGun, side: number, o: V3): V3 {
  */
 function springCrew(g: CrewGun, out: Figure[], men: number) {
   const P = PLACES.springald, s = g.stage, { wind, out: runs } = SPRINGALD.splits;
+  // (The rack stays where it is when the bow turns.)
+  turned(P.frontR[0], P.frontR[1], g.propTurn, _p);
+  const rack: Place = [Math.min(_p[0], -0.66), _p[1], 1];
   for (let i = 0; i < men; i++) {
     const f = out[i], side = i === 0 ? -1 : 1, lays = i === 0, work: Place = [P.boxAt[0] * side, P.boxAt[1], 1], inward = faceTo(work[0], work[1], side * 0.3, CRANK.z), rest = P.rest[i], ready = lays ? P.gunnerReady : rest;
     reset(f, i);
     const off = lays ? 0.585 : wind[1], ahead = -side * 0.12;
     track([
-      key(0, ready, ahead), key(0.02, ready, ahead), key(runs[1], work, inward, 0.1), key(off, work, inward, 0.1),
-      ...(lays ? [key(0.645, P.frontR, 0.0, 0.5), key(0.7, P.frontR, 0.12, 0.3), key(0.84, P.frontR, 0.35, 0.12), key(0.91, P.frontR, 0.3, 0.3), key(0.97, ready, 0.5)] : [key(0.8, rest, ahead)]),
-      key(1, ready, lays ? 0.5 : ahead),
+      key(0, ready, ahead), key(0.03, ready, ahead), key(runs[1], work, inward, 0.1), key(off, work, inward, 0.1),
+      ...(lays ? [key(0.65, rack, g.propTurn, 0.5), key(0.69, rack, g.propTurn + 0.1, 0.3), key(0.78, P.frontR, 0.4, 0.14), key(0.9, P.frontR, 0.5, 0.4), key(0.97, ready, 0.45)] : [key(0.8, rest, ahead)]),
+      key(1, ready, lays ? 0.45 : ahead),
     ], s, f, g.lift);
     onWalk(g, f);
     const u = laidAt(SPRINGALD, s);
@@ -1013,19 +1066,22 @@ function springCrew(g: CrewGun, out: Figure[], men: number) {
       f.crouch = 0.08 - 0.07 * up;
       f.stride = 0.3;
       f.face = inward + 0.18 * along * side;
-    } else if (lays && s >= 0.63 && u < 1) {
-      // (He has hold of it before it moves.)
-      handsUnder(f, g, "springald", Math.max(0, u), -BOLT.length * 0.43, -BOLT.length * 0.2);
-      f.hw = Math.min(1, (s - 0.63) / 0.02);
-    } else if (lays && (s > 0.95 || (g.age >= 0 && g.age < 0.5))) {
+      f.hw = Math.min(1, (s - wind[0]) / 0.015, (off - s) / 0.01 + 0.2);
+    } else if (lays && s >= 0.635 && u < 0.93) {
+      // (He has hold of it before it moves, and its last hand's breadth it goes by itself.)
+      handsUnder(f, g, "springald", Math.max(0, u), -BOLT.length * 0.43, -BOLT.length * 0.2, 1);
+      f.hw = Math.min(1, (s - 0.635) / 0.022, (0.93 - u) / 0.1);
+      f.stride = 0.34;
+    } else if (lays && (s > 0.95 || (g.age >= 0 && g.age < 0.36))) {
       // His hand on the release, and the cord in it; at the shot it is down.
-      const pull = g.age < 0.35 ? 1 - sm((g.age - 0.12) / 0.23) : 0;
+      const pull = g.age < 0.35 ? 1 - sm((g.age - 0.12) / 0.2) : 0;
       set3(f.hl, -0.24, g.drop + 0.1 - 0.24 * pull, -1.13 - 0.1 * pull);
       chest(f, 0.16, 0.92, f.hr);
-      f.hw = s > 0.95 ? sm((s - 0.95) / 0.03) : 1;
+      f.hw = s > 0.95 ? sm((s - 0.95) / 0.03) : 1 - sm((g.age - 0.2) / 0.16);
       f.lean += 0.12;
     }
     flinch(f, g, 0.14);
+    reachOut(f);
   }
 }
 
@@ -1043,25 +1099,30 @@ const reels = (h: HaulView | null): number => {
  * bow; and the one at the right shoulders the next dart, jumps up on the carriage with it and lays it between the posts.
  */
 function lineCrew(g: CrewGun, out: Figure[], men: number) {
-  const P = PLACES.harpoon, H = g.haul, s = g.stage, wind = HARPOON.splits.wind, G = LINE_GROUND.up, away = H !== null && H.state > 0, flies = away && H.state === 1, home = away && H.state === 4, fall = reels(H);
+  const P = PLACES.harpoon, H = g.haul, s = g.stage, runs = HARPOON.splits.out[1], G = LINE_GROUND.up, away = H !== null && H.state > 0, flies = away && H.state === 1, home = away && H.state === 4, fall = reels(H);
+  // (The darts lie where they lie when the carriage turns.)
+  turned(P.ammoAt[0], P.ammoAt[1], g.propTurn, _p);
+  const darts: Place = [_p[0], _p[1], 0], there = g.propTurn - Math.PI / 2;
   for (let i = 0; i < men; i++) {
-    const f = out[i], side = i === 0 ? -1 : 1, lays = i === 0, at: Place = [P.boxAt[0] * side, P.boxAt[1], 0], back: Place = [side * 1.16, -2.42, 0], off = lays ? 0.57 : 0.94;
+    const f = out[i], side = i === 0 ? -1 : 1, lays = i === 0, at: Place = [P.boxAt[0] * side, P.boxAt[1], 0], back: Place = [side * 1.16, -2.42, 0], off = lays ? 0.535 : 0.94;
     reset(f, i);
-    /** They are at the bars: for the rope, or for the bow. */
-    let bars = false;
+    /** How well they have hold of the bars (0 to 1): for the rope, or for the bow. */
+    let hold = 0;
     if (away) {
       // (Clear of them while the rope runs out.)
-      const p = flies ? back : at;
-      track([key(0, p, 0), key(1, p, 0)], 0, f, 0);
+      track([key(0, back, 0), key(1, at, 0)], flies ? 0 : H!.near, f, 0);
       if (flies) f.lean = -0.1;
-      bars = !flies;
+      else hold = clamp01((H!.near - 0.75) / 0.25);
     } else {
       track([
         key(0, at, 0), key(off, at, 0),
-        ...(lays ? [key(0.65, [P.ammoAt[0], P.ammoAt[1], 0], -Math.PI / 2, 0.45), key(0.69, [P.ammoAt[0], P.ammoAt[1], 0], -Math.PI / 2, 0.3), key(0.79, P.frontR, Math.PI / 2 - 0.5, 0.08), key(0.905, P.frontR, Math.PI / 2 - 0.25, 0.42), key(0.985, back, 0.15)] : []),
+        ...(lays ? [key(0.63, darts, there, 0.4), key(0.67, darts, there, 0.28), key(0.77, P.frontR, Math.PI / 2 - 0.5, 0.08), key(0.865, P.frontR, Math.PI / 2 - 0.25, 0.42)] : []),
         key(1, back, side * -0.08),
       ], s, f, g.lift);
-      bars = s >= 0.02 && s < off - 0.01;
+      // (The slide runs out by itself, and the bars fly round: hands off till it has the string.)
+      hold = clamp01(Math.min((s - runs) / 0.02, (off - 0.005 - s) / 0.02));
+      // (Round the bars, not through them: out to the darts, and back from the carriage.)
+      if (lays) f.px -= 0.28 * bulge(s, off, 0.63) + 0.5 * bulge(s, 0.865, 1);
     }
     if (H && H.wreck > 0.02) {
       // It lies there. They stand back and look at it; and then they put their shoulders under it.
@@ -1079,8 +1140,9 @@ function lineCrew(g: CrewGun, out: Figure[], men: number) {
       }
       continue;
     }
-    const k = away ? H!.strain : 0.25;
-    if (bars && fall < 0.05) {
+    // (What they felt the moment before it let go of them they lean against for a moment yet.)
+    const k = away ? Math.max(H!.strain, H!.jolt * clamp01(1 - H!.since / 0.16)) : 0.25;
+    if (hold > 0) {
       // The bar he has now, by how far they have turned: taken high before him, let go low behind.
       const quarter = Math.PI / 2, own = side < 0 ? Math.PI / 4 : 0, turn = (H ? H.bars : 0) + own, q = home ? -turn / quarter / 3.4 : -(turn + 0.35) / quarter, n = Math.floor(q), p = q - n, x = side * DRUM.x + ((((home ? 0 : n) % 2) + 2) % 2 ? 0.065 : -0.065);
       const grip = (a: number, o: V3) => set3(o, x, G + DRUM.y + Math.cos(a), DRUM.z + Math.sin(a));
@@ -1091,12 +1153,13 @@ function lineCrew(g: CrewGun, out: Figure[], men: number) {
       gripOn(f, _w, 0, dy, dz, side > 0 ? 0.56 : 0.79, side > 0 ? 0.79 : 0.56);
       f.hl[0] += 0.02;
       f.hr[0] -= 0.02;
+      f.hw = hold;
       // Down with it: his weight behind it, the more the harder it goes; at the last he hangs from it.
       const down = p < 0.8 ? sm(p / 0.8) : 1 - r, hard = clamp01((k - 0.2) / 0.6);
-      f.lean = lerp(0.4, lerp(0.16, -0.3, hard), down);
-      f.crouch = lerp(0.0, 0.14 + 0.2 * hard, down);
-      f.stride = 0.35 + 0.15 * hard;
-      f.pz += 0.2 * (1 - down) - 0.1 * hard * down;
+      f.lean = lerp(f.lean, lerp(0.4, lerp(0.16, -0.3, hard), down), hold);
+      f.crouch = lerp(0.0, 0.14 + 0.2 * hard, down) * hold;
+      f.stride = (0.35 + 0.15 * hard) * hold;
+      f.pz += (0.2 * (1 - down) - 0.1 * hard * down) * hold;
       if (hard > 0.5) {
         // (He shakes with it.)
         const w = (hard - 0.5) * 0.012;
@@ -1105,17 +1168,17 @@ function lineCrew(g: CrewGun, out: Figure[], men: number) {
       }
     } else if (!away && lays) {
       const u = laidAt(HARPOON, s);
-      if (s >= 0.66 && u < 1) {
-        // (By its middle while he walks; he lets it down by the tail half.)
-        const t = sm((u - 0.3) / 0.4);
-        handsUnder(f, g, "harpoon", Math.max(0, u), lerp(-0.28, -LINE.length * 0.27, t), lerp(0.28, 0.02 - LINE.length * 0.06, t));
-        f.hw = Math.min(1, (s - 0.66) / 0.025);
+      if (s >= 0.622 && s < 0.885) {
+        // (By its middle while he walks, and over his head as he turns under it: there his hands change places. He lets it down by the tail half.)
+        const t = sm((u - 0.5) / 0.3);
+        handsUnder(f, g, "harpoon", Math.max(0, u), lerp(-0.28, -LINE.length * 0.27, t), lerp(0.28, 0.02 - LINE.length * 0.06, t), sm((u - 0.34) / 0.2));
+        f.hw = Math.min(1, (s - 0.622) / 0.025, (0.885 - s) / 0.02);
       }
     } else if (!away && !lays && s < 0.97 && s >= off - 0.01) f.lean += 0.05;
     if (fall > 0) {
       // Over backwards: arms up, and down he sits.
       f.pz -= 0.62 * fall;
-      f.lean -= 0.62 * fall;
+      f.lean = f.lean * (1 - fall) - 0.66 * fall;
       f.crouch += 0.36 * fall * clamp01((H!.jolt - 0.35) / 0.4);
       f.stride = Math.max(f.stride, 0.5 * fall);
       const w = clamp01(fall * 1.6), lx = Math.cos(f.face), lz = -Math.sin(f.face);
@@ -1130,10 +1193,11 @@ function lineCrew(g: CrewGun, out: Figure[], men: number) {
       f.hr[0] = lerp(f.hr[0], _v[0] - lx * 0.36, w);
       f.hr[1] = lerp(f.hr[1], _v[1] - 0.08, w);
       f.hr[2] = lerp(f.hr[2], _v[2] - lz * 0.36, w);
-      f.tool = NO_TOOL;
+      if (w > 0.4) f.tool = NO_TOOL;
       f.hw = Math.max(f.hw, w);
     }
     flinch(f, g, 0.3);
+    reachOut(f);
   }
 }
 
@@ -1184,8 +1248,8 @@ export function inSightLine(cx: number, y: number, cz: number, drop: number, tur
 export function headOf(f: Figure, o: V3): V3 {
   const h = 1.62 - f.crouch;
   const lean = f.lean;
-  o[0] = f.px + Math.sin(f.face) * Math.sin(lean) * 0.6;
+  o[0] = f.px + f.ox + Math.sin(f.face) * Math.sin(lean) * 0.6;
   o[1] = f.py + h * Math.cos(Math.min(1.2, Math.abs(lean)) * 0.8) + 0.05;
-  o[2] = f.pz + Math.cos(f.face) * Math.sin(lean) * 0.6;
+  o[2] = f.pz + f.oz + Math.cos(f.face) * Math.sin(lean) * 0.6;
   return o;
 }
