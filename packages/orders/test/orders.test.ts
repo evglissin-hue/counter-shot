@@ -6,7 +6,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ASHWRIGHT_SLOTS, BUTTRESS, HILL_ROAD, PAY_ROAD, type BuildingKind, type RepairKind } from "@keepfall/content";
+import { ASHWRIGHT_SLOTS, BUTTRESS, HILL_ROAD, NATIONS, PAY_ROAD, type BuildingKind, type RepairKind } from "@keepfall/content";
 import type { MatchInput } from "@keepfall/rules";
 import { parse, type GunView, type OrdersView, type ParseResult, type PlotView, type StandingId } from "@keepfall/orders";
 
@@ -251,6 +251,29 @@ test("upgrade: a Foundry upgrade for a gun", () => {
     ["heavy balls on the chain shot", [up(2, "heavyBalls")]],
   ]);
   assert.equal(parse("heavy shot on the long gun", v).ok && (parse("heavy shot on the long gun", v) as { say: string }).say, "Heavy shot on the long gun, the gate wall: 140 gold");
+});
+
+test("rope and spring go by their names, what a foundry does for them too, and nobody sells them powder", () => {
+  const v = viewWith(
+    (v) => {
+      v.nation = NATIONS.rope;
+      Object.assign(v.guns[0], { weapon: "springald", allowed: [] });
+      v.guns.push({ slot: 8, id: 8, n: 3, place: "the meadow before the gate", empty: false, weapon: "harpoon", allowed: [], upgrade: null, mountDown: false });
+    },
+    { foundry: true },
+  );
+  accepts(v, [
+    ["man the harpoon", [{ kind: "man", emplacement: 8 }]],
+    ["take the springald", [{ kind: "man", emplacement: 0 }]],
+    ["double rope", [{ kind: "upgrade", emplacement: 8, upgrade: "doubleRope" }]],
+    ["grease the drum", [{ kind: "upgrade", emplacement: 8, upgrade: "greasedDrum" }]],
+    ["steel arms on the springald", [{ kind: "upgrade", emplacement: 0, upgrade: "steelArms" }]],
+    ["quick winch", [{ kind: "upgrade", emplacement: 0, upgrade: "quickWinch" }]],
+  ]);
+  const none = "There is no powder here, and no use for any";
+  refuses(v, [["buy powder", none], ["buy powder under twenty", none], ["build a mill", none], ["build a magazine on plot 3", none], ["powder first", none], ["double rope on the springald", "Double rope does not fit a springald"]]);
+  // (Whoever has it still buys it.)
+  assert.ok(parse("powder first", fixture()).ok);
 });
 
 test("upgrade: which gun", () => {

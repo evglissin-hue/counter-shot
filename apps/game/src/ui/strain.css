@@ -22,12 +22,12 @@
 /* What it has hold of comes loose: cracks round the dart. */
 .f-loose { position: absolute; left: 0; top: 0; width: 0; height: 0; z-index: 11; pointer-events: none; }
 .f-loose svg { position: absolute; left: -40px; top: -40px; width: 80px; height: 80px; overflow: visible; }
-.f-loose path { fill: none; stroke-linejoin: round; }
-.f-loose .edge { stroke: rgba(12, 9, 6, 0.62); stroke-width: 4.4; }
-.f-loose .crack { stroke: #fff3d6; stroke-width: 1.9; }
+/* (Dark as a crack is, in a chalk edge: one of the two is seen on any wall, at any hour.) */
+.f-loose path { fill: #1b120b; stroke: #fff3d6; stroke-width: 2.2; stroke-linejoin: round; paint-order: stroke; }
 @keyframes strain-in { from { opacity: 0; transform: scale(1.12); } }
 @keyframes strain-shiver { 0% { transform: translate(0.9px, -0.7px); } 33% { transform: translate(-0.8px, 0.9px); } 66% { transform: translate(0.6px, 0.8px); } 100% { transform: translate(-0.9px, -0.5px); } }
-@media (max-height: 520px) { .f-strain { scale: 0.84; } }
+@media (max-height: 520px) { .f-strain { scale: 0.84; } .f-loose svg { scale: 0.72; } }
+@media (min-height: 1200px) { .f-loose svg { scale: 1.4; } }
 @media (prefers-reduced-motion: reduce) { .f-strain, .f-strain.over svg { animation: none; } }
 /* A nation without powder: nothing on the page asks after it. */
 body.no-powder .powder-only, body.no-powder #household [data-first="powder"] { display: none; }
