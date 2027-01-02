@@ -17,6 +17,7 @@ import { alongTo } from "./engineModel";
 import { grainRound, merge, paint } from "./gunModel";
 import { RopeLine, lineMaterial, type RopeLay } from "./ropeLine";
 import { DART_RING, GUIDE, THROAT, boltGeos, coilGeo, dartGeos, harpoonGeos, springaldGeos, type SpringGeos } from "./springModel";
+import { smooth01 } from "./recoilLogic";
 import { CRANK, DRUM, armAngle, bowOf, carriedAt, crankAt, drumLead, drumRadius, drumTurn, laidAt, sagOf, sheds, shiver, slideAt, stringAt, type Bow } from "./springLogic";
 
 export interface SpringSlot {
@@ -59,6 +60,8 @@ export interface Haul {
   /** Seconds since something gave, or the rope parted, and how hard (0: nothing has). */
   since: number;
   jolt: number;
+  /** How far over the whole of it lies, knocked off its sledge (0: it stands). */
+  wreck: number;
 }
 
 interface Machine {
@@ -91,6 +94,7 @@ interface Machine {
   /** The crank's turn at the stage last seen (rad), and how far over it lies (0 to 1). */
   was: number;
   wreck: number;
+  out1: boolean;
   pitch: number;
 }
 
@@ -102,6 +106,10 @@ const STUCK = 40, FLYING = 12, DARTS = 8;
 const LEAST = { air: 0.0011, stuck: 0.0006 }, STREAK = 0.55;
 /** The string and the cords that haul it: how thick they are on a springald. */
 const STRING = 0.0155;
+/** Seconds a harpoon takes to go over, and to be hauled up again; where on its carriage it goes over (the foot of one cheek: x, y). */
+const FALLS = 0.85, HAULED = 1.7, FOOT = { x: 1.16, y: -1.42 };
+/** How far over it is, `u` of its time gone: falling, faster and faster, and once up again off the ground; hauled up, evenly. */
+const over = (u: number, falling: boolean): number => (!falling ? smooth01(u) : u < 0.72 ? (u / 0.72) ** 2 : 1 - 0.07 * Math.sin((Math.PI * (u - 0.72)) / 0.28));
 /** No drum is seen to turn faster than this (rad/s): in, and out. */
 const SPIN = { in: 15, out: 34 };
 
@@ -178,8 +186,8 @@ const grainRoundTube = (g: THREE.BufferGeometry, len: number) => {
 export class Springs {
   readonly root = new THREE.Group();
   private list: Machine[] = [];
-  /** Dust to be thrown up: x, y, z and how much of it, four numbers each (the renderer does it). */
-  readonly dust: number[] = [];
+  /** Machines that have just gone over on the ground: x, y, z and how big, four numbers each (the renderer throws up the dust). */
+  readonly crashes: number[] = [];
   private stuck: THREE.InstancedMesh;
   private air: THREE.InstancedMesh;
   private darts: THREE.InstancedMesh;
@@ -266,14 +274,14 @@ export class Springs {
       hank.castShadow = hank.receiveShadow = true;
       head.add(hank);
       rope = new RopeLine(this.lineMat, this.groundAt);
-      lay = { drum: new THREE.Vector3(), throat: new THREE.Vector3(), eye: new THREE.Vector3(), ring: null, sag: 0, hum: 0, gone: 0, runs: 0, whip: 0 };
+      lay = { drum: new THREE.Vector3(), throat: new THREE.Vector3(), eye: new THREE.Vector3(), ring: null, sag: 0, hum: 0, gone: 0, runs: 0, whip: 0, sheds: 0 };
       this.root.add(rope.mesh);
     }
     this.root.add(root);
     return {
       slot, bow, line, tilts: G.tilts, root, tip, turn, head, arms, slide, crank, coil, bolt, hank, cords, rope, lay,
-      haul: { state: LineState.Coiled, strain: 0, winds: false, bars: 0.35, rate: 0, since: 1e6, jolt: 0 },
-      sag: 0, sagV: 0, out: 0, far0: 1, row: new Float32Array(LINE_STRIDE), live: false, was: 0, wreck: 0, pitch: 0,
+      haul: { state: LineState.Coiled, strain: 0, winds: false, bars: 0.35, rate: 0, since: 1e6, jolt: 0, wreck: 0 },
+      sag: 0, sagV: 0, out: 0, far0: 1, row: new Float32Array(LINE_STRIDE), live: false, was: 0, wreck: 0, out1: false, pitch: 0,
     };
   }
 
@@ -309,14 +317,17 @@ export class Springs {
       m.tip.position.copy(p.tip.position);
       m.tip.quaternion.copy(p.tip.quaternion);
     }
-    m.wreck = Math.max(0, Math.min(1, m.wreck));
-    m.turn.rotation.y = p.yaw;
-    m.head.rotation.x = -p.pitch;
+    m.out1 = p.out;
+    // Knocked over, a harpoon's carriage slides off its sledge and lies there on one cheek, its nose down and its arms anyhow.
+    const w = m.line ? over(m.wreck, p.out) : 0, lean = -0.62 * w;
+    if (m.line) m.turn.position.set((FOOT.x - FOOT.x * Math.cos(lean) + FOOT.y * Math.sin(lean)) * Math.cos(p.yaw), FOOT.y - FOOT.y * Math.cos(lean) - FOOT.x * Math.sin(lean) - 0.34 * w, -(FOOT.x - FOOT.x * Math.cos(lean) + FOOT.y * Math.sin(lean)) * Math.sin(p.yaw));
+    m.turn.rotation.set(0, p.yaw + 0.16 * w, lean, "YXZ");
+    m.head.rotation.x = -p.pitch * (1 - w) + 0.3 * w;
     m.head.position.z = -p.back;
     m.pitch = p.pitch;
     const z = stringAt(B, stage, age), a = armAngle(B, z);
-    m.arms[0].rotation.y = a;
-    m.arms[1].rotation.y = Math.PI - a;
+    m.arms[0].rotation.set(0, a - 0.5 * w, 0.3 * w);
+    m.arms[1].rotation.set(0, Math.PI - a - 0.35 * w, 0.42 * w);
     const at = slideAt(B, stage), y = 0.026 * k;
     m.slide.position.set(0, m.line ? 0.045 : 0, at);
     // The string, from either arm to the claw that has it or across from arm to arm.
@@ -430,7 +441,14 @@ export class Springs {
     const dart = (x: number, y: number, z: number, way: THREE.Vector3, k: number) => {
       if (darts < DARTS) this.darts.setMatrixAt(darts++, this.thrown(x, y, z, way, k, 0.056, LEAST.stuck));
     };
-    for (const m of this.list) if (m.line) this.hauls(m, dt, dart);
+    for (const m of this.list) {
+      if (!m.line) continue;
+      const was = m.wreck;
+      m.wreck = m.out1 ? Math.min(1, m.wreck + dt / FALLS) : Math.max(0, m.wreck - dt / HAULED);
+      m.haul.wreck = m.wreck;
+      if (m.out1 && was < 0.72 && m.wreck >= 0.72) this.crashes.push(m.slot.x, m.slot.floor, m.slot.z, 0.8);
+      this.hauls(m, dt, dart);
+    }
     // The bolts that stick, and those in the air.
     for (let i = 0; i < this.stuckN; i++) {
       const o = i * BOLT_STRIDE, R = this.rows;
@@ -478,6 +496,8 @@ export class Springs {
     let home = 1;
     if (m.live) {
       const far = this.away(m), state = R[1];
+      // (A new dart is out: what there was of the last rope is forgotten.)
+      if (state === LineState.Out) rope.clear();
       _b.set(R[6], R[7], R[8]);
       if (_b.lengthSq() < 1e-6) _b.set(0, 0, 1);
       _b.normalize();
@@ -509,11 +529,12 @@ export class Springs {
       S.hum = state === LineState.Fast || state === LineState.Drag ? shiver(H.strain) : 0;
       S.gone = state === LineState.Back ? 0 : R[11];
       S.runs = state === LineState.Out ? 1 : 0;
-      this.shed(m, dt, S, far);
+      // (Coming taut it throws it all off at once.)
+      S.sheds = state === LineState.Back || state === LineState.Out ? 0 : sheds(H.strain) * 34 + (m.sagV < -6 && H.strain > 0.03 ? 190 : 0);
     } else {
       m.out = 0;
       m.sag = m.sagV = 0;
-      S.sag = S.hum = S.gone = S.runs = S.whip = 0;
+      S.sag = S.hum = S.gone = S.runs = S.whip = S.sheds = 0;
       rope.clear();
     }
     // The drum turns as the rope goes out and comes in, as fast as the eye can take.
@@ -527,25 +548,6 @@ export class Springs {
     rope.update(dt, this.now, S, home);
   }
   private ringAt = new THREE.Vector3();
-
-  /** Hard wound it sheds dust and wet, all along and most of all near us; coming taut it throws the lot off at once. */
-  private shed(m: Machine, dt: number, S: RopeLay, far: number) {
-    if (!S.ring || !(dt > 0)) return;
-    const k = sheds(m.haul.strain), snap = m.sagV < -7 && m.haul.strain > 0.05 ? 1 : 0;
-    let n = (k * 16 + snap * 60) * dt + this.owe;
-    for (; n >= 1; n--) {
-      const u = this.dice() ** 1.7, x = S.eye.x + (S.ring.x - S.eye.x) * u, z = S.eye.z + (S.ring.z - S.eye.z) * u, y = S.eye.y + (S.ring.y - S.eye.y) * u - S.sag * 4 * u * (1 - u);
-      this.dust.push(x, Math.max(y, this.groundAt(x, z) + 0.05), z, (0.1 + 0.12 * this.dice()) * (1 + Math.min(1.6, (u * far) / 40)));
-    }
-    this.owe = n;
-  }
-  private owe = 0;
-  private cast = 0;
-  /** Chance enough for dust (0 to 1). */
-  private dice(): number {
-    const h = Math.sin(++this.cast * 127.1 + 31.7) * 43758.5453;
-    return h - Math.floor(h);
-  }
 
   private clear() {
     for (const m of this.list) {
