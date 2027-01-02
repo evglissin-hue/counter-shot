@@ -30,8 +30,18 @@ const FORTS: Record<FortName, (b: Burin) => void> = {
     rock(b, [46, 88.6], 7, 5.4);
     rock(b, [84, 89.4], 8, 6, 0.3);
   },
-  // A palisade between towers of logs, an oak keep, and all of it rigged like a ship: stays, and a spar with a hook to hoist by.
+  // A palisade, and an oak tower.
   hold: (b) => {
+    b.blot("w sky", 66, 46, 54, 30);
+    b.hill(26, 72, 48, 9).hill(108, 72, 46, 9).fir(112, 75, 19).fir(120, 77, 15).fir(12, 75, 17);
+    boarded(b, 53, 72, 24, 31);
+    b.flag(65, 26, 13, 12);
+    palisade(b, 22, 108, 82, 17.6, [60.4, 71.8]);
+    b.arch(60.5, 82, 11.4, 13);
+    b.ground(14, 118, 85, 3).tuft(24, 88).tuft(104, 87);
+  },
+  // The same between towers of logs, and all of it rigged like a ship: stays, and a spar with a hook to hoist by.
+  rigged: (b) => {
     b.blot("w sky", 66, 46, 54, 30);
     b.hill(26, 72, 48, 9).hill(108, 72, 46, 9).fir(120, 77, 15).fir(11, 76, 15);
     boarded(b, 53, 72, 24, 31);

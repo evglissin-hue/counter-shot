@@ -1,5 +1,5 @@
-// How the Timber Hold is rigged when the nation of rope lives in it (rigging.ts
-// draws it): like a ship. Shrouds with their ratlines from the keep's head down
+// How the nation of rope has rigged its Timber Hold (the fort `rigged`;
+// rigging.ts draws it): like a ship. Shrouds with their ratlines from the keep's head down
 // to the front wall, stays to the side walls and the back towers and from the
 // signal mast to the front ones, a spar on each front tower to hoist by, coils
 // hung on whatever has a nail in it, and old sails for a roof or a fender.
@@ -88,11 +88,11 @@ const STRAIGHT = [0, 0, 0, 1] as const;
 /** The pieces a rope may be made fast to. */
 const FAST: ReadonlySet<Part> = new Set<Part>(["wall", "tower", "merlon", "keep", "storey", "organ"]);
 
-/** Everything there is for the castles of this layout that are Timber Holds. */
+/** Everything there is for the castles of this layout that are rigged. */
 export function rigUp(layout: CastleLayout): Rigging {
   const S = CASTLE_SHAPE, out: Rigging = { holds: [], lines: [], rungs: [], sails: [], spars: [], coils: [] };
   for (const castle of [0, 1] as const) {
-    if (layout.forts[castle] !== "hold") continue;
+    if (layout.forts[castle] !== "rigged") continue;
     const cz = layout.castleZ[castle], in_ = castle === 0 ? 1 : -1, mine = layout.stones.filter((s) => s.castle === castle && FAST.has(s.part));
     const world = (x: number, y: number, d: number): V3 => [x, y, cz + in_ * d];
     /** The piece at a place, or the nearest to it. */

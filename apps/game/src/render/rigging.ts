@@ -1,6 +1,6 @@
-// The Timber Hold as the nation of rope keeps it: rigged like a ship
+// The Timber Hold as the nation of rope keeps it, rigged like a ship
 // (riggingLines.ts says what goes where, and how it hangs and falls). Drawn
-// only, and only where those people live; a ball goes through all of it. Every
+// only: a ball goes through all of it. Every
 // rope and sail is made fast to stones by their numbers and rides along with
 // them while they settle; when one goes, what was fast to it comes down and
 // hangs by what is left, and when the masons have put it back somebody rigs it
@@ -8,8 +8,8 @@
 // number of castles; nothing is written while nothing moves.
 
 import * as THREE from "three/webgpu";
-import { Fn, abs, attribute, cameraPosition, cameraProjectionMatrix, cameraViewMatrix, color, cos, faceDirection, float, fract, length, max, min, mix, normalize, positionGeometry, select, sin, smoothstep, step, texture, transformDirection, uniform, uv, varying, vec2, vec3 } from "three/tsl";
-import type { CastleLayout, NationName } from "@keepfall/content";
+import { Fn, abs, attribute, cameraPosition, cameraProjectionMatrix, cameraViewMatrix, color, cos, faceDirection, float, fract, length, max, min, mix, normalize, positionGeometry, select, sin, smoothstep, step, texture, transformDirection, uv, varying, vec2, vec3 } from "three/tsl";
+import type { CastleLayout } from "@keepfall/content";
 import { applyCloudShadow } from "./clouds";
 import { Riders } from "./riders";
 import { ROPE_NODES, SAIL_ACROSS, SAIL_DOWN, along, cutsOf, readHolds, rigUp, ropeWeb, sailWeb, type Coil, type Cut, type Rigging as Plan, type Spar, type Web } from "./riggingLines";
@@ -50,8 +50,6 @@ export class Rigging {
   private readonly fast: Riders;
   private readonly built: Float32Array;
   private readonly now: Float32Array;
-  /** By castle: do those people live there? */
-  private readonly lived = [uniform(0), uniform(0)];
   private readonly strands: Strand[] = [];
   private readonly ratlines: Ratline[] = [];
   private readonly sails: Array<{ web: Web; first: number }> = [];
@@ -93,13 +91,9 @@ export class Rigging {
 
   // --- each frame ------------------------------------------------------------------------------
 
-  /** Once a frame: who lives where, what holds and what has come loose. */
-  update(dt: number, folk: readonly (NationName | null)[], ground: (x: number, z: number) => number) {
-    if (!this.any) return;
-    this.lived.forEach((u, c) => (u.value = folk[c] === "rope" ? 1 : 0));
-    this.root.visible = this.lived.some((u) => u.value > 0);
-    if (!this.root.visible) return;
-    this.move(dt, ground);
+  /** Once a frame: what holds, and what has come loose. */
+  update(dt: number, ground: (x: number, z: number) => number) {
+    if (this.any) this.move(dt, ground);
   }
 
   /** A moment of the battle is put back: what has come down by now has come down, and hangs still. */
@@ -186,7 +180,7 @@ export class Rigging {
       const way: N = normalize(vec2(w.x, w.y).add(vec2(0.001, 0.0)));
       const at: N = p.add(vec3(way.x.mul(swing), abs(swing).mul(-0.12), way.y.mul(swing))).toVar();
       const least: N = length(at.sub(cameraPosition)).mul(LEAST).div((cameraProjectionMatrix as N).element(1).y);
-      return select(this.here(R.w), at.add(out.mul(max(R.x, min(least, 0.16)))), vec3(0, -500, 0));
+      return at.add(out.mul(max(R.x, min(least, 0.16))));
     })();
     const vN: N = varying(out, "vRopeN");
     m.normalNode = Fn(() => transformDirection(normalize(vN) as N, cameraViewMatrix))();
@@ -197,11 +191,6 @@ export class Rigging {
     m.emissiveNode = (m.colorNode as N).mul(WEATHER.air).mul(0.05);
     applyCloudShadow(m, { snow: false });
     this.add(new THREE.Mesh(g, m), "rigging-ropes", false);
-  }
-
-  /** Whether what belongs to this castle is to be seen. */
-  private here(castle: N): N {
-    return select(castle.lessThan(0.5), this.lived[0] as N, this.lived[1] as N).greaterThan(0.5);
   }
 
   /** The corners of a ring about a place, across the way the rope runs there. */
@@ -286,7 +275,7 @@ export class Rigging {
     m.roughness = 0.93;
     const S: N = attribute("aSail", "vec4"), p: N = positionGeometry, out: N = attribute("normal", "vec3"), t: N = uv(), blow: N = wind.at(vec2(p.x, p.z)).length().div(WIND_MAX).min(1.2);
     const lift: N = sin(time.mul(2.1).add(S.y).add(t.x.mul(2.6)).add(t.y.mul(1.7))).mul(0.5).add(sin(time.mul(5.3).add(S.y.mul(3.0)).sub(t.x.mul(7.0))).mul(0.18)).mul(S.x).mul(blow.mul(0.42).add(0.03));
-    m.positionNode = select(this.here(S.z), p.add(out.mul(lift)), vec3(0, -500, 0));
+    m.positionNode = p.add(out.mul(lift));
     const vN: N = varying(out, "vSailN"), seed: N = varying(S.w, "vSailSeed"), full: N = varying(attribute("aSize", "vec2"), "vSailSize"), castle: N = varying(S.z, "vSailOf");
     m.normalNode = Fn(() => transformDirection(normalize(vN) as N, cameraViewMatrix).mul(faceDirection))();
     m.colorNode = Fn(() => {
@@ -352,7 +341,7 @@ export class Rigging {
       m.roughness = 0.9;
       const at: N = attribute("iPosShade", "vec4"), q: N = attribute("iQuat", "vec4"), S: N = attribute("iSize", "vec2"), p: N = positionGeometry, wear: N = varying(attribute("iWear", "vec4"), "vWear");
       const big: N = vec3(p.x.mul(S.x), p.y.mul(S.y), p.z.mul(S.x));
-      m.positionNode = select(this.here(at.w), qrot(q, big).add(at.xyz), vec3(0, -500, 0));
+      m.positionNode = qrot(q, big).add(at.xyz);
       const vN: N = varying(qrot(q, attribute("normal", "vec3")), "vRigN");
       m.normalNode = Fn(() => transformDirection(normalize(vN) as N, cameraViewMatrix))();
       const c: N = grain(varying(p, "vRigP"), varying(S, "vRigSize"));

@@ -9,7 +9,7 @@ import { Giant, GiantMode, type Rapier } from "@keepfall/sim";
 await RD.init();
 const R = RD as unknown as Rapier;
 const arg = (k: string, d: string) => process.argv.find((a) => a.startsWith(k + "="))?.slice(k.length + 1) ?? d;
-const STIFF = Number(arg("stiff", "90000")), SPEED = Number(arg("speed", "1.6")), OFF = Number(arg("off", "60")), SEEDS = Number(arg("seeds", "6"));
+const STIFF = Number(arg("stiff", "90000")), SPEED = Number(arg("speed", "1.6")), OFF = Number(arg("off", "60")), SEEDS = Number(arg("seeds", "6")), NAIL = arg("nail", "");
 
 function trial(seed: number, part: Limb, most: number, side: number): string {
   const world = new R.World({ x: 0, y: -9.81, z: 0 });
@@ -20,7 +20,19 @@ function trial(seed: number, part: Limb, most: number, side: number): string {
   g.walk([{ x: 0, z: 400 }]);
   let len = 0, top = 0, at = -1, where = { x: 0, z: 0 }, slack = 0;
   const win = { x: 0, y: 2, z: 0 };
+  let nail: ReturnType<typeof world.createImpulseJoint> | null = null;
   for (let t = 0; t < 3000; t++) {
+    if (NAIL && t === from - 30) {
+      // (As bolts.ts does it: the foot that stands, for five seconds.)
+      const i = g.stance, f = g.bodies[i ? Limb.FootR : Limb.FootL], p = f.translation(), b = world.createRigidBody(R.RigidBodyDesc.fixed().setTranslation(p.x, p.y, p.z));
+      nail = world.createImpulseJoint(R.JointData.spherical({ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 0 }), f, b, true);
+      g.nailed = i;
+    }
+    if (nail && t === from - 30 + 300) {
+      world.removeImpulseJoint(nail, true);
+      nail = null;
+      g.nailed = -1;
+    }
     g.before();
     if (t === from) {
       const p = g.bodies[part].translation();
@@ -28,11 +40,11 @@ function trial(seed: number, part: Limb, most: number, side: number): string {
       len = Math.hypot(win.x - p.x, win.y - p.y, win.z - p.z);
       where = { x: g.middle.x, z: g.middle.z };
     }
-    if (t >= from && g.mode < GiantMode.Dead) {
+    if (NAIL !== "only" && t >= from && g.mode < GiantMode.Dead) {
       const b = g.bodies[part], p = b.translation(), dx = win.x - p.x, dy = win.y - p.y, dz = win.z - p.z, d = Math.hypot(dx, dy, dz);
       // The crew winds as long as they can pull so hard; what walks towards them lets it go slack.
       let pull = d > len ? (d - len) * STIFF : 0;
-      if (pull < most) len = Math.min(len, d + 0.5) - SPEED / 60;
+      if (pull < most) len = Math.min(len, d) - (SPEED * (1 - pull / most)) / 60;
       if (pull > most) pull = most;
       if (pull === 0) slack++;
       top = Math.max(top, pull);

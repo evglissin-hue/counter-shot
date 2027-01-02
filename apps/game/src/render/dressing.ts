@@ -6,7 +6,7 @@
 // the layout in, numbers per stone out (stones.ts puts them in its instances,
 // masonry.ts draws them).
 
-import { CASTLE_SHAPE, KEEP_STOREYS, wedgeOf, type CastleLayout, type Stone } from "@keepfall/content";
+import { ofLogs, CASTLE_SHAPE, KEEP_STOREYS, wedgeOf, type CastleLayout, type Stone } from "@keepfall/content";
 
 export interface Dressing {
   /** Per stone: the centre of an opening in its face or close over or under it (local, along and up, m), its half width and its half height (below 0: it is in the faces that look along the stone's own x); width 0: none. */
@@ -187,7 +187,7 @@ export function dressCastles(layout: CastleLayout): Dressing {
   const S = CASTLE_SHAPE;
   const list = ([0, 1] as const).flatMap((c) => {
     const cz = layout.castleZ[c], dir = c === 0 ? -1 : 1, fort = layout.forts[c];
-    return fort === "cairn" ? gaps(layout, c, cz, dir) : fort === "hold" ? sawn(c, cz, dir) : openings(c, cz, dir);
+    return fort === "cairn" ? gaps(layout, c, cz, dir) : ofLogs(fort) ? sawn(c, cz, dir) : openings(c, cz, dir);
   });
   const floors = new Set<number>(KEEP_STOREYS.map((c) => c - 1));
   for (const s of layout.stones) {

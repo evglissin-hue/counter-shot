@@ -74,6 +74,8 @@ export interface Stone {
   tough?: number;
   /** 5.3: a wedge of another size than the Square's towers have (index into layout.wedges; wedgeOf). */
   ring?: number;
+  /** 5.5: timber that is slow to light: it takes so many times the heat (elements.ts FIRE.limit). Absent: 1. */
+  slow?: number;
   /** 5.3: how it is drawn: a great rough stone, or a log along its longest side. Absent: as its material is. */
   look?: "boulder" | "log";
 }

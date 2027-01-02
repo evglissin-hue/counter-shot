@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { CASTLE_SHAPE, MATCH_EMPLACEMENTS, layoutFor } from "@keepfall/content";
 import { ROPE_NODES, along, cutsOf, readHolds, rigUp, ropeWeb, sailWeb, type Web } from "../src/render/riggingLines";
 
-const layout = layoutFor(["hold", "hold"]), S = CASTLE_SHAPE, plan = rigUp(layout), T = S.half;
+const layout = layoutFor(["rigged", "rigged"]), S = CASTLE_SHAPE, plan = rigUp(layout), T = S.half;
 type V3 = [number, number, number];
 const place = (h: number): V3 => {
   const q = plan.holds[h], s = layout.stones[q.stone];
@@ -14,8 +14,8 @@ const place = (h: number): V3 => {
 const own = (castle: 0 | 1, [x, y, z]: V3): V3 => [x, y, (z - layout.castleZ[castle]) * (castle === 0 ? 1 : -1)];
 const ropes = plan.lines.map((l) => ropeWeb(l, place)), sails = plan.sails.map((s) => sailWeb(s, place));
 
-test("only a Timber Hold is rigged, and both sides' alike", () => {
-  for (const forts of [["square", "cairn"], ["cairn", "square"]] as const) {
+test("only their own castle is rigged, and both sides' alike", () => {
+  for (const forts of [["square", "cairn"], ["hold", "square"]] as const) {
     const none = rigUp(layoutFor(forts));
     assert.equal(none.holds.length + none.lines.length + none.sails.length + none.spars.length + none.coils.length, 0);
   }

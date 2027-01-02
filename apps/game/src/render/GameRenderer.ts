@@ -74,7 +74,7 @@ import { Storm } from "./storm";
 import { PAINTED } from "./styles";
 import { blendMoods, dayAt, MOODS, moodState, sunVector, type MoodId, type MoodState } from "./moods";
 import { setLamps, setWeatherNoise, WEATHER } from "./weather";
-import { TEAM_NATION, setTeamArms, setTeamColours, setTeamNations } from "./teams";
+import { setTeamArms, setTeamColours, setTeamNations } from "./teams";
 import { Pennants } from "./pennants";
 import { Ivy } from "./ivy";
 import { Hangings } from "./hangings";
@@ -2276,7 +2276,7 @@ export class GameRenderer implements GameRendererApi {
       this.organs?.update(dt, this.now);
       this.flags?.update(this.stones, dt);
       this.hangings?.update(this.stones, dt);
-      this.rigging?.update(dt, TEAM_NATION, this.groundHeight);
+      this.rigging?.update(dt, this.groundHeight);
       this.rooms?.update(this.stones.keepsOpen > 0);
       this.pennants.update(this.stones, this.windField, dt, this.seated ? this.views.camera.position : null);
       this.hillTops.update(this.stones, this.windField, dt, this.seated ? this.views.camera.position : null);

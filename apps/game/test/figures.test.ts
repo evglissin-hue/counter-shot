@@ -227,11 +227,12 @@ test("what nobody on a field has on is not drawn there, and nobody has on what i
   for (const a of NATION_NAMES) for (const b of NATION_NAMES) assert.ok(drawn(wornBy([a, b])) < 1640, `${a} and ${b}: ${drawn(wornBy([a, b]))} triangles`);
 });
 
-test("whose men they are: the match says it, or else who holds a Cairn", () => {
+test("whose men they are: the match says it, or else what their castle is", () => {
   assert.deepEqual(folkOf([null, null], ["square", "square"]), [null, null]);
   assert.deepEqual(folkOf([null, null], ["cairn", "square"]), ["graniteborn", null]);
   assert.deepEqual(folkOf([null, null], ["hold", "square"]), [null, null]);
+  assert.deepEqual(folkOf([null, null], ["square", "rigged"]), [null, "rope"]);
   assert.deepEqual(folkOf([NATIONS.graniteborn, NATIONS.ashwright], ["cairn", "square"]), ["graniteborn", "ashwright"]);
   assert.deepEqual(folkOf([NATIONS.ashwright, NATIONS.graniteborn], ["square", "square"]), ["ashwright", "graniteborn"]);
-  assert.deepEqual(folkOf([NATIONS.rope, NATIONS.rope], ["hold", "hold"]), ["rope", "rope"]);
+  assert.deepEqual(folkOf([NATIONS.rope, NATIONS.rope], ["rigged", "rigged"]), ["rope", "rope"]);
 });
