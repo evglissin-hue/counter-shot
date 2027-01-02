@@ -67,6 +67,8 @@ const siege = (c: BeatCtx) => c.info.siege;
 /** Is a powder mill at work over there (more powder coming in than the keep's cellar makes)? */
 const herMill = (c: BeatCtx) => !c.info.powder || c.info.powder[c.foe].rate > POWDER.cellar + 0.05;
 const done = (c: BeatCtx) => siege(c)?.done ?? 0;
+/** Is this tower of theirs down (1 to 4: front left, front right, back left, back right, as they see them)? */
+const down = (c: BeatCtx, tower: number) => c.info.structures?.[c.foe * 5 + tower]?.state === 3;
 
 /** The wind on a flat gun, and what the streamer and the arms of the sight are for: said when the wind had the ball, until he knows it. */
 const blown = (c: BeatCtx) => (c.windKnown ? 0 : c.fall?.blown ?? 0);
@@ -198,6 +200,25 @@ export const BEATS: Record<string, Beat[]> = {
     { id: "g-swivel", when: (c) => c.t > 42, prio: 1, say: "The small ones you may leave to the chain shot. Keep the long gun for the tall ones." },
     { id: "g-after", when: (c) => c.t > 150, prio: 1, say: "Let ours go first, and send the lads in after him. He is better than a gate." },
     { id: "g-keep", when: (c) => c.keepHolds < 0.6, prio: 2, tone: "good", say: "His keep is feeling its age. One good stone in the same place." },
+  ],
+  // The slack year: rope and spring. (What the rope itself is about he says as it happens: ropeWatch.ts.)
+  teeth: [
+    { id: "hello", when: (c) => c.t > 0.6, prio: 2, ms: 6000, say: "He has left his engine out on the grass for us, captain. Let fly at it, and hold on." },
+    { id: "r-aim", when: (c) => c.t > 10 && c.shots === 0, prio: 1, say: "She is pointing the right way already. I saw to that." },
+    { id: "r-loose", when: (c) => done(c) === 1 && !down(c, 1), prio: 2, ms: 6500, say: "The tower behind it is loose as well: somebody has been at its boots. Put one in high up, and hold." },
+    { id: "r-tower", when: (c) => down(c, 1), prio: 2, tone: "good", say: "Gun and all. I do not think he meant us to have the tower." },
+    { id: "r-wall", when: (c) => done(c) === 2, prio: 1, say: "The ones along the wall are smaller. So was the barrel you practised on, I hope." },
+    { id: "r-gate", when: (c) => done(c) === 3 && !c.info.gateOpen[c.foe], prio: 0, say: "If there is a rope to spare, captain, I have always wanted a gate of my own." },
+    { id: "last", when: (c) => done(c) === 4, prio: 2, tone: "good", say: "One left. He will be smiling with his mouth shut after this." },
+  ],
+  // (And what the tall ones are about: tallWatch.ts.)
+  boys: [
+    { id: "hello", when: (c) => c.t > 0.6, prio: 2, ms: 6000, say: "Springald up here, harpoon down on the grass. Whichever you are not at, the lads will see to." },
+    { id: "b-foot", when: (c) => c.t > 15 && done(c) === 0, prio: 1, say: "Through the foot, while it is flat on the ground. Anything else he takes for a gnat." },
+    { id: "b-rope", when: (c) => c.t > 27 && done(c) === 0, prio: 1, say: "Once he is nailed he stands still for a breath or two. That is the time for the rope." },
+    { id: "b-friends", when: (c) => c.t > 63, prio: 2, say: "That one has brought his friends, and they will go for the rope. See to them first, captain." },
+    { id: "b-two", when: (c) => c.t > 127, prio: 2, say: "Two of them at once. Nail the one, and fetch the other." },
+    { id: "last", when: (c) => done(c) === 3, prio: 2, tone: "good", say: "One left. I do not think anybody has told him about the other three." },
   ],
   daily: [
     // One of these each day, in turn.
@@ -352,6 +373,7 @@ const MUTED: Record<string, readonly string[]> = {
   chandler: ["That was their "],
   ember: ["That was their powder mill."],
   stones: ["That is their "],
+  teeth: ["That is their "],
 };
 export const muted = (id: string | null, text: string): boolean => !!id && !!MUTED[id.split(":")[0]]?.some((m) => text.startsWith(m));
 

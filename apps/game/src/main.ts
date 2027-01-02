@@ -185,7 +185,7 @@ import { ChargeArc } from "./march/charge";
 import { besideEngine, engineRow, FILL_SECONDS, isEngine, layOf, scaleOf, swingNow } from "./engineSeat";
 import { askFor, isGiant, mountOf, overShoulder, partOf, THROWS, WIND_SECONDS } from "./giantSeat";
 import { SwingDial } from "./ui/swingDial";
-import { inWords, browserStore, loadMarch, nextSiege, record as recordSiege, roadOf, saveMarch, sealsWon, siegeAfter, walked, type News as MarchNews } from "./march/progress";
+import { begun as foughtOn, inWords, browserStore, loadMarch, nextSiege, record as recordSiege, roadOf, saveMarch, sealsWon, siegeAfter, walked, type News as MarchNews } from "./march/progress";
 import type { MoodId } from "./render/moods";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -6090,12 +6090,15 @@ const LOST_TIPS: Record<string, string> = {
   knock: "Both guns for the same leg. The first puts him on his knee, and the second has to be there before he is up.",
   boulder: "Their long gun is what brings him down. Let him throw at that first, and he can take his time over the towers.",
   tall: "Send your companies behind your own giant, not before him. What he opens, they can walk through.",
+  boys: "A bolt through the foot first, and then the rope, round the same shin. Out of anything but his legs it only tears.",
 };
 /** What the sergeant has to say at the end of each road, once it is walked. */
 const ROAD_ENDS = [
   "It has not rained since. There is another road, captain, and everything on it is dry.",
   "And that was the last of the powder. There is another road. They say you walk it with a rope and a barn door.",
   "I shall have to write to my grandmother. There is one more road, over the top, and I am told to bring a ladder to talk to them.",
+  "That is as high as it goes. There is a side road as well, captain, for people with a good rope and no powder.",
+  "There are longer roads than this one, captain, and they use powder on them.",
 ];
 function endPage() {
   const info = matchInfo;
@@ -6153,8 +6156,8 @@ function copyShare() {
 function roadEnd(road: number): string {
   if (ROADS.every((_, k) => walked(march, k))) return `${sealsWon(march)} of ${EVERY_SIEGE.length * 3} seals, and ${inWords(EVERY_SIEGE.length)} castles down. ${sealsWon(march) === EVERY_SIEGE.length * 3 ? "There is nobody left to fight, captain. I will put the kettle on." : "The ones you missed are still back along the road."}`;
   const all = ROADS[road].length, so = `${sealsWon(march, road)} of ${all * 3} seals, and ${inWords(all)} castles down.`;
-  // (Somebody who rode ahead has a road behind him still.)
-  return ROADS.some((_, k) => k < road && !walked(march, k)) ? `${so} There is a road behind you still, captain, for when you have a year to spare.` : `${so} ${ROAD_ENDS[road] ?? ""}`.trim();
+  // (Somebody who rode ahead has a road behind him still. A road anybody may begin on has none before it.)
+  return !ROADS[road][0].free && ROADS.some((_, k) => k < road && !walked(march, k)) ? `${so} There is a road behind you still, captain, for when you have a year to spare.` : `${so} ${ROAD_ENDS[road] ?? ""}`.trim();
 }
 
 function endCard(info: MatchInfo, r: NonNullable<MatchInfo["result"]>, won: boolean, draw: boolean, day: number | null) {
@@ -6186,7 +6189,7 @@ function endCard(info: MatchInfo, r: NonNullable<MatchInfo["result"]>, won: bool
     tip: siege ? (won ? "" : LOST_TIPS[siege.id] ?? "") : ($("end-tip").textContent ?? "").replace(touch ? / \([A-Z][^)]*\)/g : /$^/, ""),
     onward: !!siege && !now && won && !last,
     last: !last || !won ? "" : roadEnd(road),
-    more: last && ahead >= 0 ? (ahead > road ? "The next road" : "The road you left") : "",
+    more: last && ahead >= 0 ? (ahead > road ? "The next road" : foughtOn(march, ahead) ? "The road you left" : "Another road") : "",
     today: now ? { ...now, share: shareText } : null,
     replay: recorder.lastClip() !== null && mode !== "online",
     film: recorder.reel.length > 1 && mode !== "online",
