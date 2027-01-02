@@ -164,6 +164,12 @@ export class LineHand {
     else if (l.state !== LineState.Out) this.leave(tick);
   }
 
+  /** Is this giant on its rope? */
+  has(giant: number): boolean {
+    const l = this.m.world.lines?.of(this.e.id);
+    return !!l && l.state === LineState.Fast && l.on === LineOn.Giant && l.id === giant;
+  }
+
   /** Nothing to do for its hands here. */
   private leave(tick: number) {
     this.mark = this.lay = null;
@@ -295,11 +301,15 @@ export class LineHand {
 
   // ---- Winding ----
 
+  /** Can its springald have the foot of this giant now (Gunner.nails)? */
+  nails: (giant: number) => boolean = () => false;
+
   /** The dart has hold of something. (What came of it, if it was only the turf, they see to themselves.) */
   private wind(tick: number, l: Line) {
-    this.at = true;
     if (l.on === LineOn.Gun) this.gunsAt = tick + (this.L.counterRest || GUNS_REST);
-    if (l.on === LineOn.Turf || l.on === LineOn.Man) return this.leave(tick);
+    // (A giant on a rope, and a bolt for his foot: then they wind by themselves while he sees to that. Nailed he has nothing to catch himself with.)
+    if (l.on === LineOn.Turf || l.on === LineOn.Man || (l.on === LineOn.Giant && this.L.winch.brisk && this.nails(l.id))) return this.leave(tick);
+    this.at = true;
     if (l.t < this.L.react) return;
     const want = this.pulls(l);
     if (want !== this.winds) this.haul(tick, want);
