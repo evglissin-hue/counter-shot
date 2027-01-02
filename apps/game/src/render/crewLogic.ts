@@ -126,6 +126,29 @@ export const PLACES: Record<WeaponKind, Places> = {
     gunnerReady: post("catapult", 0),
     pushZ: 0,
   },
+  // 5.5: the springald's bolts stand in a rack to its left, and its crank is at the back; the harpoon's drum lies behind its frame, its darts beside it.
+  springald: {
+    box: [1.15, -1.25],
+    ammo: [-1.35, -1.1],
+    boxAt: [1.5, -1.6],
+    ammoAt: [-1.5, -1.5],
+    frontR: [-0.85, 0.3, 0],
+    frontL: [0.85, 0.3, 0],
+    rest: [post("springald", 0), post("springald", 1)],
+    gunnerReady: post("springald", 0),
+    pushZ: 0,
+  },
+  harpoon: {
+    box: [1.7, -2.9],
+    ammo: [-2.3, -1.4],
+    boxAt: [2.2, -3.2],
+    ammoAt: [-2.6, -1.9],
+    frontR: [-1.3, 0.8, 0],
+    frontL: [1.3, 0.8, 0],
+    rest: [post("harpoon", 0), post("harpoon", 1)],
+    gunnerReady: post("harpoon", 0),
+    pushZ: 0,
+  },
   // (Nobody serves a giant.)
   giant: {
     box: [1.06, -2.65],

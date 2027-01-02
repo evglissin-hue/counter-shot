@@ -16,6 +16,8 @@ export const enum ProjectileKind {
   Smoke = 6, // 3.7: mortar shell full of wet straw
   Boulder = 7, // phase 5: a trebuchet's great stone
   Stones = 8, // phase 5: one of a catapult's bucketful
+  Bolt = 9, // 5.5: a springald's bolt
+  Dart = 10, // 5.5: a harpoon, its rope behind it (the rope itself: FrameData.lines)
 }
 
 /** Projectiles: [kind, shot id, x, y, z, radius, vx, vy, vz]. A shot id matches its Muzzle event. */
@@ -49,13 +51,13 @@ export const PLOT_STRIDE = 6;
 export const KEG_STRIDE = 4;
 
 /**
- * Ladders: [id, team, state, footX, footY, footZ, topX, topY, topZ, t].
+ * Ladders: [id, team, state, footX, footY, footZ, topX, topY, topZ, t, hook].
  * State (ladders.ts LadderState): 0 carried, 1 being raised (t: 0..1), 2
  * planted against a wall, 3 down (knocked off a wall or dropped: its ends as
  * its body lies). t is the share raised, or for a planted ladder 1 once a
- * rope hangs down inside.
+ * rope hangs down inside. Last (5.5): 1 for a hook with rungs of rope, 0 for a ladder.
  */
-export const LADDER_STRIDE = 10;
+export const LADDER_STRIDE = 11;
 
 /**
  * Repairs under way, one per castle at work: [castle, slotX, slotY, slotZ,
@@ -195,6 +197,10 @@ export const enum EventKind {
   Hill = 46,
   /** 5.2: [kind, wagon id, wagons.ts CartNews, x, z]. */
   Wagon = 47,
+  /** 5.5: [kind, the harpoon's emplacement, lines.ts LineNews (and what it is in, LineOn, times 8), x, z]. */
+  Line = 49,
+  /** 5.5: [kind, bolt (its shot id), bolts.ts BoltNews (and, where it sticks, the men on it times 8), x, z]. */
+  Bolt = 50,
   /** 5.4: [kind, giant id, giants.ts GiantNews (and the part struck, times 32), x and z, or how hard he was struck in thousands of N s and 0]. */
   Giant = 48,
 }
@@ -272,6 +278,11 @@ export interface FrameData {
   /** 5.4: the giants, GIANT_STRIDE floats each (giants.ts). */
   giants: Float32Array;
   giantCount: number;
+  /** 5.5: the harpoons' ropes that are out (lines.ts LINE_STRIDE each), and the bolts that stick somewhere (bolts.ts BOLT_STRIDE each). */
+  lines: Float32Array;
+  lineCount: number;
+  bolts: Float32Array;
+  boltCount: number;
   /** 3.7: the smoke, when it changed (null: as it was): two bytes for each cell of SMOKE_GRID, row by row (x inner): how thick it is, and how much of that is soot (0 to 255 each). */
   smoke: Uint8Array | null;
 }

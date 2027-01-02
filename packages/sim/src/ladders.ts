@@ -93,6 +93,8 @@ export class Ladders {
   readonly lost: [number, number] = [0, 0];
   /** Set by the world (the army walks the crews and climbers). */
   army!: Army;
+  /** 5.5: whose ladders are hooks with rungs of rope (LADDER.hook; set by the match). */
+  readonly hooks: [boolean, boolean] = [false, false];
   private byHandle = new Map<number, number>();
   /** Crewmen carrying or raising a ladder: minion id -> ladder id. */
   private crewOf = new Map<number, number>();
@@ -358,7 +360,7 @@ export class Ladders {
       this.drop(L, tick);
       return;
     }
-    let mx = 0, mz = 0, speed = a.speed * LADDER.carryPace;
+    let mx = 0, mz = 0, speed = a.speed * (this.hooks[L.team] ? LADDER.hook.carryPace : LADDER.carryPace);
     if (L.spot >= 0) {
       const sp = this.spots[L.spot];
       const dx = sp.x - a.x, dz = sp.footZ - a.z;
@@ -491,7 +493,7 @@ export class Ladders {
       this.minions.place(m);
     }
     L.t++;
-    const k = L.t / LADDER.raise;
+    const all = this.hooks[L.team] ? LADDER.hook.raise : LADDER.raise, k = L.t / all;
     const e = k >= 1 ? 1 : k * k * (3 - 2 * k);
     // Angle from the ground behind (0) through upright to leaning on the wall.
     const lean = this.leanAngle(sp, fy);
@@ -503,7 +505,7 @@ export class Ladders {
     L.tx = sp.x;
     L.ty = fy + len * dsin(th);
     L.tz = sp.footZ + sp.out * len * dcos(th);
-    if (L.t >= LADDER.raise) this.plant(L, tick);
+    if (L.t >= all) this.plant(L, tick);
   }
 
   /** The angle (rad) between the ground and a ladder leaning from a spot's foot to its top. */
@@ -780,7 +782,7 @@ export class Ladders {
       const k = L.on.indexOf(m.id);
       const above = k > 0 ? this.minions.list[L.on[k - 1]] : null;
       const limit = above && above.task === Climb.Up ? above.climb - LADDER.gap : Infinity;
-      const next = m.climb + LADDER.up / 60;
+      const up = this.hooks[L.team] ? LADDER.hook.up : LADDER.up, next = m.climb + up / 60;
       if (next <= limit) m.climb = next;
       if (m.climb >= off) {
         m.task = Climb.Across;
@@ -795,7 +797,7 @@ export class Ladders {
       }
       const f = m.climb / len;
       // Feet on the rungs, the body on the outer side of the ladder.
-      this.place(m, L.fx + ux * f, L.fy + uy * f, L.fz + uz * f + sp.out * 0.22, wallYaw, Action.Climb, LADDER.up / 60);
+      this.place(m, L.fx + ux * f, L.fy + uy * f, L.fz + uz * f + sp.out * 0.22, wallYaw, Action.Climb, up / 60);
       return;
     }
     if (m.task === Climb.Across) {
@@ -855,7 +857,7 @@ export class Ladders {
     for (const L of this.list) {
       if (L.state === LadderState.Gone || (n + 1) * LADDER_STRIDE > out.length) continue;
       const o = n * LADDER_STRIDE;
-      const t = L.state === LadderState.Raising ? L.t / LADDER.raise : L.state === LadderState.Planted ? (L.rope ? 1 : 0) : 0;
+      const t = L.state === LadderState.Raising ? L.t / (this.hooks[L.team] ? LADDER.hook.raise : LADDER.raise) : L.state === LadderState.Planted ? (L.rope ? 1 : 0) : 0;
       out[o] = L.id;
       out[o + 1] = L.team;
       out[o + 2] = L.state;
@@ -866,6 +868,7 @@ export class Ladders {
       out[o + 7] = L.ty;
       out[o + 8] = L.tz;
       out[o + 9] = t;
+      out[o + 10] = this.hooks[L.team] ? 1 : 0;
       n++;
     }
     return n;

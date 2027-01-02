@@ -6,7 +6,7 @@
 // The enemy's castle is 0 and yours 1, as in Versus AI. It reads the match and
 // spawns the script's companies; it draws no random numbers of its own.
 
-import { BARREL, Earn, Limb, Load, MATCH_EMPLACEMENTS, ORGAN_KINDS, ruinPieces, SLOTS_PER_CASTLE, UNIT_NUMBER, ROUTE_NAMES, WEAPON_KINDS, type CastleLayout, type Emplacement, type SiegeRules, type WeaponKind } from "@keepfall/content";
+import { BARREL, Earn, isBolt, isLine, Limb, Load, MATCH_EMPLACEMENTS, ORGAN_KINDS, ruinPieces, SLOTS_PER_CASTLE, UNIT_NUMBER, ROUTE_NAMES, WEAPON_KINDS, type CastleLayout, type Emplacement, type SiegeRules, type WeaponKind } from "@keepfall/content";
 import { GiantPhase, MinionState, Order, StaticState } from "@keepfall/sim";
 import type { Match, MatchOptions, MatchResult } from "./match";
 
@@ -79,7 +79,7 @@ export class Siege {
   /** Enemy guns that have been knocked out at least once, by slot. */
   readonly silenced = new Uint8Array(SLOTS_PER_CASTLE);
   /** Shots you fired by hand with each kind of gun. */
-  readonly fired: Record<WeaponKind, number> = { longGun: 0, mortar: 0, chainShot: 0, swivel: 0, trebuchet: 0, catapult: 0, giant: 0, bombard: 0 };
+  readonly fired: Record<WeaponKind, number> = { longGun: 0, mortar: 0, chainShot: 0, swivel: 0, trebuchet: 0, catapult: 0, giant: 0, bombard: 0, springald: 0, harpoon: 0 };
   /** Volleys you ordered that found a mark to fire at. */
   volleys = 0;
   private sent = 0;
@@ -363,7 +363,8 @@ export class Siege {
 
   hashInto(out: number[]) {
     out.push(this.sent, this.done, ...this.honours, ...this.silenced, this.volleys, this.gunsLost, this.towersDown, this.entered ? 1 : 0, this.gateOpen ? 1 : 0, this.rolled, this.evicted ? 1 : 0, this.rose, this.touched ? 1 : 0, this.headless ? 1 : 0);
-    for (const k of WEAPON_KINDS) out.push(this.fired[k]);
+    // (Rope and spring only where there is any: the sieges before them keep their hashes.)
+    for (const k of WEAPON_KINDS) if (this.fired[k] || !(isBolt(k) || isLine(k))) out.push(this.fired[k]);
     for (const b of this.bellDown) out.push(b ? 1 : 0);
   }
 }

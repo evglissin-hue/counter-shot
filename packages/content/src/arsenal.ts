@@ -24,7 +24,7 @@ import { ASHWRIGHT_EMPLACEMENTS, isEngine, WEAPONS, type Emplacement, type Upgra
 export const GUNS_MOST = 5;
 
 /** Gold for a gun in an empty slot. */
-export const WEAPON_COST: Record<WeaponKind, number> = { longGun: 220, mortar: 300, chainShot: 160, swivel: 120, trebuchet: 360, catapult: 180, giant: 0, bombard: 0 };
+export const WEAPON_COST: Record<WeaponKind, number> = { longGun: 220, mortar: 300, chainShot: 160, swivel: 120, trebuchet: 360, catapult: 180, giant: 0, bombard: 0, springald: 150, harpoon: 260 };
 
 /**
  * Guns stand on real masonry and can be knocked out (the owner's request
@@ -36,7 +36,7 @@ export const WEAPON_COST: Record<WeaponKind, number> = { longGun: 220, mortar: 3
  */
 export const GUN_HITS = {
   /** A single ball must strike the gun itself, square: the radius of its barrel and carriage (m), by kind (an engine: of its frame). */
-  body: { longGun: 0.45, mortar: 0.5, chainShot: 0.45, swivel: 0.3, trebuchet: 2.6, catapult: 1.1, giant: 0, bombard: 1.1 } as Record<WeaponKind, number>,
+  body: { longGun: 0.45, mortar: 0.5, chainShot: 0.45, swivel: 0.3, trebuchet: 2.6, catapult: 1.1, giant: 0, bombard: 1.1, springald: 0.5, harpoon: 1.2 } as Record<WeaponKind, number>,
   /** Where that is on an engine, over the ground it stands on (m): the middle of its frame, not its axle. */
   engine: { trebuchet: 3.4, catapult: 0.9 },
   /** A shell bursting within this share of its burst's radius of a gun blows it off its bed. */
@@ -80,7 +80,7 @@ export function remountCost(kind: WeaponKind): number {
 }
 
 /** A gun's muzzle distance from its pivot (m): what a slot takes when a gun is bought for it. */
-export const BARREL: Record<WeaponKind, number> = { longGun: 1.8, mortar: 0.9, chainShot: 1.6, swivel: 1.1, trebuchet: 0, catapult: 0, giant: 0, bombard: 3 };
+export const BARREL: Record<WeaponKind, number> = { longGun: 1.8, mortar: 0.9, chainShot: 1.6, swivel: 1.1, trebuchet: 0, catapult: 0, giant: 0, bombard: 3, springald: 1.1, harpoon: 2.2 };
 
 const WALL_GUNS: WeaponKind[] = ["longGun", "chainShot", "swivel"];
 
@@ -184,12 +184,17 @@ export const UPGRADES: Record<UpgradeKind, UpgradeDef> = {
   longChain: { kind: "longChain", weapon: "chainShot", name: "Long chain", blurb: "Scythes 40% wider; weaker on stone", cost: 140, chain: 1.4, blast: 0.85 },
   heavyBalls: { kind: "heavyBalls", weapon: "chainShot", name: "Heavy balls", blurb: "50% harder on stone; 10% slower", cost: 140, blast: 1.5, speed: 0.9, density: 1.3 },
   canister: { kind: "canister", weapon: "swivel", name: "Canister", blurb: "18 balls in a wider cone", cost: 140, pellets: 18, spread: 1.35 },
+  // 5.5: what a foundry is to those who have no gun to cast: it makes their iron.
+  steelArms: { kind: "steelArms", weapon: "springald", name: "Steel arms", blurb: "A bolt flies 15% faster; 15% slower to wind", cost: 120, speed: 1.15, reload: 1.15 },
+  quickWinch: { kind: "quickWinch", weapon: "springald", name: "Quick winch", blurb: "Wound in 70% of the time; scatters 60% more", cost: 120, reload: 0.7, scatter: 1.6 },
+  doubleRope: { kind: "doubleRope", weapon: "harpoon", name: "Double rope", blurb: "Bears a third more before it parts; slower to wind in", cost: 160, reload: 1.3 },
+  greasedDrum: { kind: "greasedDrum", weapon: "harpoon", name: "Greased drum", blurb: "The next dart laid in 60% of the time; it runs back faster too", cost: 160, reload: 0.6 },
   longBarrel: { kind: "longBarrel", weapon: "swivel", name: "Long barrel", blurb: "A tighter cone and 15% faster; reloads 25% slower", cost: 140, spread: 0.6, speed: 1.15, reload: 1.25 },
 };
 
 /** Weapon and upgrade kinds in a fixed order, wherever they are numbered (the page's messages, hashes). */
-export const WEAPON_KINDS: WeaponKind[] = ["longGun", "mortar", "chainShot", "swivel", "trebuchet", "catapult", "giant", "bombard"];
-export const UPGRADE_KINDS: UpgradeKind[] = ["heavyShot", "rifled", "heavyShell", "quickLoader", "longChain", "heavyBalls", "canister", "longBarrel"];
+export const WEAPON_KINDS: WeaponKind[] = ["longGun", "mortar", "chainShot", "swivel", "trebuchet", "catapult", "giant", "bombard", "springald", "harpoon"];
+export const UPGRADE_KINDS: UpgradeKind[] = ["heavyShot", "rifled", "heavyShell", "quickLoader", "longChain", "heavyBalls", "canister", "longBarrel", "steelArms", "quickWinch", "doubleRope", "greasedDrum"];
 
 /** The two upgrades a weapon kind can take. */
 export function upgradesFor(kind: WeaponKind): UpgradeDef[] {

@@ -1112,6 +1112,32 @@ export class CastleSim {
     return true;
   }
 
+  /**
+   * 5.5: a bolt has struck this piece: it is split out of its place, if it is a piece a blow fetches out (a tough one cracks
+   * first), and starts on its way along (dx, dy, dz) at `v` m/s. A loose one still in its place goes to dust. True if it went.
+   */
+  split(id: number, dx: number, dy: number, dz: number, v: number): boolean {
+    const s = this.layout.stones[id];
+    if (s.part === "banner" || this.spared?.[id] || this.busy[id]) return false;
+    if (this.dynamic[id]) {
+      if (this.shattered[id] || !(this.laidStill(id) || this.wedged(id)) || this.organKey[id]) return false;
+      const was = this.frozen[id] === 1;
+      this.shatter(id);
+      if (was) this.frozenList = this.frozenList.filter((i) => this.frozen[i] === 1);
+      this.supportCheck();
+      return true;
+    }
+    if (this.withstands(id)) return false;
+    this.loosen(id);
+    if (!this.shattered[id] && !this.pushOut(id, dx, dy, dz, 0)) {
+      const k = this.bodies[id].mass() * v;
+      this.bodies[id].applyImpulse({ x: dx * k, y: dy * k + 0.1 * k, z: dz * k }, true);
+    }
+    this.struckAt.push(id, this.steps);
+    this.supportCheck();
+    return true;
+  }
+
   /** Has a piece come to rest: still fixed, frozen, or loose and asleep? A leaf just knocked loose and still falling has not. */
   atRest(id: number): boolean {
     if (!this.dynamic[id] || this.frozen[id]) return true;

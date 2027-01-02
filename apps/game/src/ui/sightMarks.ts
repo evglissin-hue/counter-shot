@@ -37,6 +37,9 @@ export const SIGHTS: Record<WeaponKind, { cross: number; marks: readonly number[
   trebuchet: null,
   catapult: null,
   giant: null,
+  // 5.5: the springald falls more than a gun, and is for the near half of the valley first; the harpoon's rope is a hundred and some long.
+  springald: { cross: 50, marks: [75, 100, 125] },
+  harpoon: { cross: 50, marks: [75, 100, 125] },
   // (From the hill the front towers are at 80 m and the keep at 100.)
   bombard: { cross: 100, marks: [60, 80, 120] },
 };

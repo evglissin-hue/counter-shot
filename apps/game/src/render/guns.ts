@@ -12,7 +12,7 @@
 
 import * as THREE from "three/webgpu";
 import type { CastleLayout, Emplacement, WeaponKind } from "@keepfall/content";
-import { HILL_SLOT, SLOTS_PER_CASTLE, WEAPONS, isEngine, isGiant, isGreat, stoneBounds } from "@keepfall/content";
+import { HILL_SLOT, SLOTS_PER_CASTLE, WEAPONS, isEngine, isGiant, isBolt, isGreat, isLine, stoneBounds } from "@keepfall/content";
 import { Breeching, barrelGeos, batteryGeos, carriageGeos, cyl, glowGeometry, glowMaterial, kegGeometry, makeFinely, merge, mortarBedGeos, platformGeos, propsFor, quoinGeo, towerDeck, yokeGeos, type BarrelSpec } from "./gunModel";
 import { GUN_NAMES } from "./castSheet";
 import { fineBarrel, fineCarriage, fineSwivel } from "./gunFine";
@@ -293,8 +293,8 @@ export class Guns {
     return { wood: this.wood, iron: this.iron, rope: this.rope };
   }
   /** Every slot as it is armed now, with the floor it stands on: for the engines among them. */
-  slots(): Array<{ id: number; weapon: string; empty?: boolean; x: number; z: number; baseYaw: number; floor: number }> {
-    return this.guns.map((g) => ({ id: g.em.id, weapon: g.em.weapon, empty: g.em.empty, x: g.em.x, z: g.em.z, baseYaw: g.em.baseYaw, floor: g.floorY ?? 0 }));
+  slots(): Array<{ id: number; weapon: WeaponKind; empty?: boolean; x: number; y: number; z: number; baseYaw: number; floor: number }> {
+    return this.guns.map((g) => ({ id: g.em.id, weapon: g.em.weapon, empty: g.em.empty, x: g.em.x, y: g.em.y, z: g.em.z, baseYaw: g.em.baseYaw, floor: g.floorY ?? 0 }));
   }
   /** What a slot is armed with (null: nothing). */
   kindOf(i: number): WeaponKind | null {
@@ -357,6 +357,15 @@ export class Guns {
         this.mesh(g.root, towerDeck(layout.wedge.rIn + 0.05).map((p) => p.rotateY(em.baseYaw).translate(0, sup.ring - em.y, 0)), this.wood);
         g.floorY = sup.ring;
       } else g.floorY = this.groundAt ? this.groundAt(em.x, em.z) : 0;
+      g.root.updateWorldMatrix(true, false);
+      return;
+    }
+    if (isBolt(em.weapon) || isLine(em.weapon)) {
+      // 5.5: springs.ts draws them; how they are laid and wound is kept here with the guns'. (On a tower: the deck it stands on.)
+      if (sup.ring - sup.under > 1.5) {
+        this.mesh(g.root, towerDeck(layout.wedge.rIn + 0.05).map((p) => p.rotateY(em.baseYaw).translate(0, sup.ring - em.y, 0)), this.wood);
+        g.floorY = sup.ring;
+      } else g.floorY = isLine(em.weapon) && this.groundAt ? this.groundAt(em.x, em.z) : sup.under;
       g.root.updateWorldMatrix(true, false);
       return;
     }

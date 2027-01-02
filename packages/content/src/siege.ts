@@ -392,6 +392,8 @@ export const LADDER = {
   mass: 55,
   /** Fallen ladders that stay on the field; past this the oldest go. */
   keep: 10,
+  /** 5.5: a hook with rungs of rope to it, in place of a ladder (Nation.climbs): it is thrown up and is there; it is carried over an arm, and climbed by people who do little else. */
+  hook: { raise: 45, up: 1.35, carryPace: 1 },
 } as const;
 
 /** Local x of the crenels in each front wall where crews lean their ladders. */

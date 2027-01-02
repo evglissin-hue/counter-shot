@@ -409,6 +409,9 @@ export class Army {
     return wave;
   }
 
+  /** 5.5: how each side's soldiers differ from anybody's (Nation.men; set by the match before the first of them comes). */
+  readonly men: [{ speed: number; hit: number }, { speed: number; hit: number }] = [{ speed: 1, hit: 1 }, { speed: 1, hit: 1 }];
+
   /** A minion of a wave, standing at (x, z), facing yaw. */
   spawnAt(team: number, wave: number, unit: Unit, x: number, z: number, yaw: number): Minion {
     [x, z] = this.room(team, x, z);
@@ -417,7 +420,7 @@ export class Army {
     m.wave = wave;
     m.route = this.waveRoute[wave];
     m.unit = unit;
-    m.speed = def.speed * (1 + this.rng.range(-def.speedJitter, def.speedJitter));
+    m.speed = def.speed * (1 + this.rng.range(-def.speedJitter, def.speedJitter)) * (unit === Unit.Mason || unit === Unit.PowderBoy || unit === Unit.Crew ? 1 : this.men[team as 0 | 1].speed);
     m.yaw = yaw;
     const c = navCell(x, z);
     m.y = c >= 0 ? this.surface(x, z, c) : this.terrain.heightAt(x, z);
@@ -1492,7 +1495,7 @@ export class Army {
     m.act = 0;
     m.cool = unit.blowMin + Math.floor(this.rng.next() * (unit.blowMax - unit.blowMin + 1));
     // (5.9: at men who hold the hill, up the slope of it.)
-    if (this.rng.next() >= (t.role === Role.Hill && this.hills?.holder === t.team ? unit.hit * HILL_MEN.uphill : unit.hit)) return;
+    if (this.rng.next() >= (t.role === Role.Hill && this.hills?.holder === t.team ? unit.hit * HILL_MEN.uphill : unit.hit) * this.men[m.team as 0 | 1].hit) return;
     this.minions.knock({ minion: t.id, vx: ux * unit.knock, vy: 1.4, vz: uz * unit.knock, px: t.x - ux * 0.25, py: t.y + 1.25, pz: t.z - uz * 0.25, extra: 0.8, cause: Cause.Blow }, tick);
     this.emit(EventKind.Blood, t.x, t.y + 1.25, t.z, 0.45);
     m.target = -1;

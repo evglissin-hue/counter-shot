@@ -10,7 +10,7 @@ import * as THREE from "three/webgpu";
 import { float, uniform } from "three/tsl";
 import type { CastleLayout, Emplacement, NationName, RouteName, WeaponKind } from "@keepfall/content";
 import { EVENT_STRIDE, EventKind, GiantNews, PART_STRIDE, PROJECTILE_STRIDE, TERRAIN_GRID, TORN_TEAM, type FrameData, type TerrainPatch } from "@keepfall/sim";
-import { CASTLE_SHAPE, HILL_SLOT, SLOTS_PER_CASTLE, WEAPONS, isEngine, STREAM } from "@keepfall/content";
+import { isBolt, isLine, CASTLE_SHAPE, HILL_SLOT, SLOTS_PER_CASTLE, WEAPONS, isEngine, STREAM } from "@keepfall/content";
 import type { CameraPose, GameRendererApi, InsetPose, InsetRect, Listener, PathHit, Picture, QualityTier, RenderStats } from "./api";
 import { Burst, lieOfGround, type FlashLight } from "./bursts";
 import { BURSTS } from "./burstKinds";
@@ -40,6 +40,7 @@ import { EngineModels, type EnginesState } from "./engines";
 import { GunFrames } from "./gunFrames";
 import { HillTops } from "./hillTops";
 import { GreatGun } from "./greatGun";
+import { Springs } from "./springs";
 import { Culvert } from "./culvert";
 import { rockMaterial } from "./engineModel";
 import { WagonModels } from "./wagons";
@@ -147,6 +148,8 @@ export class GameRenderer implements GameRendererApi {
   private giants: GiantModels;
   private hillTops: HillTops;
   private greatGun: GreatGun;
+  private springs: Springs;
+  private boltsShown = 0;
   private culvert: Culvert;
   /** 5.9: is there a hill to hold in this battle, with the great gun on it, and whose men have it (-1: nobody's)? */
   private hill = { holder: -1, on: false };
@@ -366,6 +369,8 @@ export class GameRenderer implements GameRendererApi {
     this.scene.add(this.guns.root);
     this.engines = new EngineModels(this.noise, this.guns.mats);
     this.scene.add(this.engines.root);
+    this.springs = new Springs(this.guns.mats);
+    this.scene.add(this.springs.root);
     this.wagons = new WagonModels(this.noise, this.time);
     this.hillTops = new HillTops(this.wagons.material, this.guns.mats, rockMaterial(this.noise), groundAt);
     this.greatGun = new GreatGun(this.guns.mats, groundAt);
@@ -894,6 +899,7 @@ export class GameRenderer implements GameRendererApi {
   setArms(emplacements: Emplacement[]): void {
     this.guns.arm(emplacements);
     this.engines.build(this.guns.slots());
+    this.springs.build(this.guns.slots());
   }
 
   /** Phase 5: the engines at the page's clock (ENGINE_STRIDE each), and the weight going into the box of the one the player rides (-1: none). */
@@ -905,6 +911,22 @@ export class GameRenderer implements GameRendererApi {
   /** 5.4: the giants, at the page's clock (sim giants.ts has the stride). */
   setGiants(rows: Float32Array, count: number): void {
     this.giants.set(rows, count, this.now);
+  }
+
+  /** 5.5: the harpoons' ropes that are out, at the page's clock (sim lines.ts has the stride). */
+  setLines(rows: Float32Array, count: number): void {
+    this.springs.setLines(rows, count);
+  }
+
+  /** 5.5: the machines of rope and spring are laid as their guns are. */
+  private laySprings(dt: number) {
+    for (let k = 0; k < this.guns.count(); k++) {
+      const id = this.guns.idAt(k), kind = this.guns.kindOf(id);
+      if (!kind || !(isBolt(kind) || isLine(kind))) continue;
+      const pose = this.guns.poseOf(id);
+      if (pose) this.springs.aim(id, pose.yaw, pose.pitch, pose.out, 1);
+    }
+    this.springs.update(dt);
   }
 
   /** Where a part of a giant is now (null: no such giant). */
@@ -1054,6 +1076,7 @@ export class GameRenderer implements GameRendererApi {
     this.guns.build(layout, emplacements);
     this.guns.setShown(this.guns.showN);
     this.engines.build(this.guns.slots());
+    this.springs.build(this.guns.slots());
     this.emplacementList = emplacements;
     this.powderView.setEmplacements(emplacements);
     if (this.works) {
@@ -1166,6 +1189,7 @@ export class GameRenderer implements GameRendererApi {
       else if (kind === EventKind.Topple || kind === EventKind.Crush || kind === EventKind.Released) this.collapse.event(kind, x, y, z, v, this.structures, this.now);
       // EventKind.Landed: the page handles the landing marker.
     }
+    if (frame.boltCount || this.boltsShown) this.springs.setBolts(frame.bolts, (this.boltsShown = frame.boltCount));
     this.touches.frame(frame.projectiles, frame.projectileCount, this.groundHeight, this.touched);
     // 3.7: what burns.
     this.fire.frame(frame, this.now);
@@ -1566,6 +1590,9 @@ export class GameRenderer implements GameRendererApi {
     trebuchet: { light: 0, decay: 14, ring: 0, ringScale: 0, back: 0, up: 0 },
     catapult: { light: 0, decay: 14, ring: 0, ringScale: 0, back: 0, up: 0 },
     giant: { light: 0, decay: 14, ring: 0, ringScale: 0, back: 0, up: 0 },
+    // (Nor has anything of rope and spring.)
+    springald: { light: 0, decay: 14, ring: 0, ringScale: 0, back: 0, up: 0 },
+    harpoon: { light: 0, decay: 14, ring: 0, ringScale: 0, back: 0, up: 0 },
     // 5.9: a barrel of powder at once.
     bombard: { light: 0.4, decay: 8, ring: 12, ringScale: 1.9, back: 2.6, up: 2.4 },
   };
@@ -2251,6 +2278,7 @@ export class GameRenderer implements GameRendererApi {
     this.groundMarks.update();
     this.haze.update(this.now, dt, (x, z, out) => this.windField.sampleAt(x, z, out));
     this.guns.update(dt, this.now, cam.quaternion);
+    this.laySprings(dt);
     this.layGreatGun(dt);
     if (this.engines.any) {
       this.windField.sampleAt(0, -75, this.engineWind);
@@ -2446,6 +2474,7 @@ export class GameRenderer implements GameRendererApi {
     this.giants.dispose();
     this.hillTops.dispose();
     this.greatGun.dispose();
+    this.springs.dispose();
     this.culvert.dispose();
     this.gunFrames.dispose();
     this.crews.dispose();

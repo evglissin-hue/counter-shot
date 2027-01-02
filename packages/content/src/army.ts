@@ -416,6 +416,9 @@ export const UNMANNED: Record<WeaponKind, UnmannedDef | null> = {
   bombard: null,
   chainShot: { minRange: 45, maxRange: 140, clearOwn: 4, clearBridge: 4, overshoot: 60, reload: 3, errBase: 3, errPerM: 0.1 },
   swivel: { minRange: 15, maxRange: 60, clearOwn: 3, clearBridge: 3, overshoot: 30, reload: 2.5, errBase: 2, errPerM: 0.08 },
+  // 5.5: flat and quick: it looks after the ground before the gate and as far as the stream. (Nobody hauls but for his captain.)
+  springald: { minRange: 12, maxRange: 95, clearOwn: 2.5, clearBridge: 1, overshoot: 25, reload: 1.6, errBase: 0.8, errPerM: 0.03 },
+  harpoon: null,
 };
 
 /** Until the AI player arrives (M5), the enemy's barracks sends its waves down the routes in turn. */

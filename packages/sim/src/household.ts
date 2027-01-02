@@ -356,7 +356,7 @@ export class Household {
         }
       }
       if (d.carriers) {
-        for (let k = 0; k < POWDER.boys; k++) {
+        for (let k = 0; k < d.carriers.places(c as 0 | 1); k++) {
           const st = this.addStation(c, StationKind.Boy, k, 1);
           this.seize(st, 0, this.newPerson(c, 0), d.carriers.boyMinion(c, k));
         }

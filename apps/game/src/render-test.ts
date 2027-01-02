@@ -395,6 +395,10 @@ function buildFrame(dt: number): FrameData {
     engineCount: 0,
     ...roadFrame(),
     ...tallFrame(),
+    lines: new Float32Array(0),
+    lineCount: 0,
+    bolts: new Float32Array(0),
+    boltCount: 0,
     fireCount: 0,
     smoke: null,
   };
@@ -491,6 +495,10 @@ function animFrame(dt: number): FrameData {
     oxCount: 0,
     giants: new Float32Array(0),
     giantCount: 0,
+    lines: new Float32Array(0),
+    lineCount: 0,
+    bolts: new Float32Array(0),
+    boltCount: 0,
     fireCount: 0,
     smoke: null,
   };

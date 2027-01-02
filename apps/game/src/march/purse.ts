@@ -81,7 +81,7 @@ const THING: Record<BuildingKind, [string, string]> = {
   magazine: ["a magazine", "the magazine again"],
   spotter: ["a spotter's tower", "the spotter's tower again"],
 };
-const GUN: Record<WeaponKind, string> = { longGun: "another long gun", mortar: "a second mortar", chainShot: "another chain shot", swivel: "another swivel", trebuchet: "a trebuchet", catapult: "a catapult", giant: "a giant", bombard: "the great gun" };
+const GUN: Record<WeaponKind, string> = { longGun: "another long gun", mortar: "a second mortar", chainShot: "another chain shot", swivel: "another swivel", trebuchet: "a trebuchet", catapult: "a catapult", giant: "a giant", bombard: "the great gun", springald: "a springald", harpoon: "a harpoon" };
 const BETTER: Record<UpgradeKind, string> = {
   heavyShot: "heavy shot",
   rifled: "a rifled barrel",
@@ -91,6 +91,10 @@ const BETTER: Record<UpgradeKind, string> = {
   heavyBalls: "heavier balls",
   canister: "canister",
   longBarrel: "a longer barrel",
+  steelArms: "steel arms for the springald",
+  quickWinch: "a quicker winch",
+  doubleRope: "a double rope",
+  greasedDrum: "grease for the drum",
 };
 
 /** A wish the castle does not have yet and could have now, as an errand; "had" if it is there already, or null if nothing can be done about it. */

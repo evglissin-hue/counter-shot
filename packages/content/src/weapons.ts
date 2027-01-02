@@ -3,8 +3,11 @@
 // positive yaw turns towards +X. Pitch 0 is level, positive is up.
 // Starting numbers for tuning: everything here is data.
 
-/** (The giant is no gun: it is somebody who throws. See isGiant. The bombard is the great gun on the hill: 5.9, road.ts, GREAT_GUN.) */
-export type WeaponKind = "longGun" | "mortar" | "chainShot" | "swivel" | "trebuchet" | "catapult" | "giant" | "bombard";
+/**
+ * (The giant is no gun: it is somebody who throws. See isGiant. The bombard is the great gun on the hill: 5.9, road.ts, GREAT_GUN.
+ * The springald and the harpoon are rope and spring, and need no powder: 5.5, rope.ts.)
+ */
+export type WeaponKind = "longGun" | "mortar" | "chainShot" | "swivel" | "trebuchet" | "catapult" | "giant" | "bombard" | "springald" | "harpoon";
 
 /**
  * Phase 5: the engines. Machines that throw because of what they weigh or how they are wound (engines.ts): they stand on open
@@ -337,13 +340,78 @@ export const WEAPONS: Record<WeaponKind, WeaponDef> = {
     burst: null,
     fov: [14, 55],
   },
+  // 5.5: two arms in twisted sinew, and a bolt of ash as long as a man. Quick to lay and quick to wind; flat as far as the
+  // stream, and falling after it, so that the far wall has to be judged. What it does to what it strikes: rope.ts, BOLT.
+  springald: {
+    kind: "springald",
+    name: "Springald",
+    speed: 88,
+    minSpeed: 88,
+    minPitch: -0.35,
+    maxPitch: 0.35,
+    restPitch: 0.05,
+    yawRate: 0.8,
+    pitchRate: 0.5,
+    fine: 0.22,
+    keys: { rate: 0.4, spinUp: 0.4, coast: 0.2 },
+    reload: 200,
+    projectile: { radius: 0.09, density: 7860, gravity: 1.7, wind: 2.5, tail: 1.5, cd: 0.3, blast: 0, restitution: 0.05 },
+    pellets: 1,
+    spread: 0,
+    fuseMin: 0,
+    fuseMax: 0,
+    chainLength: 0,
+    chainSpin: 0,
+    spinRate: 0,
+    arcSeconds: 0.5,
+    scatter: { angle: 0.003, speed: 0.006 },
+    burst: null,
+    fov: [16, 55],
+  },
+  // 5.5: the same again three times the size, on a frame of whole trees, with a drum of rope behind it. Its dart goes as far
+  // as the enemy's keep and not much further. Then the work begins: rope.ts, LINE.
+  harpoon: {
+    kind: "harpoon",
+    name: "Harpoon",
+    speed: 62,
+    minSpeed: 62,
+    minPitch: -0.06,
+    maxPitch: 0.5,
+    restPitch: 0.1,
+    // Two men and a lever.
+    yawRate: 0.32,
+    pitchRate: 0.24,
+    fine: 0.25,
+    keys: { rate: 0.5, spinUp: 0.7, coast: 0.35 },
+    // (From the moment the rope is on its drum again.)
+    reload: 6 * 60,
+    projectile: { radius: 0.12, density: 8290, gravity: 1.3, wind: 2, tail: 1, cd: 0.35, blast: 0, restitution: 0.02 },
+    pellets: 1,
+    spread: 0,
+    fuseMin: 0,
+    fuseMax: 0,
+    chainLength: 0,
+    chainSpin: 0,
+    spinRate: 0,
+    arcSeconds: 0.7,
+    scatter: { angle: 0.003, speed: 0.006 },
+    burst: null,
+    fov: [16, 55],
+  },
 };
+
+/** 5.5: it throws a bolt, which stays in what it strikes (rope.ts, BOLT). */
+export const isBolt = (kind: WeaponKind): kind is "springald" => kind === "springald";
+/** 5.5: it throws a harpoon with a rope to it, and its crew haul (rope.ts, LINE). It stands on open ground, as the engines do. */
+export const isLine = (kind: WeaponKind): kind is "harpoon" => kind === "harpoon";
+/** What needs no powder: machines of rope and timber, and whoever throws with his own arm. */
+export const isSpring = (kind: WeaponKind): boolean => isEngine(kind) || isBolt(kind) || isLine(kind);
 
 /** 5.9: a gun that fires a stone of two tonnes: what it does is what a trebuchet's does. */
 export const isGreat = (kind: WeaponKind): kind is "bombard" => kind === "bombard";
 
 /** Foundry upgrades (M3, arsenal.ts): one per gun, each a trade-off. */
-export type UpgradeKind = "heavyShot" | "rifled" | "heavyShell" | "quickLoader" | "longChain" | "heavyBalls" | "canister" | "longBarrel";
+export type UpgradeKind = "heavyShot" | "rifled" | "heavyShell" | "quickLoader" | "longChain" | "heavyBalls" | "canister" | "longBarrel" | "steelArms" | "quickWinch" | "doubleRope" | "greasedDrum";
 
 export interface Emplacement {
   id: number;

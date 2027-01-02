@@ -93,6 +93,8 @@ export type MatchInput =
   | FireInput
   /** Phase 5: the second press of a trebuchet: let go of the sling, at the way its stone was going when the gunner pressed (rad above the level). */
   | { kind: "loose"; emplacement: number; at: number }
+  /** 5.5: the crew of a harpoon wind (or stop): its captain holds the trigger down once the dart has hold of something. */
+  | { kind: "haul"; emplacement: number; on: boolean }
   /** All of the team's waves, now and later (SPEC section 8). */
   | { kind: "order"; order: Order }
   /** The route every barracks of the team sends its next waves down; the team's waves out that have not crossed their bridge take it too. */
@@ -304,6 +306,8 @@ function wellFormed(input: MatchInput): boolean {
       return int(input.emplacement, 0, slots) && num(input.yaw) && num(input.pitch) && num(input.charge) && num(input.fuse) && int(input.spin, 0, 4) && (input.round === undefined || int(input.round, 0, 2));
     case "loose":
       return int(input.emplacement, 0, slots) && num(input.at);
+    case "haul":
+      return int(input.emplacement, 0, slots) && typeof input.on === "boolean";
     case "aim":
       return int(input.emplacement, 0, slots) && num(input.yaw) && num(input.pitch);
     case "order":
@@ -430,15 +434,23 @@ export class Match {
     // 5.2: pay by road, and the gun on each hill. (A siege arms a hill as it does any place, and its script sends the wagons.)
     const pay = opts.siege ? opts.siege.wagons !== undefined : opts.pay !== false && opts.gold !== false;
     if (pay && !opts.siege) for (const e of this.emplacements) if (e.id % SLOTS_PER_CASTLE === HILL_SLOT) delete e.empty;
-    const buildings = [0, 1].flatMap((castle) => (opts.startBuildings?.[castle] ?? START_BUILDINGS).map((b) => ({ castle, ...b })));
+    const buildings = [0, 1].flatMap((castle) => (opts.startBuildings?.[castle] ?? (opts.nations ? NATIONS[opts.nations[castle]].start : null) ?? START_BUILDINGS).map((b) => ({ castle, ...b })));
+    const dry = opts.nations?.map((n) => !NATIONS[n].powder) as [boolean, boolean] | undefined;
     const giants = opts.giants === true || (opts.siege?.giants?.length ?? 0) > 0 || (opts.nations ?? []).some((n) => NATIONS[n].giants !== null);
-    this.world = new SandboxSim(R, layout, { seed: opts.seed, minions: 0, emplacements: this.emplacements, army: true, buildings, powder: opts.powder, ruin: opts.ruin, galleries: opts.galleries, battle: !opts.siege && opts.masons !== false, breeze: opts.breeze, rain: opts.rain, sound: opts.sound, stones: opts.stones, pay, giants });
+    this.world = new SandboxSim(R, layout, { seed: opts.seed, minions: 0, emplacements: this.emplacements, army: true, buildings, powder: opts.powder, ruin: opts.ruin, galleries: opts.galleries, battle: !opts.siege && opts.masons !== false, breeze: opts.breeze, rain: opts.rain, sound: opts.sound, stones: opts.stones, pay, giants, dry });
     this.galleries = opts.galleries ?? [false, false];
     this.owner = this.emplacements.map(teamOf);
     this.economy = new Economy(this.world, this.gold, (emp) => this.owner[emp] ?? -1, opts.gold === false, pay && !opts.siege);
     this.pay = pay ? new PayRoads(this.world, this.economy, !opts.siege, opts.powder !== false) : null;
     if (opts.gold === false) this.gold[0] = this.gold[1] = 0;
     this.nations = opts.nations ? [NATIONS[opts.nations[0]], NATIONS[opts.nations[1]]] : [null, null];
+    // 5.5: how its people go, strike and climb.
+    for (const t of [Team.Enemy, Team.Player]) {
+      const N = this.nations[t];
+      if (!N) continue;
+      Object.assign(this.army.men[t], N.men);
+      if (this.world.ladders) this.world.ladders.hooks[t] = N.climbs?.rope === true;
+    }
     // 5.4: some of what a nation begins with takes its time: a great engine is put together where it stands. And a siege may find a castle's gunners still at breakfast.
     for (const e of this.emplacements) if (!e.empty) this.world.reload[e.id] = Math.max(this.nations[this.owner[e.id]]?.rigs[e.weapon] ?? 0, (opts.siege?.late?.[this.owner[e.id]] ?? 0) * 60);
     this.estate = new Estate(this.world, this.economy, this.emplacements, (emp) => this.owner[emp] ?? -1, this.nations);
@@ -715,6 +727,7 @@ export class Match {
         // Phase 5: an engine with nothing left to throw does not, nor the gun on a hill that is not theirs now.
         if (this.world.engines?.stones(e.id) === 0) return;
         if (this.world.hills && !this.world.hills.ready(e.id)) return;
+        if (this.world.lines?.coiled(e.id) === false) return;
         // 3.3: a box that cannot pay for the shot refuses the fire.
         if (!this.world.paysFor(e, input.round)) return;
         this.shots[team]++;
@@ -725,6 +738,9 @@ export class Match {
       }
       case "loose":
         if (this.emplacements[input.emplacement] && this.owner[input.emplacement] === team) this.world.queue(tick, { kind: "loose", emplacement: input.emplacement, at: input.at });
+        return;
+      case "haul":
+        if (this.emplacements[input.emplacement] && this.owner[input.emplacement] === team) this.world.queue(tick, { kind: "haul", emplacement: input.emplacement, on: input.on });
         return;
       case "order":
         if (input.order === Order.Advance || input.order === Order.Hold || input.order === Order.Push) this.army.setOrder(team, input.order, this.organUp(team, "mast"));
@@ -891,7 +907,8 @@ export class Match {
         if (short > 0) count -= this.army.spawnGarrison(team, count <= 0 ? short : short < count ? short : count, false);
       }
       if (count <= 0) continue;
-      const ladder = !inside && n >= WAVES.ladderFrom && (n - WAVES.ladderFrom) % WAVES.ladderEvery === 0;
+      const K = this.nations[team]?.climbs, from = K?.from ?? WAVES.ladderFrom, every = K?.every ?? WAVES.ladderEvery;
+      const ladder = !inside && n >= from && (n - from) % every === 0;
       this.army.spawnMix(team, ROUTE_NAMES.indexOf(route), units.slice(0, count), offset, undefined, { ladder, inside, nth: k - 1 });
     }
   }

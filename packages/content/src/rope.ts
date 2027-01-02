@@ -1,0 +1,102 @@
+// Rope and spring (phase 5, 5.5), as data: the two engines of the nation that
+// has no powder. A springald throws a bolt as long as a man, which stays in
+// whatever it strikes and nails to it whoever it went through on the way. A
+// harpoon takes a rope along: once it has hold of something the crew wind, the
+// rope comes tight, and then something has to give, the thing at the far end
+// or the rope. The sim's bolts.ts and lines.ts do it; the rope is a spring, so
+// what it pulls loose comes with what the spring had in it.
+// Metres, kilograms, seconds, newtons, ticks. Starting numbers for tuning:
+// everything here is data.
+
+/** The bolt of a springald. */
+export const BOLT = {
+  /** Its length, and how far of that is in the thing it struck. */
+  length: 2.1,
+  bite: 0.55,
+  /** So many men go along on one, each at so much of their own weight (kg) to what it carries. */
+  men: 3,
+  man: 70,
+  /** It lifts a man off his feet by so much (m/s), and never throws him faster than that. */
+  lift: 1.6,
+  most: 19,
+  /** Slower than this (m/s) it glances off, or lies where it falls. */
+  sticks: 14,
+  /** A piece of masonry it strikes is split out of its wall, and starts on its way at so much of the bolt's speed. */
+  splits: 0.07,
+  /** Bolts left standing in the field, in walls and in men (the oldest goes first). */
+  keep: 36,
+  /**
+   * In a giant's foot that is on the ground, or the shin over it: he is nailed there for so long (ticks), unless he pulls harder
+   * than this (N). From how near the ground a bolt still goes through into it (m).
+   */
+  nails: 5 * 60,
+  holds: 260000,
+  low: 1.1,
+} as const;
+
+/** The harpoon and its rope. */
+export const LINE = {
+  /** The dart: how long it is and how much of it goes in. */
+  length: 2.4,
+  bite: 0.8,
+  /** The rope on the drum (m): a dart that flies further is brought up short. */
+  rope: 138,
+  /** How stiff the rope is (N a metre it is stretched). What is in it when something gives goes into that. */
+  stiff: 90000,
+  /** How fast the drum turns with nothing on it (m/s), and the most its crew can wind against (N): the nearer that, the slower. */
+  winch: 5.2,
+  crew: 330000,
+  /** Nobody winds: they wait so long (ticks) for their captain, and then go at it by themselves, at so much of that speed and no harder than so much of that pull. */
+  waits: 100,
+  own: { speed: 0.5, pull: 0.62 },
+  /** Not wound, it runs back round the drum so fast (m/s): the strain goes out of it. */
+  ease: 0.35,
+  /**
+   * The rope: over `safe` (N) its strands part, one after the other: it lasts so many ticks at `snap`, and fewer the more of that it
+   * has had. At `snap` it goes at once.
+   */
+  safe: 265000,
+  snap: 380000,
+  lasts: 70,
+  /** Ticks a dart sits in the turf before they wind it in. */
+  turf: 30,
+  /** The empty rope comes in so fast (m/s), then the next dart is laid (the weapon's own reload). A rope that broke or was cut: so many times that. */
+  back: 34,
+  spliced: 1.7,
+  /**
+   * What it takes to fetch a piece out of its place (N): brick, a great rough stone, a log, a gate's leaf, a floor board; and for
+   * every time harder than brick a stone is, as many times more, to this power.
+   */
+  hold: { brick: 170000, boulder: 250000, log: 120000, gate: 110000, floor: 150000, other: 140000 },
+  hard: 0.42,
+  /** The strain works it loose: at a strain as great as its hold that takes a second, at half of it this many seconds. */
+  wear: 5,
+  /** So many pieces beside it come along, of each kind, from so near (m). */
+  takes: { brick: 7, boulder: 1, log: 4, other: 2 },
+  tear: 1.9,
+  /** Of what was in the rope, the share that goes into them, and the fastest they start (m/s); how much of it is up. */
+  share: 0.5,
+  most: 9,
+  up: 0.16,
+  /** It keeps hold of what it fetched out for so many ticks, or until that is so near (m). */
+  drags: 150,
+  near: 9,
+  /** What holds a gun on its bed (N), and how much longer than any other way its crew need to have it up again (ticks): it is down on the field. */
+  gun: 130000,
+  remount: 45 * 60,
+  /** A man is brought in at so much (m/s). */
+  man: 11,
+  /**
+   * A giant: what of the pull goes into the part it has hold of is all of it; it tears out of him at more than this (N), or after so
+   * long (ticks), and takes as much of him along as a blow of so much (N s).
+   */
+  giant: { holds: 330000, lasts: 20 * 60, tears: 14000 },
+  /**
+   * A rope as low as this over the ground (m) is cut by men of the other side who stand so near it (m): so many ticks for one of them,
+   * half for two. A burst as near as so much of its radius cuts it, and a ball or a chain that goes through it.
+   */
+  cut: { low: 2.1, near: 1.5, ticks: 150, burst: 0.6, ball: 0.45 },
+} as const;
+
+/** The ground a harpoon takes up, in its own frame (m): men go round it; and how high over it the dart lies. */
+export const LINE_GROUND = { half: 1.9, front: 2.6, back: 3.2, up: 1.75 } as const;

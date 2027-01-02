@@ -255,6 +255,15 @@ export class Carriers {
     }
   }
 
+  /** 5.5: this castle has no powder and nobody to carry it (before spawnAll). */
+  without(castle: 0 | 1) {
+    this.boys[castle].length = 0;
+  }
+  /** How many boys a castle has places for. */
+  places(castle: 0 | 1): number {
+    return this.boys[castle].length;
+  }
+
   /** Both castles' boys, where they wait (the start of a match). */
   spawnAll() {
     for (const c of [0, 1] as const) {

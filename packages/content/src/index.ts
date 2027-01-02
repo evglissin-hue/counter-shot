@@ -25,6 +25,7 @@ export * from "./tall";
 export * from "./purse";
 export * from "./wounds";
 export * from "./engines";
+export * from "./rope";
 export * from "./duel";
 export * from "./giants";
 export * from "./nations";

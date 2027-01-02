@@ -4,7 +4,7 @@
 // world enters as an input tagged with its tick, so a session is just its
 // inputs and replays the same on every machine.
 
-import { BUDGET, BUILDING_KINDS, castleOfEmp, FIRE, HEAP, GREAT_GUN, HILL_MEN, HILL_SLOT, isEngine, isGiant, isGreat, MID_Z, PLOTS, roundDef, SLOTS_PER_CASTLE, sectionOf, GUN_HITS, HOUSEHOLD, isKeepPiece, MATCH_EMPLACEMENTS, PRACTICE_BUILDINGS, SKIP, SMOKE, STREAM, TURF, WAGON_HITS, WEAPONS, weaponOf, type BuildingKind, type BurstDef, type CastleLayout, type Emplacement, type Round, type WeaponDef } from "@keepfall/content";
+import { BUDGET, BUILDING_KINDS, castleOfEmp, FIRE, HEAP, GREAT_GUN, HILL_MEN, HILL_SLOT, isBolt, isEngine, isGiant, isGreat, isLine, LINE_GROUND, MID_Z, PLOTS, roundDef, SLOTS_PER_CASTLE, sectionOf, GUN_HITS, HOUSEHOLD, isKeepPiece, MATCH_EMPLACEMENTS, PRACTICE_BUILDINGS, SKIP, SMOKE, STREAM, TURF, WAGON_HITS, WEAPONS, weaponOf, type BuildingKind, type BurstDef, type CastleLayout, type Emplacement, type Round, type WeaponDef } from "@keepfall/content";
 import { dsqrt, hashBytes, hashString, hex8, Rng } from "@keepfall/core";
 import { aimDir, clampAim, muzzle } from "./aim";
 import { Army } from "./army";
@@ -45,6 +45,8 @@ import { Organs } from "./organs";
 import { SWEEP, sweptMen, type ChainMove } from "./sweep";
 import { Household } from "./household";
 import { Hills } from "./hills";
+import { LINE_STRIDE, Lines } from "./lines";
+import { BOLT_STRIDE, Bolts } from "./bolts";
 import { GIANT_STRIDE, Giants } from "./giants";
 import { BIT_STRIDE, OX_STRIDE, WAGON_STRIDE, Wagons } from "./wagons";
 import { Terrain } from "./terrain";
@@ -94,6 +96,8 @@ export type SandboxInput =
     }
   /** Phase 5: the second press of a trebuchet: let go of the sling, at the way its stone was going when the gunner pressed (rad above the level). */
   | { kind: "loose"; emplacement: number; at: number }
+  /** 5.5: the harpoon's crew wind, or stop winding. */
+  | { kind: "haul"; emplacement: number; on: boolean }
   | { kind: "minions"; count: number };
 
 interface Shot {
@@ -135,6 +139,8 @@ export interface SandboxOptions {
   buildings?: Array<{ castle: number; plot: number; kind: BuildingKind }>;
   /** 3.3: powder (a match's default): every shot burns charges from its gun's box, and powder boys keep the boxes filled. False: no Carriers, every fire is paid for. */
   powder?: boolean;
+  /** 5.5: which castles have no powder at all: no boys to carry it (the enemy's, yours). */
+  dry?: readonly [boolean, boolean];
   /** Masonry already down when the world begins (ids): it leaves the world as unbuilt plots do, with nothing falling and nothing to show for it. */
   ruin?: number[];
   /** 3.7: which castles have the timber gallery along their front wall (neither, unless given). */
@@ -208,6 +214,9 @@ export class SandboxSim {
   readonly hills: Hills | null;
   /** 5.4: the giants (matches whose nations have any: SandboxOptions.giants). */
   readonly giants: Giants | null;
+  /** 5.5: the harpoons' ropes, and the springalds' bolts (where anybody has one). */
+  readonly lines: Lines | null;
+  readonly bolts: Bolts | null;
   /** Where each ball slot was before the last step (a shot's path through a gun, a chain's sweep). */
   private prevPos = new Float64Array(64 * 3);
   /** M3: which shot each ball slot carries now, what is known about each shot, and keep hits ([shot, castle] pairs) for the match to read. */
@@ -249,6 +258,8 @@ export class SandboxSim {
     giants: new Float32Array(10 * GIANT_STRIDE),
     bits: new Float32Array(96 * BIT_STRIDE),
     oxen: new Float32Array(24 * OX_STRIDE),
+    lines: new Float32Array(2 * LINE_STRIDE),
+    bolts: new Float32Array(40 * BOLT_STRIDE),
   };
   /** Whether the shot being fired now is an unmanned one, and its round (its Shot records them). */
   private firingAuto = false;
@@ -302,6 +313,13 @@ export class SandboxSim {
       for (const f of en.footprints()) this.nav.close(f.x, f.z, f.yaw, f.half, f.front, f.back);
       this.nav.update();
     }
+    // 5.5: a harpoon stands on the ground as well, and men go round it.
+    const lines = this.emplacements.filter((e) => isLine(e.weapon) && !e.empty);
+    for (const e of lines) {
+      e.y = this.terrain.heightAt(e.x, e.z) + LINE_GROUND.up;
+      this.nav.close(e.x, e.z, e.baseYaw, LINE_GROUND.half, LINE_GROUND.front, LINE_GROUND.back);
+    }
+    if (lines.length) this.nav.update();
     this.army = opts.army ? new Army(this.minions, this.nav, this.castle, this.terrain, (hashString("army") ^ opts.seed) >>> 0, emit) : null;
     this.ladders = this.army ? new Ladders(R, this.castle.world, this.castle, this.terrain, this.minions, emit) : null;
     this.works = this.army ? new Works(this.minions, this.castle, this.terrain, this.army, this.nav, emit) : null;
@@ -322,6 +340,7 @@ export class SandboxSim {
     if (this.army && this.specialists) { this.army.specialists = this.specialists; const army = this.army; this.specialists.orderOf = (m) => army.orderOf(m); this.specialists.local = this.army.local; }
     // 3.3: powder boys and the boxes by the guns.
     this.carriers = this.army && opts.powder !== false ? new Carriers(this.minions, this.army, this.structures, this.emplacements, emit, (x, y, z, burst, shot) => this.explode(x, y, z, burst, shot), this.bursts) : null;
+    if (this.carriers) for (const c of [0, 1] as const) if (opts.dry?.[c]) this.carriers.without(c);
     this.carriers?.spawnAll();
     // 3.4: keeps and towers crush and topple by load (the game's layout: the one with buttresses; the lab's has none).
     this.statics = layout.buttresses.length ? new Statics(this.castle, this.terrain, emit) : null;
@@ -366,6 +385,17 @@ export class SandboxSim {
       };
     }
     this.giants = this.army && opts.giants ? new Giants(R, this.castle, this.minions, this.terrain, emit) : null;
+    this.lines = lines.length ? new Lines(this.castle, this.terrain, this.minions, this.mounts, this.statics, this.emplacements, emit) : null;
+    if (this.lines) {
+      this.lines.giants = this.giants;
+      // (The next dart is laid once the rope is on its drum again.)
+      this.lines.home = (emp, scale) => {
+        const hh = this.household;
+        this.reload[emp] = Math.round(weaponOf(this.emplacements[emp]).reload * scale * (hh ? hh.reloadScale(emp) : 1));
+      };
+    }
+    this.bolts = this.emplacements.some((e) => isBolt(e.weapon) && !e.empty) ? new Bolts(R, this.castle.world, this.castle, this.terrain, this.minions, emit) : null;
+    if (this.bolts) this.bolts.giants = this.giants;
     if (this.army) {
       this.army.wagons = this.wagons;
       this.army.hills = this.hills;
@@ -438,8 +468,11 @@ export class SandboxSim {
       this.giants.before();
       for (const t of this.giants.flung()) this.thrown(t);
     }
+    this.lines?.before(tick);
     this.castle.step();
     this.afterStep();
+    this.lines?.after(tick);
+    this.bolts?.after(tick);
     this.giants?.after(tick);
     this.specialists?.afterStep(tick);
     this.fire?.step(tick);
@@ -474,6 +507,10 @@ export class SandboxSim {
       else this.engines?.loose(input.emplacement, input.at);
       return;
     }
+    if (input.kind === "haul") {
+      this.lines?.haul(input.emplacement, input.on);
+      return;
+    }
     const e = this.emplacements[input.emplacement];
     if (e && isGiant(e.weapon)) {
       // 5.4: he throws when he can: he turns first, and has his own way of doing it.
@@ -487,6 +524,8 @@ export class SandboxSim {
     // Phase 5: nor an engine with nothing to throw, nor the gun on a hill its castle's men do not hold.
     if (this.engines?.stones(e.id) === 0) return;
     if (this.hills && !this.hills.ready(e.id)) return;
+    // 5.5: nor a harpoon whose rope is out.
+    if (this.lines && isLine(e.weapon) && !this.lines.coiled(e.id)) return;
     // 3.3: every shot burns powder from its gun's box: a box that cannot pay refuses the fire (no shot, no reload, no event).
     // 3.7: another round costs more, or less; a box that cannot pay for it fires the ordinary one.
     let round = this.roundFor(e, input.round);
@@ -546,7 +585,21 @@ export class SandboxSim {
       case "bombard":
         this.fireGreat(id, e, w, a.yaw, a.pitch, speed);
         break;
+      case "springald":
+      case "harpoon":
+        this.fireBolt(id, e, w, a.yaw, a.pitch, speed);
+        break;
     }
+  }
+
+  /** 5.5: a bolt, or a harpoon with its rope: a ball to the engine, until it sticks in something (Bolts, Lines). */
+  private fireBolt(id: number, e: Emplacement, w: WeaponDef, yaw: number, pitch: number, speed: number) {
+    const [mx, my, mz] = muzzle(e, yaw, pitch), [dx, dy, dz] = aimDir(yaw, pitch), p = w.projectile, dart = isLine(e.weapon);
+    const slot = this.castle.fire(mx, my, mz, dx * speed, dy * speed, dz * speed, { radius: p.radius, density: p.density, restitution: p.restitution, blast: 0, ricochet: false, gravity: p.gravity, life: 60 * 20 });
+    if (slot < 0) return;
+    this.addShot({ id, emplacement: e.id, kind: dart ? ProjectileKind.Dart : ProjectileKind.Bolt, slots: [slot], coef: flightCoef(p), spin: false, fuseAt: -1, landed: false, joint: null, auto: this.firingAuto, ...this.fresh() });
+    if (dart) this.lines!.cast(e.id, slot, id);
+    else this.bolts!.shoot(slot, id, castleOfEmp(e));
   }
 
   /** 5.9: the great gun: a trebuchet's stone, out of a barrel (Ball.flat). */
@@ -781,8 +834,19 @@ export class SandboxSim {
     for (const [bi, handle] of castle.foreign) {
       const mid = this.minions.of(handle);
       const ball = castle.balls[bi];
+      // 5.5: a bolt, or a harpoon's dart: it does not go through what it meets, it stays in it.
+      const bolt = this.bolts?.of(bi) ?? null, line = bolt ? null : (this.lines?.dart(bi) ?? null);
       if (mid === undefined) {
         // 5.4: a giant takes it as it comes.
+        const tall = this.giants && ball?.alive && (bolt || line) ? this.giants.of(handle) : null;
+        if (tall) {
+          const p = ball.body.translation(), at = { x: p.x, y: p.y, z: p.z };
+          this.giants!.ball(bi, handle);
+          if (bolt) this.bolts!.giant(bolt, tall.t.id, tall.part, this.tick);
+          else this.lines!.giant(line!, tall.t.id, tall.part);
+          void at;
+          continue;
+        }
         if (this.giants?.ball(bi, handle)) continue;
         // A ladder against a wall: a shot knocks it off (a ball that left the world this step is gone).
         if (ball && ball.alive && this.ladders && this.ladders.isLadder(handle)) this.ladders.hitByBall(handle, ball.vx, ball.vy, ball.vz, ball.body.mass(), this.tick);
@@ -799,6 +863,16 @@ export class SandboxSim {
       const mass = ball.body.mass();
       const share = mass / (mass + 70); // momentum shared with a 70 kg body
       const p = ball.body.translation();
+      if (bolt || line) {
+        const man = this.minions.list[mid], at = { x: p.x, y: p.y, z: p.z };
+        if (bolt) this.bolts!.man(bolt, mid, this.tick);
+        else {
+          this.minions.knock({ minion: mid, vx: ball.vx * share * 0.4, vy: 1.5, vz: ball.vz * share * 0.4, px: p.x, py: p.y, pz: p.z, extra: 0.3, cause: Cause.Ball, shot: this.shotOf(bi) }, this.tick);
+          this.lines!.man(line!, mid);
+        }
+        this.event(EventKind.Blood, at.x, at.y, at.z, man.team >= 0 ? 0.8 : 0);
+        continue;
+      }
       this.minions.knock({ minion: mid, vx: ball.vx * share, vy: ball.vy * share + 1.5, vz: ball.vz * share, px: p.x, py: p.y, pz: p.z, extra: 1.5, cause: Cause.Ball, shot: this.shotOf(bi), wound: { by: "ball", vx: ball.vx, vy: ball.vy, vz: ball.vz, mass, radius: ball.radius } }, this.tick);
       // 3.7: a round shot goes through a column.
       const on = mass > 100 ? SKIP.throughMan : 1 - share * 0.5;
@@ -925,7 +999,7 @@ export class SandboxSim {
   private notePositions() {
     const prev = this.prevPos;
     for (const shot of this.shots) {
-      if (shot.kind !== ProjectileKind.Ball && shot.kind !== ProjectileKind.Chain && shot.kind !== ProjectileKind.Boulder) continue;
+      if (shot.kind !== ProjectileKind.Ball && shot.kind !== ProjectileKind.Chain && shot.kind !== ProjectileKind.Boulder && shot.kind !== ProjectileKind.Bolt) continue;
       for (const slot of shot.slots) {
         const ball = this.castle.balls[slot];
         if (!ball || !ball.alive || slot * 3 + 2 >= prev.length) continue;
@@ -957,6 +1031,8 @@ export class SandboxSim {
         if (v.x * v.x + v.y * v.y + v.z * v.z < min2) continue;
         const t = ball.body.translation();
         this.mounts.sweep(prev[slot * 3], prev[slot * 3 + 1], prev[slot * 3 + 2], t.x, t.y, t.z, ball.radius, shot.id, shot.emplacement, tick);
+        // 5.5: and through a rope.
+        this.lines?.crossed(shot.id, [prev[slot * 3], prev[slot * 3 + 1], prev[slot * 3 + 2]], [t.x, t.y, t.z], ball.radius);
       }
       if (!chain || shot.slots.length < 2) continue;
       const A = castle.balls[shot.slots[0]], B = castle.balls[shot.slots[1]];
@@ -1053,6 +1129,7 @@ export class SandboxSim {
     this.mounts.burst(x, y, z, E.radius, shot, this.tick);
     this.ladders?.blast(x, y, z, E.knock * 0.5, this.tick);
     this.wagons?.blast(x, y, z, E, shot, this.tick);
+    this.lines?.burst(x, y, z, E.radius);
     this.giants?.burst(x, y, z, E.radius / SHELL_BURST.radius);
     // M3: kegs set within its reach go off with it.
     this.specialists?.burstNear(x, y, z, E.radius * 1.3, shot, this.tick);
@@ -1131,6 +1208,8 @@ export class SandboxSim {
     const bitCount = this.wagons ? this.wagons.collectBits(b.bits) : 0;
     const oxCount = this.wagons ? this.wagons.collectOxen(b.oxen) : 0;
     const giantCount = this.giants ? this.giants.collect(b.giants) : 0;
+    const lineCount = this.lines ? this.lines.collect(b.lines) : 0;
+    const boltCount = this.bolts ? this.bolts.collect(b.bolts) : 0;
     const smoke = this.smoke && this.smoke.version !== this.smokeSent ? this.smoke.collect() : null;
     if (smoke) this.smokeSent = this.smoke!.version;
     return {
@@ -1150,6 +1229,10 @@ export class SandboxSim {
       oxCount,
       giants: b.giants.slice(0, giantCount * GIANT_STRIDE),
       giantCount,
+      lines: b.lines.slice(0, lineCount * LINE_STRIDE),
+      lineCount,
+      bolts: b.bolts.slice(0, boltCount * BOLT_STRIDE),
+      boltCount,
       smoke,
       tick: this.tick,
       stones: b.stones.slice(0, stoneCount * STONE_STRIDE),
@@ -1207,6 +1290,8 @@ export class SandboxSim {
     this.wagons?.hashInto(extra);
     this.hills?.hashInto(extra);
     this.giants?.hashInto(extra);
+    this.lines?.hashInto(extra);
+    this.bolts?.hashInto(extra);
     this.household?.hashInto(extra);
     this.fire?.hashInto(extra);
     this.smoke?.hashInto(extra);

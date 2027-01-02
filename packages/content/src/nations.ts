@@ -12,6 +12,11 @@
 //   barracks that take their time, and with every third company somebody
 //   eight metres tall. They have no long gun and do not see the point of one.
 //   They want to be at your wall.
+// - The third (5.5; its name is ROPE_NAME below, and nowhere else), rope and
+//   spring: a castle of whole trees, not a grain of powder, small companies
+//   that come often and run. They nail men to the ground, and what they get a
+//   harpoon into they pull: a stone out of a wall, a gun off it, a giant off
+//   his feet, a keep over. And everything they have burns.
 //
 // Starting numbers for tuning: everything here is data.
 
@@ -22,8 +27,10 @@ import type { FortName } from "./forts";
 import { PURSE, type PurseLine, type Wish } from "./purse";
 import type { WeaponKind } from "./weapons";
 
-export type NationName = "ashwright" | "graniteborn";
-export const NATION_NAMES: NationName[] = ["ashwright", "graniteborn"];
+export type NationName = "ashwright" | "graniteborn" | "rope";
+export const NATION_NAMES: NationName[] = ["ashwright", "graniteborn", "rope"];
+/** What the nation of rope is called: a working name, for Evgeny and Kat to choose. It is written here and nowhere else. */
+export const ROPE_NAME = "The Ropewalkers";
 
 export interface Nation {
   name: NationName;
@@ -52,6 +59,14 @@ export interface Nation {
   giants: { every: number; from: number; most: number };
   /** Where its gold goes. */
   purse: Record<PurseLine, readonly Wish[]>;
+  /** Does it make, keep and carry powder? (Without: no magazine, no boys with kegs, nothing to run out of. The great gun on the hill asks nobody.) */
+  powder: boolean;
+  /** What stands in its yard when a battle begins (null: what stands in everybody's). */
+  start: ReadonlyArray<{ plot: number; kind: BuildingKind }> | null;
+  /** How its soldiers differ from anybody's: how much faster they go, and how often a blow of theirs tells, as multiples. */
+  men: { speed: number; hit: number };
+  /** Its companies bring something to climb with from their so manieth on, and then every so many; and is that a rope with a hook, and not a ladder? */
+  climbs: { from: number; every: number; rope: boolean } | null;
   /** What the AI builds and buys, by its level. */
   plans: Record<"squire" | "knight" | "warlord", AiStep[]> | null;
 }
@@ -64,6 +79,12 @@ const ROCK_REST: Wish[] = [
   { have: "barracks", n: 2 }, { have: "barracks", n: 3 }, { have: "mill", n: 1 }, { have: "foundry", n: 1 }, { better: "canister" }, { have: "spotter", n: 1 },
   // (Then more of the tall ones, and when no more of those will come, companies.)
   { hire: "giant" }, { hire: "company" },
+];
+
+/** ... and for the nation of rope. */
+const ROPE_REST: Wish[] = [
+  { have: "barracks", n: 2 }, { have: "foundry", n: 1 }, { better: "doubleRope" }, { have: "barracks", n: 3 }, { better: "steelArms" }, { have: "spotter", n: 1 },
+  { hire: "company" },
 ];
 
 export const NATIONS: Record<NationName, Nation> = {
@@ -86,6 +107,10 @@ export const NATIONS: Record<NationName, Nation> = {
     },
     muster: 25 * 60,
     price: {},
+    powder: true,
+    start: null,
+    men: { speed: 1, hit: 1 },
+    climbs: null,
     giants: { every: 0, from: 0, most: 0 },
     purse: {
       men: PURSE.men,
@@ -135,6 +160,10 @@ export const NATIONS: Record<NationName, Nation> = {
     companies: { pikemen: pikes(12), breach: pikes(12), volley: pikes(12), mixed: pikes(12) },
     muster: 32 * 60,
     price: { barracks: 0.8 },
+    powder: true,
+    start: null,
+    men: { speed: 1, hit: 1 },
+    climbs: null,
     giants: { every: 3, from: 2, most: 2 },
     purse: {
       men: [...FIRST, { have: "barracks", n: 2 }, { have: "barracks", n: 3 }, { have: "mill", n: 1 }, ...ROCK_REST],
@@ -161,6 +190,61 @@ export const NATIONS: Record<NationName, Nation> = {
         { kind: "build", plot: 2, building: "barracks", mix: "pikemen", route: "right", after: 120 },
         { kind: "build", plot: 3, building: "foundry", after: 170 },
         { kind: "upgrade", slot: 0, upgrade: "canister" },
+        { kind: "build", plot: 7, building: "spotter", after: 220 },
+      ],
+    },
+  },
+  rope: {
+    name: "rope",
+    title: ROPE_NAME,
+    kind: "rope and spring",
+    blurb: "No powder at all. They nail men down and pull castles over. Quick, clever, and everything they have burns.",
+    fort: "hold",
+    guns: ["springald", NONE, "catapult", "springald", NONE, NONE, NONE, NONE, "harpoon", "bombard"],
+    // (The harpoon is soon up: a frame, a drum and a rope.)
+    rigs: { harpoon: 30 * 60 },
+    places: [["springald"], [], ["catapult"], ["springald"], [], [], [], [], ["harpoon"], []],
+    // The springald on the front left tower is the garrison's, as the swivel is the Ashwright's.
+    garrison: [3],
+    companies: {
+      pikemen: pikes(6),
+      // (No powder, no kegs: whoever would carry one brings a rope.)
+      breach: pikes(6),
+      volley: [...pikes(4), "musketeer", "musketeer"],
+      mixed: [...pikes(4), "musketeer", "musketeer"],
+    },
+    muster: 18 * 60,
+    price: { barracks: 0.75, foundry: 0.8 },
+    powder: false,
+    start: [{ plot: 0, kind: "barracks" }],
+    men: { speed: 1.28, hit: 0.95 },
+    climbs: { from: 1, every: 2, rope: true },
+    giants: { every: 0, from: 0, most: 0 },
+    purse: {
+      men: [{ have: "barracks", n: 2 }, { have: "barracks", n: 3 }, ...ROPE_REST],
+      guns: [{ have: "foundry", n: 1 }, { better: "doubleRope" }, { better: "steelArms" }, { have: "spotter", n: 1 }, ...ROPE_REST],
+      walls: [{ have: "barracks", n: 2 }, { have: "spotter", n: 1 }, { prop: "front" }, ...ROPE_REST],
+    },
+    plans: {
+      squire: [
+        { kind: "build", plot: 2, building: "barracks", mix: "volley", route: "centre", after: 120 },
+        { kind: "build", plot: 3, building: "foundry", after: 300 },
+        { kind: "upgrade", slot: 8, upgrade: "doubleRope", after: 400 },
+      ],
+      knight: [
+        { kind: "build", plot: 2, building: "barracks", mix: "volley", route: "left", after: 40 },
+        { kind: "build", plot: 3, building: "foundry", after: 150 },
+        { kind: "upgrade", slot: 8, upgrade: "doubleRope" },
+        { kind: "build", plot: 1, building: "barracks", mix: "pikemen", route: "right", after: 240 },
+        { kind: "upgrade", slot: 0, upgrade: "steelArms", after: 300 },
+        { kind: "build", plot: 7, building: "spotter", after: 340 },
+      ],
+      warlord: [
+        { kind: "build", plot: 2, building: "barracks", mix: "volley", route: "left", after: 15 },
+        { kind: "build", plot: 3, building: "foundry", after: 80 },
+        { kind: "upgrade", slot: 8, upgrade: "doubleRope" },
+        { kind: "upgrade", slot: 0, upgrade: "steelArms" },
+        { kind: "build", plot: 1, building: "barracks", mix: "pikemen", route: "right", after: 160 },
         { kind: "build", plot: 7, building: "spotter", after: 220 },
       ],
     },

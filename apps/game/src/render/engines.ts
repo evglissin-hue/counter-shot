@@ -191,7 +191,7 @@ export class EngineModels {
     this.tick++;
     for (let i = 0; i < count; i++) {
       const o = i * PROJECTILE_STRIDE, kind = proj[o];
-      if (kind < ProjectileKind.Boulder) continue;
+      if (kind !== ProjectileKind.Boulder && kind !== ProjectileKind.Stones) continue;
       const big = kind === ProjectileKind.Boulder, n = big ? a : b;
       if (n >= (big ? GREAT : SMALL)) continue;
       const key = proj[o + 1] * 64 + (big ? 0 : n % 64), x = proj[o + 2], y = proj[o + 3], z = proj[o + 4];

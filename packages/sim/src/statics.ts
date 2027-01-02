@@ -167,6 +167,8 @@ interface Struct {
   pendCourse: number;
   pendMode: number;
   pendTick: number;
+  /** 5.5: was a rope hauling at it when it was last looked at? */
+  hauled: boolean;
   dec: CourseEval | null;
   status: StructureStatus;
   group: Group | null;
@@ -329,6 +331,9 @@ export class Statics {
     castle.poseReporter = (out, k, max) => this.report(out, k, max);
   }
 
+  /** 5.5: what hauls at a keep or a tower by a rope in this tick: [structure, how high (m), pull along x, along z (N)] each (Lines). */
+  readonly hauls: number[] = [];
+
   get layout(): CastleLayout {
     return this.castle.layout;
   }
@@ -471,7 +476,7 @@ export class Statics {
       cntBuilt: new Int32Array(nC + 1), cntAll: new Int32Array(nC + 1), sig1: z(nC + 1), sig2: z(nC + 1),
       aboveMass: z(nC + 1), aboveX: z(nC + 1), aboveY: z(nC + 1), aboveZ: z(nC + 1), rC: z(nCarry),
       hullCache: new Array(nCarry).fill(null),
-      state: StaticState.Standing, pendCourse: -1, pendMode: 0, pendTick: 0, dec: null,
+      state: StaticState.Standing, pendCourse: -1, pendMode: 0, pendTick: 0, hauled: false, dec: null,
       status: statusOf(def.index, StaticState.Standing), group: null,
     };
   }
@@ -633,7 +638,15 @@ export class Statics {
       comX: S.def.cx, comY: S.courseTop[c], comZ: S.def.cz, hull, nx: 0, nz: 0, hx: 0, hz: 0, mode: 0,
     };
     if (above > 0) {
-      const comX = S.aboveX[c] / above, comY = S.aboveY[c] / above, comZ = S.aboveZ[c] / above;
+      let comX = S.aboveX[c] / above, comZ = S.aboveZ[c] / above;
+      const comY = S.aboveY[c] / above;
+      // 5.5: a rope above this course pulls what stands on it over: as if its weight hung so much further that way.
+      for (let k = 0; k < this.hauls.length; k += 4) {
+        const arm = this.hauls[k + 1] - S.courseTop[c];
+        if (this.hauls[k] !== S.def.index || arm <= 0) continue;
+        comX += (this.hauls[k + 2] * arm) / (above * 9.81);
+        comZ += (this.hauls[k + 3] * arm) / (above * 9.81);
+      }
       ev.comX = comX;
       ev.comY = comY;
       ev.comZ = comZ;
@@ -704,7 +717,12 @@ export class Statics {
         }
       }
       const due = S.state === StaticState.Groaning && tick - S.pendTick >= STRUCTURE.hold;
-      if (!changed && !due) continue;
+      // (A rope's pull changes from tick to tick: it is looked at four times a second, and once more when it lets go.)
+      let pulled = false;
+      for (let k = 0; k < this.hauls.length; k += 4) if (this.hauls[k] === S.def.index) pulled = true;
+      const look = pulled ? tick % 15 === 0 : S.hauled;
+      if (!changed && !due && !look) continue;
+      S.hauled = pulled;
       this.evaluate(S);
       const d = S.dec;
       const i = S.def.index;

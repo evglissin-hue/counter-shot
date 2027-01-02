@@ -24,6 +24,8 @@ const BODIES = {
   gun: '<path d="M3 9.5l11-2.5 1 3-11 2.5z"/><circle cx="7" cy="14.5" r="2.2"/><path d="M15 8.5l2-.5"/>',
   /** Mortar: a short barrel pointing up. */
   trebuchet: '<path d="M6.500 16.500l3.700-8.500 3.700 8.500M4 16.500h12"/><path d="M14.500 10L3.500 4.500M3.500 4.500c-1 1.700-1 3.200 0 4.800"/><path d="M12.800 10.300h3.600v3.400h-3.600z" fill="currentColor" stroke="none"/><circle cx="3.900" cy="10.600" r="1.300" fill="currentColor" stroke="none"/>',
+  springald: '<path d="M3 13.500 16 8M11 3.500c-1.800 2.300-1.500 3.800.3 5.300 1.600 1.500 1.700 3.700.2 6.200M11 3.500 6.500 12l5 3M6 12.700 4 17M7.500 12.200 9.500 17"/><path d="M15.500 6.700l3.300.2-2 2.600z" fill="currentColor" stroke="none"/>',
+  harpoon: '<path d="M5 12 16 7.500M11.500 2.500c-1.800 2.300-1.500 3.800.3 5.300 1.600 1.500 1.700 3.700.2 6.200M2.500 17h13M4.500 17l2-4.500M12.500 17l-2-7"/><circle cx="5" cy="12.500" r="2.300" fill="currentColor" stroke="none"/><path d="M15.500 6.200l3.400.2-2.200 2.800z" fill="currentColor" stroke="none"/>',
   catapult: '<path d="M3 16.500h14M11.500 16V6.500M12 8l4 8M12.300 14.500L6.500 7.500"/><path d="M4 7.200c.6 1.800 2.200 2.400 3.700 1.300l.7-.8-2.500-2.300z" fill="currentColor" stroke="none"/><circle cx="5.600" cy="4.300" r="1" fill="currentColor" stroke="none"/>',
   mortar: '<path d="M7 13l1.5-7h3L13 13z"/><path d="M4.5 16h11M6 13h8"/><circle cx="10" cy="3.5" r="1" fill="currentColor" stroke="none"/>',
   /** Chain shot: two balls on a chain. */

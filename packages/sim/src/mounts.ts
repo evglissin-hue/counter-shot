@@ -30,6 +30,8 @@ export const enum OutCause {
   Burst = 4,
   /** 5.2: the other side stood over it (the gun on a hill) and drove a spike into it. */
   Spiked = 5,
+  /** 5.5: a harpoon had hold of it, and it was hauled off its bed: it lies in the field. */
+  Hauled = 6,
 }
 
 /** Why a knocked-out gun is not back yet (for the page). */
@@ -199,6 +201,10 @@ export class Mounts {
     const e = this.emplacements[emp];
     if (isEngine(e.weapon)) return [e.x, this.floor(emp) + GUN_HITS.engine[e.weapon], e.z];
     return [e.x, e.y - 0.3, e.z];
+  }
+  /** How big round that point a gun is to what comes its way (m). */
+  girth(emp: number): number {
+    return this.propped[emp] === 1 ? GUN_HITS.frame : GUN_HITS.body[this.emplacements[emp].weapon];
   }
   /** The ground an engine stands on (Engines.floor). */
   floor: (emp: number) => number = () => 0;

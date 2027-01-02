@@ -33,6 +33,9 @@ export const KNOCK_DEG: Record<WeaponKind, { yaw: number; pitch: number }> = {
   trebuchet: { yaw: 0, pitch: 0 },
   catapult: { yaw: 0.9, pitch: 0 },
   giant: { yaw: 0, pitch: 0 },
+  // 5.5: the quick one hardly moves; the harpoon is not laid again until its rope is in.
+  springald: { yaw: 0.5, pitch: 0.4 },
+  harpoon: { yaw: 0.4, pitch: 0.3 },
   // Nine tonnes of iron on a sledge: it goes back, not aside. And a minute goes by before the next.
   bombard: { yaw: 0.5, pitch: 0.3 },
 };

@@ -57,7 +57,7 @@ export const GOLD = {
      * design, so the mortar needs more for a trick. A shot's tally closes
      * `multiWait` ticks after its last knockdown.
      */
-    multiMin: { longGun: 3, chainShot: 3, swivel: 4, mortar: 6, trebuchet: 3, catapult: 5, giant: 3, bombard: 3 } as Record<WeaponKind, number>,
+    multiMin: { longGun: 3, chainShot: 3, swivel: 4, mortar: 6, trebuchet: 3, catapult: 5, giant: 3, bombard: 3, springald: 3, harpoon: 3 } as Record<WeaponKind, number>,
     multiPer: 5,
     multiWait: 45,
     /** A shot whose first touch is the enemy keep. */

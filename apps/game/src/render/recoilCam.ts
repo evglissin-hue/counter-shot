@@ -25,6 +25,9 @@ export const JOLT: Record<WeaponKind, JoltWeight> = {
   // The engines are watched from beside them: the ground jumps as the arm comes up against its beam, or the box fetches up.
   trebuchet: { back: 0, up: 0.05, pitch: 0.25, fov: 0.8 },
   catapult: { back: 0, up: 0.04, pitch: 0.3, fov: 0.8 },
+  // 5.5: a spring let go, not a charge: it jumps, and is still.
+  springald: { back: 0.1, up: 0.05, pitch: 0.45, fov: 1.2 },
+  harpoon: { back: 0.22, up: 0.09, pitch: 0.8, fov: 2.2 },
   // (He moves enough by himself.)
   giant: { back: 0, up: 0, pitch: 0, fov: 0 },
   bombard: { back: 0.55, up: 0.22, pitch: 1.5, fov: 4.5 },

@@ -12,7 +12,7 @@
 
 import type { CastleLayout } from "@keepfall/content";
 import { GIANT_PARTS } from "@keepfall/content";
-import { BIT_STRIDE, CHAIN_STRIDE, ENGINE_STRIDE, EnginePhase, GIANT_STRIDE, OX_STRIDE, PROJECTILE_STRIDE, ProjectileKind, STONE_STRIDE, WAGON_STRIDE, type FrameData } from "@keepfall/sim";
+import { BIT_STRIDE, CHAIN_STRIDE, ENGINE_STRIDE, EnginePhase, GIANT_STRIDE, LINE_STRIDE, OX_STRIDE, PROJECTILE_STRIDE, ProjectileKind, STONE_STRIDE, WAGON_STRIDE, type FrameData } from "@keepfall/sim";
 
 /** How far the render clock runs behind the newest frame, in ticks. */
 export const RENDER_DELAY = 2;
@@ -85,6 +85,32 @@ export class Moving {
       }
       len = Math.sqrt(len) || 1;
       for (let c = 0; c < 4; c++) d[o + w + c] /= len;
+    }
+  }
+}
+
+/** 5.5: the harpoons' ropes between two frames: the far end of each where it would be now (LINE_STRIDE; the rest is of the earlier frame). */
+class Ropes {
+  readonly data = new Float32Array(2 * LINE_STRIDE);
+  count = 0;
+  private prev = new Float32Array(2 * LINE_STRIDE);
+
+  clear() {
+    this.count = 0;
+  }
+  note(rows: Float32Array, count: number) {
+    this.count = Math.min(2, count);
+    this.prev.set(rows.subarray(0, this.count * LINE_STRIDE));
+  }
+  between(next: Float32Array | null, count: number, a: number) {
+    const p = this.prev, d = this.data;
+    d.set(p.subarray(0, this.count * LINE_STRIDE));
+    if (!next || a <= 0) return;
+    for (let i = 0; i < this.count; i++) for (let k = 0; k < count; k++) {
+      const o = i * LINE_STRIDE, q = k * LINE_STRIDE;
+      // (Not across a dart that has just been laid, or a rope that has just parted.)
+      if (next[q] !== p[o] || (next[q + 1] !== p[o + 1] && next[q + 1] < p[o + 1])) continue;
+      for (const c of [3, 4, 5, 9, 12]) d[o + c] = p[o + c] + (next[q + c] - p[o + c]) * a;
     }
   }
 }
@@ -170,6 +196,8 @@ export class Timeline {
   readonly oxen = new Moving(24, OX_STRIDE, [1, 2, 3, 5], -1, 4);
   /** 5.4: the giants (GIANT_STRIDE each). */
   readonly giants = new Tall();
+  /** 5.5: the harpoons' ropes (LINE_STRIDE each). */
+  readonly lines = new Ropes();
   /** Loose stones to draw between frames now (STONE_STRIDE each). */
   stones!: Float32Array;
   stoneCount = 0;
@@ -201,6 +229,7 @@ export class Timeline {
     this.wagonBits.clear();
     this.oxen.clear();
     this.giants.clear();
+    this.lines.clear();
     this.resetStones();
   }
 
@@ -261,6 +290,7 @@ export class Timeline {
     this.wagonBits.note(f.wagonBits, f.wagonBitCount);
     this.oxen.note(f.oxen, f.oxCount);
     this.giants.note(f.giants, f.giantCount);
+    this.lines.note(f.lines, f.lineCount);
     this.noteStones(f.stones, f.stoneCount);
   }
 
@@ -381,6 +411,7 @@ export class Timeline {
     this.wagonBits.between(next ? next.wagonBits : null, next ? next.wagonBitCount : 0, a);
     this.oxen.between(next ? next.oxen : null, next ? next.oxCount : 0, a);
     this.giants.between(next ? next.giants : null, next ? next.giantCount : 0, a);
+    this.lines.between(next ? next.lines : null, next ? next.lineCount : 0, a);
 
     // Stones moving in the next frame: from where they are now towards where they will be.
     let ns = 0;
