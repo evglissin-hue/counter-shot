@@ -452,7 +452,8 @@ export class Match {
       if (this.world.ladders) this.world.ladders.hooks[t] = N.climbs?.rope === true;
     }
     // 5.4: some of what a nation begins with takes its time: a great engine is put together where it stands. And a siege may find a castle's gunners still at breakfast.
-    for (const e of this.emplacements) if (!e.empty) this.world.reload[e.id] = Math.max(this.nations[this.owner[e.id]]?.rigs[e.weapon] ?? 0, (opts.siege?.late?.[this.owner[e.id]] ?? 0) * 60);
+    // (Where a siege says when they are loaded, that is when.)
+    for (const e of this.emplacements) if (!e.empty) this.world.reload[e.id] = Math.max(opts.siege?.late ? 0 : this.nations[this.owner[e.id]]?.rigs[e.weapon] ?? 0, (opts.siege?.late?.[this.owner[e.id]] ?? 0) * 60);
     this.estate = new Estate(this.world, this.economy, this.emplacements, (emp) => this.owner[emp] ?? -1, this.nations);
     this.plan = opts.plan !== false;
     this.rotate = opts.rotate !== false;
@@ -487,7 +488,8 @@ export class Match {
     // 3.3: the powder boys serve the gun the team rides first.
     if (this.world.carriers) this.world.carriers.policy = { riding: (team) => this.manned[team] };
     // After M5: a knocked-out gun's crew puts it back for gold, through the same books as everything else.
-    this.world.mounts.policy = { pay: (team, cost) => !this.result && this.economy.pay(team, cost) };
+    // (5.5: in some sieges there is nobody who would: SiegeRules.gone.)
+    this.world.mounts.policy = { pay: (team, cost) => !this.result && !opts.siege?.gone?.[team] && this.economy.pay(team, cost) };
     this.world.gangs!.policy = { pay: (team, cost) => !this.result && this.economy.pay(team, cost) };
     this.register = new Register(
       { world: this.world, emplacements: this.emplacements, owner: (emp) => this.owner[emp] ?? -1, manned: (team) => this.manned[team] ?? -1, reloadScale: () => this.reloadScale(),

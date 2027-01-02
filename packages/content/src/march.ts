@@ -15,6 +15,7 @@ import { CASTLE_SHAPE } from "./castle";
 import { dailyDay, dailySiege } from "./daily";
 import { DRY } from "./dry";
 import { LEAN } from "./lean";
+import { SLACK } from "./rope-road";
 import { TALL } from "./tall";
 import type { FortName } from "./forts";
 import type { NationName } from "./nations";
@@ -103,11 +104,15 @@ export type SiegeHonour =
   /** 5.4: bring down so many of them. */
   | { kind: "felled"; min: number }
   /** 5.4: none of yours is brought down. */
-  | { kind: "spared" };
+  | { kind: "spared" }
+  /** 5.5: at most so many of your harpoon's ropes lost: parted, or cut. */
+  | { kind: "ropes"; max: number }
+  /** 5.5: so many of their giants brought down with a bolt through the foot. */
+  | { kind: "nailed"; min: number };
 
 /** Yours from the start until you break it (a limit to keep), rather than something still to be done. */
 export const honourHeld = (h: SiegeHonour): boolean =>
-  h.kind === "shots" || h.kind === "time" || h.kind === "losses" || h.kind === "gate" || h.kind === "gunsKept" || h.kind === "without" || h.kind === "keepWhole" || h.kind === "court" || h.kind === "unburnt" || h.kind === "wagons" || h.kind === "hill" || h.kind === "untouched" || h.kind === "spared";
+  h.kind === "shots" || h.kind === "time" || h.kind === "losses" || h.kind === "gate" || h.kind === "gunsKept" || h.kind === "without" || h.kind === "keepWhole" || h.kind === "court" || h.kind === "unburnt" || h.kind === "wagons" || h.kind === "hill" || h.kind === "untouched" || h.kind === "spared" || h.kind === "ropes";
 
 /** A company the script sends: when (seconds), whose, down which road, who is in it. */
 export interface SiegeWave {
@@ -181,8 +186,12 @@ export interface SiegeRules {
   giants?: Array<{ at: number; team: 0 | 1; route: RouteName; on?: number }>;
   /** 5.4: which nation each castle is of (its companies, its prices, its giants). Left out: neither is of any. */
   nations?: [NationName, NationName];
-  /** 5.4: so many seconds before the guns of each castle are loaded for the first time. Left out: they stand loaded. */
+  /** 5.4: so many seconds before the guns of each castle are loaded for the first time. Left out: they stand loaded (but for what a nation puts together first: Nation.rigs). */
   late?: [number, number];
+  /** 5.5: in which castles nobody puts a gun back once it is down. */
+  gone?: [boolean, boolean];
+  /** 5.5: while you are at another machine your harpoon's crew let fly by themselves at a giant who is nailed to the ground, and haul. */
+  hands?: boolean;
 }
 
 /** What the page shows of the castle's machinery in this siege: nothing appears before the siege that teaches it. */
@@ -232,6 +241,8 @@ export interface MarchSiege {
   ride: number;
   /** 3.7: your guns begin with this one of their other rounds chosen (it is what the siege is about). */
   loaded?: 1 | 2;
+  /** 5.5: the first castle of a road anybody may begin on, whatever he has walked before. Left out: it opens where the road before it ends. */
+  free?: true;
 }
 
 const NONE = null;
@@ -520,8 +531,8 @@ export const SIEGES: MarchSiege[] = [
   },
 ];
 
-/** The roads, in the order they are walked: the march's eight sieges, the dry year's five, then the lean year's. */
-export const ROADS: readonly MarchSiege[][] = [SIEGES, DRY, LEAN, TALL];
+/** The roads, in the order they are walked: the march's eight sieges, the dry year's five, the lean year's and the tall year's; and the slack year's, which asks for none of those. */
+export const ROADS: readonly MarchSiege[][] = [SIEGES, DRY, LEAN, TALL, SLACK];
 /** Every siege on every road. */
 export const EVERY_SIEGE: readonly MarchSiege[] = ROADS.flat();
 

@@ -6,8 +6,8 @@
 // The enemy's castle is 0 and yours 1, as in Versus AI. It reads the match and
 // spawns the script's companies; it draws no random numbers of its own.
 
-import { BARREL, Earn, isBolt, isLine, Limb, Load, MATCH_EMPLACEMENTS, ORGAN_KINDS, ruinPieces, SLOTS_PER_CASTLE, UNIT_NUMBER, ROUTE_NAMES, WEAPON_KINDS, type CastleLayout, type Emplacement, type SiegeRules, type WeaponKind } from "@keepfall/content";
-import { GiantPhase, MinionState, Order, StaticState } from "@keepfall/sim";
+import { BARREL, Earn, ENGINE_SLOT, isBolt, isLine, Limb, LINE, Load, MATCH_EMPLACEMENTS, ORGAN_KINDS, ruinPieces, SLOTS_PER_CASTLE, UNIT_NUMBER, ROUTE_NAMES, WEAPON_KINDS, weaponOf, type CastleLayout, type Emplacement, type SiegeRules, type WeaponKind } from "@keepfall/content";
+import { GiantMode, GiantPhase, LineState, MinionState, Order, solveAim, Spin, StaticState, stepAim } from "@keepfall/sim";
 import type { Match, MatchOptions, MatchResult } from "./match";
 
 /** The places of both castles with these guns in them (by castle, then by slot; null or left out: empty). */
@@ -93,6 +93,14 @@ export class Siege {
   private touched = false;
   private headless = false;
   private tall: NonNullable<SiegeRules["giants"]>;
+  /** 5.5: ropes of yours that parted or were cut (and whether the last one has been counted). */
+  ropes = 0;
+  private torn = false;
+  /** ... who of theirs has been nailed to the ground, and when he was last seen so; and how many of those went over with the bolt in them. */
+  private nails: Array<[giant: number, seen: number]> = [];
+  nailed = 0;
+  /** ... and whether the dart that is out was the crew's own (SiegeRules.hands). */
+  private theirs = false;
   /** They have stood in your courtyard. */
   private entered = false;
   /** 5.2: wagons the script has sent, and has your hill been taken from you? */
@@ -134,11 +142,51 @@ export class Siege {
       const t = this.tall[this.rose++];
       this.m.world.giants?.send(t.team, ROUTE_NAMES.indexOf(t.route), tick, t.on ?? 0);
     }
+    if (this.rules.hands) this.crew(tick);
     const W = this.rules.wagons;
     if (W) while (this.rolled < W.at.length && W.at[this.rolled] * 60 <= tick) {
       this.rolled++;
       this.m.world.wagons?.send(W.castle, Load.Gold);
     }
+  }
+
+  /**
+   * 5.5: you are at another machine, and your harpoon's crew have their hands free: they keep it on whichever giant is nearest
+   * the castle, and as soon as somebody has nailed one to the ground they let fly at his shins, and haul, with nobody to wait for.
+   */
+  private crew(tick: number) {
+    const m = this.m, w = m.world, e = m.emplacements[ENGINE_SLOT], l = w.lines?.of(e.id);
+    if (!l) return;
+    if (m.manned[1] === e.id || !w.mounts.up(e.id)) {
+      this.theirs = false;
+      return;
+    }
+    if (l.state !== LineState.Coiled) {
+      if (this.theirs && l.state === LineState.Fast && l.idle <= LINE.waits) l.idle = LINE.waits + 1;
+      return;
+    }
+    this.theirs = false;
+    const g = m.guns[e.id], far = (x: number, z: number) => (x - e.x) * (x - e.x) + (z - e.z) * (z - e.z);
+    let at: { x: number; y: number; z: number } | null = null, near = Infinity, held = false;
+    for (const t of w.giants?.list ?? []) {
+      if (t.team !== 0 || t.g.mode >= GiantMode.Dead) continue;
+      const p = t.g.middle, d = far(p.x, p.z), nailed = t.g.nailed >= 0;
+      if (d > LINE.rope * LINE.rope * 0.9 || (held && !nailed) || (held === nailed && d >= near)) continue;
+      const leg = t.g.bodies[t.g.nailed === 0 ? Limb.ShinL : t.g.nailed === 1 ? Limb.ShinR : t.g.stance ? Limb.ShinR : Limb.ShinL].translation();
+      if (!solveAim(e, leg.x, leg.y, leg.z)) continue;
+      at = leg;
+      near = d;
+      held = nailed;
+    }
+    const s = at && solveAim(e, at.x, at.y, at.z, { x: w.wind.x, z: w.wind.z, read: 1 });
+    if (!s) return;
+    const a = stepAim({ yaw: g.yaw, pitch: g.pitch }, { dYaw: s.yaw - g.yaw, dPitch: s.pitch - g.pitch, fine: false }, e, weaponOf(e)), dy = a.yaw - s.yaw, dp = a.pitch - s.pitch;
+    g.yaw = a.yaw;
+    g.pitch = a.pitch;
+    if (!held || w.reload[e.id] > 0 || dy * dy + dp * dp > 1e-6) return;
+    m.autoShots[1]++;
+    this.theirs = true;
+    w.queue(tick, { kind: "fire", emplacement: e.id, yaw: a.yaw, pitch: a.pitch, charge: 1, fuse: 0, spin: Spin.None, auto: true });
   }
 
   /** You fired this gun by hand. */
@@ -160,6 +208,21 @@ export class Siege {
       if (t.team !== 0) continue;
       if (t.phase >= GiantPhase.Wall && t.phase < GiantPhase.Dead) this.touched = true;
       if (t.g.torn & (1 << Limb.Head)) this.headless = true;
+      if (!w.bolts) continue;
+      // (Over while the bolt is in his foot, or within a breath of pulling it out.)
+      const n = this.nails.find((q) => q[0] === t.id);
+      if (t.g.nailed >= 0) {
+        if (n) n[1] = tick;
+        else this.nails.push([t.id, tick]);
+      } else if (n && t.g.mode >= GiantMode.Dead) {
+        if (n[1] >= 0 && tick - n[1] <= 120) this.nailed++;
+        n[1] = -1;
+      }
+    }
+    const rope = w.lines?.of(ENGINE_SLOT);
+    if (rope) {
+      if (rope.broken && !this.torn) this.ropes++;
+      this.torn = rope.broken;
     }
     if (!this.gateOpen) this.gateOpen = this.theirGate.some((id) => w.castle.dynamic[id] === 1);
     if (w.organs) for (let k = 0; k < ORGAN_KINDS.length; k++) if (!w.organs.working(0, k)) this.bellDown[k] = true;
@@ -309,6 +372,13 @@ export class Siege {
           needs = true;
           reached = (m.world.giants?.fallen[0] ?? 0) >= h.min;
           break;
+        case "ropes":
+          broken = this.ropes > h.max;
+          break;
+        case "nailed":
+          needs = true;
+          reached = this.nailed >= h.min;
+          break;
         case "bucket":
           needs = true;
           reached = m.economy.bucket[1] >= h.min;
@@ -366,5 +436,6 @@ export class Siege {
     // (Rope and spring only where there is any: the sieges before them keep their hashes.)
     for (const k of WEAPON_KINDS) if (this.fired[k] || !(isBolt(k) || isLine(k))) out.push(this.fired[k]);
     for (const b of this.bellDown) out.push(b ? 1 : 0);
+    if (this.m.world.lines) out.push(this.ropes, this.torn ? 1 : 0, this.nailed, this.theirs ? 1 : 0, ...this.nails.flat());
   }
 }
