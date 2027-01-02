@@ -27,6 +27,8 @@ export const MORTAR_PITCH = 0.03;
 export const MORTAR_TIME = 0.25;
 /** The swivel's barrel springs back along its axis in this time (s). */
 export const SWIVEL_TIME = 0.2;
+/** How long a springald and a harpoon shudder after a shot (s), and how far their nose nods (rad). */
+const SPRING_TIME = { springald: 0.34, harpoon: 0.6 }, SPRING_NOD = { springald: 0.02, harpoon: 0.028 };
 /** Guns that are run out again late in the reload (the mortar and the swivel are not; the great gun on its sledge is, but it has no ropes to hum). */
 export function runsOut(kind: WeaponKind): boolean {
   return kind === "longGun" || kind === "chainShot";
@@ -78,6 +80,14 @@ export function kick(kind: WeaponKind, age: number, stage: number, out: Kick = {
       out.down = MORTAR_DIP * rise * fall;
       out.pitch = MORTAR_PITCH * rise * fall;
     }
+  } else if (kind === "springald" || kind === "harpoon") {
+    // A spring let go: the whole of it jumps on its foot, nose down and up again, and shudders to a stand.
+    const T = SPRING_TIME[kind];
+    if (age < T) {
+      const u = age / T, rise = Math.min(1, age / 0.02), fade = (1 - u) * (1 - u);
+      out.back = RECOIL_BACK[kind] * rise * fade * Math.cos(u * Math.PI * 2.5);
+      out.pitch = -SPRING_NOD[kind] * rise * fade * Math.sin(u * Math.PI * 5 + 0.9);
+    }
   } else if (kind === "swivel" && age < SWIVEL_TIME) {
     const rise = Math.min(1, age / 0.025);
     out.back = RECOIL_BACK.swivel * rise * (1 - smooth01((age - 0.025) / (SWIVEL_TIME - 0.025)));
@@ -121,6 +131,13 @@ export function stageFire(s: StageState, fullGuess: number) {
   s.age = 0;
   s.shots++;
   s.heat = Math.min(1, s.heat + HEAT_SHOT);
+}
+
+/** The reload starts over without a shot (5.5: a harpoon's, once its rope is home). */
+export function stageAgain(s: StageState, fullGuess: number) {
+  s.stage = 0;
+  s.full = Math.max(1, fullGuess);
+  s.fed = -1;
 }
 
 /** The page's reload for this gun (ticks left, as the match reports it). A feed only ever moves the stage forward. */

@@ -12,7 +12,7 @@
 
 import * as THREE from "three/webgpu";
 import type { CastleLayout, Emplacement, WeaponKind } from "@keepfall/content";
-import { HILL_SLOT, SLOTS_PER_CASTLE, WEAPONS, isEngine, isGiant, isBolt, isGreat, isLine, stoneBounds } from "@keepfall/content";
+import { HILL_SLOT, LINE_GROUND, SLOTS_PER_CASTLE, WEAPONS, isEngine, isGiant, isBolt, isGreat, isLine, stoneBounds } from "@keepfall/content";
 import { Breeching, barrelGeos, batteryGeos, carriageGeos, cyl, glowGeometry, glowMaterial, kegGeometry, makeFinely, merge, mortarBedGeos, platformGeos, propsFor, quoinGeo, towerDeck, yokeGeos, type BarrelSpec } from "./gunModel";
 import { GUN_NAMES } from "./castSheet";
 import { fineBarrel, fineCarriage, fineSwivel } from "./gunFine";
@@ -20,7 +20,7 @@ import { bronzeMaterial, ironMaterial, ropeMaterial, woodMaterial, type GunLook 
 import type { Sky } from "./sky";
 import { markInstances, sharedCapacity } from "./instancing";
 import { CARRIAGE_DROP, crewSizeFor } from "./crewLogic";
-import { BOX_KEGS, RECOIL_BACK, kegCount, kick, newStage, ropeHum, sootOf, stageFeed, stageFire, stageStep, type Kick, type StageState } from "./recoilLogic";
+import { BOX_KEGS, RECOIL_BACK, kegCount, kick, newStage, ropeHum, sootOf, stageAgain, stageFeed, stageFire, stageStep, type Kick, type StageState } from "./recoilLogic";
 
 type Geo = THREE.BufferGeometry;
 
@@ -41,10 +41,12 @@ export interface CrewInfo {
   age: number;
   /** Men at its posts (1 or 2). */
   men: number;
+  /** 5.5: a springald's, on a wall: where the walk its men stand on ends before them (z in its rest frame; null: nowhere near). */
+  edge: number | null;
 }
 
 export function newCrewInfo(): CrewInfo {
-  return { kind: "longGun", x: 0, y: 0, z: 0, floorY: 0, yaw: 0, baseYaw: 0, pitch: 0, barrel: 1, ridden: false, stage: 1, slide: 0, age: 1e6, men: 2 };
+  return { kind: "longGun", x: 0, y: 0, z: 0, floorY: 0, yaw: 0, baseYaw: 0, pitch: 0, barrel: 1, ridden: false, stage: 1, slide: 0, age: 1e6, men: 2, edge: null };
 }
 
 interface Gun {
@@ -90,6 +92,9 @@ interface Gun {
   pitchKick: number;
   /** The world y the crew and the props stand on (null: an empty slot). */
   floorY: number | null;
+  /** 5.5: where the walk ends before a springald's men (CrewInfo.edge), and how far before its middle the wall does. */
+  edge: number | null;
+  end: number | null;
   rope: Breeching | null;
   quoin: THREE.Mesh | null;
   quoinAt: { bedTop: number; s: number; r: number } | null;
@@ -251,6 +256,8 @@ export class Guns {
         down: 0,
         pitchKick: 0,
         floorY: null,
+        edge: null,
+        end: null,
         rope: null,
         quoin: null,
         quoinAt: null,
@@ -293,8 +300,8 @@ export class Guns {
     return { wood: this.wood, iron: this.iron, rope: this.rope };
   }
   /** Every slot as it is armed now, with the floor it stands on: for the engines among them. */
-  slots(): Array<{ id: number; weapon: WeaponKind; empty?: boolean; x: number; y: number; z: number; baseYaw: number; floor: number }> {
-    return this.guns.map((g) => ({ id: g.em.id, weapon: g.em.weapon, empty: g.em.empty, x: g.em.x, y: g.em.y, z: g.em.z, baseYaw: g.em.baseYaw, floor: g.floorY ?? 0 }));
+  slots(): Array<{ id: number; weapon: WeaponKind; empty?: boolean; x: number; y: number; z: number; baseYaw: number; floor: number; end: number | null }> {
+    return this.guns.map((g) => ({ id: g.em.id, weapon: g.em.weapon, empty: g.em.empty, x: g.em.x, y: g.em.y, z: g.em.z, baseYaw: g.em.baseYaw, floor: g.floorY ?? 0, end: g.end }));
   }
   /** What a slot is armed with (null: nothing). */
   kindOf(i: number): WeaponKind | null {
@@ -335,7 +342,7 @@ export class Guns {
     g.quoinAt = null;
     g.kegPos = [];
     g.matchPos = null;
-    g.floorY = null;
+    g.floorY = g.edge = g.end = null;
     g.em = { ...em };
     g.armed = em.empty ? "" : `${em.weapon}`;
     g.root.name = `gun-${em.id}-${em.empty ? "empty" : em.weapon}`;
@@ -366,6 +373,12 @@ export class Guns {
         this.mesh(g.root, towerDeck(layout.wedge.rIn + 0.05).map((p) => p.rotateY(em.baseYaw).translate(0, sup.ring - em.y, 0)), this.wood);
         g.floorY = sup.ring;
       } else g.floorY = isLine(em.weapon) && this.groundAt ? this.groundAt(em.x, em.z) : sup.under;
+      // (A harpoon is as high as it is over the ground it stands on, whatever that is.)
+      if (isLine(em.weapon)) g.root.position.y = g.em.y = g.floorY + LINE_GROUND.up;
+      else {
+        g.end = this.wallEnd(em);
+        g.edge = g.end === null ? null : -1.36;
+      }
       g.root.updateWorldMatrix(true, false);
       return;
     }
@@ -549,7 +562,8 @@ export class Guns {
         this.applyPitch(g);
       }
       g.rope?.update(k.back, ropeHum(g.em.weapon, g.st.age));
-    } else if (g.em.weapon === "bombard") {
+    } else if (g.em.weapon === "bombard" || isBolt(g.em.weapon) || isLine(g.em.weapon)) {
+      // (Drawn by themselves: greatGun.ts, springs.ts.)
       g.back = k.back;
       g.pitchKick = k.pitch;
     } else if (g.em.weapon === "mortar") {
@@ -644,13 +658,20 @@ export class Guns {
     o.stage = g.st.stage;
     o.slide = g.em.weapon === "mortar" ? g.down : g.back;
     o.age = g.st.age;
+    o.edge = g.edge;
     return true;
   }
 
   /** Which way a gun points now (rad), how far it has rolled back (m), whether it is the one you ride and whether it is knocked out: for the great gun (greatGun.ts). */
-  poseOf(i: number): { yaw: number; pitch: number; back: number; ridden: boolean; out: boolean } | null {
+  poseOf(i: number): { yaw: number; pitch: number; back: number; ridden: boolean; out: boolean; fell: boolean; root: THREE.Object3D; tip: THREE.Object3D } | null {
     const g = this.find(i);
-    return g ? { yaw: g.curYaw, pitch: g.curPitch + g.pitchKick, back: g.back, ridden: g.activeTarget > 0, out: g.out } : null;
+    return g ? { yaw: g.curYaw, pitch: g.curPitch + g.pitchKick, back: g.back, ridden: g.activeTarget > 0, out: g.out, fell: g.fell, root: g.root, tip: g.tip } : null;
+  }
+
+  /** 5.5: a harpoon's rope is home: its reload begins now, and not when it was shot. */
+  again(i: number) {
+    const g = this.find(i);
+    if (g && g.armed !== "") stageAgain(g.st, WEAPONS[g.em.weapon].reload);
   }
 
   /** How many guns (slots) there are. */

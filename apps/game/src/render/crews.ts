@@ -8,7 +8,7 @@
 
 import * as THREE from "three/webgpu";
 import { vertexColor } from "three/tsl";
-import { isEngine } from "@keepfall/content";
+import { isBolt, isEngine, isLine } from "@keepfall/content";
 import { CREW_STRIDE } from "@keepfall/sim";
 import { GUNNER, MATE, dressMan, newDress, type Dress } from "./figureDress";
 import type { Figures } from "./figureModel";
@@ -44,7 +44,7 @@ import { mergeGeometries } from "./geometry";
 import { glowGeometry, glowMaterial } from "./gunModel";
 import { markInstances, sharedCapacity } from "./instancing";
 import { newCrewInfo, type CrewInfo, type Guns } from "./guns";
-import { CREW_MEN, HIDE_NEAR, LINSTOCK, LINSTOCK_TOOL, NO_CARRY, NO_TOOL, POLE, SHELL, STAFF, CARTRIDGE, headOf, liftOf, newCrewGun, newFigures, poseCrew, type CrewGun, type Figure } from "./crewLogic";
+import { CREW_MEN, HIDE_NEAR, LINSTOCK, LINSTOCK_TOOL, NO_CARRY, NO_TOOL, POLE, SHELL, STAFF, CARTRIDGE, headOf, liftOf, newCrewGun, newFigures, poseCrew, type CrewGun, type Figure, type HaulView } from "./crewLogic";
 import { breadthOf, cheering, hash01, sizeOf, stepAt, type Rig, type Step } from "./minionRig";
 import { TEAM_NATION, TEAM_RGB, livery } from "./teams";
 
@@ -100,6 +100,8 @@ export class Crews {
   cost = 0;
   /** Men drawn this frame. */
   men = 0;
+  /** 5.5: what a harpoon's crew have on their hands (springs.ts; set by the renderer). */
+  hauls: (id: number) => HaulView | null = () => null;
   private staff: THREE.InstancedMesh;
   private linstock: THREE.InstancedMesh;
   private glow: THREE.InstancedMesh;
@@ -220,8 +222,8 @@ export class Crews {
       const reported = counts ? (counts[id * CREW_STRIDE] ?? 0) : -1;
       if (!guns.crewInfo(id, info, reported)) continue;
       const g = this.gun;
-      // (An engine turns with everything its crew work at.)
-      const yawC = isEngine(info.kind) ? info.yaw : crewYaw(info.baseYaw, info.yaw);
+      // (An engine turns with everything its crew work at; so do the machines of rope and spring.)
+      const yawC = isEngine(info.kind) || isBolt(info.kind) || isLine(info.kind) ? info.yaw : crewYaw(info.baseYaw, info.yaw);
       g.kind = info.kind;
       g.stage = info.stage;
       g.slide = info.slide;
@@ -234,6 +236,8 @@ export class Crews {
       g.propTurn = info.baseYaw - yawC;
       g.ridden = info.ridden;
       g.men = info.men;
+      g.edge = info.edge;
+      g.haul = this.hauls(id);
       const men = poseCrew(g, this.figs);
       const team = teamOfGun(info.z);
       const cy = Math.cos(yawC), sy = Math.sin(yawC);

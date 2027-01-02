@@ -9,7 +9,7 @@
 import * as THREE from "three/webgpu";
 import { float, uniform } from "three/tsl";
 import type { CastleLayout, Emplacement, NationName, RouteName, WeaponKind } from "@keepfall/content";
-import { EVENT_STRIDE, EventKind, GiantNews, PART_STRIDE, PROJECTILE_STRIDE, TERRAIN_GRID, TORN_TEAM, type FrameData, type TerrainPatch } from "@keepfall/sim";
+import { EVENT_STRIDE, EventKind, GiantNews, LineNews, PART_STRIDE, PROJECTILE_STRIDE, TERRAIN_GRID, TORN_TEAM, type FrameData, type TerrainPatch } from "@keepfall/sim";
 import { isBolt, isLine, CASTLE_SHAPE, HILL_SLOT, SLOTS_PER_CASTLE, WEAPONS, isEngine, STREAM } from "@keepfall/content";
 import type { CameraPose, GameRendererApi, InsetPose, InsetRect, Listener, PathHit, Picture, QualityTier, RenderStats } from "./api";
 import { Burst, lieOfGround, type FlashLight } from "./bursts";
@@ -369,7 +369,7 @@ export class GameRenderer implements GameRendererApi {
     this.scene.add(this.guns.root);
     this.engines = new EngineModels(this.noise, this.guns.mats);
     this.scene.add(this.engines.root);
-    this.springs = new Springs(this.guns.mats);
+    this.springs = new Springs(this.guns.mats, this.noise, groundAt);
     this.scene.add(this.springs.root);
     this.wagons = new WagonModels(this.noise, this.time);
     this.hillTops = new HillTops(this.wagons.material, this.guns.mats, rockMaterial(this.noise), groundAt);
@@ -380,6 +380,7 @@ export class GameRenderer implements GameRendererApi {
     this.giants = new GiantModels(this.noise);
     this.scene.add(this.wagons.root, this.hillTops.root, this.gunFrames.root, this.giants.root);
     this.crews = new Crews(this.minions.figures, this.minions.rig);
+    this.crews.hauls = (id) => this.springs.haulOf(id);
     this.scene.add(this.crews.root);
     this.decals = new Decals(this.time, this.noise);
     this.scene.add(this.decals.mesh);
@@ -918,15 +919,19 @@ export class GameRenderer implements GameRendererApi {
     this.springs.setLines(rows, count);
   }
 
-  /** 5.5: the machines of rope and spring are laid as their guns are. */
+  /** 5.5: the machines of rope and spring are laid as their guns are, and wound as far as their reload has got. */
   private laySprings(dt: number) {
+    if (!this.springs.any) return;
     for (let k = 0; k < this.guns.count(); k++) {
       const id = this.guns.idAt(k), kind = this.guns.kindOf(id);
       if (!kind || !(isBolt(kind) || isLine(kind))) continue;
       const pose = this.guns.poseOf(id);
-      if (pose) this.springs.aim(id, pose.yaw, pose.pitch, pose.out, 1);
+      if (pose) this.springs.aim(id, { ...pose, stage: this.guns.stage(id), age: this.guns.shotAge(id) });
     }
-    this.springs.update(dt);
+    this.springs.update(dt, this.now, this.views.camera);
+    const D = this.springs.dust;
+    for (let k = 0; k + 3 < D.length; k += 4) this.bursts.dust.spawn(this.now, D[k], D[k + 1], D[k + 2], D[k + 3], 0, -0.2, 0);
+    D.length = 0;
   }
 
   /** Where a part of a giant is now (null: no such giant). */
@@ -1185,6 +1190,11 @@ export class GameRenderer implements GameRendererApi {
       else if (kind === EventKind.Skip) this.spawnSkip(x, y, z, v);
       else if (kind === EventKind.Smoke) this.spawnSmoke(x, y, z);
       else if (kind === EventKind.Giant) this.spawnGiant(frame, x | 0, y | 0, z, v);
+      else if (kind === EventKind.Line) {
+        this.springs.news(x | 0, (y | 0) & 7);
+        // (From the moment the rope is home the next dart is laid.)
+        if (((y | 0) & 7) === LineNews.Home) this.guns.again(x | 0);
+      }
       // 3.4: a structure toppling or crushing, and its stones let go: the great cloud (the page handles the sounds and notes).
       else if (kind === EventKind.Topple || kind === EventKind.Crush || kind === EventKind.Released) this.collapse.event(kind, x, y, z, v, this.structures, this.now);
       // EventKind.Landed: the page handles the landing marker.
@@ -1327,6 +1337,7 @@ export class GameRenderer implements GameRendererApi {
   setProjectiles(proj: Float32Array, count: number, chains: Float32Array, chainCount: number): void {
     this.projectiles.update(proj, count, chains, chainCount);
     this.engines.flying(proj, count);
+    this.springs.flying(proj, count);
     this.trails.update(proj, count, this.now, this.wind.value.x, this.wind.value.y);
     this.fire.shots(proj, count, this.now);
     this.pots.shots(proj, count, this.now, (x, y, z) => this.bursts.pot.spawn(this.now, x, y, z, 0.24, 0, 0.3, 0));

@@ -8,6 +8,7 @@
 // URL: ?cam=overview|sight|follow|mortar &quality=low|medium|high|ultra
 //      &shot=1 (hide text) &dt=0.05 (fixed step) ; #webgl forces WebGL2.
 //      &hill=1 shows the hill and its great gun, whose holder and lay change by themselves.
+//      &scene=rope stages the machines of rope and spring before the Timber Hold (render-rope.ts; __test.rope says what goes on)
 //      &scene=anim stages the animation scenes of render-anim.ts instead
 //      (&crowd=N adds N marching men for timing). __test.advance() steps
 //      the page by hand and __test.sheet() tiles screenshots into a contact
@@ -41,6 +42,7 @@ import {
 } from "@keepfall/sim";
 import { GameRenderer } from "./render/GameRenderer";
 import { AnimScene } from "./render-anim";
+import { RopeScene } from "./render-rope";
 import type { CameraPose, QualityTier } from "./render/api";
 
 const params = new URLSearchParams(location.search);
@@ -51,12 +53,13 @@ if (params.get("shot") === "1") document.body.classList.add("shot");
 window.addEventListener("error", (e) => (errorEl.textContent += `${e.message}\n`));
 window.addEventListener("unhandledrejection", (e) => (errorEl.textContent += `${String(e.reason)}\n`));
 
-const layout = buildLayout(1, GAME_LAYOUT);
+const rope = params.get("scene") === "rope" ? new RopeScene() : null;
+const layout = rope ? rope.layout : buildLayout(1, GAME_LAYOUT);
 // (?hill=1 needs both castles' places: the great gun is laid from either.)
-const ems = params.get("hill") === "1" ? MATCH_EMPLACEMENTS : ASHWRIGHT_EMPLACEMENTS;
+const ems = rope ? rope.emplacements : params.get("hill") === "1" ? MATCH_EMPLACEMENTS : ASHWRIGHT_EMPLACEMENTS;
 const r = new GameRenderer(canvas);
 const state = { ready: false, frames: 0, backend: "", lost: "" };
-(window as unknown as { __test: unknown }).__test = { state, r };
+(window as unknown as { __test: unknown }).__test = { state, r, rope };
 r.onDeviceLost = (m) => (state.lost = m);
 
 const tiers: QualityTier[] = ["low", "medium", "high", "ultra"];
@@ -241,6 +244,7 @@ function buildFrame(dt: number): FrameData {
   }
 
   if (anim) return animFrame(dt);
+  if (rope) return ropeFrame();
   // Eight pikemen (team 0) marching from the target castle, two Ashwright men (team 1).
   let nm = 0;
   for (let k = 0; k < 10; k++) {
@@ -453,6 +457,16 @@ function roadFrame(): Pick<FrameData, "wagons" | "wagonCount" | "wagonBits" | "w
   return { wagons, wagonCount: 3, wagonBits: bits, wagonBitCount: n, oxen, oxCount: 2 };
 }
 
+/** The scene of rope and spring: nothing moves on the field but what it says. */
+function ropeFrame(): FrameData {
+  const none = new Float32Array(0), R = rope!.frame(t);
+  return {
+    tick: Math.round(t * 60), stones: none, stoneCount: 0, chains, chainCount: 0, settled: none, settledCount: 0, gone: new Int32Array(0), works: none, worksCount: 0, events: none, eventCount: 0, terrain: [], ...gustWind(t),
+    plots: plotBuf, plotCount: 0, kegs: none, kegCount: 0, fires: none, fireCount: 0, engines: none, engineCount: 0, wagons: none, wagonCount: 0, wagonBits: none, wagonBitCount: 0, oxen: none, oxCount: 0, giants: none, giantCount: 0, smoke: null,
+    ...R,
+  };
+}
+
 /** The animation scenes' frame (render-anim.ts): figures, a falling body, ladders, a keg; no shots flying. */
 function animFrame(dt: number): FrameData {
   const A = anim!;
@@ -556,7 +570,7 @@ async function main() {
     if (o) o.visible = false;
   }
   // A storm two thirds of the way through on the target castle's courtyard.
-  r.setStorm(0, 0.65, true);
+  if (!rope) r.setStorm(0, 0.65, true);
   r.setQuality(quality);
   r.setGore(gore);
   r.resize();
@@ -569,6 +583,11 @@ async function main() {
   r.setGhostTrail(trail);
   const n = trail.length / 3 - 1;
   r.setLandingMarker({ x: trail[n * 3], y: 0, z: trail[n * 3 + 2] });
+  if (rope) {
+    r.setAimArc(null);
+    r.setGhostTrail(null);
+    r.setLandingMarker(null);
+  }
   if (params.has("eye")) {
     // Test only: place the overview orbit (reaches into the renderer's camera).
     const [ex, ey, ez, tx, ty, tz] = params.get("eye")!.split(",").map(Number);
@@ -593,15 +612,17 @@ async function main() {
   if (hillStage) fixedCam = [-48, 16, -92, -66, 7.5, -75, 45];
   /** One frame: a sim frame every `every` rendered frames (2 draws a 120 Hz screen). */
   const tickOnce = (dt: number, sim = true) => {
-    r.setWeaponPose(0, lgDir.yaw, lgDir.pitch, camMode === "sight");
-    r.setWeaponPose(1, 0, 0.9 + Math.sin(t * 0.4) * 0.2, camMode === "mortar");
-    r.setWeaponPose(2, 0.08 + Math.sin(t * 0.5) * 0.3, 0.05, false);
-    r.setWeaponPose(3, -0.08 + Math.sin(t * 0.7) * 0.5, -0.1, false);
+    if (!rope) r.setWeaponPose(0, lgDir.yaw, lgDir.pitch, camMode === "sight");
+    if (!rope) r.setWeaponPose(1, 0, 0.9 + Math.sin(t * 0.4) * 0.2, camMode === "mortar");
+    if (!rope) r.setWeaponPose(2, 0.08 + Math.sin(t * 0.5) * 0.3, 0.05, false);
+    if (!rope) r.setWeaponPose(3, -0.08 + Math.sin(t * 0.7) * 0.5, -0.1, false);
     if (sim) {
       const f = buildFrame(dt);
       r.applyFrame(f);
       r.setWagons(f.wagons, f.wagonCount, f.wagonBits, f.wagonBitCount, f.oxen, f.oxCount);
       r.setGiants(f.giants, f.giantCount);
+      r.setLines(f.lines, f.lineCount);
+      if (rope) r.setProjectiles(f.projectiles, f.projectileCount, f.chains, f.chainCount);
       if (hillStage) hillShow();
       else r.setHill(1);
     } else t += dt;
