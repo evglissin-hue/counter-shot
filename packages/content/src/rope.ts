@@ -25,13 +25,11 @@ export const BOLT = {
   splits: 0.07,
   /** Bolts left standing in the field, in walls and in men (the oldest goes first). */
   keep: 36,
-  /**
-   * In a giant's foot that is on the ground, or the shin over it: he is nailed there for so long (ticks), unless he pulls harder
-   * than this (N). From how near the ground a bolt still goes through into it (m).
-   */
+  /** In a giant's foot that is on the ground, or the shin over it: he is nailed there for so long (ticks). From how near the ground a bolt still goes through into it (m). */
   nails: 5 * 60,
-  holds: 260000,
   low: 1.1,
+  /** Once he has pulled it out he minds his feet: nobody nails him again for so long (ticks). */
+  wary: 20 * 60,
 } as const;
 
 /** The harpoon and its rope. */
@@ -96,10 +94,12 @@ export const LINE = {
   /** A man is brought in at so much (m/s). */
   man: 11,
   /**
-   * A giant: what of the pull goes into the part it has hold of is all of it; it tears out of him at more than this (N), or after so
-   * long (ticks), and takes as much of him along as a blow of so much (N s).
+   * A giant: they run with the rope, for he has to be off his feet before he has found his balance (the drum's speed and the most they
+   * pull). From the side that takes them five seconds, from ahead it wants a foot, and twice as long. It tears out of him at more than
+   * this (N), of a leg or of anything else, or after so long (ticks), and takes as much of him along as a blow of so much (N s).
+   * Nailed by a foot he has nothing to catch himself with: pulled at this hard (N) for so long (ticks), over he goes.
    */
-  giant: { winch: 5.2, crew: 330000, holds: 300000, lasts: 20 * 60, tears: 14000 },
+  giant: { winch: 4, crew: 330000, leg: 300000, holds: 95000, lasts: 20 * 60, tears: 14000, trips: 90000, trip: 50 },
   /**
    * A rope as low as this over the ground (m) is cut by men of the other side who stand so near it (m): so many ticks for one of them,
    * half for two. A burst as near as so much of its radius cuts it, and a ball or a chain that goes through it.

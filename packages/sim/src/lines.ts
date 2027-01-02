@@ -15,7 +15,7 @@
 // Deterministic: lines in the order of their emplacements, pieces by distance
 // and id, + - * / and core's square root.
 
-import { LINE, REMOUNT, SLOTS_PER_CASTLE, type Emplacement, type Stone } from "@keepfall/content";
+import { Limb, LINE, REMOUNT, SLOTS_PER_CASTLE, type Emplacement, type Stone } from "@keepfall/content";
 import { dsqrt } from "@keepfall/core";
 import type { CastleSim } from "./castleSim";
 import { EventKind } from "./frame";
@@ -95,7 +95,7 @@ export interface Line {
   t: number;
   hacked: number;
   broken: boolean;
-  /** For so many ticks what it brings in has hardly moved. */
+  /** For so many ticks what it brings in has hardly moved; or a giant who is nailed has been pulled at hard. */
   stuck: number;
   /** The ball that is the dart while it flies (-1), its shot, and where it was before this step. */
   slot: number;
@@ -119,6 +119,9 @@ function turned(q: Turned, x: number, y: number, z: number): V3 {
   return [x + q.w * tx + q.y * tz - q.z * ty, y + q.w * ty + q.z * tx - q.x * tz, z + q.w * tz + q.x * ty - q.y * tx];
 }
 const unturned = (q: Turned, x: number, y: number, z: number): V3 => turned({ x: -q.x, y: -q.y, z: -q.z, w: q.w }, x, y, z);
+
+/** The parts of a giant a dart sits in as if in a tree. */
+const LEGS: readonly number[] = [Limb.ThighL, Limb.ThighR, Limb.ShinL, Limb.ShinR, Limb.FootL, Limb.FootR];
 
 /** What it takes to fetch this piece out of its place (N). */
 export function holdOf(s: Stone): number {
@@ -257,6 +260,8 @@ export class Lines {
     if (l.on === LineOn.Giant) {
       const t = this.giants!.list.find((g) => g.id === l.id)!, b = t.g.bodies[l.part];
       if (b.isDynamic()) b.applyImpulseAtPoint({ x: x * J, y: y * J, z: z * J }, { x: l.x, y: l.y, z: l.z }, true);
+      l.stuck = t.g.nailed >= 0 && l.pull > L.giant.trips ? l.stuck + 1 : 0;
+      if (l.stuck >= L.giant.trip) t.g.die();
       return;
     }
     if (l.on === LineOn.Man) {
@@ -451,7 +456,7 @@ export class Lines {
       if (l.t > 90) this.back(l);
       return;
     }
-    if (l.pull < G.holds && l.t < G.lasts) return;
+    if (l.pull < (LEGS.includes(l.part) ? G.leg : G.holds) && l.t < G.lasts) return;
     // It tears out of him, and a piece of him with it.
     const [hx, hy, hz] = this.head(l), x = hx - l.x, y = hy - l.y, z = hz - l.z, d = dsqrt(x * x + y * y + z * z) + 1e-9, k = G.tears / d;
     t.g.strike(l.part, { x: x * k, y: y * k, z: z * k }, { x: l.x, y: l.y, z: l.z });
