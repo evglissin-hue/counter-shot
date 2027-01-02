@@ -236,7 +236,7 @@ export class LineHand {
   /** It goes to the engine and lays it on this. */
   private take(tick: number, k: Mark) {
     const m = this.m, e = this.e, o = this.off, L = this.L, rng = this.rng;
-    if (!this.at || m.manned[this.team] !== e.id) {
+    if (m.manned[this.team] !== e.id) {
       this.send(tick, { kind: "man", emplacement: e.id });
       const g = m.guns[e.id];
       this.aim = { yaw: g.yaw, pitch: g.pitch };

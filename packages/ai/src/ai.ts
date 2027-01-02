@@ -77,7 +77,7 @@ export class AiPlayer {
     this.tutor?.update(tick);
     this.gunner.step(tick);
     this.engineer.step(tick);
-    this.line?.step(tick);
+    if (!this.tutor || this.tutor.stage >= 2) this.line?.step(tick);
     if (tick >= this.nextLook) {
       this.steward.look(tick);
       this.nextLook = tick + this.level.plan;
