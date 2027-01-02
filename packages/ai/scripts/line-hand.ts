@@ -17,7 +17,7 @@ const layout = layoutFor([NATIONS[other].fort, NATIONS.rope.fort]);
 for (const level of arg("level", "knight").split(",") as Difficulty[]) for (let seed = s0; seed <= (s1 ?? s0); seed++) {
   const m = new Match(RD as unknown as Rapier, layout, { ...nationOptions(seed, [other, "rope"]), masons: arg("masons", "0") === "1", barracks: false, gunnery: false });
   const count = new RopeCount(m), hand = new LineHand(m, Team.Player, LineHand.engineOf(m, Team.Player)!, AI_LEVELS[level], new Rng(hashString("line") ^ seed), (tick, input) => m.queue(tick, Team.Player, input));
-  if (arg("log", "1") === "1") count.say = (l) => console.log("   " + l);
+  if (arg("log", "1") === "1") count.say = (l) => console.log(`   ${l}${/gives|fells/.test(l) ? `; the keep holds ${m.world.statics!.status(0).holds.toFixed(2)}` : ""}`);
   if (giant) m.world.giants!.send(Team.Enemy, 1, 0);
   const t0 = Date.now();
   let hauls = 0;
