@@ -681,7 +681,8 @@ export class Rig {
         this.hoist();
         break;
       case F_AIM:
-        this.aim();
+        if (this.rigger) this.shootBow();
+        else this.aim();
         break;
       default:
         this.loco(dt);
@@ -913,7 +914,7 @@ export class Rig {
     const hips = -0.12 * (1 + run * 0.4) * c - turn * 0.3, list = 0.055 * n * (1 - run * 0.4);
     // (Running with a levelled pike, his left shoulder leads.)
     const chest = (0.15 + 0.12 * run) * c * free * (0.7 + 0.3 * V[vo + V_ARMS]) + turn - 0.42 * pike * run;
-    this.trunk(P, P[P_PEL], y, 0.01, hips, list, 0.04 + 0.06 * run, chest, -0.4 * list - 0.04 * heavy - 0.02 * pike, lean + 0.12 * slouch * (1 - run), -(chest + 0.42 * pike * run) * 0.35 + clamp(this.cW * 0.1, -0.45, 0.45), -0.2 * list, 0.02 + 0.1 * slouch - lean * 0.45 + 0.025 * Math.cos(2 * TAU * (ph - 0.16)));
+    this.trunk(P, P[P_PEL], y, 0.01, hips, list, 0.04 + (0.06 + 0.13 * keen) * run, chest, -0.4 * list - 0.04 * heavy - 0.02 * pike, lean + 0.12 * slouch * (1 - run), -(chest + 0.42 * pike * run) * 0.35 + clamp(this.cW * 0.1, -0.45, 0.45), -0.2 * list, 0.02 + 0.1 * slouch - lean * 0.45 + 0.025 * Math.cos(2 * TAU * (ph - 0.16)));
     // The skirts hang back from the stride and lift at each step.
     P[P_SKIRT] = -0.05 - 0.02 * v - this.cAcc * 0.03 + 0.05 * Math.cos(2 * TAU * (ph - 0.2));
     P[P_SKIRT + 1] = -0.05 * Math.sin(TAU * (ph - 0.08));
@@ -1383,7 +1384,7 @@ export class Rig {
     const rx = (-0.21 + 0.1 * out) * this.broad, ry = 1.02 - drop * 0.5 + 0.1 * out + swings * 0.12 * wind + 0.02 * weave, rz = z - 0.08 + push;
     const dx = mix(0.1, 0.03, out) + 0.03 * weave, dy = Math.sin(rise), dz = Math.cos(rise), back = 0.62;
     this.kit(P, KM_FREE, rx - dx * back, ry - dy * back, rz - dz * back, dx, dy, dz);
-    const kx = P[P_KIT_D], ky = P[P_KIT_D + 1], kz = P[P_KIT_D + 2], far = mix(0.6, 0.5, out);
+    const kx = P[P_KIT_D], ky = P[P_KIT_D + 1], kz = P[P_KIT_D + 2], far = mix(0.58, 0.36, out);
     this.hand(P, -1, rx, ry, rz, -0.8, -0.45, -0.7);
     this.hand(P, 1, rx + kx * far, ry + ky * far, rz + kz * far, 0.8, -1, 0.0);
     this.grip(P, -1, kx, ky, kz);
@@ -1783,6 +1784,39 @@ export class Rig {
     this.hand(P, -1, rx, ry, rz, -0.9, mix(-0.5, -1, lower), -0.3);
     this.grip(P, -1, ux, uy, uz, curl);
     P[P_GRIP_R + 3] = held;
+  }
+
+  /**
+   * The same with a crossbow, in the same time: the shot, which hardly moves him; its nose down on the grass and his foot in
+   * the stirrup; he bends, takes the string in both hands and comes up with it; a quarrel from his belt, and up again.
+   */
+  private shootBow() {
+    const P = this.P, V = this.vars, vo = this.cVar, t = this.cAct;
+    const kick = t < 10 ? Math.sin((t / 10) * Math.PI) * (1 - t / 10) : 0;
+    const down = smooth(12, 40, t) * (1 - smooth(176, 208, t)), up = 1 - down;
+    // How far he is bent over it, and how far the string has come up with him.
+    const bend = smooth(40, 62, t) * (1 - smooth(74, 128, t)), laid = smooth(128, 150, t) * (1 - smooth(172, 184, t));
+    this.feet(P, mix(0.13, 0.05, down), mix(0.24, 0.27, down), mix(-0.13, -0.17, down), mix(-0.2, -0.12, down), 0.05, mix(-1.1, -0.35, down));
+    const sway = this.cLod < 2 ? noise(this.time * 0.9, V[vo + V_SA]) : 0, breath = Math.sin(this.time * 1.6 + V[vo + V_SB]), strain = bend * (t > 62 ? 1 : 0) * 0.01 * Math.sin(t * 1.9);
+    const lean = mix(0.14 - kick * 0.07, 0.2 + 0.68 * bend, down) + V[vo + V_LEAN] * 0.5;
+    this.trunk(P, 0.02 * up, EASY - 0.03 * up - down * (0.03 + 0.17 * bend), 0.03 * up - kick * 0.02 - 0.13 * bend * down, -0.45 * up, 0, 0.03 + 0.34 * bend * down, -0.72 * up + 0.004 * sway, 0.02 * up, lean, 0.06 * down, 0.2 * up, mix(0.07, 0.34 - 0.1 * bend, down));
+    P[P_SHRUG_R] = 0.035 * up;
+    P[P_SHRUG_L] = 0.02 * up;
+    // At his shoulder; or on end before him, butt up, held against his knee.
+    const S = this.shoulder(P, -1), ax = S.rx + 0.05, ay = S.ry - 0.005 + 0.006 * breath * up + kick * 0.012, az = S.rz + 0.07 - kick * 0.03, pitch = -0.03 + 0.006 * sway - kick * 0.06;
+    this.kit(P, KM_FREE, mix(ax, 0.035, down), mix(ay, 0.935, down), mix(az, 0.25, down), mix(0.02 - 0.004 * sway, 0.0, down), mix(-Math.sin(pitch), -1, down), mix(Math.cos(pitch), 0.1, down));
+    const bx = P[P_KIT], by = P[P_KIT + 1], bz = P[P_KIT + 2], ux = P[P_KIT_D], uy = P[P_KIT_D + 1], uz = P[P_KIT_D + 2];
+    // Aiming, one hand under the stock and one at the tricker; spanning it, both on the string, from low down up to the nut.
+    const pull = mix(0.62, 0.42, smooth(64, 104, t)) - strain, both = smooth(40, 58, t) * (1 - smooth(112, 130, t));
+    const at = (k: number, off: number): [number, number, number] => [bx + ux * k + off, by + uy * k, bz + uz * k];
+    const [lx, ly, lz] = at(0.5, 0.0), [rx, ry, rz] = at(0.24, 0.0), [sx, sy, sz] = at(pull, 0.0);
+    this.hand(P, 1, mix(lx, sx + 0.075, both), mix(ly - 0.02 * up, sy, both), mix(lz, sz + 0.05, both), 0.8, mix(-1, -0.3, both), mix(-0.1, -0.7, both));
+    this.grip(P, 1, mix(ux, 1, both), mix(uy, 0, both), mix(uz, 0, both), 0.85);
+    // (The quarrel: from his belt to the groove.)
+    const quarrel = smooth(128, 138, t) * (1 - smooth(140, 156, t)) * laid;
+    this.hand(P, -1, mix(mix(rx, sx - 0.075, both), -0.22, quarrel), mix(mix(ry - 0.02 * up, sy, both), 0.96, quarrel), mix(mix(rz, sz + 0.05, both), 0.02, quarrel), -0.85, mix(-0.6, -0.3, both), mix(-0.3, -0.7, both));
+    this.grip(P, -1, mix(ux, -1, both), mix(uy, 0, both), mix(uz, 0, both), 0.85);
+    P[P_GRIP_R + 3] = 1 - quarrel;
   }
 
   // --- the bones ----------------------------------------------------------------------------

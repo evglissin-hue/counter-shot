@@ -182,7 +182,7 @@ const IRON = lin(0x26272a);
 const BRONZE = lin(0x8d6a38);
 /** Rope as it is when it has been out in all weathers, in the light and in its lay; and the end of one, whipped and tarred. */
 const HEMP = lin(0xc4ad7c);
-const HEMP_LAY = lin(0xa88f5e);
+const HEMP_LAY = lin(0xb29b6a);
 const HEMP_DARK = lin(0x7f683f);
 const TAR = lin(0x3a2f24);
 
@@ -695,7 +695,7 @@ export function figureShape(b: Build, d: Detail): FigureShape {
           ...(some ? [[mix(K, H, 0.66), 0.079, 0.095, 0.006, 0.003, br(1.06)] as [number, number, number, number, number, Paint]] : []),
           [mix(K, H, 0.3), 0.067, 0.081, 0.004, 0.005, br(1)],
           ...(some ? [[K + 0.045, 0.061, 0.07, 0.002, 0.006, br(0.8)] as [number, number, number, number, number, Paint]] : []),
-          [K - 0.004, 0.061, 0.069, 0.001, 0.005, br(1.1)],
+          ...(some ? [[K - 0.004, 0.061, 0.069, 0.001, 0.005, br(1.1)] as [number, number, number, number, number, Paint]] : []),
           [K - 0.075, 0.059, 0.065, 0, -0.004, br(0.74)],
         ]),
         n,
@@ -1283,27 +1283,29 @@ function ropeWear(m: Maker, b: Build, d: Detail, rows: Array<[number, number, nu
   // --- the rope
   /** Which way a hank goes round him: over the left shoulder by the neck, down across the chest, loose round the right hip, and up his back. */
   const round: Array<readonly [V3, V3]> = [
-    [[0.137 * G, N + 0.04, -0.012], [0.25, 1, 0]],
-    [[0.132 * G, S + 0.028, 0.116 * G], [0.25, 0.75, 0.8]],
-    [[0.072 * G, R + 0.085, 0.178 * G], [0.15, 0.2, 1]],
-    [[-0.035 * G, R - 0.035, 0.196 * G], [-0.1, 0.05, 1]],
+    [[0.14 * G, N + 0.024, -0.01], [0.25, 1, 0]],
+    [[0.139 * G, N - 0.006, 0.086 * G], [0.3, 0.9, 0.55]],
+    [[0.12 * G, S - 0.028, 0.152 * G], [0.25, 0.4, 1]],
+    [[0.06 * G, R + 0.052, 0.186 * G], [0.1, 0.12, 1]],
+    [[-0.042 * G, R - 0.044, 0.197 * G], [-0.1, 0.05, 1]],
     [[-0.146 * G, W + 0.02, 0.168 * G], [-0.55, 0, 0.85]],
     [[-0.226 * G, W - 0.088, 0.028], [-1, -0.1, 0.08]],
     [[-0.165 * G, W + 0.02, -0.142 * G], [-0.6, 0, -0.8]],
-    [[-0.05 * G, R - 0.02, -0.176 * G], [-0.1, 0.05, -1]],
-    [[0.065 * G, R + 0.095, -0.176 * G], [0.15, 0.25, -1]],
-    [[0.13 * G, S + 0.03, -0.132 * G], [0.25, 0.75, -0.8]],
+    [[-0.055 * G, R - 0.022, -0.176 * G], [-0.1, 0.05, -1]],
+    [[0.056 * G, R + 0.088, -0.178 * G], [0.1, 0.12, -1]],
+    [[0.116 * G, S - 0.022, -0.16 * G], [0.25, 0.4, -1]],
+    [[0.139 * G, N - 0.006, -0.102 * G], [0.3, 0.9, -0.55]],
   ];
   /** The strands of it, side by side: each a little nearer or farther out than the next, never quite straight, and heaped on one another where they begin (on the shoulder). */
   const strands = (way: ReadonlyArray<readonly [V3, V3]>, n: number, steps: number, gap: number, thick: number, seed: number, heaped = 0): Shape => {
-    const line = bend(way, steps, true), out: Shape[] = [], sides = pick(4, 4, 5);
+    const line = bend(way, steps, true), out: Shape[] = [], sides = pick(3, 4, 5);
     for (let i = 0; i < n; i++) {
       const u = i - (n - 1) / 2;
       const turns = line.map(([at, up], q): Bight => {
         const a = line[(q + steps - 1) % steps][0], c = line[(q + 1) % steps][0], t: V3 = [c[0] - a[0], c[1] - a[1], c[2] - a[2]], l = (Math.hypot(...t) || 1) * (Math.hypot(...up) || 1), ul = Math.hypot(...up) || 1;
         const x: V3 = [(t[1] * up[2] - t[2] * up[1]) / l, (t[2] * up[0] - t[0] * up[2]) / l, (t[0] * up[1] - t[1] * up[0]) / l];
         const w = (q / steps) * Math.PI * 2, heap = heaped * Math.max(0, Math.cos(w)) ** 2;
-        const side = u * gap * (1 - 0.5 * heap) + (some ? 0.008 * Math.sin(w * 3 + i * 2.1 + seed) : 0), lift = some ? 0.01 * ((i * 2 + seed) % 3) + 0.005 * Math.sin(w * 2 + i * 1.7) + heap * 0.028 * ((i + seed) % 2) : 0;
+        const side = u * gap * (1 - 0.5 * heap) + (some ? 0.008 * Math.sin(w * 3 + i * 2.1 + seed) : 0), lift = some ? 0.01 * ((i * 2 + seed) % 3) + 0.005 * Math.sin(w * 2 + i * 1.7) + heap * 0.013 * ((i + seed) % 2) : 0;
         return { at: [at[0] + x[0] * side + (up[0] / ul) * lift, at[1] + x[1] * side + (up[1] / ul) * lift, at[2] + x[2] * side + (up[2] / ul) * lift], out: up, wide: thick * (n === 1 ? 3.1 : 1), thick: thick * (n === 1 ? 1.35 : 1) };
       });
       // (Its lay, in two shades; and what is turned to his coat or to the next strand is in the dark.)
@@ -1312,12 +1314,12 @@ function ropeWear(m: Maker, b: Build, d: Detail, rows: Array<[number, number, nu
     }
     return join(...out);
   };
-  m.add(strands(round, pick(1, 3, 4), pick(10, 14, 24), pick(0, 0.05, 0.041), pick(0.027, 0.026, 0.022), 0, 1), trunk, { feature: FEATURE.coil, swell: stout, fold: 0.5 });
+  m.add(strands(round, pick(1, 3, 4), pick(9, 14, 24), pick(0, 0.05, 0.041), pick(0.027, 0.026, 0.022), 0, 1), trunk, { feature: FEATURE.coil, swell: stout, fold: 0.5 });
   if (some) {
     // It is whipped round with its own end, low on the chest, so that it stays a hank.
-    const at = bend(round, 60, true), lash: Bight[] = [];
+    const at = bend(round, 72, true), lash: Bight[] = [];
     for (let q = 0; q < (close ? 5 : 2); q++) {
-      const [p, out] = at[22 + q * (close ? 1 : 4)];
+      const [p, out] = at[27 + q * (close ? 1 : 4)];
       lash.push({ at: [p[0], p[1], p[2]], out, wide: 0.096, thick: 0.037 + (q % 2 ? 0.004 : 0) });
     }
     m.add(sweep(lash, pick(4, 6, 7), (q) => (q % 2 ? HEMP_LAY : HEMP_DARK)), trunk, { feature: FEATURE.coil, swell: stout, fold: 0.5 });
@@ -1336,7 +1338,7 @@ function ropeWear(m: Maker, b: Build, d: Detail, rows: Array<[number, number, nu
   {
     const n = pick(6, 10, 20), list: Array<[number, number, number]> = [[W - 0.005, 0.156, 0.121], [W - 0.06, 0.178, 0.15], [H + 0.0, 0.196, 0.176]];
     const rings = list.map(([y, x, z], i) => ({ y, x: x * G, z: z * G, sq: 0.94, p: of(SLOT.coat, [1, 0.94, 0.8][i]) })), gap = [0, 0.05, 0.14];
-    const s = drape(rings, n, (i) => gap[i], (i) => Math.PI * 2 - gap[i], of(SLOT.coat, 0.34), some ? (band, q) => of(SLOT.coat, (q % 2 ? 0.84 : 1.05) * (band ? 0.88 : 1)) : undefined);
+    const s = drape(rings, n, (i) => gap[i], (i) => Math.PI * 2 - gap[i], some ? of(SLOT.coat, 0.34) : null, some ? (band, q) => of(SLOT.coat, (q % 2 ? 0.84 : 1.05) * (band ? 0.88 : 1)) : undefined);
     if (some) {
       // (Its hem was cut by eye.)
       for (let i = 0; i < s.pos.length; i += 3) {
@@ -1382,10 +1384,10 @@ function ropeWear(m: Maker, b: Build, d: Detail, rows: Array<[number, number, nu
   /** A hood, drawn up: close round the face, deep enough to shade it, its point hanging behind. */
   {
     const n = pick(4, 8, 12);
-    const all: Array<[number, number, number, number, number, number]> = [[-0.178, 0.086, 0.092, -0.006, 0.5, 0.86], [-0.095, 0.108, 0.118, -0.004, 0.74, 0.92], [-0.01, 0.114, 0.13, -0.002, 0.84, 1], [0.058, 0.113, 0.132, -0.004, 0.76, 1.06], [0.108, 0.094, 0.116, -0.012, 0.52, 1.1], [0.142, 0.056, 0.078, -0.026, 0.2, 1.06], [0.155, 0.014, 0.022, -0.034, 0.1, 1]];
-    const rings = d === 0 ? [all[0], all[2], all[4], all[6]] : d === 1 ? [all[0], all[1], all[2], all[3], all[5], all[6]] : all;
+    const all: Array<[number, number, number, number, number, number]> = [[-0.178, 0.086, 0.092, -0.006, 0.5, 0.86], [-0.095, 0.108, 0.118, -0.004, 0.74, 0.92], [-0.01, 0.114, 0.13, -0.002, 0.84, 1], [0.05, 0.113, 0.134, -0.002, 0.74, 1.05], [0.087, 0.104, 0.13, -0.004, 0.4, 1.08], [0.1, 0.097, 0.126, -0.006, 0, 1.1], [0.138, 0.06, 0.08, -0.024, 0, 1.06], [0.154, 0.0005, 0.0005, -0.036, 0, 1]];
+    const rings = d === 0 ? [all[0], all[2], all[5], all[7]] : d === 1 ? [all[0], all[1], all[2], all[3], all[5], all[6], all[7]] : all;
     const ring: Ring[] = rings.map(([y, x, z, oz, , v]) => ({ y, x, z, oz, p: fe(v) }));
-    const hood = drape(ring, n, (i) => rings[i][4], (i) => Math.PI * 2 - rings[i][4], fe(0.26), close ? (band, q) => fe(rings[band][5] * (q % 3 === 1 ? 0.88 : 1.04)) : undefined);
+    const hood = drape(ring, n, (i) => rings[i][4], (i) => Math.PI * 2 - rings[i][4], some ? fe(0.26) : null, close ? (band, q) => fe(rings[band][5] * (q % 3 === 1 ? 0.88 : 1.04)) : undefined);
     const tail = sweep(
       (d === 0 ? [[0, 0.1, -0.07, 0.05], [0.005, 0.03, -0.2, 0.03], [0.01, -0.11, -0.235, 0.004]] : [[0, 0.108, -0.06, 0.056], [0.002, 0.094, -0.13, 0.05], [0.006, 0.045, -0.186, 0.037], [0.012, -0.035, -0.212, 0.027], [0.016, -0.12, -0.214, 0.018], [0.014, -0.18, -0.206, 0.003]]).map(([x, y, z, r]): Bight => ({ at: [x, y, z], out: [0, 0.3, -1], wide: r, thick: r * 0.8 })),
       pick(3, 5, 7),
@@ -1394,12 +1396,12 @@ function ropeWear(m: Maker, b: Build, d: Detail, rows: Array<[number, number, nu
     head(join(hood, tail), BONE.head, { feature: FEATURE.hood, fold: 1 });
     if (close) {
       // Its edge is turned back.
-      const rim = (s: number): Bight[] => rings.map(([y, x, z, oz, gap]) => ({ at: onRing({ y, x: x * 1.012, z: z * 1.012, oz, p: fe(1) }, gap * s), out: [0.4 * s, 0, 1], wide: 0.0105, thick: 0.0085 }));
+      const rim = (s: number): Bight[] => rings.slice(0, 6).map(([y, x, z, oz, gap]) => ({ at: onRing({ y, x: x * 1.012, z: z * 1.012, oz, p: fe(1) }, gap * s), out: [0.4 * s, 0, 1], wide: 0.0105, thick: 0.0085 }));
       for (const s of [1, -1]) head(sweep(rim(s), 5, () => fe(1.22)), BONE.head, { feature: FEATURE.hood, fold: 0.6 });
     }
     // The cape of it, over his shoulders, its hem in dags.
     const capes: Array<[number, number, number, number, number]> = [[N + 0.062, 0.082, 0.086, 0.02, 0.84], [N + 0.018, 0.136, 0.114, 0.05, 1], [S + 0.05, 0.214, 0.134, 0.08, 1.04], [S - 0.006, 0.262, 0.152, 0.12, 0.98], [S - 0.064, 0.276, 0.16, 0.2, 0.84]];
-    const C = some ? capes : [capes[0], capes[2], capes[4]], c = pick(6, 12, 22), end = C.length - 1;
+    const C = some ? capes : [capes[0], capes[4]], c = pick(6, 12, 22), end = C.length - 1;
     const cape = drape(C.map(([y, x, z, , v]) => ({ y, x: x * G, z: z * G, oz: -0.008, p: fe(v) })), c, (i) => C[i][3], (i) => Math.PI * 2 - C[i][3], some ? fe(0.34) : null, some ? (band, q) => fe(C[band][4] * (q % 2 ? 0.88 : 1.05)) : undefined);
     if (some)
       for (let i = 0; i < cape.pos.length; i += 3) {
@@ -1409,18 +1411,17 @@ function ropeWear(m: Maker, b: Build, d: Detail, rows: Array<[number, number, nu
       }
     m.add(cape, (x, y) => [BONE.chest, x >= 0 ? BONE.upperArmL : BONE.upperArmR, 0.7 * ease((Math.abs(x) / G - 0.15) / 0.13) * ease((S + 0.06 - y) / 0.1), x >= 0 ? J.shoulderL : J.shoulderR], { feature: FEATURE.hood, fold: 1 });
   }
-  // A knitted cap, its edge rolled up, its top fallen over to one side.
+  // A knitted cap, its edge rolled up, the rest of it slouched back.
   {
     const n = pick(6, 8, 14), rib = (v: number) => (close ? (_b: number, t: number) => fe(v * (Math.round((t / Math.PI) * 14) % 2 ? 0.86 : 1.06)) : undefined);
     const roll = loft([{ y: -0.034, x: 0.1, z: 0.114, p: fe(0.74) }, { y: -0.016, x: 0.113, z: 0.127, p: fe(0.95) }, ...(some ? [{ y: 0.016, x: 0.115, z: 0.129, p: fe(1.05) }] : []), { y: 0.032, x: 0.102, z: 0.115, p: fe(0.8) }], n, rib(0.9), { low: true, high: true });
-    const bag = (d === 0 ? [[0, 0.02, 0, 0.103, 0.116], [0.01, 0.1, -0.02, 0.088, 0.09], [0.04, 0.12, -0.11, 0.045, 0.045], [0.06, 0.03, -0.15, 0.006, 0.006]] : [[0, 0.018, 0, 0.103, 0.116], [0.002, 0.068, -0.004, 0.102, 0.112], [0.01, 0.116, -0.022, 0.088, 0.09], [0.026, 0.138, -0.068, 0.064, 0.064], [0.044, 0.118, -0.118, 0.047, 0.047], [0.058, 0.066, -0.148, 0.036, 0.036], [0.066, 0.012, -0.152, 0.028, 0.028], [0.068, -0.022, -0.148, 0.004, 0.004]]) as Array<[number, number, number, number, number]>;
-    const crown = sweep(bag.map(([x, y, z, wide, thick]): Bight => ({ at: [x, y, z], out: [0.2, 0.25, -1], wide, thick })), pick(5, 7, 10), (q, side) => fe((side % 2 ? 0.88 : 1.06) * (q < 2 ? 1.04 : 0.98)));
+    const crown = loft([{ y: 0.02, x: 0.103, z: 0.116, p: fe(1) }, { y: 0.058, x: 0.105, z: 0.121, oz: -0.008, p: fe(1.05) }, ...(some ? [{ y: 0.09, x: 0.094, z: 0.112, oz: -0.021, p: fe(1.08) }] : []), { y: 0.113, x: 0.068, z: 0.086, ox: 0.004, oz: -0.042, p: fe(1.06) }, ...(some ? [{ y: 0.122, x: 0.034, z: 0.046, ox: 0.006, oz: -0.06, p: fe(0.96) }] : []), { y: 0.12, x: 0.006, z: 0.008, ox: 0.008, oz: -0.068, p: fe(0.8) }], n, rib(1.02), { low: true });
     head(shift(join(roll, crown), 0, 0.05, 0), BONE.hat, { feature: FEATURE.knit, fold: 0.9 });
   }
   // A cloth tied over the hair, its knot and its ends behind.
   {
     const n = pick(6, 8, 14);
-    const cloth = loft([{ y: 0.034, x: 0.0975, z: 0.112, oz: 0.002, p: fe(0.84) }, { y: 0.06, x: 0.1, z: 0.1155, oz: 0, p: fe(1.0) }, ...(some ? [{ y: 0.106, x: 0.092, z: 0.108, oz: -0.005, p: fe(1.04) }, { y: 0.138, x: 0.055, z: 0.067, oz: -0.01, p: fe(1.08) }] : []), { y: 0.152, x: 0.016, z: 0.02, oz: -0.012, p: fe(1.1) }], n, close ? (band, t) => (band === 0 ? null : fe(Math.round(t * 3.5) % 2 ? 0.9 : 1.08)) : undefined, { low: true });
+    const cloth = loft([{ y: 0.036, x: 0.0955, z: 0.11, oz: 0.002, p: fe(0.7) }, { y: 0.058, x: 0.098, z: 0.1135, oz: 0, p: fe(0.96) }, ...(some ? [{ y: 0.104, x: 0.089, z: 0.106, oz: -0.005, p: fe(1.04) }, { y: 0.134, x: 0.053, z: 0.066, oz: -0.01, p: fe(1.1) }] : []), { y: 0.147, x: 0.014, z: 0.018, oz: -0.012, p: fe(1.1) }], n, close ? (band, t) => (band === 0 ? null : fe(Math.round(t * 3.5) % 2 ? 0.9 : 1.08)) : undefined, { low: true });
     for (let i = 0; i < cloth.pos.length; i += 3) {
       // (Lower behind than over the brow.)
       if (cloth.pos[i + 1] < 0.07) cloth.pos[i + 1] -= 0.042 * clamp(-cloth.pos[i + 2] / 0.1);
@@ -1677,6 +1678,17 @@ export function musket(): Shape {
     ),
   );
   return join(barrel, stock, shift(box(0.006, 0.026, 0.062, BRASS), 0.027, 0.02, 0.5), shift(box(0.006, 0.03, 0.006, DARK_STEEL), 0.03, 0.06, 0.47));
+}
+
+/** A crossbow along local +z from its butt, spanned, its quarrel in the groove: what the nation of rope shoots with, who have no powder. */
+export function crossbow(): Shape {
+  const stock = lay(loft([{ y: 0, x: 0.024, z: 0.06, oz: 0.014, p: WALNUT }, { y: 0.16, x: 0.023, z: 0.046, oz: 0.008, p: WALNUT }, { y: 0.34, x: 0.02, z: 0.03, oz: -0.008, p: WALNUT }, { y: 0.8, x: 0.018, z: 0.025, oz: -0.008, p: OAK }], 6));
+  const way = (pts: ReadonlyArray<V3>, r: number, p: Paint, sides = 4): Shape => sweep(pts.map((at): Bight => ({ at, out: [0, 1, 0], wide: r, thick: r })), sides, () => p);
+  const bow = sweep(([[-0.44, 0.59, 0.006], [-0.32, 0.68, 0.014], [-0.15, 0.73, 0.018], [0, 0.745, 0.021], [0.15, 0.73, 0.018], [0.32, 0.68, 0.014], [0.44, 0.59, 0.006]] as const).map(([x, z, r]): Bight => ({ at: [x, 0.02, z], out: [0, 1, 0], wide: r * 0.9, thick: r * 1.5 })), 5, () => TAR);
+  const string = join(...[-1, 1].map((s) => way([[0.44 * s, 0.022, 0.592], [0.004 * s, 0.034, 0.42]], 0.0045, HEMP, 3)));
+  const lashing = shift(box(0.032, 0.036, 0.03, HEMP_LAY), 0, 0.01, 0.735), nut = shift(box(0.016, 0.012, 0.012, BRASS), 0, 0.03, 0.415);
+  const stirrup = way([[-0.02, 0.0, 0.79], [-0.06, 0.0, 0.86], [-0.045, 0.0, 0.925], [0.045, 0.0, 0.925], [0.06, 0.0, 0.86], [0.02, 0.0, 0.79]], 0.009, IRON);
+  return join(stock, bow, string, lashing, nut, stirrup, shift(lay(rod(0.42, 0.84, 0.0075, 0.0075, 4, ASH)), 0, 0.036, 0), shift(lay(rod(0.84, 0.9, 0.012, 0.002, 4, STEEL)), 0, 0.036, 0));
 }
 
 /** The ramrod, a metre from its lower end (local +y). */

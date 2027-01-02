@@ -310,7 +310,9 @@ function dressRope(id: number, trade: number, side: Rgb, out: Dress): Dress {
   const skin = of(TANNED, 9), flesh = 0.94 + 0.14 * h(10), leader = leads(id, trade), head = h(17), sleeves = h(19);
   set(SLOT.own, [1, 1, 1]);
   set(SLOT.coat, cloth);
-  set(SLOT.breeches, of(TARRED, 6), 0.9 + 0.35 * h(7));
+  // (A rope covers a good part of his jerkin, so a good third of them have trousers of the same cloth: they must be told from afar.)
+  if (h(5) < 0.38) set(SLOT.breeches, cloth, 0.52);
+  else set(SLOT.breeches, of(TARRED, 6), 0.9 + 0.35 * h(7));
   set(SLOT.hose, of(SAILCLOTH, 8), 0.56 + 0.24 * h(13));
   set(SLOT.skin, skin, flesh);
   set(SLOT.hair, old ? of(GREYS, 11) : of(SALT_HAIRS, 11));
@@ -334,7 +336,7 @@ function dressRope(id: number, trade: number, side: Rgb, out: Dress): Dress {
     else set(SLOT.felt, of(KNITTED, 12), 0.92);
     wear(out, "hood");
   } else {
-    const inCloth = h(12) < 0.3;
+    const inCloth = h(12) < 0.45;
     if (head < (gun ? 0.5 : 0.68)) {
       if (inCloth) set(SLOT.felt, side, 0.78);
       else set(SLOT.felt, of(KNITTED, 12));
@@ -368,3 +370,20 @@ function dressRope(id: number, trade: number, side: Rgb, out: Dress): Dress {
 
 /** Who dresses whom. */
 const DRESSERS: Record<NationName, (id: number, trade: number, side: Rgb, out: Dress) => Dress> = { ashwright: dressAshwright, graniteborn: dressGraniteborn, rope: dressRope };
+
+/** What there is in each people's chests (`anybody`: where a match names no nations): none of them ever has on anything else, but for what he works with (ALSO). */
+type Piece = keyof typeof FEATURE;
+export const WARDROBE: Record<NationName | "anybody", readonly Piece[]> = {
+  anybody: ["morion", "pot", "hat", "cap", "bandage", "plume", "hair", "beard", "moustache", "ruff", "collar", "coat", "doublet", "sleeved", "rolled", "apron", "breast", "sash", "strap", "flasks", "boots", "garter", "sword", "roll"],
+  ashwright: ["hat", "cap", "coif", "bandage", "plume", "hair", "tail", "beard", "moustache", "ruff", "collar", "coat", "long", "doublet", "sleeved", "rolled", "apron", "breast", "sash", "flasks", "boots", "garter", "sword"],
+  graniteborn: ["iron", "cap", "plume", "hair", "plaits", "beard", "moustache", "tunic", "fur", "bare", "bound", "apron", "sash", "strap", "sword", "shield"],
+  rope: ["hood", "knit", "kerchief", "hair", "tail", "beard", "moustache", "scarf", "jerkin", "bare", "rolled", "slim", "boots", "bound", "apron", "coil", "hank", "gear"],
+};
+const ALSO: readonly Piece[] = ["chisel"];
+
+/** The pieces that anybody on a field of these two peoples may have on, as a man's row holds them (two words of 24): what nobody there wears need not be drawn. */
+export function wornBy(people: readonly (NationName | null)[]): [number, number] {
+  const d = newDress();
+  for (const p of people) wear(d, ...WARDROBE[p ?? "anybody"], ...ALSO);
+  return [d.mask, d.more];
+}

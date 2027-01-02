@@ -74,10 +74,11 @@ import { Storm } from "./storm";
 import { PAINTED } from "./styles";
 import { blendMoods, dayAt, MOODS, moodState, sunVector, type MoodId, type MoodState } from "./moods";
 import { setLamps, setWeatherNoise, WEATHER } from "./weather";
-import { setTeamArms, setTeamColours, setTeamNations } from "./teams";
+import { TEAM_NATION, setTeamArms, setTeamColours, setTeamNations } from "./teams";
 import { Pennants } from "./pennants";
 import { Ivy } from "./ivy";
 import { Hangings } from "./hangings";
+import { Rigging } from "./rigging";
 import { Rooms } from "./rooms";
 import { Yard } from "./yard";
 import { Fall } from "./fall";
@@ -207,6 +208,7 @@ export class GameRenderer implements GameRendererApi {
   private seated = false;
   private ivy: Ivy | null = null;
   private hangings: Hangings | null = null;
+  private rigging: Rigging | null = null;
   private rooms: Rooms | null = null;
   /** What stands about in the yards. */
   private yard!: Yard;
@@ -508,6 +510,7 @@ export class GameRenderer implements GameRendererApi {
           this.stones?.restoreMoved(st.moved);
           // (The banners hang at once as those stones let them.)
           if (this.stones) this.hangings?.update(this.stones, 1);
+          this.rigging?.settle(this.groundHeight);
           // The trickle memory starts again: the same frames from here shed the same dust.
           this.prevTick.fill(-1);
           this.prevPos.fill(0);
@@ -1040,6 +1043,7 @@ export class GameRenderer implements GameRendererApi {
       this.stones.dispose();
       this.ivy?.dispose();
       this.hangings?.dispose();
+      this.rigging?.dispose();
       this.rooms?.dispose();
     }
     if (this.flags) {
@@ -1056,6 +1060,9 @@ export class GameRenderer implements GameRendererApi {
     this.hangings = new Hangings(layout, this.windField, this.time, this.noise);
     for (const r of this.hangings.riders) this.stones.ride(r);
     this.stones.root.add(this.hangings.root);
+    this.rigging = new Rigging(layout, this.windField, this.time, this.noise);
+    for (const r of this.rigging.riders) this.stones.ride(r);
+    this.stones.root.add(this.rigging.root);
     this.rooms = new Rooms(layout);
     this.stones.ride(this.rooms.riders);
     this.stones.root.add(this.rooms.mesh);
@@ -1273,7 +1280,7 @@ export class GameRenderer implements GameRendererApi {
   /** M3: a musketeer fired at (x, y, z): a flash and a puff of white smoke at his muzzle, a little dust where a miss lands. */
   private spawnMusket(shooter: number, x: number, y: number, z: number) {
     const p = this.minions.positionOf(shooter);
-    if (!p) return;
+    if (!p || this.minions.quiet(shooter)) return;
     const dx = x - p[0], dz = z - p[2];
     const d = Math.hypot(dx, dz) || 1;
     const ux = dx / d, uz = dz / d;
@@ -2269,6 +2276,7 @@ export class GameRenderer implements GameRendererApi {
       this.organs?.update(dt, this.now);
       this.flags?.update(this.stones, dt);
       this.hangings?.update(this.stones, dt);
+      this.rigging?.update(dt, TEAM_NATION, this.groundHeight);
       this.rooms?.update(this.stones.keepsOpen > 0);
       this.pennants.update(this.stones, this.windField, dt, this.seated ? this.views.camera.position : null);
       this.hillTops.update(this.stones, this.windField, dt, this.seated ? this.views.camera.position : null);
@@ -2455,6 +2463,7 @@ export class GameRenderer implements GameRendererApi {
     this.stones?.dispose();
     this.ivy?.dispose();
     this.hangings?.dispose();
+    this.rigging?.dispose();
     this.rooms?.dispose();
     this.yard.dispose();
     this.flags?.dispose();
@@ -2565,7 +2574,7 @@ export class GameRenderer implements GameRendererApi {
     if (this.ivy) this.ivy.mesh.castShadow = on;
     this.yard.mesh.castShadow = on;
     this.debris.mesh.castShadow = on;
-    for (const m of this.hangings?.root.children ?? []) m.castShadow = on;
+    for (const m of [...(this.hangings?.root.children ?? []), ...(this.rigging?.casts ?? [])]) m.castShadow = on;
   }
 
   /** The materials of the painted look and the shadow's softness; the light itself is the mood's (applyMood). */

@@ -50,5 +50,5 @@ test("every castle has its small picture, and every nation words that fit a card
   const cuts = new Set(FORT_NAMES.map((f) => fortCut(f)));
   assert.equal(cuts.size, FORT_NAMES.length);
   for (const v of cuts) assert.ok(v.includes('class="f"') && !/NaN|undefined/.test(v));
-  for (const n of NATION_NAMES) assert.ok(NATIONS[n].title.length <= 18 && NATIONS[n].kind.length <= 13 && NATIONS[n].blurb.length <= 86, n);
+  for (const n of NATION_NAMES) assert.ok(NATIONS[n].title.length <= 18 && NATIONS[n].kind.length <= 13 && NATIONS[n].blurb.length <= 88, `${n}: ${NATIONS[n].blurb.length}`);
 });

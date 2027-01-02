@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { BONE, BONES, FEATURE, MAN, SLOT, SLOTS, figureShape, restOf, type Build, type Detail } from "../src/render/figureShapes";
 import { P_ANK_L, P_ANK_R, P_HAND_L, P_HAND_R, P_PEL, P_POLE_L, P_POLE_R, P_SCALE, POSE_N, Skeleton, XF_N, XF_SCALE, XF_STRIDE, OWN_N, follow, holdOwn } from "../src/render/figurePose";
-import { GUNNER, MATE, dressMan, leads, newDress } from "../src/render/figureDress";
+import { GUNNER, MATE, dressMan, leads, newDress, wornBy } from "../src/render/figureDress";
 import { CREW, HOUSEHOLD, MASON, MUSKETEER, PIKEMAN, POWDER_BOY, SAPPER, breadthOf, isWoman, sizeOf } from "../src/render/minionRig";
 import { folkOf } from "../src/fortsOf";
 import { NATION_NAMES, NATIONS, type NationName } from "@keepfall/content";
@@ -203,6 +203,28 @@ test("the nations are told apart by their outlines alone", () => {
     assert.ok(r.rope > 0.05 && a.rope === 0 && g.rope === 0, `a rope as thick as an arm: ${r.rope.toFixed(2)} m`);
     assert.ok(r.thigh < a.thigh * 0.75 && r.thigh < g.thigh * 0.6, `nothing flaps about his legs: ${r.thigh.toFixed(3)} against ${a.thigh.toFixed(3)} and ${g.thigh.toFixed(3)} m`);
   }
+});
+
+test("what nobody on a field has on is not drawn there, and nobody has on what is not", () => {
+  const red = [0.4, 0.01, 0.02] as const, all = figureShape(MAN, 0);
+  const drawn = (worn: readonly [number, number]) => {
+    let n = 0;
+    for (let t = 0; t < all.idx.length; t += 3) {
+      const f = all.more[all.idx[t] * 4];
+      if (f < 0 || (f < 24 ? worn[0] >> f : worn[1] >> (f - 24)) & 1) n++;
+    }
+    return n;
+  };
+  for (const people of [null, ...NATION_NAMES]) {
+    const [mask, more] = wornBy([people, people]);
+    for (const t of [PIKEMAN, MASON, CREW, SAPPER, MUSKETEER, POWDER_BOY, HOUSEHOLD, GUNNER, MATE]) for (let id = 0; id < 400; id++) {
+      const d = dressMan(id, t, red, newDress(), people);
+      assert.equal(d.mask & ~mask, 0, `${people} ${t} ${id}: ${d.mask & ~mask}`);
+      assert.equal(d.more & ~more, 0, `${people} ${t} ${id}: ${d.more & ~more}`);
+    }
+  }
+  // Two peoples at once cost about what everybody did when the whole chest of clothes was drawn for each, before there were three.
+  for (const a of NATION_NAMES) for (const b of NATION_NAMES) assert.ok(drawn(wornBy([a, b])) < 1640, `${a} and ${b}: ${drawn(wornBy([a, b]))} triangles`);
 });
 
 test("whose men they are: the match says it, or else who holds a Cairn", () => {

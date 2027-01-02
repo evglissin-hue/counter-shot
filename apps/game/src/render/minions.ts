@@ -23,9 +23,9 @@ import type { InsetPose, QualityTier } from "./api";
 import type { Gore } from "./blood";
 import { Colours } from "./colours";
 import { Figures, kitMaterial, shapeGeometry, type Seen } from "./figureModel";
-import { dressMan, leads, newDress, type Dress } from "./figureDress";
+import { dressMan, leads, newDress, wornBy, type Dress } from "./figureDress";
 import { XF_KEG, XF_KIT, XF_N, XF_ROD, XF_SCALE, XF_STRIDE, XF_TOOL, OWN_N, follow, holdOwn } from "./figurePose";
-import { BONE, FEATURE, HOOK, MAN, axe, boatHook, keg, mallet, musket, pike, ramrod } from "./figureShapes";
+import { BONE, FEATURE, HOOK, MAN, axe, boatHook, crossbow, keg, mallet, musket, pike, ramrod } from "./figureShapes";
 import { markInstances, sharedCapacity } from "./instancing";
 import { drawnByCrews } from "./crewLogic";
 import {
@@ -180,9 +180,11 @@ export class Minions implements FigureSink {
   private dresses = new Map<number, Dress>();
   private dressedIn = "";
   private pike: THREE.InstancedMesh;
-  /** 5.5: the nation of rope's boat hooks. */
+  /** 5.5: the nation of rope's boat hooks, and the crossbows they have for muskets. */
   private hook: THREE.InstancedMesh;
+  private bow: THREE.InstancedMesh;
   private nHook = 0;
+  private nBow = 0;
   /** Masons' mallets; ladder crews' and sappers' axes, and those men take to a gate. */
   private mallet: THREE.InstancedMesh;
   private axe: THREE.InstancedMesh;
@@ -255,6 +257,7 @@ export class Minions implements FigureSink {
     this.axe = mk("axe", shapeGeometry(axe()), MAX_TOOLS);
     this.keg = mk("keg", shapeGeometry(keg()), MAX_KIT);
     this.musket = mk("musket", shapeGeometry(musket()), MAX_KIT);
+    this.bow = mk("crossbow", shapeGeometry(crossbow()), MAX_KIT);
     this.rod = mk("ramrod", shapeGeometry(ramrod()), MAX_KIT);
     this.rod.castShadow = false;
     // Stump caps where something came off: raw flesh round a knob of bone.
@@ -284,11 +287,16 @@ export class Minions implements FigureSink {
     return [r.px[s], r.py[s], r.pz[s], r.yaw[s]];
   }
 
+  /** 5.5: whether a soldier's shot is a quarrel from a crossbow: no flash, and no smoke. */
+  quiet(id: number): boolean {
+    return hooked(this.teamOf.get(id) ?? 0);
+  }
+
   /** Draw the stump caps and kit once out of sight, so their shaders compile while loading, not at the first severed limb. */
   prime(on: boolean) {
     this.figures.prime(on);
     this.colours.prime(on);
-    for (const mesh of [this.stumps, this.hook, this.mallet, this.axe, this.keg, this.musket, this.rod]) {
+    for (const mesh of [this.stumps, this.hook, this.bow, this.mallet, this.axe, this.keg, this.musket, this.rod]) {
       if (on && mesh.count === 0) {
         _m.makeTranslation(0, -500, 0);
         mesh.setMatrixAt(0, _m);
@@ -546,7 +554,7 @@ export class Minions implements FigureSink {
     d.age = 0;
     d.still = 0;
     d.sinkAt = -1;
-    d.len = kind === DROP_PIKE ? (hooked(this.teamOf.get(owner) ?? 0) ? HOOK : PIKE) : kind === DROP_MUSKET ? 1.43 : kind === DROP_AXE ? 0.74 : kind === DROP_MALLET ? 0.42 : kind === DROP_HAT ? 0.26 : 0.46;
+    d.len = kind === DROP_PIKE ? (hooked(this.teamOf.get(owner) ?? 0) ? HOOK : PIKE) : kind === DROP_MUSKET ? (hooked(this.teamOf.get(owner) ?? 0) ? 0.9 : 1.43) : kind === DROP_AXE ? 0.74 : kind === DROP_MALLET ? 0.42 : kind === DROP_HAT ? 0.26 : 0.46;
     d.r = kind === DROP_KEG ? 0.22 : kind === DROP_MUSKET ? 0.04 : kind === DROP_MALLET ? 0.05 : kind === DROP_HAT ? 0.07 : 0.028;
     _q.set(X[o + 3], X[o + 4], X[o + 5], X[o + 6]);
     if (kind === DROP_MUSKET || kind === DROP_HAT) _d.set(0, 0, 1);
@@ -594,7 +602,7 @@ export class Minions implements FigureSink {
     this.figures.begin();
     this.colours.begin();
     this.nStump = this.frozenStumps;
-    this.nPike = this.nHook = this.nKeg = this.nMusket = this.nRod = this.nMallet = this.nAxe = 0;
+    this.nPike = this.nHook = this.nBow = this.nKeg = this.nMusket = this.nRod = this.nMallet = this.nAxe = 0;
     this.look(camera, inset);
     // Upright figures.
     const cam = camera?.position;
@@ -647,6 +655,7 @@ export class Minions implements FigureSink {
     const now = livery();
     if (now === this.dressedIn) return;
     this.rig.measureAll();
+    this.figures.wear(wornBy(TEAM_NATION));
     this.dressedIn = now;
     this.dresses.clear();
     this.frozenDirty = true;
@@ -664,7 +673,9 @@ export class Minions implements FigureSink {
         this.putPike(team, X[k], X[k + 1], X[k + 2], X[k + 3], X[k + 4], X[k + 5], X[k + 6]);
         if (leads(id, unit)) this.fly(team, id, X, k, this.rig.svx[s], this.rig.svz[s]);
       } else if (unit === MUSKETEER) {
-        if (this.nMusket < MAX_KIT) writeXf(this.musket.instanceMatrix.array as Float32Array, this.nMusket++, X, k);
+        if (hooked(team)) {
+          if (this.nBow < MAX_KIT) writeXf(this.bow.instanceMatrix.array as Float32Array, this.nBow++, X, k);
+        } else if (this.nMusket < MAX_KIT) writeXf(this.musket.instanceMatrix.array as Float32Array, this.nMusket++, X, k);
       } else if (unit === MASON) {
         if (this.nMallet < MAX_TOOLS) writeXf(this.mallet.instanceMatrix.array as Float32Array, this.nMallet++, X, k);
       } else if (this.nAxe < MAX_TOOLS) writeXf(this.axe.instanceMatrix.array as Float32Array, this.nAxe++, X, k);
@@ -912,8 +923,8 @@ export class Minions implements FigureSink {
       }
       if (d.kind === DROP_PIKE) this.putPike(this.teamOf.get(d.owner) ?? 0, ox, oy, oz, _q.x, _q.y, _q.z, _q.w);
       else {
-        const mesh = d.kind === DROP_MUSKET ? this.musket : d.kind === DROP_AXE ? this.axe : d.kind === DROP_MALLET ? this.mallet : this.keg;
-        const n = d.kind === DROP_MUSKET ? this.nMusket++ : d.kind === DROP_AXE ? this.nAxe++ : d.kind === DROP_MALLET ? this.nMallet++ : this.nKeg++;
+        const bow = d.kind === DROP_MUSKET && hooked(this.teamOf.get(d.owner) ?? 0), mesh = bow ? this.bow : d.kind === DROP_MUSKET ? this.musket : d.kind === DROP_AXE ? this.axe : d.kind === DROP_MALLET ? this.mallet : this.keg;
+        const n = bow ? this.nBow++ : d.kind === DROP_MUSKET ? this.nMusket++ : d.kind === DROP_AXE ? this.nAxe++ : d.kind === DROP_MALLET ? this.nMallet++ : this.nKeg++;
         if (n >= (d.kind === DROP_AXE || d.kind === DROP_MALLET ? MAX_TOOLS : MAX_KIT)) continue;
         writeMat(mesh.instanceMatrix.array as Float32Array, n, ox, oy, oz, _q.x, _q.y, _q.z, _q.w, 1, 1, 1);
       }
@@ -921,6 +932,7 @@ export class Minions implements FigureSink {
       if (d.kind === DROP_PIKE && leads(d.owner, this.unitOf.get(d.owner) ?? 0)) this.unfurl(this.teamOf.get(d.owner) ?? 0, d.owner, ox, oy + 0.03, oz, dx, dy, dz, 0, 0, Math.abs(dy) < 0.4);
     }
     this.nMusket = Math.min(this.nMusket, MAX_KIT);
+    this.nBow = Math.min(this.nBow, MAX_KIT);
     this.nKeg = Math.min(this.nKeg, MAX_KIT);
     this.nAxe = Math.min(this.nAxe, MAX_TOOLS);
     this.nMallet = Math.min(this.nMallet, MAX_TOOLS);
@@ -936,6 +948,7 @@ export class Minions implements FigureSink {
     show(this.hook, this.nHook);
     show(this.keg, this.nKeg);
     show(this.musket, this.nMusket);
+    show(this.bow, this.nBow);
     show(this.rod, this.nRod);
     show(this.mallet, this.nMallet);
     show(this.axe, this.nAxe);
@@ -1035,7 +1048,7 @@ export class Minions implements FigureSink {
     this.pike.count = this.hook.count = 0;
     this.mallet.count = this.axe.count = 0;
     this.keg.count = 0;
-    this.musket.count = 0;
+    this.musket.count = this.bow.count = 0;
     this.rod.count = 0;
     this.rig.forget();
     for (const b of this.bodies.values()) this.spare.push(b);
@@ -1047,7 +1060,7 @@ export class Minions implements FigureSink {
   dispose() {
     this.figures.dispose();
     this.colours.dispose();
-    for (const m of [this.pike, this.hook, this.stumps, this.mallet, this.axe, this.keg, this.musket, this.rod]) m.geometry.dispose();
+    for (const m of [this.pike, this.hook, this.bow, this.stumps, this.mallet, this.axe, this.keg, this.musket, this.rod]) m.geometry.dispose();
     for (const m of [this.stumps, this.pike]) (m.material as THREE.Material).dispose();
   }
 }
