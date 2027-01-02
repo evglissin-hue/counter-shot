@@ -70,6 +70,12 @@ export const LINE = {
    */
   hold: { brick: 170000, boulder: 250000, log: 120000, gate: 110000, floor: 150000, other: 140000 },
   hard: 0.42,
+  /**
+   * A piece that is loose already and still lies in its hole is held there by what lies on it: so much of its hold. And what
+   * they fetch comes out past whatever wedges it: for so many ticks nothing has hold of it but the rope.
+   */
+  loose: 0.6,
+  slips: 26,
   /** The strain works it loose: at a strain as great as its hold that takes a second, at half of it this many seconds. */
   wear: 5,
   /** So many pieces beside it come along, of each kind, from so near (m). */
