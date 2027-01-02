@@ -7,7 +7,7 @@
 //
 // Deterministic: it reads the match and draws from a stream of its own.
 
-import { CASTLE_SHAPE, castleOfEmp, isEngine, MID_Z, MUSTER, SLOTS_PER_CASTLE, TREBUCHET, CATAPULT, weaponOf, type AiLevel, type Emplacement, type EngineKind } from "@keepfall/content";
+import { CASTLE_SHAPE, castleOfEmp, isEngine, isLine, MID_Z, MUSTER, SLOTS_PER_CASTLE, TREBUCHET, CATAPULT, weaponOf, type AiLevel, type Emplacement, type EngineKind } from "@keepfall/content";
 import { DPI, dcos, dsin, dsqrt, type Rng } from "@keepfall/core";
 import { chargeOver, Spin, stepAim, throwAt, type AimState } from "@keepfall/sim";
 import { firstSlot, type Match, type MatchInput } from "@keepfall/rules";
@@ -82,6 +82,8 @@ export class Engineer {
     return this.m.tick < this.until || this.stations.some((s) => s.t !== null);
   }
   private until = 0;
+  /** 5.5: its hands are at a harpoon just now (AiPlayer; null: it has none): it begins on nothing. */
+  waits: (() => boolean) | null = null;
 
   constructor(
     private m: Match,
@@ -113,6 +115,7 @@ export class Engineer {
     }
     if (s.flying || tick < s.ready || w.reload[e.id] > 60 || w.engines?.stones(e.id) === 0) return;
     if (!s.t) {
+      if (this.waits?.()) return;
       const t = e.weapon === "catapult" ? this.men(e) : this.great(e);
       if (!t || !this.lay(s, t)) {
         s.ready = tick + 40;
@@ -159,7 +162,8 @@ export class Engineer {
   private great(e: Emplacement): Throw | null {
     const m = this.m, foe = 1 - this.team;
     if (this.rng.next() < AT_ENGINE + this.L.counter) {
-      for (const g of m.emplacements) if (!g.empty && isEngine(g.weapon) && castleOfEmp(g) === foe && m.world.mounts.up(g.id)) return { mark: Mark.Engine, x: g.x, y: m.world.engines!.floor(g.id) + 2, z: g.z, vx: 0, vz: 0 };
+      // (5.5: a harpoon is one.)
+      for (const g of m.emplacements) if (!g.empty && (isEngine(g.weapon) || isLine(g.weapon)) && castleOfEmp(g) === foe && m.world.mounts.up(g.id)) return { mark: Mark.Engine, x: g.x, y: isLine(g.weapon) ? g.y - 0.5 : m.world.engines!.floor(g.id) + 2, z: g.z, vx: 0, vz: 0 };
     }
     // 5.4: a nation with an army behind its engine breaks the front first, towers and wall, and lets its men in; then the keep.
     const opens = m.nations[this.team] !== null && this.thrown < OPENS;

@@ -2,8 +2,8 @@
 // chooses between: cut like the sieges' engravings, on the same plate.
 
 import type { FortName } from "@keepfall/content";
-import type { Burin } from "./engrave";
-import { boarded, boulders, palisade, rock } from "./props";
+import type { Burin, Pt } from "./engrave";
+import { boarded, boulders, crib, palisade, rock, slung } from "./props";
 import { cut } from "./vignettes";
 
 const FORTS: Record<FortName, (b: Burin) => void> = {
@@ -40,8 +40,32 @@ const FORTS: Record<FortName, (b: Burin) => void> = {
     b.arch(60.5, 82, 11.4, 13);
     b.ground(14, 118, 85, 3).tuft(24, 88).tuft(104, 87);
   },
-  // (5.5: the same, until somebody has cut its rigging.)
-  rigged: (b) => FORTS.hold(b),
+  // Theirs: towers and a keep of logs laid crosswise, and all of it rigged like a ship, with a mast, its yard and stays, shrouds down to the wall and a spar to hoist by.
+  rigged: (b) => {
+    b.blot("w sky", 66, 46, 54, 30);
+    b.hill(26, 72, 48, 9).hill(108, 72, 46, 9).fir(121, 77, 15).fir(10, 76, 15);
+    b.line("c", [[70, 36], [70, 11]], false, 0.1).line("c", [[63, 15.5], [77, 15.5]], false, 0.2);
+    b.flag(57.4, 32, 12, 10.5);
+    slung(b, [63.4, 15.8], [28, 50], 1.2);
+    slung(b, [76.6, 15.8], [102, 50], 1.2);
+    // (Made fast to pegs outside.)
+    slung(b, [22, 51], [7, 83], -1.2);
+    slung(b, [108, 51], [125, 83], -1.2);
+    crib(b, 54, 76, 23, 42);
+    for (const [x, way] of [[54, -1], [77, 1]] as const) {
+      const foot = (k: number): Pt => [x + way * (5 + k * 5), 68], on = (k: number, t: number): Pt => [x + (foot(k)[0] - x) * t, 37 + 31 * t];
+      for (let k = 0; k < 3; k++) b.line("b", [[x, 37], foot(k)], false, 0.1);
+      for (const t of [0.36, 0.55, 0.74, 0.92]) b.line("a", [on(0, t), on(2, t)], false, 0.15);
+    }
+    palisade(b, 35, 97, 81, 15, [60.4, 71.8]);
+    b.arch(60.5, 81, 11.4, 12.5);
+    crib(b, 20, 82, 15, 29);
+    crib(b, 95, 82, 15, 29);
+    b.line("c", [[98, 54], [119, 32]], false, 0.2);
+    slung(b, [119, 32], [77, 38], 1.8);
+    b.line("b", [[118.6, 32.6], [118.6, 50]], false, 0.1).mark("k", "M117 49.4h3.2v3.6h-3.2z").mark("b", "M118.6 53v2.2c3.4 .6 3.2 5 0 5c-2.2 0-3-1.5-2.8-2.9");
+    b.ground(14, 118, 85, 3).tuft(18, 88).tuft(112, 87);
+  },
 };
 
 /** The small picture of a castle, coloured where it stands in something that is `won` (pages.css). */

@@ -11,6 +11,7 @@ import { hashString, Rng } from "@keepfall/core";
 import type { Match, MatchInput } from "@keepfall/rules";
 import { Engineer } from "./engineer";
 import { Gunner } from "./gunner";
+import { LineHand, Prey } from "./linehand";
 import { Steward } from "./steward";
 import { Tutor } from "./tutor";
 
@@ -19,6 +20,8 @@ export class AiPlayer {
   readonly gunner: Gunner;
   /** Phase 5: whoever serves its trebuchet and its catapults, if it has any. */
   readonly engineer: Engineer;
+  /** 5.5: whoever serves its harpoon (null: it has none). */
+  readonly line: LineHand | null;
   readonly steward: Steward;
   private nextLook: number;
   private tutor: Tutor | null;
@@ -37,10 +40,22 @@ export class AiPlayer {
     this.tutor = difficulty === "tutor" ? new Tutor(m, team) : null;
     const stage = this.tutor ? () => this.tutor!.stage : null;
     const stream = (name: string) => new Rng((hashString(`${name}:${team}`) ^ seed) >>> 0);
-    this.gunner = new Gunner(m, team, this.level, rng, send, stage, stream("cut"), stream("organ"), stream("fire"), stream("veil"), stream("cart"), stream("hill"));
+    this.gunner = new Gunner(m, team, this.level, rng, send, stage, stream("cut"), stream("organ"), stream("fire"), stream("veil"), stream("cart"), stream("hill"), stream("rope"));
     this.engineer = new Engineer(m, team, this.level, stream("engine"), send, () => this.gunner.riding >= 0);
-    // One pair of hands: while they are at a machine the guns wait.
-    this.gunner.busy = () => this.engineer.at;
+    const harpoon = LineHand.engineOf(m, team);
+    this.line = harpoon ? new LineHand(m, team, harpoon, this.level, stream("line"), send, () => this.engineer.at, (emp) => this.gunner.hurtBy.get(emp)) : null;
+    // One pair of hands: while they are at a machine the guns wait, and while they are at the harpoon everything does.
+    const hauls = this.line ? () => this.line!.at : null;
+    this.gunner.busy = () => this.engineer.at || hauls?.() === true;
+    this.gunner.hauls = this.engineer.waits = hauls;
+    if (this.line) {
+      const line = this.line;
+      this.gunner.slot = (e) => line.slot(e);
+      this.gunner.atGate = () => line.mark?.prey === Prey.Gate;
+      this.gunner.roped = (giant) => line.has(giant);
+      this.gunner.rope = () => m.world.mounts.up(line.e.id);
+      line.nails = (giant) => this.gunner.nails(giant);
+    }
     this.steward = new Steward(m, team, difficulty, this.level, rng, send, stage, opts?.plan);
     // Its first look comes a moment into the match, staggered by team.
     this.nextLook = 30 + team * 7;
@@ -62,6 +77,7 @@ export class AiPlayer {
     this.tutor?.update(tick);
     this.gunner.step(tick);
     this.engineer.step(tick);
+    this.line?.step(tick);
     if (tick >= this.nextLook) {
       this.steward.look(tick);
       this.nextLook = tick + this.level.plan;

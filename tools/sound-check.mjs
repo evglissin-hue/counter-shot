@@ -1,5 +1,6 @@
 // Renders every sandbox sound offline in headless Chromium and checks each is
-// audible, does not clip and has no invalid samples. Usage: node tools/sound-check.mjs
+// audible (or silent, where nothing is to be heard but the wind), does not clip
+// and has no invalid samples. Usage: node tools/sound-check.mjs
 import { createServer } from "vite";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
@@ -28,7 +29,7 @@ try {
   }
   console.log(await page.textContent("#out"));
   const results = await page.evaluate(() => window.__sound);
-  const bad = results.filter((r) => r.bad !== 0 || r.peak <= 0.002 || r.peak > 1.0);
+  const bad = results.filter((r) => r.bad !== 0 || (r.silent ? r.peak > 0.03 : r.peak <= 0.002) || r.peak > 1.0);
   if (errors.length) console.log("page errors:\n  " + errors.join("\n  "));
   if (bad.length) console.log("FAILED: " + bad.map((r) => r.name).join(", "));
   else console.log("All sounds render, are audible, never clip and have no invalid samples.");

@@ -255,6 +255,19 @@ export function shotLanded(emp: number, x: number, y: number, z: number): void {
   for (const s of shots.values()) if (s.emp === emp && !s.landed) return void landed(s, x, y, z);
 }
 
+/**
+ * 5.5: a dart has hold of something and is being wound in: the inset stays on it wherever it goes, and then as long as on any other landing. (What
+ * the rope pulls at is a hundred metres off, and a few pixels high from behind the harpoon.)
+ */
+export function shotHeld(emp: number, x: number, y: number, z: number): void {
+  const s = cur && cur.shotId >= 0 ? shots.get(cur.shotId) : null;
+  if (!cur || !s || s.emp !== emp || !s.landed) return;
+  cur.at.x = x;
+  cur.at.y = y;
+  cur.at.z = z;
+  cur.landedAt = clock();
+}
+
 /** A shell burst at a point: a tracked shot that was near it is down there. */
 export function shotBurst(x: number, y: number, z: number): void {
   for (const s of shots.values()) if (!s.landed && s.last && Math.hypot(s.last.x - x, s.last.y - y, s.last.z - z) < 14) return void landed(s, x, y, z);

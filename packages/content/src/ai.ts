@@ -161,6 +161,21 @@ export interface AiLevel {
   roads: boolean;
   /** 5.9: the share of its looks in which it clears the hill of the other side's men with a gun, while they have it or are on their way up. */
   hill: number;
+  /**
+   * 5.5: its hand on a harpoon's winch. It winds until the rope is strained to `to` of what it bears for as long as you like
+   * (LINE.safe), and lets it breathe down to `back` of that. Over 1 the strands part one after the other: it goes on so only while
+   * less than `frays` of the rope is gone, or while it can tell that the other end will give first. And `greedy` and `timid`: the
+   * shares of its ropes on which it forgets all that, and winds whatever it hears, or lets go as soon as the rope comes tight.
+   * `band`: how broad a band of the keep it pulls at (m, from the curtain wall up): a narrow one cuts it through, a broad one only
+   * makes holes. And is it at the engine before the next dart is laid (`brisk`), or does it see by and by that it is?
+   */
+  winch: { to: number; back: number; frays: number; greedy: number; timid: number; band: number; brisk: boolean };
+  /**
+   * 5.5: against whoever builds with logs and hauls with ropes. Of the shots at his castle that a fire would help, the share for which
+   * it takes the other round (`burns`; AiLevel.fire is for stone, where there is little to light), once it has somebody to make it; the
+   * share of the ropes fast in something of its own that it goes for (`cuts`); and, in a share of its looks, his harpoon itself (`engine`).
+   */
+  timber: { burns: number; cuts: number; engine: number };
 }
 
 /** The numbers every level's orders share. */
@@ -224,6 +239,8 @@ export const AI_LEVELS: Record<AiName, AiLevel> = {
     wagonShots: 0,
     roads: false,
     hill: 0.12,
+    winch: { to: 0.9, back: 0.55, frays: 0.15, greedy: 0.34, timid: 0.33, band: 6, brisk: false },
+    timber: { burns: 0, cuts: 0, engine: 0 },
   },
   knight: {
     name: "Knight",
@@ -270,6 +287,8 @@ export const AI_LEVELS: Record<AiName, AiLevel> = {
     wagonShots: 2,
     roads: true,
     hill: 0.35,
+    winch: { to: 0.98, back: 0.86, frays: 0, greedy: 0, timid: 0, band: 2.4, brisk: true },
+    timber: { burns: 0.5, cuts: 0.5, engine: 0.12 },
   },
   warlord: {
     name: "Warlord",
@@ -316,6 +335,8 @@ export const AI_LEVELS: Record<AiName, AiLevel> = {
     wagonShots: 3,
     roads: true,
     hill: 0.6,
+    winch: { to: 1.12, back: 1, frays: 0.55, greedy: 0, timid: 0, band: 2.4, brisk: true },
+    timber: { burns: 0.8, cuts: 0.95, engine: 0.2 },
   },
   // M6: the guided first match's castle. Placeholder numbers (a slower,
   // looser Squire); the tutor's stages (TUTOR) decide when it does anything at all.
@@ -364,6 +385,8 @@ export const AI_LEVELS: Record<AiName, AiLevel> = {
     wagonShots: 0,
     roads: false,
     hill: 0,
+    winch: { to: 0.8, back: 0.4, frays: 0, greedy: 0, timid: 0.5, band: 8, brisk: false },
+    timber: { burns: 0, cuts: 0, engine: 0 },
   },
 };
 

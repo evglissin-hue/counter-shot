@@ -5,13 +5,16 @@
 // near the water, and crows over the woods when it is quiet. Sound.ts makes
 // the sounds; this decides when and where. The battle's shape is here too:
 // waves setting out, marching drums and tramp, cries and falls, gate blows,
-// buildings rising and falling, masons' ropes, and your castle's alarms.
+// buildings rising and falling, masons' ropes, and your castle's alarms. And
+// rope and spring (5.5): bolts going home or past the ear, and the harpoons'
+// ropes from the cast until they are on the drum again.
 
-import { BRIDGES, CRANE, hillAt, MID_Z, ORGAN_KINDS, STREAM, plotCentre, streamOffset, streamWidth, valleyHeight, type CastleLayout, type WeaponKind } from "@keepfall/content";
-import { CartNews, CartState, EVENT_STRIDE, EventKind, FIRE_STRIDE, GiantNews, HillNews, KEG_STRIDE, MINION_STRIDE, PART_STRIDE, PLOT_STRIDE, WAGON_STRIDE, WORKS_STRIDE, type FrameData } from "@keepfall/sim";
+import { BRIDGES, CRANE, hillAt, isBolt, isLine, MID_Z, ORGAN_KINDS, SLOTS_PER_CASTLE, STREAM, plotCentre, streamOffset, streamWidth, valleyHeight, type CastleLayout, type WeaponKind } from "@keepfall/content";
+import { BOLT_STRIDE, BoltNews, BoltOn, CartNews, CartState, EVENT_STRIDE, EventKind, FIRE_STRIDE, GiantNews, HillNews, KEG_STRIDE, LADDER_STRIDE, LINE_STRIDE, LineNews, LineOn, LineState, MINION_STRIDE, PART_STRIDE, PLOT_STRIDE, PROJECTILE_STRIDE, ProjectileKind, WAGON_STRIDE, WORKS_STRIDE, type FrameData } from "@keepfall/sim";
 import type { Listener } from "./render/api";
 import { organWatch } from "./organWatch";
-import type { Sound } from "./sound";
+import type { RopeNow, Sound, Stuff } from "./sound";
+import { pieceAt } from "./march/ropeWatch";
 import { giantPart } from "./march/tallWatch";
 
 export type Material = "stone" | "wood" | "earth" | "water";
@@ -30,6 +33,10 @@ const LIFT = 1.15;
 const BLOW = 0.12;
 /** Plot states (structures.ts PlotState). */
 const RISING = 1, STANDING = 2, RUINED = 3;
+/** 5.5: a bolt is heard to go by from this near (m). */
+const PAST = 13;
+/** What a rope does, by lines.ts LineState (Coiled: it is on its drum, and not spoken of). */
+const DOES: Record<number, RopeNow["does"] | undefined> = { [LineState.Out]: "out", [LineState.Fast]: "fast", [LineState.Drag]: "drag", [LineState.Back]: "back" };
 
 /** The part of a MatchInfo this reads. */
 interface MatchView {
@@ -121,11 +128,17 @@ export class Soundscape {
       const gx = x - g[0], gz = z - g[2];
       if (gx * gx + gz * gz < 2.6 * 2.6 && y < 5.6) return "wood";
     }
-    const ground = valleyHeight(x, z);
-    for (const cz of this.layout.castleZ) {
-      if (Math.abs(x) < 20 && Math.abs(z - cz) < 20 && y > ground + 0.35) return "stone";
-    }
+    const ground = valleyHeight(x, z), c = this.castleAt(x, z);
+    if (c >= 0 && y > ground + 0.35) return this.timber(c) ? "wood" : "stone";
     return y - ground < 1.0 ? "earth" : "stone";
+  }
+
+  /** The castle whose ground this is (-1: nobody's), and whether it is built of logs (5.3: the Timber Hold). */
+  private castleAt(x: number, z: number): number {
+    return Math.abs(x) < 20 ? this.layout.castleZ.findIndex((cz) => Math.abs(z - cz) < 20) : -1;
+  }
+  private timber(castle: number): boolean {
+    return this.layout.forts?.[castle] === "hold";
   }
 
   /**
@@ -159,7 +172,8 @@ export class Soundscape {
   landed(x: number, y: number, z: number, weapon: WeaponKind | null) {
     // Only a touch at the ground itself: a ball that first meets a man has its thud already.
     if (y - valleyHeight(x, z) > 0.45 || this.material(x, y, z) !== "earth") return;
-    const s = weapon === "trebuchet" || weapon === "giant" || weapon === "bombard" ? 1.4 : weapon === "swivel" || weapon === "catapult" ? 0.3 : weapon === "chainShot" ? 0.6 : weapon === "mortar" ? 0.7 : 0.85;
+    // (A bolt has little earth to throw: what it has to say, it says where it sticks.)
+    const s = weapon === "trebuchet" || weapon === "giant" || weapon === "bombard" ? 1.4 : weapon === "swivel" || weapon === "catapult" || (weapon !== null && (isBolt(weapon) || isLine(weapon))) ? 0.3 : weapon === "chainShot" ? 0.6 : weapon === "mortar" ? 0.7 : 0.85;
     this.sound.earthHit(x, y, z, s);
   }
 
@@ -231,6 +245,124 @@ export class Soundscape {
     this.kegsSet(f);
     this.fire(f, ear);
     this.wheels(f, ear);
+    this.passing(f, ear);
+  }
+
+  // ---- 5.5: rope and spring ----
+
+  /** Each harpoon's rope that is out: where its engine stands, what its dart is in, and how hard it was pulled when last seen. */
+  private ropes = new Map<number, { from: [number, number, number] | null; into: Stuff; strain: number }>();
+  /** Bolts and darts that have been past the ear. */
+  private gone = new Set<number>();
+
+  private ropeOf(emp: number) {
+    let r = this.ropes.get(emp);
+    if (!r) this.ropes.set(emp, (r = { from: null, into: "turf", strain: 0 }));
+    return r;
+  }
+
+  /** The harpoons' ropes as they are drawn (lines.ts LINE_STRIDE each), every page frame; `guns`: where every gun stands. */
+  lines(rows: Float32Array, count: number, guns: ReadonlyArray<{ x: number; y: number; z: number }>) {
+    for (let i = 0; i < count; i++) {
+      const o = i * LINE_STRIDE, emp = rows[o] | 0, g = guns[emp], does = DOES[rows[o + 1]];
+      if (!g || !does) continue;
+      const r = this.ropeOf(emp), to = [rows[o + 3], rows[o + 4], rows[o + 5]] as const, from = (r.from = [g.x, g.y, g.z]), pulls = does === "fast" || does === "drag";
+      if (pulls) r.strain = rows[o + 9];
+      this.sound.rope(emp, {
+        ours: (emp < SLOTS_PER_CASTLE ? 1 : 0) === this.me, does, from, to, into: r.into, strain: pulls ? rows[o + 9] : 0, loose: rows[o + 10], gone: rows[o + 11],
+        length: pulls ? rows[o + 12] : Math.hypot(to[0] - g.x, to[1] - g.y, to[2] - g.z),
+      });
+    }
+  }
+
+  /** Is a harpoon's rope of ours off its drum? (Then it is neither wound nor loaded, whatever its clock says.) */
+  private roped(): boolean {
+    return [...this.ropes.keys()].some((e) => (e < SLOTS_PER_CASTLE ? 1 : 0) === this.me);
+  }
+
+  /** A ladder goes up against a wall (state 2), or comes down; or what this nation brings instead: an iron hook with a rope to it. */
+  ladder(f: FrameData, id: number, state: number, x: number, z: number) {
+    let hook = false;
+    for (let i = 0; i < f.ladderCount; i++) if (f.ladders[i * LADDER_STRIDE] === id) hook = f.ladders[i * LADDER_STRIDE + 10] === 1;
+    if (hook) this.sound.hook(x, state === 2 ? 7.5 : 2, z, state === 2);
+    else if (state === 2) this.sound.ladderUp(x, 7.5, z);
+    else this.sound.ladderDown(x, 1, z);
+  }
+
+  /** What is at this point of a castle, for the ear. */
+  private stuffAt(x: number, y: number, z: number): Stuff {
+    const s = pieceAt(this.layout, x, y, z);
+    if (!s) return this.material(x, y, z) === "wood" ? "wood" : "stone";
+    return s.part === "gate" ? "gate" : s.material === "stone" ? "stone" : "wood";
+  }
+
+  /** A rope's or a bolt's event, the k-th of this frame: the live battle's (events()) and a replay's alike. */
+  spring(f: FrameData, k: number) {
+    const o = k * EVENT_STRIDE, E = f.events, id = E[o + 1] | 0, news = E[o + 2] & 7, more = E[o + 2] >> 3, x = E[o + 3], z = E[o + 4];
+    if (E[o] === EventKind.Bolt) return this.bolt(f, id, news, x, z);
+    const r = this.ropeOf(id);
+    let y = valleyHeight(x, z) + 1;
+    for (let i = 0; i < f.lineCount; i++) if (f.lines[i * LINE_STRIDE] === id) y = f.lines[i * LINE_STRIDE + 4];
+    const at = [x, y, z] as const, from = r.from ?? at;
+    switch (news) {
+      case LineNews.Fast:
+        r.into = more === LineOn.Man ? "man" : more === LineOn.Giant ? "giant" : more === LineOn.Gun ? "iron" : more === LineOn.Turf ? "turf" : this.stuffAt(x, y, z);
+        r.strain = 0;
+        if (r.into === "man") this.sound.boltMan(x, y, z);
+        else this.sound.boltHome(r.into, x, y, z, true);
+        break;
+      case LineNews.Gives:
+        this.sound.ropeGives(r.into, x, y, z, r.from, r.strain);
+        break;
+      case LineNews.Snaps:
+        this.sound.ropeParts(from, (id < SLOTS_PER_CASTLE ? 1 : 0) === this.me, r.strain);
+        break;
+      case LineNews.Cut:
+        this.sound.ropeCut(from, at, r.strain);
+        break;
+      case LineNews.Fells:
+        this.sound.ropeSings(from, r.strain);
+        break;
+      case LineNews.Home:
+        this.sound.drumHome(x, valleyHeight(x, z) + 1, z);
+        this.ropes.delete(id);
+        break;
+    }
+  }
+
+  private bolt(f: FrameData, id: number, news: number, x: number, z: number) {
+    const ground = valleyHeight(x, z);
+    if (news === BoltNews.Man) {
+      // (It flies on with him: how high is the projectile's to say.)
+      let y = ground + 1.2;
+      for (let i = 0; i < f.projectileCount; i++) if (f.projectiles[i * PROJECTILE_STRIDE + 1] === id) y = f.projectiles[i * PROJECTILE_STRIDE + 3];
+      this.sound.boltMan(x, y, z);
+    } else if (news === BoltNews.Sticks) {
+      for (let i = 0; i < f.boltCount; i++) {
+        const o = i * BOLT_STRIDE, B = f.bolts;
+        if (B[o] === id) this.sound.boltHome(B[o + 2] === BoltOn.Turf ? "turf" : this.stuffAt(B[o + 3], B[o + 4], B[o + 5]), x, B[o + 4], z);
+      }
+    } else if (news === BoltNews.Nails) {
+      this.sound.boltHome("giant", x, ground + 0.5, z);
+      this.sound.boltHome("turf", x, ground, z, true);
+    } else if (news === BoltNews.Free) this.sound.boltOut(x, ground + 0.5, z);
+  }
+
+  /** A bolt or a dart that goes by close to the ear is heard as it does, once. */
+  private passing(f: FrameData, ear: Listener) {
+    for (let i = 0; i < f.projectileCount; i++) {
+      const o = i * PROJECTILE_STRIDE, P = f.projectiles;
+      if (P[o] !== ProjectileKind.Bolt && P[o] !== ProjectileKind.Dart) continue;
+      const dx = P[o + 2] - ear.x, dy = P[o + 3] - ear.y, dz = P[o + 4] - ear.z, vx = P[o + 6], vy = P[o + 7], vz = P[o + 8];
+      // Seconds until it is nearest (gone by, or only now leaving: less than none).
+      const t = -(dx * vx + dy * vy + dz * vz) / (vx * vx + vy * vy + vz * vz + 1e-6);
+      if (t < 0 || t > 1 / 30 || this.gone.has(P[o + 1])) continue;
+      const qx = dx + vx * t, qy = dy + vy * t, qz = dz + vz * t, d = Math.hypot(qx, qy, qz);
+      if (d > PAST) continue;
+      if (this.gone.size > 32) this.gone.clear();
+      this.gone.add(P[o + 1]);
+      this.sound.boltPast(ear.x + qx, ear.y + qy, ear.z + qz, 1 - d / PAST);
+    }
   }
 
   /** 5.2: the nearest wagon that is rolling, by how fast (a walking pace is all of it). */
@@ -383,6 +515,8 @@ export class Soundscape {
           this.sound.giantStep(c, y, d);
         } else if (news === GiantNews.Falls) this.sound.giantVoice(c, y + 6, d, "fall");
         else if (news === GiantNews.Lies) this.sound.structureFall(c, y, d, 0.2);
+      } else if (kind === EventKind.Line || kind === EventKind.Bolt) {
+        this.spring(f, k);
       } else if (kind === EventKind.Hill) {
         if ((b | 0) === HillNews.Taken) {
           const h = hillAt(a | 0);
@@ -572,26 +706,32 @@ export class Soundscape {
     let speed = 0;
     if (riding && p.weapon === weapon && dt > 0) speed = Math.hypot(yaw - p.yaw, pitch - p.pitch) / dt / yawRate;
     this.aimPrev = { yaw, pitch, weapon };
-    const heavy = weapon === "longGun" || weapon === "trebuchet" || weapon === "bombard" ? 1 : weapon === "mortar" ? 0.85 : weapon === "chainShot" ? 0.7 : 0.25;
+    const heavy = weapon === "longGun" || weapon === "trebuchet" || weapon === "bombard" || weapon === "harpoon" ? 1 : weapon === "mortar" ? 0.85 : weapon === "chainShot" ? 0.7 : weapon === "springald" ? 0.4 : 0.25;
     this.sound.traverse(riding ? speed : 0, heavy, dt);
   }
 
-  /** The reload of the gun you ride (each sim frame): the crew is heard at work a little past halfway. */
+  /** The reload of the gun you ride (each sim frame): the crew is heard at work a little past halfway (5.5: at a crank, from the start: it is most of what they do). */
   reload(weapon: WeaponKind, left: number, total: number, riding: boolean) {
     if (weapon !== this.reloadFor) {
       this.reloadFor = weapon;
       this.reloadHeard = true;
       return;
     }
+    const winds = isBolt(weapon) || isLine(weapon), out = isLine(weapon) && this.roped();
     if (left <= 0) {
       this.reloadHeard = true;
       return;
     }
     if (left > total * 0.9) this.reloadHeard = false;
-    if (!this.reloadHeard && left < total * 0.45) {
+    if (!this.reloadHeard && !out && left < total * (winds ? 0.86 : 0.45)) {
       this.reloadHeard = true;
       if (riding) this.sound.reloadWork(weapon);
     }
+  }
+
+  /** ... and it can be fired again. */
+  ready(weapon: WeaponKind) {
+    if (!isLine(weapon) || !this.roped()) this.sound.ready(weapon);
   }
 
   /** The marching drums' beats and the saws' strokes. */
@@ -624,6 +764,7 @@ export class Soundscape {
   update(dt: number, ear: Listener) {
     const s = this.sound;
     this.t += dt;
+    s.rubble.timber = this.timber(this.castleAt(s.rubble.x, s.rubble.z));
     this.beats(dt);
     // Footfalls of the ranks nearest the camera, spread around where they are.
     const walk = this.walk;

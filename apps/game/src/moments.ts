@@ -9,7 +9,7 @@
 // book of feats) call `onMoment`.
 
 import { Earn, repairSections, structureList, sectionOf, BUILDINGS, BUILDING_KINDS, plotCentre, type CastleLayout } from "@keepfall/content";
-import { Cause, EVENT_STRIDE, EventKind, FIRE_STRIDE, MINION_STRIDE, PART_STRIDE, PLOT_STRIDE, type FrameData } from "@keepfall/sim";
+import { BoltNews, Cause, EVENT_STRIDE, EventKind, FIRE_STRIDE, LINE_STRIDE, LineNews, LineOn, LineState, MINION_STRIDE, OutCause, PART_STRIDE, PLOT_STRIDE, type FrameData } from "@keepfall/sim";
 
 export type MomentKind =
   | "multiKill"
@@ -32,6 +32,11 @@ export type MomentKind =
   | "stormBegun"
   | "stormBeaten"
   | "blaze"
+  // 5.5: what a rope pulls over (a keep, a tower), off its wall (a gun) and off his feet (a giant); and men on one bolt.
+  | "pulledOver"
+  | "gunHauled"
+  | "giantHauled"
+  | "nailed"
   | "lastBlow";
 
 export interface Moment {
@@ -89,6 +94,11 @@ export const SCORE: Record<MomentKind, { base: number; per: number }> = {
   stormBeaten: { base: 120, per: 0 },
   /** 3.7: a castle well alight, sized by the most of its timbers burning at once (30: 260, 80: 460). */
   blaze: { base: 140, per: 4 },
+  /** 5.5: by the rope: a keep (size 2) and a tower (size 1) a little over what cutting them down is worth, a gun twice what any other way of silencing it is, and a giant. */
+  pulledOver: { base: 700, per: 130 },
+  gunHauled: { base: 170, per: 0 },
+  giantHauled: { base: 560, per: 0 },
+  nailed: { base: 30, per: 40 },
   lastBlow: { base: 1000, per: 0 },
 };
 const MAN_BONUS = 20;
@@ -129,6 +139,9 @@ const T = {
   blazeAgain: 60 * 80,
   /** A ricochet credit counts for a shot whose knockdowns fall within this many ticks of it. */
   ricochetSlack: 45,
+  /** 5.5: a rope that pulled at it within so many ticks has pulled it over; it has to have pulled this hard (share of what snaps it). */
+  hauled: 240,
+  pulls: 0.08,
   /** Landings and bridges: a shot that came down this near a bridge (m) dropped it. */
   bridgeNear: 22,
   /** Most moments kept in the log. */
@@ -194,6 +207,14 @@ interface Collapse {
   men: number;
   guns: number;
 }
+/** 5.5: a harpoon's rope: whose, since when it has hold, and when and where it last pulled at masonry. */
+interface RopeSeen {
+  team: number;
+  bit: number;
+  pulled: number;
+  x: number;
+  z: number;
+}
 interface KegSet {
   x: number;
   y: number;
@@ -229,6 +250,8 @@ export class Moments {
   private landings: Array<{ team: number; tick: number; x: number; z: number }> = [];
   /** 3.7: each castle's fire: where its heart is and when that was so, how big it is at its height and when that was, and when a blaze was last told. */
   private fires = [0, 1].map(() => ({ x: 0, y: 0, z: 0, seen: -1e9, n: 0, peak: 0, peakAt: 0, since: -1, px: 0, py: 0, pz: 0, told: -1e9 }));
+  /** 5.5: the harpoons' ropes, by emplacement. */
+  private ropes = new Map<number, RopeSeen>();
   private tick = 0;
   private prevMatch: MatchView | null = null;
   private lastKeeps: [number, number] = [3, 3];
@@ -297,6 +320,7 @@ export class Moments {
     this.ended = false;
     this.tick = 0;
     this.lastSeen.clear();
+    this.ropes.clear();
     this.plotState.clear();
     for (const f of this.fires) Object.assign(f, { seen: -1e9, n: 0, peak: 0, since: -1, told: -1e9 });
   }
@@ -313,6 +337,7 @@ export class Moments {
   frame(f: FrameData) {
     this.tick = f.tick;
     this.blazes(f);
+    this.pulls(f);
     // Who stands where (the last two frames, so a man who fell this frame is still found).
     this.prev = this.cur;
     this.cur = new Map();
@@ -349,6 +374,12 @@ export class Moments {
           break;
         case EventKind.GunOut:
           this.onGunOut(a | 0, b | 0, c | 0);
+          break;
+        case EventKind.Line:
+          this.onRope(a | 0, b | 0, c, d);
+          break;
+        case EventKind.Bolt:
+          if ((b & 7) === BoltNews.Sticks && b >> 3 >= 2) this.onNailed(a | 0, b >> 3, c, d);
           break;
         case EventKind.MagazineBlew:
           this.onMagazine(a | 0, b | 0, c, d);
@@ -425,15 +456,52 @@ export class Moments {
     c.last = this.tick;
   }
 
-  private onGunOut(emp: number, _cause: number, shot: number) {
+  private onGunOut(emp: number, cause: number, shot: number) {
     const g = this.o.gun(emp);
     if (!g) return;
     const doer = 1 - g.team;
     const castle = g.team;
     const col = this.collapses[castle];
     if (col && shot < 0) col.guns++;
+    if (cause === OutCause.Hauled) {
+      // (No shot of its own: the dart that has hold of it was in the air long before.)
+      const bit = [...this.ropes.values()].find((r) => r.team === doer)?.bit ?? this.tick;
+      this.emit({ tick: this.tick, x: g.x, y: g.y, z: g.z, kind: "gunHauled", first: Math.max(bit, this.tick - 300), team: doer, size: 1, guns: 1, text: g.team === this.o.me() ? `Your ${g.name} pulled off its wall` : `Enemy ${g.name} pulled off its wall` });
+      return;
+    }
     const text = g.team === this.o.me() ? `Your ${g.name} knocked out` : `Enemy ${g.name} silenced`;
     this.emit({ tick: this.tick, x: g.x, y: g.y, z: g.z, kind: "gunSilenced", team: doer, size: 1, guns: 1, text, shot: shot >= 0 ? shot : undefined });
+  }
+
+  // ---- ropes and bolts (5.5) -----------------------------------------------------
+
+  /** Where each rope pulls at masonry in this frame. */
+  private pulls(f: FrameData) {
+    for (let i = 0; i < f.lineCount; i++) {
+      const o = i * LINE_STRIDE, r = this.ropes.get(f.lines[o]);
+      if (r && f.lines[o + 1] === LineState.Fast && f.lines[o + 2] === LineOn.Stone && f.lines[o + 9] > T.pulls) Object.assign(r, { pulled: f.tick, x: f.lines[o + 3], z: f.lines[o + 5] });
+    }
+  }
+
+  private onRope(emp: number, told: number, x: number, z: number) {
+    const g = this.o.gun(emp), news = told & 7;
+    if (!g) return;
+    if (news === LineNews.Fast) this.ropes.set(emp, { team: g.team, bit: this.tick, pulled: -1e9, x, z });
+    else if (news === LineNews.Fells) {
+      const bit = this.ropes.get(emp)?.bit ?? this.tick;
+      this.emit({ tick: this.tick, x, y: 4, z, kind: "giantHauled", first: Math.max(bit, this.tick - 420), team: g.team, size: 1, text: "A giant pulled off his feet" });
+    }
+  }
+
+  /** The rope that has just been pulling at a keep or a tower of this castle, if one has. */
+  private pulling(castle: number, x: number, z: number, half: number): RopeSeen | null {
+    for (const r of this.ropes.values()) if (r.team === 1 - castle && this.tick - r.pulled < T.hauled && Math.abs(r.x - x) < half + 2 && Math.abs(r.z - z) < half + 2) return r;
+    return null;
+  }
+
+  private onNailed(shot: number, men: number, x: number, z: number) {
+    const team = this.shots.get(shot)?.team ?? -1;
+    this.emit({ tick: this.tick, x, y: 1.5, z, kind: "nailed", team, size: men, men, shot, text: `${word(men)} men on one bolt` });
   }
 
   // ---- kegs --------------------------------------------------------------------
@@ -516,6 +584,11 @@ export class Moments {
     if (!s) return;
     const keep = s.kind === "keep";
     const y = keep ? 10 : 6;
+    const rope = topple ? this.pulling(s.castle, s.cx, s.cz, s.half) : null;
+    if (rope) {
+      this.emit({ tick: this.tick, x: s.cx, y, z: s.cz, kind: "pulledOver", first: Math.max(rope.bit, this.tick - 300), team: rope.team, size: keep ? 2 : 1, text: keep ? "A keep pulled over by a rope" : "A tower pulled over by a rope" });
+      return;
+    }
     this.emit({ tick: this.tick, x: s.cx, y, z: s.cz, kind: keep ? "keepFelled" : "towerFelled", team: 1 - s.castle, size: topple ? 1 : 0, text: keep ? "Keep felled" : "Tower felled" });
   }
 

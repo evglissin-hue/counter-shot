@@ -49,3 +49,10 @@ test("the powder line splits into its stock and its rate", () => {
   assert.deepEqual(splitPowderText("Cellar 24/30 +0.4/s"), { head: "Cellar 24/30", rate: "+0.4/s" });
   assert.deepEqual(splitPowderText("Magazine full"), { head: "Magazine full", rate: "" });
 });
+
+test("a harpoon says what its rope is doing, before anything else but that it is out", () => {
+  assert.deepEqual(s({ rope: "Rope out", reloadLeft: 600, reloadTotal: 600 }), { cls: "loading", fill: 0, label: "its rope is out" });
+  assert.deepEqual(s({ rope: "Winding in", reloadLeft: 450, reloadTotal: 600, crew: 0 }), { cls: "loading", fill: 0.25, label: "winding its rope in" });
+  assert.equal(s({ rope: "Rope out", out: true }).cls, "out");
+  assert.equal(s({ rope: null }).label, "loaded");
+});

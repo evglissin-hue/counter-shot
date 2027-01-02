@@ -21,6 +21,8 @@ export interface HintCtx {
   shots: number;
   guns: number;
   shows: SiegeShows;
+  /** 5.5: at a harpoon whose rope is out: it has hold of something, it is strained past its notch, or it has parted and is on its way home (absent: on its drum). */
+  rope?: { fast: boolean; over: boolean; parted: boolean } | null;
   /** 3.7: the gun you are at has another round to hand, and is loaded with its own. */
   round: boolean;
   canVolley: boolean;
@@ -59,7 +61,12 @@ const HINTS: Hint[] = [
   { id: "streamer", keys: [], text: "", uses: 6, elsewhere: true, when: () => false },
   { id: "wind", keys: ["Hold", "let go"], touchKeys: ["Hold"], touchText: "the red button to wind it, let go to loose", text: "wind the rope, and loose", uses: 2, must: true, when: (c) => c.view === "sight" && c.gun === "catapult" && c.loaded && (c.locked || c.touch || c.keys) },
   { id: "heave", keys: ["Hold", "let go"], touchKeys: ["Hold"], touchText: "the red button: he stops and takes a stone; let go to throw it", text: "he stops and takes a stone; let go, and he throws", uses: 2, must: true, when: (c) => c.view === "sight" && c.gun === "giant" && c.loaded && (c.locked || c.touch || c.keys) },
-  { id: "fire", keys: ["Mouse", "Click"], touchKeys: ["Drag"], touchText: "to aim", text: "aim, and fire", uses: 3, must: true, when: (c) => c.view === "sight" && c.gun !== null && c.gun !== "mortar" && c.gun !== "trebuchet" && c.gun !== "catapult" && c.gun !== "giant" && c.loaded && (c.locked || c.touch || c.keys) },
+  // (5.5: what there is to know about a harpoon, each thing once, at the moment it matters: when he first stands at it, when it first has hold of something, when its rope first begins to part, and when he has lost one.)
+  { id: "parted", keys: [], text: "over the notch a rope lasts a few seconds: let go sooner, and wind again", uses: 1, must: true, when: (c) => c.view === "sight" && !!c.rope?.parted },
+  { id: "breathe", keys: ["Let go"], text: "its strands are parting: let it breathe, and wind again", uses: 1, must: true, when: (c) => c.view === "sight" && !!c.rope?.over },
+  { id: "haul", keys: ["Hold"], text: "they wind until something gives", uses: 1, must: true, when: (c) => c.view === "sight" && !!c.rope?.fast },
+  { id: "cast", keys: ["Click", "hold on"], touchKeys: ["Hold"], touchText: "the red button: it flies, it sticks, and they wind", text: "it flies, it sticks, and they wind", uses: 1, must: true, when: (c) => c.view === "sight" && c.gun === "harpoon" && c.loaded && !c.rope && (c.locked || c.touch || c.keys) },
+  { id: "fire", keys: ["Mouse", "Click"], touchKeys: ["Drag"], touchText: "to aim", text: "aim, and fire", uses: 3, must: true, when: (c) => c.view === "sight" && c.gun !== null && c.gun !== "mortar" && c.gun !== "trebuchet" && c.gun !== "catapult" && c.gun !== "giant" && c.gun !== "harpoon" && c.loaded && (c.locked || c.touch || c.keys) },
   { id: "guns", keys: ["1", "2", "3"], text: "change guns", uses: 2, when: (c) => c.view === "sight" && c.shows.rack && c.guns > 1 && c.t > 8 && !c.touch },
   { id: "round", keys: ["R"], touchKeys: ["Tap"], touchText: "the gun you are at for its other round", text: "the other round", uses: 2, when: (c) => c.view === "sight" && c.round && c.t > 6 },
   { id: "volley", keys: ["F"], text: "a volley where that fell", uses: 2, when: (c) => c.view === "sight" && c.shows.volley && c.canVolley && !c.touch },

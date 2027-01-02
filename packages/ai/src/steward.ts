@@ -148,7 +148,8 @@ export class Steward {
     if (!this.stage && this.buttress(tick)) return;
     // 3.3: a magazine it has lost comes before anything else: a ruin is rebuilt, and with none standing, rising or in ruins
     // (or its ruin not rising 60 s after it asked) a new one goes up on a free plot, back plots first.
-    if (!this.stage && this.magazine(tick)) return;
+    // (5.5: a nation without powder has nothing to put in one.)
+    if (!this.stage && m.nations[team]?.powder !== false && this.magazine(tick)) return;
     // A ruin first (the magazine, then a barracks), whenever it can be paid for: it costs half.
     for (const kind of [MAGAZINE, 0, 1, 2]) {
       for (let p = 0; p < PLOTS.length; p++) {

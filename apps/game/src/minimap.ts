@@ -16,9 +16,9 @@
 // the glow under each castle) are drawn once into a cache.
 
 import { stockShare } from "./render/powderLogic";
-import { BRIDGES, CASTLE_SHAPE, DIST, hillAt, Load, MID_Z, payLines, PLOTS, plotCentre, ROUTE_NAMES, routeAt, SMOKE_GRID, streamOffset, type Stone } from "@keepfall/content";
+import { BRIDGES, CASTLE_SHAPE, DIST, hillAt, Load, MATCH_EMPLACEMENTS, MID_Z, payLines, PLOTS, plotCentre, ROUTE_NAMES, routeAt, SMOKE_GRID, streamOffset, type Stone } from "@keepfall/content";
 import type { SmokeCells } from "./render/smokeLogic";
-import { CartState, GIANT_STRIDE, GiantMode, MINION_STRIDE, PLOT_STRIDE, WAGON_STRIDE } from "@keepfall/sim";
+import { CartState, GIANT_STRIDE, GiantMode, LINE_STRIDE, LineState, MINION_STRIDE, PLOT_STRIDE, WAGON_STRIDE } from "@keepfall/sim";
 
 // ---- the worker's sections ----------------------------------------------------
 
@@ -198,6 +198,8 @@ export interface MinimapState {
   wagons?: { data: Float32Array; count: number };
   /** 5.4: the giants (GIANT_STRIDE each). */
   giants?: { data: Float32Array; count: number };
+  /** 5.5: the harpoons' ropes that are out (LINE_STRIDE each). */
+  ropes?: { data: Float32Array; count: number };
   /** 5.9: whose men have the hill (-1: nobody's), whose are alone up there, and how far those are with taking it (0 to 1); null where it is only a hill. */
   hill?: { holder: number; alone: number; share: number } | null;
 }
@@ -506,6 +508,7 @@ export class Minimap {
     for (const c of [0, 1] as const) this.stormRing(st, c, now);
     this.fires(st, now);
     this.hill(st);
+    this.ropes(st);
     this.guns(st);
     this.wagons(st);
     this.giants(st);
@@ -1099,6 +1102,30 @@ export class Minimap {
       circle(ctx, 1.6, -5.2, 0.9);
       ctx.restore();
     }
+  }
+
+  /** 5.5: a harpoon's rope, from its drum to the dart: one line while it has hold of something, dots while it runs out or comes home. */
+  private ropes(st: MinimapState) {
+    if (!st.ropes?.count) return;
+    const ctx = this.ctx!, a = [0, 0], b = [0, 0];
+    ctx.save();
+    for (let i = 0; i < st.ropes.count; i++) {
+      const o = i * LINE_STRIDE, r = st.ropes.data, from = MATCH_EMPLACEMENTS[r[o]], holds = r[o + 1] === LineState.Fast || r[o + 1] === LineState.Drag;
+      if (!from) continue;
+      Minimap.px(st.me, from.x, from.z, a);
+      Minimap.px(st.me, r[o + 3], r[o + 5], b);
+      for (const [wide, ink] of [[3.8, "rgba(18, 13, 8, 0.75)"], [1.7, "#f0dfb4"]] as const) {
+        ctx.strokeStyle = ctx.fillStyle = ink;
+        ctx.lineWidth = wide;
+        ctx.setLineDash(holds ? [] : [0.5, 5]);
+        ctx.beginPath();
+        ctx.moveTo(a[0], a[1]);
+        ctx.lineTo(b[0], b[1]);
+        ctx.stroke();
+        circle(ctx, b[0], b[1], 1.3 + wide / 2);
+      }
+    }
+    ctx.restore();
   }
 
   /** Guns: brass studs where they stand; a white ring round the one you ride, a struck red ring when one is out, a hollow dot for an empty slot. */

@@ -52,6 +52,8 @@ const BUILD_ICON: Record<BuildingKind, IconName> = { mill: "wheel", barracks: "p
 const WEAPON_ICON: Record<WeaponKind, IconName> = { longGun: "gun", mortar: "mortar", chainShot: "chain", swivel: "swivel", trebuchet: "trebuchet", catapult: "catapult", giant: "tower", bombard: "gun", springald: "springald", harpoon: "harpoon" };
 /** The headers of the menu's first page, in order. */
 type Section = "Buildings" | "Supplies" | "Guns" | "Works";
+/** What a building does for a nation, in a line. (5.5: a foundry has no gun to better where there is no powder: it makes the iron of their engines.) */
+const tells = (nation: Nation | null | undefined, kind: BuildingKind): string => (nation?.powder === false && kind === "foundry" ? "Iron for what you have: harder arms, a stronger rope" : sayOf(nation, kind));
 const esc = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const ROUTE_LABEL: Record<RouteName, string> = { left: "Left flank", centre: "Centre road", right: "Right flank" };
 
@@ -90,8 +92,8 @@ interface Choice {
   plot?: number;
 }
 
-/** Menu pages besides the list (-1) and the plots (0 to 7): the gun you ride, a gun slot (+ slot), the guns to upgrade. */
-const RIDDEN = 9, SLOT = 10, UPGRADE_LIST = 20, BUTTRESS_LIST = 30;
+/** Menu pages besides the list (-1) and the plots (0 to 7): the gun you ride, a gun slot (+ slot: there are eleven of those), the guns to upgrade. */
+const RIDDEN = 9, SLOT = 10, UPGRADE_LIST = 40, BUTTRESS_LIST = 30;
 /** Plots a new building takes first: the back ones, out of the enemy's easy reach, then the sides, then the front. */
 const PLOT_ORDER = [6, 7, 4, 5, 2, 3, 1, 0];
 
@@ -102,6 +104,9 @@ export function plotsText(plots: number[]): string {
   if (p[p.length - 1] - p[0] === p.length - 1) return `Plots ${p[0]} to ${p[p.length - 1]}`;
   return `Plots ${p.slice(0, -1).join(", ")} and ${p[p.length - 1]}`;
 }
+
+/** Nobody who has no powder wants a mill or a magazine: a match without it, or a nation (5.5). */
+const noUse = (k: BuildingKind, s: Pick<WheelState, "powder">): boolean => (k === "magazine" || k === "mill") && s.powder === null;
 
 export interface WheelState {
   gold: number;
@@ -116,7 +121,7 @@ export interface WheelState {
   guns: Emplacement[];
   /** After M5: by slot, the masonry it stands on is down (no gun can be bought for it until masons rebuild it). */
   mountDown?: boolean[];
-  /** 3.3: your store (charges, what it holds, the plot of the working magazine or -1), or null in a match without powder. */
+  /** 3.3: your store (charges, what it holds, the plot of the working magazine or -1), or null in a match without powder, or where your nation has none. */
   powder?: { stock: number; cap: number; magazine: number } | null;
   /** 3.4: your keep's four faces (BUTTRESS_FACES order): 0 bare, 1 rising, 2 up. */
   buttresses?: number[];
@@ -392,9 +397,10 @@ export class BuildWheel {
     if (v.state === EMPTY) {
       for (const k of BUILDING_KINDS as BuildingKind[]) {
         if (!allowedOn(k, i)) continue; // 3.5: a plot's page offers only the kinds that may stand there
+        if (noUse(k, s)) continue;
         const b = BUILDINGS[k];
         const secs = Math.round(b.buildTicks / 60), price = priceOf(s.nation, k);
-        out.push({ label: b.name, icon: BUILD_ICON[k], detail: sayOf(s.nation, k), title: `${sayOf(s.nation, k)}; ${secs} s to build`, secs, cost: price, ok: s.gold >= price, short: s.gold < price, input: { kind: "build", plot: i, building: k } });
+        out.push({ label: b.name, icon: BUILD_ICON[k], detail: tells(s.nation, k), title: `${tells(s.nation, k)}; ${secs} s to build`, secs, cost: price, ok: s.gold >= price, short: s.gold < price, input: { kind: "build", plot: i, building: k } });
       }
       return out;
     }
@@ -443,14 +449,14 @@ export class BuildWheel {
     // Gold first (the cheapest and the one a new castle wants), then waves, then upgrades.
     for (const k of ["mill", "barracks", "foundry", "magazine", "spotter"] as BuildingKind[]) {
       const b = BUILDINGS[k];
-      if ((k === "magazine" || k === "mill") && s.powder === null) continue; // a match without powder has no use for either
+      if (noUse(k, s)) continue;
       const one = k === "magazine" && hasMagazine;
       const free = freeFor(k), price = priceOf(s.nation, k);
       const ok = free !== undefined && s.gold >= price && !one;
       const secs = Math.round(b.buildTicks / 60);
       const plotsChip = b.plots.length < PLOTS.length ? plotsText(b.plots) : undefined;
-      const detail = one ? "You have one" : free === undefined ? `No free plot: it takes ${plotsText(b.plots).toLowerCase()}` : sayOf(s.nation, k);
-      const title = one || free === undefined ? detail : `${sayOf(s.nation, k)}; ${secs} s to build${plotsChip ? `. ${plotsChip}` : ""}`;
+      const detail = one ? "You have one" : free === undefined ? `No free plot: it takes ${plotsText(b.plots).toLowerCase()}` : tells(s.nation, k);
+      const title = one || free === undefined ? detail : `${tells(s.nation, k)}; ${secs} s to build${plotsChip ? `. ${plotsChip}` : ""}`;
       const can = free !== undefined && !one;
       out.push({ label: b.name, icon: BUILD_ICON[k], group: "Buildings", detail, title, secs, plotsChip, cost: price, ok, short: can && s.gold < price, kind: can ? k : undefined, input: can ? { kind: "build", plot: free, building: k } : null });
     }
@@ -484,7 +490,7 @@ export class BuildWheel {
     }
     // Upgrades need a foundry: no row for what cannot be had yet.
     if (s.foundry && s.guns.some((e) => !e.empty && !e.upgrade && upgradesFor(e.weapon).length)) {
-      out.push({ label: "Better a gun", icon: "upgrade", group: "Works", detail: "One upgrade for each", cost: 0, ok: true, input: null, sub: UPGRADE_LIST });
+      out.push({ label: s.nation?.powder === false ? "Better an engine" : "Better a gun", icon: "upgrade", group: "Works", detail: "One upgrade for each", cost: 0, ok: true, input: null, sub: UPGRADE_LIST });
     }
     // 3.4: the keep's buttresses, a page of four faces (front, back, left, right).
     if (s.buttresses) out.push({ label: "Buttress the keep", icon: "buttress", group: "Works", detail: "Stone against the side you choose", cost: BUTTRESS.gold, ok: s.buttresses.some((b) => b === 0) && s.gold >= BUTTRESS.gold, short: s.buttresses.some((b) => b === 0) && s.gold < BUTTRESS.gold, input: null, sub: BUTTRESS_LIST });
@@ -541,6 +547,13 @@ function gunBlurb(k: WeaponKind): string {
       return "High arc: roofs, keeps and waves";
     case "chainShot":
       return "Mows down ranks, sweeps gun crews";
+    // (Their machines: a springald for men, a harpoon for everything that stands.)
+    case "springald":
+      return "Nails men to what is behind them";
+    case "harpoon":
+      return "Takes a rope along: what it sticks in comes down";
+    case "catapult":
+      return "A bucket of stones on a crowd";
     default:
       return "Grapeshot at close range";
   }

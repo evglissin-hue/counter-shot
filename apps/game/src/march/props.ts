@@ -42,6 +42,30 @@ export function boarded(b: Burin, x: number, y: number, w: number, h: number): v
   for (const t of [0.34, 0.58]) b.mark("k", `M${n(x + w * t)} ${n(y - h * 0.4)}v${n(-h * 0.16)}h${n(w * 0.12)}v${n(h * 0.16)}z`);
 }
 
+/** A tower of logs laid crosswise, w wide and h high on y, their ends showing at the corners and stakes round its head. */
+export function crib(b: Burin, x: number, y: number, w: number, h: number): void {
+  const body: Pt[] = [[x, y], [x, y - h], [x + w, y - h], [x + w, y]], count = Math.round(h / 3.1), step = h / count, r = step * 0.43;
+  for (let k = 0; k < 5; k++) {
+    const t = x + w * (k / 4), s: Pt[] = [[t - 1.3, y - h], [t - 1.3, y - h - 2.9], [t, y - h - b.r(4.6, 5.8)], [t + 1.3, y - h - 2.9], [t + 1.3, y - h]];
+    b.fill("p", s).fill("w roof", s).line("b", s, true, 0.15);
+  }
+  b.fill("p", body).fill("w roof", body);
+  for (let k = 1; k < count; k++) b.line("b", [[x, y - k * step], [x + w, y - k * step]], false, 0.25);
+  b.hatch("a", [[x + w * 0.6, y - h], [x + w, y - h], [x + w, y], [x + w * 0.6, y]], 0, 1.05, 0.25).line("c", body, true, 0.2);
+  // (Every other one lies the other way, and one sees the end of it.)
+  for (let k = 0; k < count; k++) {
+    for (const t of k % 2 ? [x + 0.4, x + w - 0.4] : []) {
+      const end = `M${n(t - r)} ${n(y - (k + 0.5) * step)}a${n(r)} ${n(r)} 0 1 1 ${n(r * 2)} 0a${n(r)} ${n(r)} 0 1 1 ${n(-r * 2)} 0z`;
+      b.mark("p", end).mark("b", end);
+    }
+  }
+}
+
+/** A rope from a to b, hanging by `sag` in the middle. */
+export function slung(b: Burin, from: Pt, to: Pt, sag: number): void {
+  b.mark("b", `M${n(from[0])} ${n(from[1])}Q${n((from[0] + to[0]) / 2)} ${n((from[1] + to[1]) / 2 + sag * 2)} ${n(to[0])} ${n(to[1])}`);
+}
+
 /** Trunks side by side on y from x0 to x1, each cut to a point about h up; none where the gate is. */
 export function palisade(b: Burin, x0: number, x1: number, y: number, h: number, gate: [number, number] = [0, 0]): void {
   const w = 4.2;

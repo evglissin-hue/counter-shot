@@ -136,6 +136,7 @@ interface Level {
   mesh: THREE.Mesh;
   geo: THREE.InstancedBufferGeometry;
   rows: THREE.InstancedBufferAttribute;
+  shape: FigureShape;
 }
 
 /** The men of the page, by rows: those kept from frame to frame first (the fallen), then those written anew each frame. */
@@ -163,15 +164,15 @@ export class Figures {
   constructor(build: Build = MAN) {
     this.root.name = "men";
     this.rest = restOf(build);
-    const level = (geo: THREE.InstancedBufferGeometry, name: string): Level => {
+    const level = (geo: THREE.InstancedBufferGeometry, name: string, shape: FigureShape): Level => {
       const mesh = new THREE.Mesh(geo, this.material);
       mesh.name = name;
       mesh.frustumCulled = false;
       this.root.add(mesh);
-      return { geo, mesh, rows: this.rowsOf(geo) };
+      return { geo, mesh, rows: this.rowsOf(geo), shape };
     };
     for (const d of [2, 1, 0] as Detail[]) {
-      const l = level(figureGeometry(figureShape(build, d)), `men-${d}`);
+      const shape = figureShape(build, d), l = level(figureGeometry(shape), `men-${d}`, shape);
       l.mesh.receiveShadow = true;
       this.levels.push(l);
     }
@@ -180,10 +181,26 @@ export class Figures {
     for (const name of ["position", "normal", "aPaint", "aBone", "aMore", "aForm"]) geo.setAttribute(name, plain.getAttribute(name));
     geo.setIndex(plain.index);
     geo.instanceCount = 0;
-    this.shade = level(geo, "men-shadows");
+    this.shade = level(geo, "men-shadows", this.levels[2].shape);
     this.shade.mesh.castShadow = true;
     this.shade.mesh.layers.set(SHADOW_LAYER);
     this.everybody();
+  }
+
+  /**
+   * What anybody on this field may have on (figureDress.ts wornBy: two words of 24 pieces): the rest of everybody's clothes is
+   * left out of the drawing, a third of a man or so.
+   */
+  wear([mask, more]: readonly [number, number]) {
+    const has = (f: number) => f < 0 || ((f < 24 ? mask >> f : more >> (f - 24)) & 1) !== 0;
+    for (const l of this.levels) {
+      const at = l.geo.index!, list = at.array as Uint32Array | Uint16Array, { idx, more: of } = l.shape;
+      let n = 0;
+      for (let t = 0; t < idx.length; t += 3) if (has(of[idx[t] * 4])) for (let k = 0; k < 3; k++) list[n++] = idx[t + k];
+      at.needsUpdate = true;
+      l.geo.setDrawRange(0, n);
+      if (l === this.levels[2]) this.shade.geo.setDrawRange(0, n);
+    }
   }
 
   /** A list of rows for a level, with room for every row there is. */

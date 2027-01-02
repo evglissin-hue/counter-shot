@@ -23,7 +23,7 @@ export const TIPS: Tip[] = [
   { text: "The long gun's cross is a hundred metres. The marks below it are for shots of 125, 150 and 175.", where: "both" },
   { text: "Too low? Lift the gun until the next mark down lies on the thing you are after.", where: "loading" },
   { text: "Mind the wind dial: up is the way you aim, and a strong wind carries a ball wide.", where: "both" },
-  { text: "Every shot burns powder. Powder boys carry kegs from the magazine to the guns.", where: "both" },
+  { text: "A gun burns powder with every shot. Boys carry kegs to it from the magazine.", where: "both" },
   { text: "A magazine full of powder is the best target in the valley: a shell inside sets it all off.", where: "both" },
   { text: "A powder boy knocked down with a keg on his shoulder sets it off where he falls.", where: "loading" },
   { text: "Hold C to see how near a keep or tower is to falling, and which way it would go.", where: "menu" },
@@ -61,6 +61,14 @@ export const TIPS: Tip[] = [
   { text: "Masons put down their mallets and carry water while anything of yours burns.", where: "both" },
   { text: "Hot shot lodges in timber and lights it. Against stone, cold iron is better.", where: "loading" },
   { text: "A keep's floors burn too. With the floors goes the banner.", where: "loading" },
+  // Rope and spring (5.5).
+  { text: "The harpoon: fire, and keep hold of the button. As soon as the dart bites, they wind.", where: "both" },
+  { text: "Past the notch a rope parts strand by strand. Let go, let it breathe, and wind again.", where: "both" },
+  { text: "A harpoon pulls a gun off its wall. It is three quarters of a minute before they have it up again.", where: "both" },
+  { text: "Cut a keep on one side, then put a harpoon in the top of it and pull.", where: "both" },
+  { text: "A bolt through a giant's foot holds him for five seconds. That is long enough for a rope.", where: "loading" },
+  { text: "A harpoon's rope can be cut: send men to where it hangs low, or burst a shell beside it.", where: "both" },
+  { text: "A castle of whole trees is a castle that burns. Load hot.", where: "loading" },
 ];
 
 /** The tips for one place ("menu" or "loading"), in their list order. */

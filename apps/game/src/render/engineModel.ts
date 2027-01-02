@@ -25,8 +25,10 @@ const worn = (a: number, b: number) => {
   return h - Math.floor(h);
 };
 let count = 0;
+/** From here on timbers are worn as the n-th and those after it are (so that what is built looks the same whenever it is built). */
+export const wornFrom = (n: number) => void (count = n);
 /** Paint a timber: each a little lighter or darker, greyer or browner than the next; where it is pale already (a worn edge) it stays the paler. */
-const timber = (g: Geo, k = 1): Geo => {
+export const timber = (g: Geo, k = 1): Geo => {
   const t = (0.8 + worn(++count, 3) * 0.32) * k, w = worn(count, 9) * 0.07, was = g.attributes.color;
   if (!was) return paint(g, t, t * (0.985 - w * 0.4), t * (0.97 - w));
   for (let i = 0; i < was.count; i++) was.setXYZ(i, was.getX(i) * t, was.getY(i) * t * (0.985 - w * 0.4), was.getZ(i) * t * (0.97 - w));
@@ -48,7 +50,7 @@ export function beam(a: P3, b: P3, w: number, h: number, k = 1, up: P3 = [0, 1, 
 }
 
 /** A squared timber along z that narrows from one end to the other, in lengths of about a metre (it bends: engines.ts), its edges planed off. */
-function taper(z0: number, w0: number, h0: number, z1: number, w1: number, h1: number, k = 1): Geo {
+export function taper(z0: number, w0: number, h0: number, z1: number, w1: number, h1: number, k = 1): Geo {
   const len = Math.abs(z1 - z0), rows = Math.max(1, Math.round(len)), g = new THREE.BufferGeometry(), pos: number[] = [], nor: number[] = [], col: number[] = [], idx: number[] = [];
   /** Round the timber: four faces and the four slopes where its corners were, each with its own way out (x, y, then the way, then how pale). */
   const C = 0.09, E = Math.SQRT1_2, round: Array<[number, number, number, number, number]> = [];
@@ -90,10 +92,10 @@ function taper(z0: number, w0: number, h0: number, z1: number, w1: number, h1: n
 }
 
 /** An iron strap round a timber along z. */
-const strap = (z: number, w: number, h: number, wide = 0.09): Geo => box(w + 0.05, h + 0.05, wide, 0, 0, z);
+export const strap = (z: number, w: number, h: number, wide = 0.09): Geo => box(w + 0.05, h + 0.05, wide, 0, 0, z);
 
 /** Turns of rope laid side by side round a timber along z. */
-function lashing(z: number, w: number, h: number, turns: number): Geo[] {
+export function lashing(z: number, w: number, h: number, turns: number): Geo[] {
   const out: Geo[] = [];
   for (let i = 0; i < turns; i++) {
     const g = grainRound(new THREE.TorusGeometry(0.5, 0.042, 5, 4), 2 * (w + h), 0, 0, true);

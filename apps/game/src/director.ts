@@ -54,7 +54,7 @@ export interface CamPose {
 }
 
 export interface Take {
-  /** "topple", "beside", "wide-close", "wide" or "orbit". */
+  /** "topple", "beside", "wide-close", "wide", "haul" or "orbit". */
   recipe: string;
   /** The clip ticks shown: start >= clip.from, end <= clip.to. */
   start: number;
@@ -111,6 +111,8 @@ export const DIRECTOR = {
   wideClose: { wide: 80, wideUp: 25, close: 25, closeUp: 6, easeTicks: 90, targetSmooth: 0.15 },
   wide: { from: 90, fromUp: 30, to: 60, toUp: 20 },
   orbit: { distance: 40, up: 12, turn: Math.PI / 2 },
+  /** From so far off and so high over the grass, a little closer by the end; slower from a moment before it gives until it is down (ticks), and the eye goes down with it (m, over so many ticks). */
+  haul: { from: 30, to: 24, height: 2.6, slow: 0.35, before: 12, after: 100, drop: 4.5, dropTicks: 110 },
   /** Candidate bearings every this many radians from the preferred one, alternating sides. */
   bearingStep: Math.PI / 6,
   /** The eye path and sight lines are sampled this often (ticks). */
@@ -126,6 +128,7 @@ export const DIRECTOR = {
 const TOPPLE_KINDS: readonly MomentKind[] = [
   "keepFelled",
   "towerFelled",
+  "pulledOver",
   "towerDown",
   "breachOpened",
   "buildingWrecked",
@@ -140,7 +143,9 @@ const TOPPLE_KINDS: readonly MomentKind[] = [
 ];
 const KEG_KINDS: readonly MomentKind[] = ["kegChain", "kegBack"];
 const STORM_KINDS: readonly MomentKind[] = ["stormBegun", "stormBeaten"];
-const SHOT_KINDS: readonly MomentKind[] = ["multiKill", "ricochetKill", "thrown", "gunSilenced"];
+const SHOT_KINDS: readonly MomentKind[] = ["multiKill", "ricochetKill", "thrown", "gunSilenced", "nailed"];
+/** 5.5: what a rope has off its wall, or off his feet: seen from the side, near the ground, and slowly as it goes. */
+const HAUL_KINDS: readonly MomentKind[] = ["gunHauled", "giantHauled"];
 
 type V3 = [number, number, number];
 
@@ -575,6 +580,25 @@ function planOrbit(clip: DirectorClip, t0: number, t1: number): Plan {
   };
 }
 
+function planHaul(clip: DirectorClip, t0: number, t1: number, sight: Sight): Plan {
+  const m = clip.moment, D = DIRECTOR.haul, span = Math.max(1, t1 - t0);
+  const ground = sight.ground(m.x, m.z), low = Math.max(ground + 1.4, m.y - D.drop);
+  // (Across the valley from it: what comes off comes towards the one side or the other.)
+  const side = m.x >= 0 ? -1 : 1;
+  return {
+    recipe: "haul",
+    fov: DIRECTOR.fov.other,
+    speed: (t) => (t >= m.tick - D.before && t < m.tick + D.after ? D.slow : 1),
+    core: [m.tick - D.before, m.tick + D.after],
+    stop: DIRECTOR.sightStop,
+    target: (t) => [m.x, lerp(m.y, low, smoothstep((t - m.tick) / D.dropTicks)), m.z],
+    eye: (offset, t) => {
+      const d = lerp(D.from, D.to, smoothstep((t - t0) / span)), [ox, oz] = rot(side, 0, offset), x = m.x + ox * d, z = m.z + oz * d;
+      return [x, sight.ground(x, z) + D.height, z];
+    },
+  };
+}
+
 /** The bearings tried, in order: the preferred one, then 30 degrees either side, alternating, then the far side. */
 function bearings(): number[] {
   const out = [0];
@@ -637,6 +661,7 @@ function makePlan(clip: DirectorClip, t0: number, t1: number, sight: Sight): Pla
   if (TOPPLE_KINDS.includes(kind)) return planTopple(clip, t0, t1, sight);
   if (KEG_KINDS.includes(kind)) return planWideClose(clip, t0, t1);
   if (STORM_KINDS.includes(kind)) return planWide(clip, t0, t1);
+  if (HAUL_KINDS.includes(kind)) return planHaul(clip, t0, t1, sight);
   if ((SHOT_KINDS.includes(kind) || m.shot !== undefined) && m.shot !== undefined && hasBall(clip.frames, m.shot)) {
     return planBeside(clip, t0, t1, findBall(clip.frames, m.shot));
   }
