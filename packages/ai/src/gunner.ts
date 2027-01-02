@@ -173,6 +173,8 @@ export class Gunner {
   riding = -1;
   /** Phase 5: its hands are at a trebuchet or a catapult just now (AiPlayer; null: it has none). */
   busy: (() => boolean) | null = null;
+  /** 5.5: ... or at a harpoon (AiPlayer; null: it has none). */
+  hauls: (() => boolean) | null = null;
   shotsFired = 0;
   /** Shots fired by what they were laid for, indexed as AIM_GROUPS (for tools; sums to shotsFired). */
   readonly byAim = AIM_GROUPS.map(() => 0);
@@ -192,7 +194,7 @@ export class Gunner {
   /** A gun it could not lay on its target just now, passed over until then (so it moves on to another gun rather than trying the same one for ever). */
   private stuck = { emp: -1, until: 0 };
   /** After M5: the enemy guns that hit its castle, and when they last did; and the tick until which it leaves guns alone. */
-  private hurtBy = new Map<number, number>();
+  readonly hurtBy = new Map<number, number>();
   private counterUntil = 0;
   /** 3.6: the enemy gun it last went after by the counter, and the tick it did. */
   private counterGun = -1;
@@ -386,8 +388,11 @@ export class Gunner {
     // Phase 5: it is at an engine: its gun stands as it is until it is back.
     if (this.busy?.()) {
       this.readyAt = Math.max(this.readyAt, tick + this.L.react);
+      // (5.5: a harpoon is laid and wound from its own seat: then there is this one to go back to.)
+      if (this.hauls?.()) this.away = true;
       return;
     }
+    if (this.away) this.back(tick);
     if (this.riding < 0 || !this.target || !this.m.world.mounts.up(this.riding)) return;
     const e = this.m.emplacements[this.riding];
     const w = weaponOf(e);
@@ -1213,6 +1218,21 @@ export class Gunner {
     this.sentYaw = this.sentPitch = NaN;
     this.readyAt = Math.max(this.readyAt, tick + this.L.react + this.L.settle);
     this.lay = null;
+  }
+
+  /** 5.5: it has been at the harpoon: back to its own gun, as it stands now. */
+  private away = false;
+  private back(tick: number) {
+    this.away = false;
+    if (this.riding < 0) return;
+    this.send(tick, { kind: "man", emplacement: this.riding });
+    const g = this.m.guns[this.riding];
+    this.aim = { yaw: g.yaw, pitch: g.pitch };
+    this.sentYaw = this.sentPitch = NaN;
+    this.readyAt = Math.max(this.readyAt, tick + this.L.react + this.L.settle);
+    this.target = null;
+    this.lay = null;
+    this.nextThink = tick;
   }
 
   /** The wind as it reads it: as well as it can, or as its lookout calls it while its men have the hill. */

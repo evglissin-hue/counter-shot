@@ -277,6 +277,28 @@ export function lineClear(m: Match, castle: number, path: ArrayLike<number>, tx:
   return true;
 }
 
+/** The point on a piece's outside (as built) where a line from (fromX, fromZ) to its middle goes in: x and z. */
+export function faceOf(layout: CastleLayout, id: number, fromX: number, fromZ: number): [number, number] {
+  const b = boundsOf(layout), s = layout.stones[id], k = id * 6, dx = fromX - s.x, dz = fromZ - s.z;
+  const ax = dx < 0 ? -dx : dx, az = dz < 0 ? -dz : dz, tx = ax > 1e-6 ? (b[k + 3] - s.x) / ax : Infinity, tz = az > 1e-6 ? (b[k + 5] - s.z) / az : Infinity, t = tx < tz ? tx : tz;
+  return [s.x + dx * t, s.z + dz * t];
+}
+
+/** Does a flight (x, y, z triples) pass so low over one of a team's own men that he would have it in the back? */
+export function ownBelow(m: Match, team: number, path: ArrayLike<number>): boolean {
+  const list = m.world.minions.list, T = m.world.terrain;
+  for (let i = 0; i + 2 < path.length; i += 3) {
+    const x = path[i], y = path[i + 1], z = path[i + 2];
+    if (y - T.heightAt(x, z) > 2.3) continue;
+    for (const mi of list) {
+      if (mi.team !== team || mi.state !== MinionState.Upright) continue;
+      const dx = mi.x - x, dz = mi.z - z;
+      if (dx * dx + dz * dz < 0.9 * 0.9 && y < mi.y + 2.1) return true;
+    }
+  }
+  return false;
+}
+
 /** A still-air flight to a point: its last stretch (x, y, z triples about a metre apart) and the shot's speed and direction on arrival. */
 export interface Flight {
   path: number[];
