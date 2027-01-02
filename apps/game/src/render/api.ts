@@ -165,8 +165,8 @@ export interface GameRendererApi {
   setMortarAim(bearing: { x: number; z: number; dx: number; dz: number; near: number; far: number } | null, ring: { x: number; y: number; z: number } | null, radius: number, soft: boolean, wind?: { x: number; y: number; z: number } | null): void;
   /** The ground's height under a point as drawn (craters included). */
   groundAt(x: number, z: number): number;
-  /** After M5: a gun knocked out (it tips over, or with `fell` falls with its masonry) or back on its mount. */
-  setGunOut(emplacement: number, out: boolean, fell?: boolean): void;
+  /** After M5: a gun knocked out (it tips over, or with `fell` falls with its masonry; 5.5: with `to` a rope has it off its bed towards there) or back on its mount. */
+  setGunOut(emplacement: number, out: boolean, fell?: boolean, to?: { x: number; z: number } | null): void;
   /**
    * December 28: the timber a gun is set up on where its wall stays down: 0 none, 1 it stands, between: so far out of the ground.
    * `struck`: if one stood there it was shot away, not taken down because the wall is back.

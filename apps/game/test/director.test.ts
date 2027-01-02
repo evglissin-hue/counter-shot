@@ -363,3 +363,16 @@ test("clips with no moving stones, no projectile or no frames still get a valid 
   assert.equal(one.end, 60);
   assert.equal(one.seconds, 0);
 });
+
+test("what a rope has off its wall is filmed from the side and near the grass, slowly as it goes, and the eye goes down with it", () => {
+  const sight = world([]);
+  for (const kind of ["gunHauled", "giantHauled"] as MomentKind[]) {
+    const take = direct(clipOf(moment(kind, { x: 8, y: 10, z: -17, tick: 200 }), [], 60, 500), sight);
+    assert.equal(take.recipe, "haul");
+    assertContinuous(take);
+    const before = take.poseAt(190), after = take.poseAt(320);
+    assert.ok(before.y < 4 && Math.abs(before.x - 8) > 20, "from the side, near the ground");
+    assert.ok(before.ty > after.ty + 3, "and down after it");
+    assert.ok(take.speedAt(220) < 0.5 && take.speedAt(120) === 1 && take.speedAt(420) === 1);
+  }
+});

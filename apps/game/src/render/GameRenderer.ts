@@ -9,7 +9,7 @@
 import * as THREE from "three/webgpu";
 import { float, uniform } from "three/tsl";
 import type { CastleLayout, Emplacement, NationName, RouteName, WeaponKind } from "@keepfall/content";
-import { EVENT_STRIDE, EventKind, GiantNews, PART_STRIDE, PROJECTILE_STRIDE, TERRAIN_GRID, TORN_TEAM, type FrameData, type TerrainPatch } from "@keepfall/sim";
+import { EVENT_STRIDE, EventKind, GiantNews, LineNews, PART_STRIDE, PROJECTILE_STRIDE, TERRAIN_GRID, TORN_TEAM, type FrameData, type TerrainPatch } from "@keepfall/sim";
 import { isBolt, isLine, CASTLE_SHAPE, HILL_SLOT, SLOTS_PER_CASTLE, WEAPONS, isEngine, STREAM } from "@keepfall/content";
 import type { CameraPose, GameRendererApi, InsetPose, InsetRect, Listener, PathHit, Picture, QualityTier, RenderStats } from "./api";
 import { Burst, lieOfGround, type FlashLight } from "./bursts";
@@ -78,6 +78,7 @@ import { setTeamArms, setTeamColours, setTeamNations } from "./teams";
 import { Pennants } from "./pennants";
 import { Ivy } from "./ivy";
 import { Hangings } from "./hangings";
+import { Rigging } from "./rigging";
 import { Rooms } from "./rooms";
 import { Yard } from "./yard";
 import { Fall } from "./fall";
@@ -164,7 +165,7 @@ export class GameRenderer implements GameRendererApi {
   /** 3.2: your team's marks, as chalk crosses with their numbers. */
   private chalk = new Chalk();
   /** Ladders carried, raised and fallen (M4). */
-  private ladders = new Ladders();
+  private ladders: Ladders;
   /** Masons' hoists and the stones they put back (M4; built with the layout). */
   private works: Works | null = null;
   /** 3.5: the bell, the crane and the signal mast (built with the layout). */
@@ -207,6 +208,7 @@ export class GameRenderer implements GameRendererApi {
   private seated = false;
   private ivy: Ivy | null = null;
   private hangings: Hangings | null = null;
+  private rigging: Rigging | null = null;
   private rooms: Rooms | null = null;
   /** What stands about in the yards. */
   private yard!: Yard;
@@ -369,7 +371,7 @@ export class GameRenderer implements GameRendererApi {
     this.scene.add(this.guns.root);
     this.engines = new EngineModels(this.noise, this.guns.mats);
     this.scene.add(this.engines.root);
-    this.springs = new Springs(this.guns.mats);
+    this.springs = new Springs(this.guns.mats, this.noise, groundAt);
     this.scene.add(this.springs.root);
     this.wagons = new WagonModels(this.noise, this.time);
     this.hillTops = new HillTops(this.wagons.material, this.guns.mats, rockMaterial(this.noise), groundAt);
@@ -380,6 +382,7 @@ export class GameRenderer implements GameRendererApi {
     this.giants = new GiantModels(this.noise);
     this.scene.add(this.wagons.root, this.hillTops.root, this.gunFrames.root, this.giants.root);
     this.crews = new Crews(this.minions.figures, this.minions.rig);
+    this.crews.hauls = (id) => this.springs.haulOf(id);
     this.scene.add(this.crews.root);
     this.decals = new Decals(this.time, this.noise);
     this.scene.add(this.decals.mesh);
@@ -440,6 +443,7 @@ export class GameRenderer implements GameRendererApi {
     this.scene.add(this.navOverlay.mesh);
     this.scene.add(this.markers.root);
     this.scene.add(this.chalk.root);
+    this.ladders = new Ladders(this.guns.mats.wood);
     this.scene.add(this.ladders.root, this.storm.root);
     this.registerBuiltInParts();
   }
@@ -508,6 +512,7 @@ export class GameRenderer implements GameRendererApi {
           this.stones?.restoreMoved(st.moved);
           // (The banners hang at once as those stones let them.)
           if (this.stones) this.hangings?.update(this.stones, 1);
+          this.rigging?.settle(this.groundHeight);
           // The trickle memory starts again: the same frames from here shed the same dust.
           this.prevTick.fill(-1);
           this.prevPos.fill(0);
@@ -918,15 +923,19 @@ export class GameRenderer implements GameRendererApi {
     this.springs.setLines(rows, count);
   }
 
-  /** 5.5: the machines of rope and spring are laid as their guns are. */
+  /** 5.5: the machines of rope and spring are laid as their guns are, and wound as far as their reload has got. */
   private laySprings(dt: number) {
+    if (!this.springs.any) return;
     for (let k = 0; k < this.guns.count(); k++) {
       const id = this.guns.idAt(k), kind = this.guns.kindOf(id);
       if (!kind || !(isBolt(kind) || isLine(kind))) continue;
       const pose = this.guns.poseOf(id);
-      if (pose) this.springs.aim(id, pose.yaw, pose.pitch, pose.out, 1);
+      if (pose) this.springs.aim(id, { ...pose, stage: this.guns.stage(id), age: this.guns.shotAge(id) });
     }
-    this.springs.update(dt);
+    this.springs.update(dt, this.now, this.views.camera);
+    const C = this.springs.crashes;
+    for (let k = 0; k + 3 < C.length; k += 4) for (const [dx, dz] of [[1.2, 0.8], [1.6, -1.2], [0.2, 1.4]]) this.spawnImpact(C[k] + dx, C[k + 1] + 0.3, C[k + 2] + dz, C[k + 3]);
+    C.length = 0;
   }
 
   /** Where a part of a giant is now (null: no such giant). */
@@ -1040,6 +1049,7 @@ export class GameRenderer implements GameRendererApi {
       this.stones.dispose();
       this.ivy?.dispose();
       this.hangings?.dispose();
+      this.rigging?.dispose();
       this.rooms?.dispose();
     }
     if (this.flags) {
@@ -1056,6 +1066,9 @@ export class GameRenderer implements GameRendererApi {
     this.hangings = new Hangings(layout, this.windField, this.time, this.noise);
     for (const r of this.hangings.riders) this.stones.ride(r);
     this.stones.root.add(this.hangings.root);
+    this.rigging = new Rigging(layout, this.windField, this.time, this.noise);
+    for (const r of this.rigging.riders) this.stones.ride(r);
+    this.stones.root.add(this.rigging.root);
     this.rooms = new Rooms(layout);
     this.stones.ride(this.rooms.riders);
     this.stones.root.add(this.rooms.mesh);
@@ -1185,6 +1198,11 @@ export class GameRenderer implements GameRendererApi {
       else if (kind === EventKind.Skip) this.spawnSkip(x, y, z, v);
       else if (kind === EventKind.Smoke) this.spawnSmoke(x, y, z);
       else if (kind === EventKind.Giant) this.spawnGiant(frame, x | 0, y | 0, z, v);
+      else if (kind === EventKind.Line) {
+        this.springs.news(x | 0, (y | 0) & 7);
+        // (From the moment the rope is home the next dart is laid.)
+        if (((y | 0) & 7) === LineNews.Home) this.guns.again(x | 0);
+      }
       // 3.4: a structure toppling or crushing, and its stones let go: the great cloud (the page handles the sounds and notes).
       else if (kind === EventKind.Topple || kind === EventKind.Crush || kind === EventKind.Released) this.collapse.event(kind, x, y, z, v, this.structures, this.now);
       // EventKind.Landed: the page handles the landing marker.
@@ -1273,7 +1291,7 @@ export class GameRenderer implements GameRendererApi {
   /** M3: a musketeer fired at (x, y, z): a flash and a puff of white smoke at his muzzle, a little dust where a miss lands. */
   private spawnMusket(shooter: number, x: number, y: number, z: number) {
     const p = this.minions.positionOf(shooter);
-    if (!p) return;
+    if (!p || this.minions.quiet(shooter)) return;
     const dx = x - p[0], dz = z - p[2];
     const d = Math.hypot(dx, dz) || 1;
     const ux = dx / d, uz = dz / d;
@@ -1327,6 +1345,7 @@ export class GameRenderer implements GameRendererApi {
   setProjectiles(proj: Float32Array, count: number, chains: Float32Array, chainCount: number): void {
     this.projectiles.update(proj, count, chains, chainCount);
     this.engines.flying(proj, count);
+    this.springs.flying(proj, count);
     this.trails.update(proj, count, this.now, this.wind.value.x, this.wind.value.y);
     this.fire.shots(proj, count, this.now);
     this.pots.shots(proj, count, this.now, (x, y, z) => this.bursts.pot.spawn(this.now, x, y, z, 0.24, 0, 0.3, 0));
@@ -1616,6 +1635,16 @@ export class GameRenderer implements GameRendererApi {
     const p = this.tmpA, d = this.tmpB;
     if (!this.guns.muzzle(em, p, d)) return;
     const kind: WeaponKind = fired ? fired.kind : "longGun";
+    // 5.5: a spring let go: no fire and no smoke, but the whole frame jumps, and the dust out of its ropes and off its timbers with it.
+    if (isBolt(kind) || isLine(kind)) {
+      this.birds.noise(p.x, p.y, p.z, this.now);
+      const big = isLine(kind), n = big ? 7 : 3, f = this.guns.floor(em) ?? p.y - 1.7;
+      for (let k = 0; k < n; k++) {
+        const a = (k / n) * Math.PI * 2 + em, r = big ? 1.7 : 0.7;
+        this.bursts.ring.spawn(this.now, p.x - d.x * (big ? 2.2 : 1) + Math.cos(a) * r, big ? f + 0.05 : p.y - 0.75, p.z - d.z * (big ? 2.2 : 1) + Math.sin(a) * r, big ? 0.85 : 0.4, Math.cos(a), 0.25, Math.sin(a));
+      }
+      return;
+    }
     // 5.9: the great gun is drawn by itself, turned and laid as it is seen: its fire comes out of that.
     if (kind === "bombard" && this.hill.on) this.greatGun.muzzle(p);
     const blast = GameRenderer.BLAST[kind];
@@ -1852,9 +1881,9 @@ export class GameRenderer implements GameRendererApi {
     return this.guns.floor(emplacement) ?? 0;
   }
 
-  setGunOut(emplacement: number, out: boolean, fell = false): void {
+  setGunOut(emplacement: number, out: boolean, fell = false, to: { x: number; z: number } | null = null): void {
     const e = this.emplacementList.find((x) => x.id === emplacement), was = this.guns.isOut(emplacement);
-    this.guns.setOut(emplacement, out, fell, e ? this.terrain.heightAt(e.x, e.z) : 0);
+    this.guns.setOut(emplacement, out, fell, e ? this.terrain.heightAt(e.x, e.z) : 0, to);
     // Phase 5: an engine is struck: its timber flies.
     if (e && out && !was && isEngine(e.weapon)) {
       const y = this.gunFloor(emplacement), top = e.weapon === "trebuchet" ? 6.5 : 1.8;
@@ -2269,6 +2298,7 @@ export class GameRenderer implements GameRendererApi {
       this.organs?.update(dt, this.now);
       this.flags?.update(this.stones, dt);
       this.hangings?.update(this.stones, dt);
+      this.rigging?.update(dt, this.groundHeight);
       this.rooms?.update(this.stones.keepsOpen > 0);
       this.pennants.update(this.stones, this.windField, dt, this.seated ? this.views.camera.position : null);
       this.hillTops.update(this.stones, this.windField, dt, this.seated ? this.views.camera.position : null);
@@ -2455,6 +2485,7 @@ export class GameRenderer implements GameRendererApi {
     this.stones?.dispose();
     this.ivy?.dispose();
     this.hangings?.dispose();
+    this.rigging?.dispose();
     this.rooms?.dispose();
     this.yard.dispose();
     this.flags?.dispose();
@@ -2565,7 +2596,7 @@ export class GameRenderer implements GameRendererApi {
     if (this.ivy) this.ivy.mesh.castShadow = on;
     this.yard.mesh.castShadow = on;
     this.debris.mesh.castShadow = on;
-    for (const m of this.hangings?.root.children ?? []) m.castShadow = on;
+    for (const m of [...(this.hangings?.root.children ?? []), ...(this.rigging?.casts ?? [])]) m.castShadow = on;
   }
 
   /** The materials of the painted look and the shadow's softness; the light itself is the mood's (applyMood). */

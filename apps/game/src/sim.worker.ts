@@ -17,7 +17,7 @@ import { NET_VERSION } from "./net";
 import { LANE_COUNT, laneSummary } from "./threat";
 import { FOOT_COURSES, SECTION_COUNT, sectionOf } from "./minimap";
 import { placeName } from "./marks";
-import { BOX_STRIDE, BOY_STRIDE, EARN_STRIDE, HOUSEHOLD_REPORT, type FromWorker, type MarkInfo, type MatchInfo, type OrganInfo, type StructureInfo, type MatchSetup, type Mode, type NavInfo, type RegisterInfo, type RoadInfo, type ToWorker } from "./protocol";
+import { BOX_STRIDE, BOY_STRIDE, EARN_STRIDE, HOUSEHOLD_REPORT, type FromWorker, type MarkInfo, type MatchInfo, type OrganInfo, type StructureInfo, type MatchSetup, type Mode, type NavInfo, type RegisterInfo, type RoadInfo, type RopeInfo, type ToWorker } from "./protocol";
 import { fortsOf } from "./fortsOf";
 
 /** The page's number for the world being run (init and reset carry it): every message says which world it is from. */
@@ -272,6 +272,7 @@ function matchInfo(): MatchInfo | null {
     stationKinds: stationKinds(match),
     siege: match.siege ? match.siege.status() : null,
     road: roadInfo(match),
+    rope: ropeInfo(match),
   };
   if (info.masonry) endSent = true;
   return info;
@@ -291,6 +292,13 @@ function roadInfo(match: Match): RoadInfo | null {
     lost: n ? [n.lost[0], n.lost[1]] : [0, 0],
     hill: h ? { ...h.status(), load: h.holder < 0 ? -1 : match.world.reload[h.guns[h.holder]], men: [h.men(0), h.men(1)] } : null,
   };
+}
+
+/** 5.5: what has been pulled down, and who has been nailed to what. */
+function ropeInfo(match: Match): RopeInfo | null {
+  const L = match.world.lines, B = match.world.bolts;
+  if (!L && !B) return null;
+  return { fetched: L ? [[...L.fetched[0]], [...L.fetched[1]]] : [[0, 0, 0], [0, 0, 0]], nailed: B ? [B.nailed[0], B.nailed[1]] : [0, 0] };
 }
 
 /** 3.6: the crews' report (CREW_STRIDE numbers per emplacement), null without a household. */

@@ -1,9 +1,10 @@
 // The shields one chooses before a match between nations: a card for each side
 // with its castle cut small and in its colours, its arms and name, and what it
-// is good at. A card is turned over to the next nation when it is pressed (its
-// corner is bent up to say so). Two of them lie on the skirmish's page, yours
-// and theirs; in the room where friends meet there is only your own. What was
-// chosen last is kept in the browser.
+// is good at. A card is turned over to the next nation when it is pressed: its
+// corner is bent up to say so, and beside the corner is a small mark for every
+// nation there is, the one that lies up inked in. Two cards lie on the
+// skirmish's page, yours and theirs; in the room where friends meet there is
+// only your own. What was chosen last is kept in the browser.
 
 import { NATION_NAMES, NATIONS, type NationName } from "@keepfall/content";
 import { armsHtml } from "./arms";
@@ -23,6 +24,8 @@ export interface Chosen {
 export const asNation = (v: unknown): NationName | null => (NATION_NAMES.includes(v as NationName) ? (v as NationName) : null);
 /** The next one round. */
 export const nextNation = (n: NationName): NationName => NATION_NAMES[(NATION_NAMES.indexOf(n) + 1) % NATION_NAMES.length];
+/** Somebody for this one to fight: the first there is that is not the same. */
+export const otherNation = (n: NationName): NationName => NATION_NAMES.find((o) => o !== n)!;
 
 export function loadShields(store: Store | null): Chosen {
   let o: Record<string, unknown> = {};
@@ -44,12 +47,16 @@ export function saveShields(store: Store | null, c: Chosen) {
 
 /**
  * Which nations two friends play, the guest's and then the host's: what each has chosen, and for whoever has said nothing
- * the one the other does not have.
+ * one the other does not have.
  */
 export function pairUp(guest: unknown, host: unknown): [NationName, NationName] {
-  const h = asNation(host) ?? (asNation(guest) ? nextNation(asNation(guest)!) : "ashwright");
-  return [asNation(guest) ?? nextNation(h), h];
+  const g = asNation(guest), h = asNation(host) ?? (g ? otherNation(g) : NATION_NAMES[0]);
+  return [g ?? otherNation(h), h];
 }
+
+/** A mark for every nation, small shields in a row; the one whose card lies up is inked in. */
+const MARKS = (up: NationName): string =>
+  `<svg class="marks" viewBox="0 0 ${NATION_NAMES.length * 13 - 1} 14" aria-hidden="true">${NATION_NAMES.map((n, k) => `<path${n === up ? ' class="up"' : ""} d="M${k * 13 + 1} 1h10v5.6q0 4.3-5 6.3q-5-2-5-6.3z"/>`).join("")}</svg>`;
 
 export class Shields {
   readonly root = document.createElement("div");
@@ -87,8 +94,8 @@ export class Shields {
     const { word, cloth } = this.sides[k], N = NATIONS[this.now[k]], b = this.root.children[k] as HTMLElement;
     b.dataset.nation = N.name;
     b.style.setProperty("--cloth", `#${cloth.toString(16).padStart(6, "0")}`);
-    b.title = "Press for another";
-    b.setAttribute("aria-label", `${word}: ${N.title}, ${N.kind}. Press for another`);
-    b.innerHTML = `<i>${word}</i>${fortCut(N.fort)}<b>${armsHtml(N.title, cloth)}${N.title}</b><span>${N.blurb}</span>`;
+    b.title = "Press for the next";
+    b.setAttribute("aria-label", `${word}: ${N.title}, ${N.kind}, ${NATION_NAMES.indexOf(N.name) + 1} of ${NATION_NAMES.length}. Press for the next`);
+    b.innerHTML = `<i>${word}</i>${fortCut(N.fort)}<b>${armsHtml(N.title, cloth)}${N.title}</b><span>${N.blurb}</span>${MARKS(N.name)}`;
   }
 }

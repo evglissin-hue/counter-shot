@@ -17,14 +17,16 @@
 // The numbers (`seenAt`, `sightOf`, `pxOf`) are pure and tested; the class puts
 // them on the page and moves them when the glass closes in.
 
-import type { WeaponDef, WeaponKind } from "@keepfall/content";
+import { isLine, type WeaponDef, type WeaponKind } from "@keepfall/content";
 import { flightCoef, predictPath } from "@keepfall/sim";
 
 /** Where you stand behind a gun: this far behind its pivot, and this far above it (m). */
 export const EYE = { back: 3.2, up: 1.1 } as const;
 /** (Behind the great gun on a mounting block: what it throws falls so far that you look over it from up there, or not at all.) */
 const EYE_GREAT = { back: 4.2, up: 3.4 } as const;
-export const eyeOf = (kind: WeaponKind): { readonly back: number; readonly up: number } => (kind === "bombard" ? EYE_GREAT : EYE);
+/** (5.5: a bow stands across the view: over a springald's skeins one sees who comes up the road. Behind a harpoon one has its drum before one as well, and the men at its bars.) */
+const EYE_SPRING = { back: 3.4, up: 1.45 } as const, EYE_LINE = { back: 5.6, up: 2.1 } as const;
+export const eyeOf = (kind: WeaponKind): { readonly back: number; readonly up: number } => (kind === "bombard" ? EYE_GREAT : kind === "springald" ? EYE_SPRING : kind === "harpoon" ? EYE_LINE : EYE);
 /** The wind across the line (m/s) that carries the ball from the middle of a mark to the end of its arm. */
 export const ARM = 5;
 
@@ -37,9 +39,10 @@ export const SIGHTS: Record<WeaponKind, { cross: number; marks: readonly number[
   trebuchet: null,
   catapult: null,
   giant: null,
-  // 5.5: the springald falls more than a gun, and is for the near half of the valley first; the harpoon's rope is a hundred and some long.
+  // 5.5: the springald is for the near half of the valley first: its cross is for who comes over the stream. The harpoon's is for the
+  // wall before it, its marks for the road there, the keep behind that wall, and what is behind the keep.
   springald: { cross: 50, marks: [75, 100, 125] },
-  harpoon: { cross: 50, marks: [75, 100, 125] },
+  harpoon: { cross: 90, marks: [60, 75, 105, 120] },
   // (From the hill the front towers are at 80 m and the keep at 100.)
   bombard: { cross: 100, marks: [60, 80, 120] },
 };
@@ -51,15 +54,17 @@ const PLAIN = 0.05;
  * barrel's line, and how far to its right. In a wind of so many m/s `along` the line (away from you) and `across` it (to the right).
  */
 export function seenAt(w: WeaponDef, barrel: number, distances: readonly number[], along = 0, across = 0): Array<{ below: number; right: number }> {
-  // Laid level, high over the ground: what the flight falls does not hang on how the gun is laid (within these few degrees).
+  // Laid level, high over the ground: what the flight falls does not hang on how the gun is laid (within these few degrees). A harpoon
+  // is never laid level, it throws up at all it wants: as it stands, then.
   // (It flies towards +z, and to the right of somebody who looks that way is -x.)
-  const E = eyeOf(w.kind), H = 2000, path = predictPath([0, H, barrel], [0, 0, w.speed], null, -across, along, flightCoef(w.projectile), 6, 1);
+  const E = eyeOf(w.kind), H = 2000, lay = isLine(w.kind) ? w.restPitch : 0, s = Math.sin(lay), c = Math.cos(lay);
+  const path = predictPath([0, H + barrel * s, barrel * c], [0, w.speed * s, w.speed * c], null, -across, along, flightCoef(w.projectile), 6, 1);
   return distances.map((d) => {
     let i = 1;
     while ((i + 1) * 3 < path.length && path[i * 3 + 2] < d) i++;
     const z0 = path[i * 3 - 1], z1 = path[i * 3 + 2], k = z1 > z0 ? Math.max(0, Math.min(1, (d - z0) / (z1 - z0))) : 1;
     const x = path[i * 3 - 3] + (path[i * 3] - path[i * 3 - 3]) * k, y = path[i * 3 - 2] + (path[i * 3 + 1] - path[i * 3 - 2]) * k;
-    return { below: Math.atan2(H - y + E.up, d + E.back), right: Math.atan2(-x, d + E.back) };
+    return { below: lay + Math.atan2(H - E.back * s - y + E.up, d + E.back * c), right: Math.atan2(-x, d + E.back * c) };
   });
 }
 

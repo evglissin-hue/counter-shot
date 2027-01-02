@@ -389,6 +389,7 @@ export class SandboxSim {
     if (this.lines) {
       this.lines.giants = this.giants;
       // (The next dart is laid once the rope is on its drum again.)
+      this.lines.taken = (id, until) => this.works?.taken(id, until);
       this.lines.home = (emp, scale) => {
         const hh = this.household;
         this.reload[emp] = Math.round(weaponOf(this.emplacements[emp]).reload * scale * (hh ? hh.reloadScale(emp) : 1));

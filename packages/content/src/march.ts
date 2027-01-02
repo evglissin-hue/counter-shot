@@ -132,8 +132,8 @@ export type Ruin =
   | { castle: 0 | 1; tower: 1 | 2 | 3 | 4; top: number; rough: number; seed: number }
   /** A stretch of a wall broken down to about this height, from and to (share of its length: from its owner's left, or from the front). */
   | { castle: 0 | 1; wall: "front" | "left" | "right" | "back"; top: number; rough: number; seed: number; from?: number; to?: number }
-  /** A wound at a tower's foot, on the side its owner looks out from: so many metres wide and high. */
-  | { castle: 0 | 1; wound: 1 | 2 | 3 | 4; wide: number; high: number }
+  /** A wound at a tower's foot, on the side its owner looks out from: so many metres wide and high; `deep`: it goes in as far as this share of the tower's half width from its middle (0.35). */
+  | { castle: 0 | 1; wound: 1 | 2 | 3 | 4; wide: number; high: number; deep?: number }
   /** 3.7: its gate is off its hinges: the way in stands open. */
   | { castle: 0 | 1; gate: true };
 
@@ -580,7 +580,7 @@ export function ruinPieces(layout: CastleLayout, ruins: Ruin[]): number[] {
       for (const s of own) {
         if (s.part !== "tower") continue;
         const dx = s.x - t.cx, dz = (s.z - t.cz) * out;
-        if (dx * dx + dz * dz > t.half * t.half * 1.3 || dz < t.half * 0.35) continue;
+        if (dx * dx + dz * dz > t.half * t.half * 1.3 || dz < t.half * (r.deep ?? 0.35)) continue;
         // Narrower towards its top.
         const w = (r.wide / 2) * (1 - (0.45 * (s.y - s.hy)) / r.high);
         if (Math.abs(dx) < w && s.y - s.hy < r.high - 0.1) gone.add(s.id);

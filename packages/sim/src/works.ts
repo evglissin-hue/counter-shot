@@ -97,6 +97,11 @@ export class Works {
   readonly crews: Crew[];
   /** Set by the match; without one, every section is repaired for nothing. */
   policy: WorksPolicy | null = null;
+  /** 5.5: this stone lies in the other side's meadow: until then there is nothing to put back. */
+  taken(id: number, until: number) {
+    this.leave.set(id, until);
+  }
+
   /** 3.4: may masons put this piece back (a buttress only once it is bought)? Set by the world when the layout has buttresses. */
   mendable: ((id: number) => boolean) | null = null;
   /** 3.4 rule 12: what the statics pass knows of the keeps and towers (a load / carry ratio per course, a structure's holds); null without one. */

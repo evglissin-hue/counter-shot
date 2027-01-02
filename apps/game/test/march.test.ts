@@ -367,3 +367,24 @@ test("the day's siege has the sergeant's lines too", () => {
   assert.equal(new Set(week).size, 5, "another good morning each day");
   assert.equal(hello(20810), week[0], "and the same one all that day");
 });
+
+// ---- a harpoon's four lines (5.5) ----------------------------------------------------------
+
+test("what there is to know about a harpoon is said once each, at the moment it matters", () => {
+  const h = new Hints(null), at = (o: Partial<HintCtx> = {}) => h.next(hint({ gun: "harpoon", ...o }))?.text ?? null;
+  const fast = { fast: true, over: false, parted: false };
+  assert.equal(at(), "it flies, it sticks, and they wind", "as he first stands at it");
+  h.use("cast");
+  assert.notEqual(at({ t: 21 }), "aim, and fire", "a harpoon is not a gun");
+  assert.equal(at({ t: 22, loaded: false, rope: { fast: false, over: false, parted: false } }), at({ t: 22, loaded: false }), "in the air there is nothing new");
+  assert.equal(at({ t: 23, loaded: false, rope: fast }), "they wind until something gives");
+  assert.match(at({ t: 27, loaded: false, rope: { fast: false, over: true, parted: false } })!, /let it breathe/, "over the notch that comes first");
+  h.use("breathe");
+  h.use("haul");
+  for (const rope of [fast, { fast: false, over: true, parted: false }]) assert.ok(!/wind/.test(at({ t: 60, loaded: false, rope }) ?? ""), "and never again");
+  assert.match(at({ t: 70, loaded: false, rope: { fast: false, over: false, parted: true } })!, /a rope lasts a few seconds/);
+  h.use("parted");
+  assert.ok(!/rope/.test(at({ t: 90, loaded: false, rope: { fast: false, over: false, parted: true } }) ?? ""));
+  assert.deepEqual(new Hints(null).next(hint({ gun: "harpoon", touch: true, locked: false }))?.keys, ["Hold"]);
+  assert.equal(new Hints(null).next(hint({ gun: "springald" }))?.text, "aim, and fire", "a springald is like any gun");
+});

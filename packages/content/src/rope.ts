@@ -43,9 +43,9 @@ export const LINE = {
   stiff: 42000,
   /**
    * How fast the drum turns with nothing on it (m/s), and the most its crew can wind against (N): the nearer that, the slower. A
-   * strain that fetches a brick out of its wall takes them three seconds, what the rope just bears six.
+   * strain that fetches a brick out of its wall takes them two seconds, what the rope just bears four.
    */
-  winch: 1.75,
+  winch: 2.6,
   crew: 420000,
   /** Nobody winds: they wait so long (ticks) for their captain, and then go at it by themselves, at so much of that speed and no harder than so much of that pull. */
   waits: 100,
@@ -76,11 +76,17 @@ export const LINE = {
    */
   loose: 0.6,
   slips: 26,
-  /** The strain works it loose: at a strain as great as its hold that takes a second, at half of it this many seconds. */
-  wear: 5,
+  /**
+   * The strain works it loose, the sooner the harder they pull: at a strain as great as its hold that takes so many fifths of a second.
+   * (Whoever holds on and never lets go has a brick out after three seconds, a boulder after five with a sixth of the rope gone; at the
+   * Graniteborn's keep the rope parts first, unless he lets it breathe.)
+   */
+  wear: 12,
   /** So many pieces beside it come along, of each kind, from so near (m). */
-  takes: { brick: 7, boulder: 1, log: 4, other: 2 },
-  tear: 1.9,
+  takes: { brick: 15, boulder: 3, log: 7, other: 4 },
+  tear: 2.5,
+  /** What a rope has fetched is fetched: for so long (ticks) the masons have nothing to put back there, and have to cut it new. */
+  taken: 180 * 60,
   /** Of what was in the rope, the share that goes into them, and the fastest they start (m/s); how much of it is up. */
   share: 0.5,
   most: 9,

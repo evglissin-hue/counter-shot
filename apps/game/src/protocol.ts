@@ -270,6 +270,13 @@ export interface MatchInfo extends RegisterInfo {
   siege: SiegeStatus | null;
   /** 5.2: the pay roads and the hill; null in a match without either. */
   road: RoadInfo | null;
+  /** 5.5: what each side's harpoons have fetched so far (pieces of masonry, guns, giants), and the men its bolts have nailed; null where nobody has either machine. */
+  rope: RopeInfo | null;
+}
+
+export interface RopeInfo {
+  fetched: [[number, number, number], [number, number, number]];
+  nailed: [number, number];
 }
 
 /** 5.2: the pay roads and the hill as the page is told of them (the wagons themselves are in the frame). */

@@ -173,6 +173,9 @@ export interface UpgradeDef {
   density?: number;
   /** Grapeshot balls per shot (instead of the weapon's own). */
   pellets?: number;
+  /** 5.5: a harpoon's rope: what it bears before its strands part, and how fast it runs back on to its drum. */
+  bears?: number;
+  runs?: number;
 }
 
 /** The Foundry's upgrades: one per gun, two to choose from for each kind. */
@@ -187,8 +190,8 @@ export const UPGRADES: Record<UpgradeKind, UpgradeDef> = {
   // 5.5: what a foundry is to those who have no gun to cast: it makes their iron.
   steelArms: { kind: "steelArms", weapon: "springald", name: "Steel arms", blurb: "A bolt flies 15% faster; 15% slower to wind", cost: 120, speed: 1.15, reload: 1.15 },
   quickWinch: { kind: "quickWinch", weapon: "springald", name: "Quick winch", blurb: "Wound in 70% of the time; scatters 60% more", cost: 120, reload: 0.7, scatter: 1.6 },
-  doubleRope: { kind: "doubleRope", weapon: "harpoon", name: "Double rope", blurb: "Bears a third more before it parts; slower to wind in", cost: 160, reload: 1.3 },
-  greasedDrum: { kind: "greasedDrum", weapon: "harpoon", name: "Greased drum", blurb: "The next dart laid in 60% of the time; it runs back faster too", cost: 160, reload: 0.6 },
+  doubleRope: { kind: "doubleRope", weapon: "harpoon", name: "Double rope", blurb: "Bears a third more before it parts; 30% longer to lay the next dart", cost: 160, bears: 1.33, reload: 1.3 },
+  greasedDrum: { kind: "greasedDrum", weapon: "harpoon", name: "Greased drum", blurb: "The next dart laid in 60% of the time; it runs back faster too", cost: 160, runs: 1.5, reload: 0.6 },
   longBarrel: { kind: "longBarrel", weapon: "swivel", name: "Long barrel", blurb: "A tighter cone and 15% faster; reloads 25% slower", cost: 140, spread: 0.6, speed: 1.15, reload: 1.25 },
 };
 
