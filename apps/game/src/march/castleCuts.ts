@@ -40,6 +40,8 @@ const FORTS: Record<FortName, (b: Burin) => void> = {
     b.arch(60.5, 82, 11.4, 13);
     b.ground(14, 118, 85, 3).tuft(24, 88).tuft(104, 87);
   },
+  // (5.5: the same, until somebody has cut its rigging.)
+  rigged: (b) => FORTS.hold(b),
 };
 
 /** The small picture of a castle, coloured where it stands in something that is `won` (pages.css). */

@@ -130,7 +130,7 @@ function timberOf(layout: CastleLayout): Timber {
   const t: Timber = {
     ids, at, box, off, nb, share, dx, dz, magazine,
     kind: list.map((s) => tinder(s)!),
-    limit: Int32Array.from(list, (s) => FIRE.limit[tinder(s)!]),
+    limit: Int32Array.from(list, (s) => FIRE.limit[tinder(s)!] * (s.slow ?? 1)),
     full: Int32Array.from(list, (s) => fuelOf(s)),
   };
   cache.set(layout, t);
@@ -645,7 +645,7 @@ export class Fire {
     const i = this.T.at[id];
     if (i < 0 || !this.blaze[i]) return true;
     const p = this.middle(id);
-    const w = this.high(id) ? FIRE.bucket.keep : bucketAt(p.y);
+    const w = this.stones[id].slow ? FIRE.bucket.lines : this.high(id) ? FIRE.bucket.keep : bucketAt(p.y);
     if (this.blaze[i] > w) {
       this.blaze[i] -= w;
       this.damp[i] = FIRE.bucket.damp;

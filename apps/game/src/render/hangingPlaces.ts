@@ -4,7 +4,7 @@
 // whoever breaks in from the gate's side. Clear of the slits, the windows and
 // the places where ladders lean. Pure, so Node can test it.
 
-import { CASTLE_SHAPE, wedgeOf, type CastleLayout, type Stone } from "@keepfall/content";
+import { ofLogs, CASTLE_SHAPE, wedgeOf, type CastleLayout, type Stone } from "@keepfall/content";
 import type { Rider } from "./riders";
 import { alongSign, faceOf, onFace, outOf } from "./trims";
 
@@ -57,7 +57,7 @@ export function placeHangings(layout: CastleLayout): Hanging[] {
     const wall = S.half + S.wallThick / 2;
     for (const u of [-3.35, 3.35]) hang("wall", 0, cz, wall, 0, f, u, 6.96, 1.3, 3.8, 0.05);
     // On the lintel, under the struts of the gun that stands over the gate.
-    hang("wall", 0, cz, wall, 0, f, 0, fort === "hold" ? 5.3 : 5.72, 0.96, 1.12, 0, true);
+    hang("wall", 0, cz, wall, 0, f, 0, ofLogs(fort) ? 5.3 : 5.72, 0.96, 1.12, 0, true);
     for (const [nx, nz] of [[0, f], [0, -f], [1, 0], [-1, 0]] as const) {
       if (fort === "cairn") round("keep", 0, kz, nx, nz, 15.4, 2.1, 4.0, 0.2);
       else hang("keep", 0, kz, S.keepHalf, nx, nz, 0, 15.4, 2.3, 4.0, 0.12);
@@ -71,7 +71,7 @@ export function placeHangings(layout: CastleLayout): Hanging[] {
     // The front towers, on the side that looks out over the field.
     for (const sx of [-1, 1]) {
       const tx = sx * S.half, tz = cz + f * S.half;
-      if (fort === "hold") hang("tower", tx, tz, S.towerOut - 0.14, 0, f, 0, 10.45, 1.05, 3.6, 0.05);
+      if (ofLogs(fort)) hang("tower", tx, tz, S.towerOut - 0.14, 0, f, 0, 10.45, 1.05, 3.6, 0.05);
       else round("tower", tx, tz, 0, f, 10.45, 1.05, 3.6, fort === "cairn" ? 0.06 : 0.08);
     }
   }
