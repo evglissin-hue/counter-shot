@@ -1,0 +1,26 @@
+/* 5.5: the strain on a harpoon's rope, beside the sight (ui/strain.ts). One hand with the mortar's charge (march.css, f-charge): chalk over
+   a dark edge, so that it can be read on snow and in a burst. */
+.f-strain { position: absolute; left: 50%; top: 50%; width: 0; height: 0; z-index: 11; pointer-events: none; animation: strain-in 0.22s ease-out both; }
+.f-strain svg { position: absolute; left: -190px; top: -130px; width: 380px; height: 260px; overflow: visible; }
+.f-strain path { fill: none; stroke-linecap: butt; }
+.f-strain .edge { stroke: rgba(12, 9, 6, 0.55); stroke-width: 10; stroke-linecap: round; }
+.f-strain .edge.thin { stroke-width: 5; }
+.f-strain .edge.notch { stroke-width: 6.5; stroke-linecap: butt; }
+.f-strain .bed { stroke: rgba(251, 244, 226, 0.36); stroke-width: 6; }
+.f-strain .bed.over { stroke: rgba(255, 190, 130, 0.55); stroke-width: 6; stroke-dasharray: 2.5 4.5; }
+/* Hemp, as long as it holds. */
+.f-strain .line { stroke: #f0dfb4; stroke-width: 6.5; transition: stroke 0.2s; }
+.f-strain.over .line { stroke: #ffb45c; }
+.f-strain .strand { stroke: #ff6a2c; stroke-width: 2.6; filter: drop-shadow(0 0 4px rgba(255, 110, 40, 0.8)); }
+.f-strain .notch { stroke: #fffaf0; stroke-width: 2.8; }
+.f-strain .needle { stroke: #fff; stroke-width: 3.5; filter: drop-shadow(0 0 3px rgba(0, 0, 0, 0.9)); }
+/* The rope itself: what is left of it, and dots where it was. */
+.f-strain .rope { stroke: #fbf4e2; stroke-width: 2.4; opacity: 0.8; }
+.f-strain .went { stroke: #ff7a4a; stroke-width: 2.2; stroke-dasharray: 1.5 5; opacity: 0; }
+.f-strain.frays .went, .f-strain.frays .rope { opacity: 1; }
+.f-strain.over svg { animation: strain-shiver 0.11s linear infinite; }
+@keyframes strain-in { from { opacity: 0; transform: scale(1.12); } }
+@keyframes strain-shiver { 0% { transform: translate(0.9px, -0.7px); } 33% { transform: translate(-0.8px, 0.9px); } 66% { transform: translate(0.6px, 0.8px); } 100% { transform: translate(-0.9px, -0.5px); } }
+@media (max-height: 520px) { .f-strain { scale: 0.84; } }
+@media (prefers-reduced-motion: reduce) { .f-strain, .f-strain.over svg { animation: none; } }
+body.front-up .f-strain, body.wheel-open .f-strain, body.end-up .f-strain { display: none; }

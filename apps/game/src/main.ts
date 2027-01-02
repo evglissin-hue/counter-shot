@@ -17,6 +17,9 @@ import {
   GUNS_MOST,
   HILL_MEN,
   isGreat,
+  isBolt,
+  isLine,
+  LINE_GROUND,
   HILL_ROAD,
   HILL_SLOT,
   GIANT_RIDE,
@@ -75,6 +78,10 @@ import {
   flightCoef,
   G,
   GiantNews,
+  GIANT_STRIDE,
+  LineNews,
+  LineOn,
+  LineState,
   leaves,
   throwAt,
   muzzle,
@@ -121,6 +128,8 @@ import {
   updateImpactCam,
 } from "./impactCam";
 import { Glide, LOOKS, wantsGun, type Place } from "./shotCam";
+import { brings, hasHold, NOTCH, readyIn, RopeEye, RopeHand, ropeOf, WAIT_WORDS, wayTo, type Haul, type Ready, type Rope, type Way } from "./ropeHand";
+import { StrainMark } from "./ui/strain";
 import { folkOf, fortsOf, nationsOf } from "./fortsOf";
 import { BOY_STRIDE, EARN_STRIDE, type FromWorker, type MasonInfo, type MatchInfo, type MatchSetup, type Mode, type RegisterInfo, type StructureInfo, type ToWorker } from "./protocol";
 import { bearWhy, MarkChips, newestMark, SalvoKeys, salvoLine } from "./marks";
@@ -163,6 +172,7 @@ import { EYE_KEY, fallShake, holdsClass, landing as fallLanding, structureWords 
 import { numberOf, placeOf } from "./march/rack";
 import "./march/march.css";
 import "./march/pages.css";
+import "./ui/strain.css";
 import { dailyDay, dailyId, dailySiege, dayNumber, EVERY_SIEGE, honourHeld, marchSiege, ROADS, SIEGES, type MarchSiege, type SiegeShows } from "@keepfall/content";
 import { duelOptions, nationPlaces, siegeOptions } from "@keepfall/rules";
 import { Field, type GunToken } from "./march/field";
@@ -505,7 +515,15 @@ const isMatch = () => mode === "versus" || mode === "online" || mode === "guided
 const playing = () => isMatch() && mode !== "watch";
 /** A gun slot's match id, and its reload in ticks. */
 const gid = (i: number) => EMP[i]?.id ?? i;
-const rl = (i: number) => reload[gid(i)] ?? 0;
+const rl = (i: number) => (harpoonAt(i) ? readyOf(i).left : reload[gid(i)] ?? 0);
+/** 5.5: a harpoon is not ready while its rope is out, whatever its own reload says: the next dart is laid once the rope is home. (`newest`: the rows of the last report, and the ropes that have parted and want splicing.) */
+const harpoonAt = (i: number): boolean => !!EMP[i] && !EMP[i].empty && isLine(EMP[i].weapon);
+let newest: { lines: Float32Array; lineCount: number } = { lines: new Float32Array(0), lineCount: 0 };
+const parted = new Set<number>();
+const readyOf = (i: number): Ready => {
+  const e = EMP[i], r = ropeOf(newest.lines, newest.lineCount, gid(i));
+  return readyIn(r, r ? Math.hypot(r.x - e.x, r.y - e.y, r.z - e.z) : 0, reload[gid(i)] ?? 0, weaponOf(e).reload, parted.has(gid(i)));
+};
 const hashMode: Mode | null = location.hash.includes("siege=") ? "siege" : location.hash.includes("guided") ? "guided" : location.hash.includes("versus") || location.hash.includes("duel") ? "versus" : location.hash.includes("practice") || FIXED ? "practice" : null;
 // #versus=squire (or knight, warlord) picks the difficulty too.
 for (const d of ["squire", "knight", "warlord"] as const) if (location.hash.includes(`versus=${d}`)) difficulty = d;
@@ -573,12 +591,14 @@ const helpNow = (): AimHelp => (mode === "guided" && aimHelp === "eye" ? "partia
 /** Slow motion when a followed shot lands or a ridden shell bursts (off: the physics plays in real time). */
 let slowMo = false;
 /** Shot camera per emplacement: on for the mortar (ride the shell), off for the others. */
-let shotCam: boolean[] = ASHWRIGHT_SLOTS.map((e) => e.weapon === "mortar" || e.weapon === "trebuchet");
+let shotCam: boolean[] = [...ASHWRIGHT_SLOTS.map((e) => e.weapon === "mortar" || e.weapon === "trebuchet"), false];
+/** (5.5: a harpoon has one of its own, off: it stands where others have a trebuchet, and the rope is best seen going out from behind it.) */
+const camOf = (slot: number): number => (harpoonAt(slot) ? SLOTS : slot);
 try {
   aimHelp = parseAimHelp(localStorage.getItem("keepfall.aimHelp3"));
   slowMo = localStorage.getItem("keepfall.slowmo") === "1";
   const saved = localStorage.getItem("keepfall.shotCam");
-  if (saved && saved.length >= 4) [...saved].slice(0, SLOTS).forEach((c, i) => (shotCam[i] = c === "1"));
+  if (saved && saved.length >= 4) [...saved].slice(0, SLOTS + 1).forEach((c, i) => (shotCam[i] = c === "1"));
 } catch {}
 /** Seconds the current shot is predicted to fly before it lands or bursts. */
 let flightSeconds = 0;
@@ -768,6 +788,7 @@ worker.onmessage = (e: MessageEvent<FromWorker>) => {
   if (m.t !== "error" && m.gen !== gen) return;
   if (m.t === "ready") {
     renderer.applyTerrain([m.terrain]);
+    standHarpoons();
     ready = true;
     if (rendererReady) $("loading").hidden = true;
     if (navOn) send({ t: "nav", on: true });
@@ -794,6 +815,7 @@ worker.onmessage = (e: MessageEvent<FromWorker>) => {
     if (m.match) watch.frame(m.match.tick, m.stepMs);
     const was = rl(current);
     reload = m.reload;
+    newest = m.frame;
     onGunsOut(m.out);
     // A shot sent but not fired in the match yet (online it waits out the input delay): the gun stays reloading, no "loaded" clack.
     if (firePending.size) {
@@ -878,6 +900,7 @@ function onFrame(f: FrameData) {
       // Your own gun slot (the match id less your first one), or out of range for the other side's.
       const slot = emp - BASE;
       const yours = slot >= 0 && slot < EMP.length;
+      parted.delete(emp);
       if (e) sound.fire(e.weapon, e.x, e.y, e.z, yours && slot === current && !auto && !throws(e.weapon));
       // 5.9: the great gun shakes the valley, whoever fires it.
       if (e && isGreat(e.weapon)) shake = { at: now, s: Math.max(0.12, Math.min(0.85, 1 - Math.hypot(e.x - ear.x, e.y - ear.y, e.z - ear.z) / 130)) };
@@ -889,7 +912,7 @@ function onFrame(f: FrameData) {
         recording.set(id, { emp: slot, pts: [] });
         if (e.weapon === "mortar") myShells.set(id, { emp, x: e.x, y: e.y, z: e.z });
         else openTally(id, emp, e.x, e.y, e.z, false, throws(e.weapon) ? 9000 : 6000, 9);
-        const camOnShot = shotCam[slot] && slot === current && e.weapon !== "catapult" && e.weapon !== "giant";
+        const camOnShot = shotCam[camOf(slot)] && slot === current && e.weapon !== "catapult" && e.weapon !== "giant";
         if (camOnShot) {
           if (e.weapon === "mortar" || e.weapon === "trebuchet") startRide(id, slot, now);
           else startFollow(id, now);
@@ -990,6 +1013,7 @@ function onFrame(f: FrameData) {
     } else if (kind >= EventKind.Strain && kind <= EventKind.Released) {
       structureEvent(kind, a, c, d, true);
     } else if (kind === EventKind.Giant) giantFelt(f, a, b, c, d, now, ear);
+    else if (kind === EventKind.Line) ropeNews(a, b & 7, b >> 3, c, d, now);
     else if (kind === EventKind.Skip) skips++;
   }
   laidSounds = clearSounds = cracks = 0;
@@ -1199,7 +1223,8 @@ function startFollow(id: number, now: number) {
   const o = { x: 0, y: 0, z: 0 };
   follow = { id, started: now, lastX: 0, lastY: 0, lastZ: 0, vx: 0, vy: 0, vz: 0, until: 0, at: o, look: o, glide: null };
   watchMoved = 0;
-  rideHint(["Behind the ball", "back to the gun"]);
+  const kind = EMP[current].weapon;
+  rideHint([isBolt(kind) ? "Behind the bolt" : isLine(kind) ? "Behind the dart" : "Behind the ball", "back to the gun"]);
 }
 
 /** What the view is doing, and the key that ends it. */
@@ -1392,6 +1417,11 @@ function aimTick() {
     dPitch = 0;
     if (e.weapon === "mortar" && charging && charging.slot === current && needle >= 0) wanted[current] = { yaw: wanted[current].yaw, pitch: mortarLay(e, needle, aims[current].yaw).pitch };
   }
+  if (ropeEye.on) {
+    // 5.5: the rope is fast: he looks about, and the gun stays as it was laid.
+    ropeEye.turn(dYaw, dPitch);
+    return;
+  }
   if (dYaw || dPitch) {
     guide.mark("aim");
     if (!input.locked) playedFree = true;
@@ -1417,7 +1447,8 @@ function applyMouse() {
   const k = MOUSE_RAD_PER_PX * mouseSpeed * zoomK * (fine ? 0.35 : 1);
   const t = wanted[current];
   // Mouse right turns the aim right (towards -X when facing +Z), i.e. lower yaw.
-  if (e.weapon === "mortar" || throws(e.weapon)) {
+  if (ropeEye.on) ropeEye.turn(-input.mouseX * k, -input.mouseY * k);
+  else if (e.weapon === "mortar" || throws(e.weapon)) {
     // After M5: the mortar's spotter looks farther (mouse up) or nearer along the bearing; the charge sets the range.
     lookD[current] = Math.min(LOOK_FAR, Math.max(LOOK_NEAR, lookD[current] * (1 - input.mouseY * k * 2.5)));
     wanted[current] = clampAim({ yaw: t.yaw - input.mouseX * k, pitch: t.pitch }, e, w);
@@ -1747,6 +1778,106 @@ function letGoNow(now: number) {
   hints.use("sling");
   sound.slip();
   if (touch) navigator.vibrate?.(24);
+}
+
+// ---- 5.5: the harpoon in the hand ------------------------------------------------------------------
+/**
+ * One button does it: it fires, and held on it has the crew wind as soon as the dart has hold of something (ropeHand.ts). Meanwhile
+ * the view leans in to the dart, and the strain stands beside the sight (ui/strain.ts).
+ */
+const ropeHand = new RopeHand(), ropeEye = new RopeEye(), strain = new StrainMark($("app"));
+/** Somebody who has asked his machine for less movement gets no shaking from a rope. */
+const still = matchMedia("(prefers-reduced-motion: reduce)");
+/** Test hook: the button is down without a key. */
+let testWind = false;
+/** What holds his eye when the rope has done its work (a giant going over, a gun on its way down), and until when. */
+let heldBy: { at: () => Place | null; until: number } | null = null;
+/** What the line of keys says for a moment, of a press that could do nothing. */
+const ropeSays = { text: "", until: 0 };
+/** Where the dart was last. */
+const dartAt: Place = { x: 0, y: 0, z: 0 };
+/** Your harpoon's rope as it is drawn now (null: on its drum, or you are at another gun). */
+const ropeHere = (): Rope | null => (harpoonAt(current) ? ropeOf(timeline.lines.data, timeline.lines.count, gid(current)) : null);
+/** He stands at his harpoon and looks along it, or at what it has hold of. */
+const atHarpoon = (): boolean => harpoonAt(current) && view === "sight" && !ride && !follow && !isOut(current);
+
+function sendHauls(list: Haul[]) {
+  for (const h of list) send({ t: "input", input: { kind: "haul", emplacement: h.emp, on: h.on } });
+}
+/** He is not there to hold on any more: another window, a page, a picture of something else. */
+const letRopeGo = () => sendHauls(ropeHand.leave());
+
+/** The button, once a page frame. */
+function ropeStep(pressed: boolean, blocked: boolean, now: number) {
+  const at = atHarpoon() && ready && !blocked && !estate.wheelOpen && !userPause && !matchInfo?.result && mode !== "watch";
+  const o = ropeHand.step({ emp: at ? gid(current) : -1, pressed, held: testWind || input.fireHeld(), rope: ropeHere(), loaded: rl(current) === 0 });
+  sendHauls(o.haul);
+  if (o.fire) fire();
+  else if (o.wait) Object.assign(ropeSays, { text: WAIT_WORDS[o.wait], until: now + 1600 });
+}
+
+/** Where the eye is at a harpoon, and the way it looks along it. */
+function ropeSeat(): { x: number; y: number; z: number; lay: Way } {
+  const e = EMP[current], a = aims[current], [dx, dy, dz] = aimDir(a.yaw, a.pitch), E = eyeOf(e.weapon);
+  return { x: e.x - dx * E.back, y: e.y + E.up - dy * E.back, z: e.z - dz * E.back, lay: { yaw: a.yaw, pitch: a.pitch - sightOf(weaponOf(e), e.barrel).down } };
+}
+/** The sight's camera while the rope is out. */
+function leanOver(pose: Extract<CameraPose, { mode: "sight" }>) {
+  const v = ropeEye.view({ yaw: pose.yaw, pitch: pose.pitch }, pose.fov, still.matches), [dx, dy, dz] = aimDir(v.yaw, v.pitch);
+  Object.assign(pose, { x: pose.x - dx * v.back, y: pose.y - dy * v.back, z: pose.z - dz * v.back, yaw: v.yaw, pitch: v.pitch, fov: pose.fov + v.fov });
+}
+/** What he looks at, and the strain before his eye, once a page frame (the rope as it is drawn in this one). */
+function ropeLook(now: number, dt: number) {
+  const at = atHarpoon(), rope = at ? ropeHere() : null;
+  if (rope) Object.assign(dartAt, { x: rope.x, y: rope.y, z: rope.z });
+  if (heldBy && (!at || now > heldBy.until)) heldBy = null;
+  const fast = hasHold(rope), to = heldBy?.at() ?? (fast || brings(rope) ? dartAt : null);
+  if (!at) ropeEye.reset();
+  else {
+    const s = ropeSeat();
+    ropeEye.step(dt, to ? wayTo(s.x, s.y, s.z, to.x, to.y, to.z) : null, s.lay, fast ? rope!.strain : 0);
+  }
+  strain.update({ show: fast && playing(), strain: rope?.strain ?? 0, gone: rope?.gone ?? 0, winds: rope?.winds ?? false });
+}
+
+/** What a harpoon has to tell (sim lines.ts LineNews): what it is in, and where. */
+function ropeNews(emp: number, news: LineNews, on: LineOn, x: number, z: number, now: number) {
+  if (news === LineNews.Snaps || news === LineNews.Cut) parted.add(emp);
+  if (emp !== gid(current) || !harpoonAt(current)) return;
+  // (Whoever flew along with it has his gun back: there is work to do.)
+  if (news === LineNews.Fast && follow) endRide();
+  if (!atHarpoon()) return;
+  const stays = (ms: number, at: () => Place | null) => (heldBy = { at, until: now + ms });
+  const there = { ...dartAt };
+  if (news === LineNews.Gives) {
+    ropeEye.kick(1);
+    // (A stone is on the rope, and brought in; a gun goes its own way down.)
+    if (on !== LineOn.Stone) stays(1500, () => there);
+  } else if (news === LineNews.Fells) {
+    ropeEye.kick(0.7);
+    const g = giantAt(x, z);
+    if (g >= 0) stays(3600, () => giantChest(g));
+  } else if (news === LineNews.Snaps || news === LineNews.Cut) {
+    ropeEye.kick(0.8);
+    stays(700, () => there);
+  }
+  if (touch && (news === LineNews.Gives || news === LineNews.Snaps || news === LineNews.Fast)) navigator.vibrate?.(news === LineNews.Fast ? 14 : 40);
+}
+/** The giant who is nearest to a place (-1: there is none). */
+function giantAt(x: number, z: number): number {
+  let id = -1, near = Infinity;
+  for (let i = 0; i < timeline.giants.count; i++) {
+    const o = i * GIANT_STRIDE, d = Math.hypot(timeline.giants.data[o + 8] - x, timeline.giants.data[o + 10] - z);
+    if (d < near) (near = d), (id = timeline.giants.data[o]);
+  }
+  return id;
+}
+const giantChest = (id: number): Place | null => giantPart({ giants: timeline.giants.data, giantCount: timeline.giants.count }, id, Limb.Chest);
+
+/** A harpoon stands on the grass and not at its place's height, as it does in the match (sim sandbox.ts). */
+function standHarpoons() {
+  for (const e of ALL_EMP) if (isLine(e.weapon) && !e.empty) e.y = renderer.groundAt(e.x, e.z) + LINE_GROUND.up;
+  renderer.setArms(armsDrawn());
 }
 
 /** Every gun for the minimap: world x, z and its mark (armed, the one you ride, knocked out, an empty slot). */
@@ -2130,7 +2261,7 @@ let windRingAt: { x: number; y: number; z: number } | null = null;
 function updateAimHelp() {
   windRingAt = null;
   const e = EMP[current], w = weaponOf(e), a = aims[current];
-  const showing = view === "sight" && !follow && !ride && !e.empty && mode !== "show" && !front.page;
+  const showing = view === "sight" && !follow && !ride && !e.empty && !ropeEye.on && mode !== "show" && !front.page;
   aimHit = null;
   let marker: { x: number; y: number; z: number; nx?: number; ny?: number; nz?: number } | null = null;
   if (!showing) {
@@ -2828,7 +2959,8 @@ function updateTabs() {
     const dry = !e.empty && !out && left === 0 && !!dryState(boxOf(matchInfo, gid(i)));
     const crew = isMatch() && !e.empty ? crewOf(matchInfo?.crews, gid(i))?.men ?? null : null;
     const back = out ? backOf(i) : null;
-    const st = tabState({ empty: !!e.empty, out, backIn: back?.left, backOf: back?.of, reloadLeft: left, reloadTotal: w ? w.reload : 0, dry, crew });
+    const line = harpoonAt(i) ? readyOf(i) : null;
+    const st = tabState({ empty: !!e.empty, out, backIn: back?.left, backOf: back?.of, reloadLeft: left, reloadTotal: line ? line.of : w ? w.reload : 0, rope: line?.word, dry, crew });
     const fill = Math.round(st.fill * 50) / 50;
     const title = e.empty ? `Slot ${i + 1}: ${st.label}` : `${w!.name}: ${st.label}`;
     const key = `${st.cls}|${fill}|${title}`;
@@ -2984,7 +3116,7 @@ function updateHud(force = false) {
   const box = boxOf(matchInfo, gid(current));
   // 3.3: a loaded gun whose box cannot pay is not ready: it waits for powder.
   const dry = r === 0 && !out ? dryState(box) : "";
-  hud.reload.textContent = out ? outShort(current) : r > 0 ? `Reloading ${(r / 60).toFixed(1)} s` : dry || "Ready";
+  hud.reload.textContent = out ? outShort(current) : harpoonAt(current) && readyOf(current).word ? readyOf(current).word : r > 0 ? `Reloading ${(r / 60).toFixed(1)} s` : dry || "Ready";
   hud.reloadFill.style.transform = `scaleX(${out ? 0 : 1 - r / w.reload})`;
   drawPips(hud.pips, box);
   // 3.6: the crew of the gun you ride (a match only: the Practice range's guns all have two).
@@ -3009,7 +3141,7 @@ function updateHud(force = false) {
   }
   if (hasRound(current)) extra = `Round <b>${(roundDef(e.weapon, roundNow(current))?.name ?? (e.weapon === "mortar" ? "Shell" : "Round shot")).toLowerCase()}</b> <kbd>R</kbd> ${extra}`;
   setExtra(extra);
-  hud.shotCam.checked = shotCam[current];
+  hud.shotCam.checked = shotCam[camOf(current)];
   // Wind relative to where you look: up on the gauge is straight ahead.
   const a = aims[current];
   const [fx, , fz] = aimDir(a.yaw, 0);
@@ -3022,7 +3154,7 @@ function updateHud(force = false) {
   hud.minions.textContent = isMatch() ? "" : `${stats.down} down, ${stats.standing} standing`;
   hud.perf.textContent = `step ${stats.stepMs.toFixed(1)} ms (peak ${stats.stepPeak.toFixed(1)}), ${stats.awake} moving, tick ${lastFrameTick}, frame ${pacer.frameMs.toFixed(1)} ms, resolution ${Math.round(SCALES[pacer.scaleIdx] * 100)}%`;
   // (The mortar has no cross: its marks are the meter's and the bearing's. What the spotter reads off stands in the same place.)
-  hud.reticle.hidden = view !== "sight" || !!ride || !!follow || ((e.weapon === "mortar" || throws(e.weapon)) && !spotterReads);
+  hud.reticle.hidden = view !== "sight" || !!ride || !!follow || ropeEye.on || ((e.weapon === "mortar" || throws(e.weapon)) && !spotterReads);
   setReticleClass(e.weapon);
 }
 
@@ -3035,7 +3167,7 @@ let spotterReads = "";
 let spotterAt = 0;
 function updateSight(shownFov: number) {
   const e = EMP[current];
-  const on = view === "sight" && !ride && !follow && !e.empty && (mode === "practice" || playing());
+  const on = view === "sight" && !ride && !follow && !e.empty && !ropeEye.on && (mode === "practice" || playing());
   const now = clock();
   if (!on || !spotterWorks()) spotterReads = "";
   else if (now - spotterAt > 220) {
@@ -3056,7 +3188,7 @@ function updateSight(shownFov: number) {
 /** Where the wanted aim is on screen, relative to the barrel, for the lead marker. */
 function placeWanted() {
   const a = aims[current], t = wanted[current];
-  if (view !== "sight" || follow || ride || EMP[current].weapon === "mortar" || throws(EMP[current].weapon) || (Math.abs(a.yaw - t.yaw) < 0.002 && Math.abs(a.pitch - t.pitch) < 0.002)) {
+  if (view !== "sight" || follow || ride || ropeEye.on || EMP[current].weapon === "mortar" || throws(EMP[current].weapon) || (Math.abs(a.yaw - t.yaw) < 0.002 && Math.abs(a.pitch - t.pitch) < 0.002)) {
     hud.want.hidden = true;
     return;
   }
@@ -3399,6 +3531,11 @@ function resetLocal() {
   myShells.clear();
   gunOut = new Int16Array(0);
   outSeen = "";
+  ropeHand.forget();
+  ropeEye.reset();
+  parted.clear();
+  heldBy = null;
+  newest = { lines: new Float32Array(0), lineCount: 0 };
   spot.primed = false; // the next spotter view starts where it is wanted, not swooping over from the old castle
   for (let i = 0; i < ALL_EMP.length; i++) {
     renderer.setGunOut(i, false);
@@ -4719,8 +4856,8 @@ function toggleImpactCam(on = !impactEnabled()) {
 }
 bindImpactFrame($("impact"), (on) => document.body.classList.toggle("impact-swapped", on));
 
-function toggleShotCam(on = !shotCam[current]) {
-  shotCam[current] = on;
+function toggleShotCam(on = !shotCam[camOf(current)]) {
+  shotCam[camOf(current)] = on;
   if (!on) endRide();
   try {
     localStorage.setItem("keepfall.shotCam", shotCam.map((b) => (b ? "1" : "0")).join(""));
@@ -5430,6 +5567,8 @@ function frame(wall: number) {
     Object.assign(p, keep);
     keyVel.yaw = keyVel.pitch = 0;
   }
+  // (Nobody winds from behind a picture of something else.)
+  if (photo || film.active || player.playing) letRopeGo();
   // S4: the end of a match shows its last blow before the end screen; X replays the last moment.
   endFlowUpdate(now);
   if (p.replay) replayKey(blocked);
@@ -5531,7 +5670,6 @@ function frame(wall: number) {
     if (!ride && view === "sight") fov[current] = Math.max(w.fov[0], Math.min(w.fov[1], fov[current] / input.pinch));
     input.pinch = 1;
   }
-  const shownFov = zoomIn ? w.fov[0] : fov[current];
   if (ride || follow) {
     // Any key of the gun's takes you back to it (it never fires), and so does the mouse once the shot is down.
     if (wantsGun(p, watchMoved, ride ? ride.boomAt > 0 : follow!.until > 0)) endRide();
@@ -5562,7 +5700,8 @@ function frame(wall: number) {
       }
       if ((!input.fireHeld() && !testHold) || !canFire()) releaseCharge(now);
     }
-  } else if (p.fire) fire();
+  } else if (p.fire && !atHarpoon()) fire();
+  ropeStep(p.fire, blocked, now);
 
   applyMouse();
   aimAcc += dt;
@@ -5599,8 +5738,11 @@ function frame(wall: number) {
       follow.vz = p[o + 8];
     }
   }
+  ropeLook(now, dt);
+  const shownFov = (zoomIn ? w.fov[0] : fov[current]) * ropeEye.zoom;
   const pose = cameraPose(now, dt);
   if (!testCamera && mode !== "show" && !front.page && (pose.mode === "sight" || (pose.mode === "free" && !ride))) pose.fov = shownFov;
+  if (pose.mode === "sight" && !testCamera && atHarpoon()) leanOver(pose);
   applyShake(pose, now);
   renderer.setCamera(pose);
   // L1.6: the sight, and the mortar's spotter, are a telescope when zoomed well in (not in a test camera; replays and photo mode never reach here).
@@ -5646,9 +5788,9 @@ function frame(wall: number) {
 }
 
 // Leaving the page mid-charge (another tab or window) drops the charge: the keys let go on blur, and that is no release to fire on.
-window.addEventListener("blur", () => cancelCharge());
+window.addEventListener("blur", () => (cancelCharge(), letRopeGo()));
 document.addEventListener("visibilitychange", () => {
-  if (document.hidden) cancelCharge();
+  if (document.hidden) cancelCharge(), letRopeGo();
   paused = document.hidden;
   send({ t: "pause", paused: paused || userPause || replayHold });
   sound.setPaused(paused || userPause);
@@ -6420,6 +6562,8 @@ function triggerWord(): { word: string; ready: boolean } {
   if (!e || e.empty) return { word: purseOn() ? "" : "Buy", ready: true };
   if (isOut(current)) return { word: "Out", ready: false };
   if (swingOf(current).on) return { word: letGo.slot === current && performance.now() < letGo.until ? "" : "Let go!", ready: true };
+  const rope = ropeHere();
+  if (rope) return hasHold(rope) ? { word: !ropeHand.winding ? "Hold" : rope.strain > NOTCH ? "Let go" : "Winding", ready: true } : { word: rope.state === LineState.Out ? "Hold" : "", ready: rope.state === LineState.Out };
   const left = rl(current);
   if (left > 0) return { word: String(Math.ceil(left / 60)), ready: false };
   return { word: e.weapon === "mortar" || throws(e.weapon) ? (charging ? "Let go" : "Hold") : "Fire", ready: true };
@@ -6517,14 +6661,15 @@ function stageFrame(now: number, _dt: number, blocked: boolean) {
     const left = g.empty ? 0 : rl(i), out = isOut(i), box = boxOf(info, gid(i));
     const crew = isMatch() && !g.empty ? crewOf(info?.crews, gid(i))?.men ?? null : null;
     const back = out ? backOf(i) : null;
-    const s = tabState({ empty: !!g.empty, out, backIn: back?.left, backOf: back?.of, reloadLeft: left, reloadTotal: w ? Math.max(w.reload, left > w.reload ? w.reload + (ROUNDS[g.weapon]?.[0].reload ?? 0) : 0) : 0, dry: !g.empty && !out && left === 0 && !!dryState(box), crew });
+    const line = harpoonAt(i) ? readyOf(i) : null;
+    const s = tabState({ empty: !!g.empty, out, backIn: back?.left, backOf: back?.of, reloadLeft: left, reloadTotal: line ? line.of : w ? Math.max(w.reload, left > w.reload ? w.reload + (ROUNDS[g.weapon]?.[0].reload ?? 0) : 0) : 0, dry: !g.empty && !out && left === 0 && !!dryState(box), crew });
     const p = boxPips(box);
     const other = hasRound(i) ? roundNow(i) : null;
     const hill = i === HILL_SLOT;
     // The garrison's own gun is not on the rail; the hill's is, dimmed, while somebody else has it or nobody.
     if (garrisons(i)) return { hill, buy: false, take: null, fought: false, n: 0, weapon: null, name: "", load: 0, wait: 0, state: "empty", pips: null, round: null, blind: false };
     const take = hill && g.empty && hillHere() ? hillNow(info).holder : null, h = info?.road?.hill;
-    return { hill, take, fought: hill && !take && payWatch.climbers > 1, buy: i === next, n: numbers[i], weapon: g.empty ? null : g.weapon, name: hill ? (take ? "The hill" : "Great gun") : roundDef(g.weapon, g.empty ? 0 : other ?? 0)?.name ?? (w ? w.name : ""), load: take ? (h && h.alone === ME && h.holder !== ME ? h.share : 0) : g.empty ? 0 : s.fill, wait: back ? Math.ceil(back.left / 60) : 0, state: TOKEN_STATE[s.cls], pips: sh.powder && p.total > 0 ? [p.lit, p.total] : null, round: other, blind: isMatch() && i !== current && !!((info?.blind ?? 0) & (1 << gid(i))) };
+    return { hill, take, fought: hill && !take && payWatch.climbers > 1, buy: i === next, n: numbers[i], weapon: g.empty ? null : g.weapon, name: hill ? (take ? "The hill" : "Great gun") : line?.word ?? roundDef(g.weapon, g.empty ? 0 : other ?? 0)?.name ?? (w ? w.name : ""), load: take ? (h && h.alone === ME && h.holder !== ME ? h.share : 0) : g.empty ? 0 : s.fill, wait: back ? Math.ceil(back.left / 60) : 0, state: TOKEN_STATE[s.cls], pips: sh.powder && p.total > 0 ? [p.lit, p.total] : null, round: other, blind: isMatch() && i !== current && !!((info?.blind ?? 0) & (1 << gid(i))) };
   });
   const canVolley = !!r && r.salvoReady === 0 && r.canMark.length > 0;
   const t = (clock() - tookAt) / 1000;
@@ -6548,7 +6693,7 @@ function stageFrame(now: number, _dt: number, blocked: boolean) {
     volley: !sh.volley || !r || looking ? "none" : r.salvoReady > 0 ? r.salvoReady / 60 : canVolley || r.marks.length > 0 ? "ready" : "none",
     line,
     // (While you ride a shell or a stone the row says how to get back.)
-    hint: on && ready && !ride && (atGun || view === "overview") && line?.text.includes("Tab") !== true ? hints.next({ t, view, locked: input.locked || performance.now() - Math.max(unlockedAt, askedAt) < 900 || t < 0.9, keys: performance.now() - keyAimAt < 30000, noMouse: input.clickRefused, touch, pad: input.usedPad, gun: e && !e.empty && !isOut(current) ? e.weapon : null, loaded: rl(current) === 0, shots: info?.shots[ME] ?? falls, guns: EMP.filter((g, i) => !g.empty && !garrisons(i)).length, shows: sh, round: hasRound(current) && rounds[current] === 0, canVolley, gold: info?.gold[ME] ?? 0, building: estate.wheelOpen, purse: purseOn(), tableDue: siege?.id !== "gate" || wordDue }) : null,
+    hint: on && ready && atHarpoon() && ropeSays.until > clock() ? { keys: [], text: ropeSays.text } : on && ready && !ride && (atGun || view === "overview") && line?.text.includes("Tab") !== true ? hints.next({ t, view, locked: input.locked || performance.now() - Math.max(unlockedAt, askedAt) < 900 || t < 0.9, keys: performance.now() - keyAimAt < 30000, noMouse: input.clickRefused, touch, pad: input.usedPad, gun: e && !e.empty && !isOut(current) ? e.weapon : null, loaded: rl(current) === 0, shots: info?.shots[ME] ?? falls, guns: EMP.filter((g, i) => !g.empty && !garrisons(i)).length, shows: sh, round: hasRound(current) && rounds[current] === 0, canVolley, gold: info?.gold[ME] ?? 0, building: estate.wheelOpen, purse: purseOn(), tableDue: siege?.id !== "gate" || wordDue }) : null,
     seals: st ? st.honours : null,
     sealText: dressed?.honours ?? null,
     sealHeld: dressed?.rules.honours.map(honourHeld) ?? null,
@@ -7068,6 +7213,14 @@ if (hashMode) {
   letGo(deg?: number) {
     if (deg === undefined) return letGoNow(clock());
     send({ t: "input", input: { kind: "loose", emplacement: gid(current), at: (deg * Math.PI) / 180 } });
+  },
+  /** 5.5: the harpoon's button held down without a key (false: let go), its rope as it is drawn, what you have them do, and where you look. */
+  wind(on: boolean) {
+    testWind = on;
+  },
+  get rope() {
+    const r = ropeHere();
+    return { ...(r ?? { state: LineState.Coiled }), ready: harpoonAt(current) ? readyOf(current) : null, winding: ropeHand.winding, leaning: ropeEye.on, says: clock() < ropeSays.until ? ropeSays.text : "" };
   },
   /** ... and how it swings now. */
   get swing() {
