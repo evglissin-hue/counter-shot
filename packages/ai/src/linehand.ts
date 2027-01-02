@@ -1,0 +1,497 @@
+// The AI's line hand (phase 5, 5.5): it serves its castle's harpoon the way a
+// player does. It makes up its mind what the next dart is for, turns the
+// engine at the engine's own pace, leads whoever walks, and when the dart has
+// hold of something it winds: a Squire lets go too soon or not at all, a
+// Knight keeps to what the rope bears and lets it breathe, a Warlord rides
+// just over that and knows when the other end is about to give.
+//
+// Deterministic: it reads the match and draws from a stream of its own.
+
+import { CASTLE_SHAPE, castleOfEmp, isLine, keepStructure, LINE, MUSTER, SLOTS_PER_CASTLE, structureList, weaponOf, type AiLevel, type Emplacement, type WeaponKind } from "@keepfall/content";
+import { dcos, dsin, dsqrt, type Rng } from "@keepfall/core";
+import { clampAim, GiantMode, holdOf, holdOff, LineOn, LineState, solveAim, StaticState, stepAim, type AimSolution, type AimState, type Line } from "@keepfall/sim";
+import { firstSlot, type Match, type MatchInput } from "@keepfall/rules";
+import * as V from "./view";
+
+/** What a dart is for. */
+export const enum Prey {
+  Giant = 1,
+  /** A gun of theirs (an engine, a harpoon, the great gun on the hill): + its emplacement. */
+  Gun = 2,
+  Gate = 3,
+  Keep = 4,
+  Wall = 5,
+}
+/** The same by name (for tools). */
+export const PREY_NAMES = ["", "giant", "gun", "gate", "keep", "wall"] as const;
+
+/** A giant is worth a dart from so near its own gate (m). */
+const TALL = 92;
+/** Where on him: between his legs at the knee, so much to the side of the nearer one (m). Anywhere else a dart comes out of him again. */
+const LEGS = { up: 1.75, side: 0.35 };
+/** So many men of its own this near the enemy's gate (m) are worth a leaf of it. */
+const COMPANY = { men: 3, near: 42 };
+/** What a gun of theirs is worth to it, when it has been hit by it lately and when it has not. */
+const GUNS: Partial<Record<WeaponKind, readonly [number, number]>> = {
+  longGun: [62, 36], trebuchet: [60, 44], bombard: [64, 50], mortar: [60, 36], harpoon: [60, 44], chainShot: [42, 24], springald: [40, 22], catapult: [34, 20], swivel: [26, 14],
+};
+/** How long a hit is remembered (ticks); and how long guns are left alone after a dart for one of them (after one that was fetched: AiLevel.counterRest). */
+const LATELY = 25 * 60, GUNS_REST = 30 * 60;
+/**
+ * The keep. It pulls at one narrow band of it from `low` up (m), as low as a dart comes over the curtain wall, and widens that until it
+ * goes right across (AiLevel.winch.band): spread over the whole front the same ropes never bring it down. With nothing of that band in
+ * sight any more it looks so much higher (`more`). And once the keep holds no more than `over`, it pulls as high up as it can reach
+ * (from `top`): there the rope has the longest lever, and over it goes.
+ */
+const KEEP = { low: 9, more: 3, over: 0.16, top: 14.5 };
+/** It looks at so many pieces of the keep at a time, and a dart takes along what stands so near (m). */
+const LOOKS = 26;
+/** The engine is on its lay within this (rad); on somebody who walks, within this. */
+const ON_MARK = 0.0015, ON_MOVING = 0.006;
+/** Ticks between aim inputs while it turns (so the other side sees it move); between two looks at somebody who walks. */
+const AIM_EVERY = 8, FOLLOW = 5;
+/** It gives a lay up after so long (ticks) and thinks again. */
+const PATIENCE = 7 * 60;
+
+/** What it is laying on. */
+interface Mark {
+  prey: Prey;
+  /** The gun's emplacement, the giant, the stone. */
+  id: number;
+  x: number;
+  y: number;
+  z: number;
+}
+
+/** A dart of its own in the air: what for, and the still-air aim for the point it wanted (to learn from where it went). */
+interface Cast {
+  mark: Mark;
+  sYaw: number;
+  sPitch: number;
+  tick: number;
+}
+
+/** How it means to wind this rope. */
+const enum Hand {
+  Right = 0,
+  /** Whatever it hears. */
+  Greedy = 1,
+  /** It lets go as soon as the rope comes tight. */
+  Timid = 2,
+}
+
+export class LineHand {
+  /** Its engine. */
+  readonly e: Emplacement;
+  /** Its hands are at it: from the first shove of the lever until what the dart has hold of has come, or the rope has gone. */
+  at = false;
+  /** Darts fired, by what they were for (Prey), for tools. */
+  readonly cast = [0, 0, 0, 0, 0, 0];
+  /** What it is laying on now, and what the dart in the air, or fast in something, was for. */
+  mark: Mark | null = null;
+  private out: Cast | null = null;
+  private aim: AimState;
+  /** The lay: its errors, drawn once; the aim for the mark; the still-air aim; when it was begun, and last looked at. */
+  private errs = { yaw: 0, pitch: 0 };
+  private lay: AimState | null = null;
+  private still: AimState = { yaw: 0, pitch: 0 };
+  private since = 0;
+  private looked = 0;
+  /** What it has learned of this engine and the wind, and what for. */
+  private off = { yaw: 0, pitch: 0, eye: 0 as Prey | 0 };
+  private sentAt = -100;
+  private sent: AimState = { yaw: NaN, pitch: NaN };
+  private readyAt = 0;
+  private nextLook = 0;
+  /** It has told them to wind; how it winds this rope. */
+  private winds = false;
+  private hand: Hand = Hand.Right;
+  /** Guns are left alone until then (ticks). */
+  private gunsAt = 0;
+  private leaves: number[][] | null = null;
+  private face: Array<readonly [number, number]> | null = null;
+
+  /** Its castle's harpoon (null: it has none, and needs no line hand). */
+  static engineOf(m: Match, team: number): Emplacement | null {
+    const first = firstSlot(team);
+    for (let i = first; i < first + SLOTS_PER_CASTLE; i++) {
+      const e = m.emplacements[i];
+      if (e && !e.empty && isLine(e.weapon)) return e;
+    }
+    return null;
+  }
+
+  constructor(
+    private m: Match,
+    private team: number,
+    e: Emplacement,
+    private L: AiLevel,
+    private rng: Rng,
+    private send: (tick: number, input: MatchInput) => void,
+    /** Are its hands at something else that will not wait (a catapult's cup half filled)? */
+    private busy: () => boolean = () => false,
+    /** The tick a gun of theirs last hit its castle (Gunner.hurtBy). */
+    private hurt: (emp: number) => number | undefined = () => undefined,
+  ) {
+    this.e = e;
+    this.aim = { yaw: e.baseYaw, pitch: m.guns[e.id]?.pitch ?? 0 };
+    this.readyAt = L.warmup;
+  }
+
+  private get foe(): 0 | 1 {
+    return (1 - this.team) as 0 | 1;
+  }
+
+  /** Ticks before the dart is laid at which it goes to the engine: time to take the seat and to turn it. */
+  private get early(): number {
+    return this.L.winch.brisk ? this.L.react + this.L.settle + 40 : 0;
+  }
+
+  step(tick: number) {
+    const m = this.m, l = m.world.lines?.of(this.e.id);
+    if (!l) return;
+    this.learn(tick, l);
+    if (!m.world.mounts.up(this.e.id)) {
+      this.leave(tick);
+      return;
+    }
+    if (l.state === LineState.Coiled) this.turns(tick);
+    else if (l.state === LineState.Fast) this.wind(tick, l);
+    // (What has come loose comes in by itself, and so does an empty rope.)
+    else if (l.state !== LineState.Out) this.leave(tick);
+  }
+
+  /** Nothing to do for its hands here. */
+  private leave(tick: number) {
+    this.mark = this.lay = null;
+    this.at = false;
+    if (this.winds) this.haul(tick, false);
+  }
+
+  private haul(tick: number, on: boolean) {
+    this.winds = on;
+    this.send(tick, { kind: "haul", emplacement: this.e.id, on });
+  }
+
+  // ---- Laying it ----
+
+  private turns(tick: number) {
+    const m = this.m, e = this.e, left = m.world.reload[e.id];
+    if (this.winds) this.haul(tick, false);
+    if (!this.mark) {
+      this.at = false;
+      if (left > this.early || tick + left < this.L.warmup || this.busy()) return;
+      // (Not brisk: it sees at its next look round that the dart is laid.)
+      if (!this.L.winch.brisk && this.nextLook < tick - 1) this.nextLook = tick + this.L.think;
+      if (tick < this.nextLook) return;
+      const k = this.choose(tick);
+      if (!k) {
+        this.nextLook = tick + 60;
+        return;
+      }
+      this.take(tick, k);
+    } else if (tick - this.looked >= (this.mark.prey === Prey.Giant ? FOLLOW : 30)) {
+      // Is it still there, and where is he now? (A giant comes before anything else, whatever it was laying on.)
+      const tall = this.mark.prey === Prey.Giant ? null : this.giant();
+      if (tall) this.take(tick, tall);
+      else if (!this.follow(tick)) {
+        this.mark = null;
+        return;
+      }
+    }
+    const mark = this.mark as Mark | null, lay = this.lay;
+    if (!mark || !lay || tick - this.since > PATIENCE) {
+      this.mark = null;
+      this.nextLook = tick + 30;
+      return;
+    }
+    const a = stepAim(this.aim, { dYaw: lay.yaw - this.aim.yaw, dPitch: lay.pitch - this.aim.pitch, fine: false }, e, weaponOf(e));
+    this.aim = a;
+    if ((a.yaw !== this.sent.yaw || a.pitch !== this.sent.pitch) && tick - this.sentAt >= AIM_EVERY) {
+      this.send(tick, { kind: "aim", emplacement: e.id, yaw: a.yaw, pitch: a.pitch });
+      this.sent = a;
+      this.sentAt = tick;
+    }
+    if (left > 0 || tick < this.readyAt) return;
+    const dy = a.yaw - lay.yaw, dp = a.pitch - lay.pitch, near = mark.prey === Prey.Giant ? ON_MOVING : ON_MARK;
+    if (dy > near || dy < -near || dp > near || dp < -near) return;
+    this.send(tick, { kind: "fire", emplacement: e.id, yaw: a.yaw, pitch: a.pitch, charge: 1, fuse: 0, spin: 0 });
+    this.cast[mark.prey]++;
+    if (mark.prey === Prey.Gun) this.gunsAt = tick + GUNS_REST;
+    this.out = { mark, sYaw: this.still.yaw, sPitch: this.still.pitch, tick };
+    const W = this.L.winch, r = this.rng.next();
+    this.hand = r < W.greedy ? Hand.Greedy : r < W.greedy + W.timid ? Hand.Timid : Hand.Right;
+    this.mark = this.lay = null;
+  }
+
+  /** It goes to the engine and lays it on this. */
+  private take(tick: number, k: Mark) {
+    const m = this.m, e = this.e, o = this.off, L = this.L, rng = this.rng;
+    if (!this.at || m.manned[this.team] !== e.id) {
+      this.send(tick, { kind: "man", emplacement: e.id });
+      const g = m.guns[e.id];
+      this.aim = { yaw: g.yaw, pitch: g.pitch };
+      this.sent = { yaw: NaN, pitch: NaN };
+      this.readyAt = Math.max(this.readyAt, tick + L.react + L.settle);
+    }
+    this.at = true;
+    this.mark = k;
+    this.since = tick;
+    // (A new kind of thing: what it learned half holds, and its eye is off afresh: as the gunner's.)
+    if (o.eye !== k.prey) {
+      o.eye = k.prey;
+      o.yaw = o.yaw * 0.5 + rng.range(-1, 1) * L.firstErr;
+      o.pitch = o.pitch * 0.5 + rng.range(-1, 1) * L.firstErr * 0.5;
+    }
+    this.errs = { yaw: rng.range(-1, 1) * L.noise, pitch: rng.range(-1, 1) * L.noise * 0.5 };
+    if (!this.follow(tick)) this.mark = null;
+  }
+
+  /** The aim for what it is laying on, as that stands or goes now. False: it has gone, or cannot be had from here. */
+  private follow(tick: number): boolean {
+    const k = this.mark!, m = this.m, e = this.e;
+    this.looked = tick;
+    let x = k.x, y = k.y, z = k.z;
+    if (k.prey === Prey.Giant) {
+      const t = m.world.giants?.list.find((g) => g.id === k.id);
+      if (!t || t.g.mode >= GiantMode.Dead) return false;
+      const at = this.legs(t.g), first = solveAim(e, at.x, at.y, at.z);
+      if (!first) return false;
+      // Where he will be when it gets there.
+      x = at.x + t.g.way.x * first.time;
+      z = at.z + t.g.way.z * first.time;
+      y = m.world.terrain.heightAt(x, z) + LEGS.up;
+    } else if (k.prey === Prey.Gun) {
+      if (!m.world.mounts.up(k.id) || !m.world.mounts.live(k.id)) return false;
+    } else if (m.world.castle.dynamic[k.id]) return false;
+    const s = solveAim(e, x, y, z);
+    if (!s) return false;
+    this.still = { yaw: s.yaw, pitch: s.pitch };
+    const h = holdOff(e, s, x, y, z, { x: m.world.wind.x, z: m.world.wind.z, read: this.L.wind });
+    this.lay = clampAim({ yaw: h.yaw + this.off.yaw + this.errs.yaw, pitch: h.pitch + this.off.pitch + this.errs.pitch }, e, weaponOf(e));
+    return true;
+  }
+
+  /** Where the last dart went in: a share of the miss comes off the next. */
+  private learn(tick: number, l: Line) {
+    const c = this.out;
+    if (!c) return;
+    for (const g of this.m.world.landings) {
+      if (g.emplacement !== this.e.id) continue;
+      const s = solveAim(this.e, g.x, g.y, g.z), k = this.L.learn, held = (v: number) => (v < -0.08 ? -0.08 : v > 0.08 ? 0.08 : v);
+      this.out = null;
+      if (!s) return;
+      this.off.yaw = held(this.off.yaw + k * (c.sYaw - s.yaw));
+      this.off.pitch = held(this.off.pitch + k * (c.sPitch - s.pitch));
+      return;
+    }
+    if (l.state === LineState.Out || tick < c.tick + 2) return;
+    // (In a gun, in a man, in a giant: it is where it was meant to be, or near enough.)
+    this.out = null;
+  }
+
+  // ---- Winding ----
+
+  /** The dart has hold of something. (What came of it, if it was only the turf, they see to themselves.) */
+  private wind(tick: number, l: Line) {
+    this.at = true;
+    if (l.on === LineOn.Gun) this.gunsAt = tick + (this.L.counterRest || GUNS_REST);
+    if (l.on === LineOn.Turf || l.on === LineOn.Man) return this.leave(tick);
+    if (l.t < this.L.react) return;
+    const want = this.pulls(l);
+    if (want !== this.winds) this.haul(tick, want);
+  }
+
+  /** Do they wind now? By what the rope bears, what is left of it, and how far the other end has worked loose. */
+  private pulls(l: Line): boolean {
+    const W = this.L.winch, strain = l.pull / LINE.safe;
+    if (this.hand === Hand.Greedy) return true;
+    if (this.hand === Hand.Timid) return this.winds ? strain < 0.5 : strain < 0.12;
+    let to = W.to;
+    if (to > 1) {
+      // It rides over what the rope bears while there is rope to spare, and to the end when the other end will give first.
+      const sure = l.worn > 0.5 && this.gives(l) < this.parts(l) * 0.75;
+      if (sure) return l.pull < LINE.snap * 0.97;
+      if (l.frayed > W.frays) to = 0.98;
+    }
+    return this.winds ? strain < to : strain < (to < 1 ? W.back : W.back * 0.98);
+  }
+
+  /** Ticks until what it has hold of comes out at this strain; and until the rope parts. */
+  private gives(l: Line): number {
+    const C = this.m.world.castle, hold = l.on === LineOn.Gun ? LINE.gun : l.on === LineOn.Stone ? holdOf(C.layout.stones[l.id]) * (C.dynamic[l.id] ? LINE.loose : 1) : 0;
+    if (!hold || l.pull <= 0) return Infinity;
+    const r = l.pull / hold;
+    return (1 - l.worn) / ((r * r * (0.4 + 0.6 * r) * (5 / LINE.wear)) / 60);
+  }
+  private parts(l: Line): number {
+    if (l.pull <= LINE.safe) return Infinity;
+    const over = (l.pull - LINE.safe) / (LINE.snap - LINE.safe);
+    return (1 - l.frayed) / ((over * over * 0.8 + 0.2) / LINE.lasts);
+  }
+
+  // ---- What the next dart is for ----
+
+  /** Somebody tall on his way here; else what is worth most of what it can see, or (a gunner whose mind wanders) something else of it. */
+  private choose(tick: number): Mark | null {
+    const tall = this.giant();
+    if (tall) return tall;
+    const list: Array<readonly [number, Mark]> = [];
+    const gate = this.gate();
+    if (gate) list.push([70, gate]);
+    if (tick >= this.gunsAt) for (const g of this.guns(tick)) list.push(g);
+    const keep = this.keep();
+    if (keep) list.push(keep);
+    if (!list.length) {
+      const wall = this.wall();
+      return wall;
+    }
+    list.sort((a, b) => b[0] - a[0] || a[1].id - b[1].id);
+    if (this.rng.next() > this.L.focus) return list[(this.rng.next() * list.length) | 0][1];
+    return list[0][1];
+  }
+
+  /** The giant of theirs nearest its gate, if one is near enough and can be had from here. */
+  private giant(): Mark | null {
+    const m = this.m, home = MUSTER[this.team];
+    let best: Mark | null = null, near = TALL;
+    for (const t of m.world.giants?.list ?? []) {
+      if (t.team === this.team || t.g.mode >= GiantMode.Dead) continue;
+      const p = t.g.middle, d = V.flat(p.x, p.z, home.x, home.z);
+      if (d >= near) continue;
+      const at = this.legs(t.g);
+      // (Not into the back of one of its own who is at him already.)
+      if (!solveAim(this.e, at.x, at.y, at.z) || V.ownNear(m, this.team, at.x, at.z, 1.2)) continue;
+      best = { prey: Prey.Giant, id: t.id, ...at };
+      near = d;
+    }
+    return best;
+  }
+
+  /** Between his legs at the knee, and a little over to the nearer. */
+  private legs(g: { middle: { x: number; z: number }; heading: number }): { x: number; y: number; z: number } {
+    const e = this.e, lx = dcos(g.heading), lz = -dsin(g.heading), side = (e.x - g.middle.x) * lx + (e.z - g.middle.z) * lz > 0 ? LEGS.side : -LEGS.side;
+    const x = g.middle.x + lx * side, z = g.middle.z + lz * side;
+    return { x, y: this.m.world.terrain.heightAt(x, z) + LEGS.up, z };
+  }
+
+  /** A leaf of their gate, with a company of its own before it and no way in. */
+  private gate(): Mark | null {
+    const m = this.m, at = MUSTER[this.foe];
+    if (V.marchers(m, this.team, at.x, at.z, COMPANY.near) < COMPANY.men || V.wayIn(m, this.team)) return null;
+    this.leaves ??= V.gateLeaves(m);
+    let best: Mark | null = null, near = Infinity;
+    for (const id of this.leaves[this.foe]) {
+      const s = m.world.castle.layout.stones[id];
+      if (m.world.castle.dynamic[id]) continue;
+      // (High on it, over the heads of whoever stands before it.)
+      const y = s.y + s.hy * 0.3, d = V.flat(this.e.x, this.e.z, s.x, s.z);
+      if (d < near && this.sees(s.x, y, s.z)) {
+        best = { prey: Prey.Gate, id, x: s.x, y, z: s.z };
+        near = d;
+      }
+    }
+    return best;
+  }
+
+  /** Guns of theirs that stand and can be seen from here, and what each is worth. */
+  private guns(tick: number): Array<readonly [number, Mark]> {
+    const m = this.m, mounts = m.world.mounts, out: Array<readonly [number, Mark]> = [], first = firstSlot(this.foe);
+    for (let id = first; id < first + SLOTS_PER_CASTLE; id++) {
+      const e = m.emplacements[id], worth = e && !e.empty ? GUNS[e.weapon] : undefined;
+      if (!worth || castleOfEmp(e) !== this.foe || !mounts.up(id) || !mounts.live(id)) continue;
+      // (One that will not fire for a good while does no harm yet.)
+      if (m.world.reload[id] > 40 * 60) continue;
+      const was = this.hurt(id), [x, y, z] = mounts.centre(id);
+      if (!this.sees(x, y, z)) continue;
+      out.push([was !== undefined && tick - was < LATELY ? worth[0] : worth[1], { prey: Prey.Gun, id, x, y, z }]);
+    }
+    return out;
+  }
+
+  /** The pieces of their keep it may pull at, and how far over on its own side each is (1: on the face that looks this way): that face, and the sides as far back as the middle. */
+  private facing(): Array<readonly [number, number]> {
+    if (this.face) return this.face;
+    const layout = this.m.world.castle.layout, k = structureList(layout)[keepStructure(this.foe)], dx = this.e.x - k.cx, dz = this.e.z - k.cz, d = dsqrt(dx * dx + dz * dz), out: Array<readonly [number, number]> = [];
+    for (const id of k.stones) {
+      const s = layout.stones[id], on = ((s.x - k.cx) * dx + (s.z - k.cz) * dz) / (d * k.half);
+      if (s.part === "keep" && s.y > KEEP.low && on > -0.1) out.push([id, on]);
+    }
+    return (this.face = out);
+  }
+
+  /**
+   * Where to pull at the keep: in its band, beside where it has been pulled at before, where there is enough standing to come along, the
+   * near side first; so the hole grows into a slot and the slot goes on round the corners, and what stands over it leans this way. Whoever
+   * has a spotter's tower sees what each of a few such holes would leave (3.5), and takes the worst of them. Worth more the less the keep holds.
+   */
+  private keep(from: Emplacement = this.e): readonly [number, Mark] | null {
+    const m = this.m, st = m.world.statics, status = st?.status(keepStructure(this.foe));
+    if (status?.state === StaticState.Toppling || status?.state === StaticState.Fallen) return null;
+    const holds = status?.holds ?? 1, band = this.L.winch.band, last = holds <= KEEP.over && band < 4;
+    const k = (last ? this.pulled(from, KEEP.top, Infinity, true) : null) ?? this.pulled(from, KEEP.low, KEEP.low + band, false) ?? this.pulled(from, KEEP.low + band, KEEP.low + band + KEEP.more, false);
+    return k ? [38 + 40 * (1 - holds), k] : null;
+  }
+
+  private pulled(from: Emplacement, low: number, high: number, last: boolean): Mark | null {
+    const m = this.m, C = m.world.castle, stones = C.layout.stones, all = this.facing().filter(([id]) => stones[id].y > low && stones[id].y < high), st = m.world.statics;
+    const eye = !last && st !== null && this.L.cutTries > 0 && m.spotter(this.team), ki = keepStructure(this.foe);
+    let best: Mark | null = null, most = -Infinity, seen = 0;
+    for (let n = 0; n < LOOKS && all.length; n++) {
+      const [id, on] = all[(this.rng.next() * all.length) | 0], s = stones[id];
+      if (C.dynamic[id]) continue;
+      let worth = this.rng.next();
+      const along: Array<readonly [number, number]> = [];
+      if (last) worth += s.y;
+      else {
+        let open = 0;
+        for (const [o] of all) {
+          const q = stones[o], dx = q.x - s.x, dy = q.y - s.y, dz = q.z - s.z, d2 = dx * dx + dy * dy + dz * dz;
+          if (d2 > 9) continue;
+          if (C.dynamic[o]) open++;
+          else if (d2 <= LINE.tear * LINE.tear) along.push([d2, o]);
+        }
+        worth += on * 4 + (open > 6 ? 6 : open) * 1.1 + (along.length > 7 ? 7 : along.length) * 0.7;
+      }
+      if (!eye && worth <= most) continue;
+      const [x, z] = V.faceOf(C.layout, id, from.x, from.z);
+      if (!this.sees(x, s.y, z, from)) continue;
+      if (eye) {
+        // (What would be left without this one and what comes along with it.)
+        along.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+        worth = -st.whatIf(ki, along.slice(0, LINE.takes.brick + 1).map((a) => a[1])).holds + worth * 0.002;
+        if (++seen > this.L.cutTries) break;
+        if (worth <= most) continue;
+      }
+      most = worth;
+      best = { prey: Prey.Keep, id, x, y: s.y, z };
+    }
+    return best;
+  }
+
+  /** Where the keep wants a bolt, from a gun of its own: beside the hole. */
+  slot(from: Emplacement): { x: number; y: number; z: number } | null {
+    return this.keep(from)?.[1] ?? null;
+  }
+
+  /** Nothing else in sight: the front wall, beside the gate. */
+  private wall(): Mark | null {
+    const m = this.m, C = m.world.castle, near: number[] = [], z = V.frontFaceZ(this.foe), side = this.rng.next() < 0.5 ? -1 : 1;
+    C.standingNear(side * (4 + this.rng.next() * 5), 4.5, z, 1.5, near);
+    for (const id of near) {
+      const s = C.layout.stones[id];
+      if (s.castle !== this.foe || s.part !== "wall" || s.y > CASTLE_SHAPE.wallTop) continue;
+      const [x, fz] = V.faceOf(C.layout, id, this.e.x, this.e.z);
+      if (this.sees(x, s.y, fz)) return { prey: Prey.Wall, id, x, y: s.y, z: fz };
+    }
+    return null;
+  }
+
+  /** Can a dart (or a shot of another gun's) get there: in its reach, with nothing of their castle in the way, and nobody of its own. */
+  private sees(x: number, y: number, z: number, from: Emplacement = this.e): boolean {
+    const s: AimSolution | null = solveAim(from, x, y, z);
+    if (!s) return false;
+    const f = V.flightTo(from, s.yaw, s.pitch, 1, x, z, 200);
+    return !!f && V.lineClear(this.m, this.foe, f.path, x, y, z) && !V.ownBelow(this.m, this.team, f.path);
+  }
+}
