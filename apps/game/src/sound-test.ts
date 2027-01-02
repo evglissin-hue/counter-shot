@@ -3,7 +3,8 @@
 // loudness and whether it produced any invalid samples. Run headless by
 // tools/sound-check.mjs, which fails on silence, clipping or NaN.
 
-import { Sound } from "./sound";
+import { LINE } from "@keepfall/content";
+import { Sound, type RopeNow, type Stuff } from "./sound";
 import type { Listener } from "./render/api";
 
 const RATE = 48000;
@@ -14,7 +15,47 @@ interface Case {
   seconds: number;
   /** Start the sound(s); `step` runs every 50 ms of render time until it returns false. */
   run(s: Sound, ctx: OfflineAudioContext): ((t: number) => boolean) | void;
+  /** Nothing is to be heard here but the wind. */
+  silent?: boolean;
 }
+
+/** 5.5: you are at the harpoon, and its dart is in their front wall, ninety metres off. */
+type Spot = readonly [number, number, number];
+const HARPOON: Spot = [0, 10.8, -36.8], DART: Spot = [6, 5, 52];
+const roped = (o: Partial<RopeNow>): RopeNow => ({ ours: true, does: "fast", from: HARPOON, to: DART, into: "stone", strain: 0, gone: 0, loose: 0, length: 90, ...o });
+const QUIET = { wind: 0, awake: 0, slow: 1 };
+
+/** The rope held at this share of what snaps it, as a hand holds it: wound a little, let go a little. */
+const atStrain = (strain: number, hand = true) => (s: Sound) => (t: number) => {
+  const now = strain + (hand ? 0.02 * Math.sin(t * 5) : 0);
+  s.rope(8, roped({ strain: now, length: 90 - (now * LINE.snap) / LINE.stiff }));
+  s.update(ear, 0.05, QUIET);
+  return true;
+};
+
+/** Somebody winds and does not let go, by the simulation's own arithmetic (lines.ts): until what it is in gives (`hold`, N), or the rope does. */
+const wound = (into: Stuff, hold: number, ours = true) => (s: Sound) => {
+  const from: Spot = ours ? HARPOON : [0, 2, 60], to: Spot = ours ? DART : [5, 9, -34];
+  let pull = 0, gone = 0, loose = 0, length = 90.6, over = -1;
+  return (t: number) => {
+    for (let k = 0; k < 3 && over < 0; k++) {
+      length = Math.min(length, 90) - (LINE.winch * (1 - pull / LINE.crew)) / 60;
+      pull = (90 - length) * LINE.stiff;
+      const past = (pull - LINE.safe) / (LINE.snap - LINE.safe), r = pull / hold;
+      if (past > 0) gone += (past * past * 0.8 + 0.2) / LINE.lasts;
+      loose += (r * r * (0.4 + 0.6 * r)) / 60;
+      if (loose >= 1) s.ropeGives(into, ...to, from, pull / LINE.snap);
+      else if (gone >= 1) s.ropeParts(from, ours, pull / LINE.snap);
+      if (loose >= 1 || gone >= 1) over = t;
+    }
+    const u = (t - over) / 2.6;
+    if (over < 0) s.rope(8, roped({ ours, from, to, into, strain: pull / LINE.snap, gone, loose, length }));
+    else if (u < 1) s.rope(8, roped({ ours, does: "back", from, to: [to[0] + (from[0] - to[0]) * u, 1, to[2] + (from[2] - to[2]) * u] }));
+    else if (u < 1.02) s.drumHome(...from);
+    s.update(ear, 0.05, QUIET);
+    return true;
+  };
+};
 
 const CASES: Case[] = [
   { name: "mortar launch (own gun)", seconds: 2, run: (s) => s.fire("mortar", 0, 0.9, -146.5, true) },
@@ -232,6 +273,45 @@ const CASES: Case[] = [
   { name: "alarm: gate battered", seconds: 3, run: (s) => s.alarm("gate") },
   { name: "alarm: ladder on the wall", seconds: 3, run: (s) => s.alarm("ladder") },
   { name: "alarm: keg at the wall", seconds: 2, run: (s) => s.alarm("keg") },
+  // 5.5: rope and spring.
+  { name: "rope: a springald looses", seconds: 2, run: (s) => s.fire("springald", 0, 9.7, -38, true) },
+  { name: "rope: a springald of theirs", seconds: 2, run: (s) => s.fire("springald", 0, 9.7, 80) },
+  { name: "rope: a harpoon looses", seconds: 3, run: (s) => s.fire("harpoon", ...HARPOON, true) },
+  { name: "rope: the springald wound", seconds: 3, run: (s) => s.reloadWork("springald") },
+  { name: "rope: the harpoon wound", seconds: 3.5, run: (s) => s.reloadWork("harpoon") },
+  { name: "rope: a bolt laid", seconds: 1, run: (s) => s.ready("springald") },
+  { name: "rope: a bolt past the ear", seconds: 1, run: (s) => s.boltPast(3, 12, -41, 0.7) },
+  { name: "rope: a bolt in the turf", seconds: 2, run: (s) => s.boltHome("turf", -5, 0, -25) },
+  { name: "rope: a bolt in timber", seconds: 2, run: (s) => s.boltHome("wood", -5, 4, -25) },
+  { name: "rope: a bolt in stone", seconds: 2, run: (s) => s.boltHome("stone", -5, 4, -25) },
+  { name: "rope: a bolt through a man", seconds: 1.5, run: (s) => s.boltMan(-5, 1, -25) },
+  { name: "rope: a giant gets his foot off", seconds: 2, run: (s) => s.boltOut(-5, 1, -15) },
+  { name: "rope: a dart in a gun, far off", seconds: 2, run: (s) => s.boltHome("iron", ...DART, true) },
+  {
+    name: "rope: it runs out, and bites",
+    seconds: 3,
+    run: (s) => (t: number) => {
+      const u = t / 1.6;
+      if (u < 1) s.rope(8, roped({ does: "out", to: [6 * u, 6, -36.8 + 88.8 * u] }));
+      else s.rope(8, roped({ length: 90.6 }));
+      s.update(ear, 0.05, QUIET);
+      return true;
+    },
+  },
+  { name: "rope: a tenth of its strength", seconds: 3, silent: true, run: atStrain(0.095, false) },
+  { name: "rope: a fifth of its strength", seconds: 3, run: atStrain(0.2) },
+  { name: "rope: half its strength", seconds: 3, run: atStrain(0.5) },
+  { name: "rope: seven tenths", seconds: 3, run: atStrain(0.7) },
+  { name: "rope: nine tenths", seconds: 3, run: atStrain(0.9) },
+  { name: "rope: wound until it parts", seconds: 14, run: wound("stone", 1e9) },
+  { name: "rope: wound, and a stone comes", seconds: 7, run: wound("stone", LINE.hold.brick) },
+  { name: "rope: wound, and the gate comes", seconds: 6, run: wound("gate", LINE.hold.gate) },
+  { name: "rope: wound, and a gun comes", seconds: 6, run: wound("iron", LINE.gun) },
+  { name: "rope: wound, and logs come", seconds: 6, run: wound("wood", LINE.hold.log) },
+  { name: "rope: theirs, in our wall", seconds: 7, run: wound("stone", LINE.hold.boulder, false) },
+  { name: "rope: somebody cuts it", seconds: 2, run: (s) => s.ropeCut(HARPOON, DART, 0.5) },
+  { name: "rope: a giant goes over on it", seconds: 3.5, run: (s) => s.ropeSings(HARPOON, 0.7) },
+  { name: "rope: logs coming down", seconds: 3, run: (s) => ((s.rubble = { x: 0, y: 6, z: -10, timber: true }), () => (s.update(ear, 0.05, { wind: 0, awake: 300, slow: 1 }), true)) },
   { name: "sudden death tolls", seconds: 8, run: (s) => s.suddenDeath() },
   { name: "the end: a win", seconds: 7, run: (s) => s.matchEnd(true) },
   { name: "the end: a loss", seconds: 7, run: (s) => s.matchEnd(false) },
@@ -283,13 +363,13 @@ async function render(c: Case): Promise<{ peak: number; rms: number; bad: number
 }
 
 const out = document.getElementById("out")!;
-const results: Array<{ name: string; peak: number; rms: number; bad: number; loudest: number }> = [];
+const results: Array<{ name: string; peak: number; rms: number; bad: number; loudest: number; silent?: boolean }> = [];
 (async () => {
   const lines: string[] = [];
   for (const c of CASES) {
     try {
       const r = await render(c);
-      results.push({ name: c.name, ...r });
+      results.push({ name: c.name, ...r, silent: c.silent });
       lines.push(`${c.name.padEnd(26)} peak ${r.peak.toFixed(3)}  loudest 50 ms ${r.loudest.toFixed(3)}  rms ${r.rms.toFixed(4)}  invalid ${r.bad}`);
     } catch (e) {
       results.push({ name: c.name, peak: -1, rms: -1, bad: -1, loudest: -1 });

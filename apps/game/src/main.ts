@@ -4872,6 +4872,7 @@ function replaySounds(f: FrameData, speed: number, audible: boolean) {
     } else if (kind === EventKind.Cracked && cracked++ < 2) sound.woodHit(b, c, d, 0.8);
     else if (kind === EventKind.MagazineBlew || kind === EventKind.MillBlew) powderEvent(kind, a, b, c, d, false);
     else if (kind >= EventKind.Strain && kind <= EventKind.Released) structureEvent(kind, a, c, d, false);
+    else if (kind === EventKind.Line || kind === EventKind.Bolt) soundscape.spring(f, k);
   }
 }
 
@@ -5306,6 +5307,7 @@ const player = new ReplayPlayer(
       renderer.setWagons(tl.wagons.data, tl.wagons.count, tl.wagonBits.data, tl.wagonBits.count, tl.oxen.data, tl.oxen.count);
       renderer.setGiants(tl.giants.data, tl.giants.count);
       renderer.setLines(tl.lines.data, tl.lines.count);
+      soundscape.lines(tl.lines.data, tl.lines.count, ALL_EMP);
       if (tl.engineCount) renderer.setEngines(tl.engines, tl.engineCount);
     },
     setCamera: (pose) => renderer.setCamera(pose),
@@ -5593,6 +5595,7 @@ function frame(wall: number) {
   renderer.setWagons(timeline.wagons.data, timeline.wagons.count, timeline.wagonBits.data, timeline.wagonBits.count, timeline.oxen.data, timeline.oxen.count);
   renderer.setGiants(timeline.giants.data, timeline.giants.count);
   renderer.setLines(timeline.lines.data, timeline.lines.count);
+  soundscape.lines(timeline.lines.data, timeline.lines.count, ALL_EMP);
   seatGiant();
   if (timeline.engineCount) renderer.setEngines(timeline.engines, timeline.engineCount, gid(current), charging && isEngine(EMP[current].weapon) ? needle : -1);
   if (follow) {
