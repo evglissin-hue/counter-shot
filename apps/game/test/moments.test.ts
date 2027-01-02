@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { buildLayout, GAME_LAYOUT, repairSections } from "@keepfall/content";
-import { Cause, EVENT_STRIDE, EventKind, MINION_STRIDE, PART_STRIDE, type FrameData } from "@keepfall/sim";
+import { buildLayout, GAME_LAYOUT, repairSections, structureList } from "@keepfall/content";
+import { BoltNews, Cause, EVENT_STRIDE, EventKind, LINE_STRIDE, LineNews, LineOn, LineState, MINION_STRIDE, OutCause, PART_STRIDE, type FrameData } from "@keepfall/sim";
 import { Moments, scoreOf, type MatchView, type Moment } from "../src/moments";
 
 const layout = buildLayout(1, GAME_LAYOUT);
@@ -17,6 +17,8 @@ interface Spec {
   parts?: Array<[number, number, number, number]>;
   settled?: Array<[number, number, number, number]>;
   plots?: number[][];
+  /** [emplacement, state, on, x, y, z, 0, 0, 0, strain] */
+  lines?: number[][];
 }
 function frame(tick: number, s: Spec = {}): FrameData {
   const events = new Float32Array((s.events ?? []).flat());
@@ -37,6 +39,8 @@ function frame(tick: number, s: Spec = {}): FrameData {
     gone: new Int32Array(0),
     plots,
     plotCount: plots.length / 6,
+    lines: new Float32Array((s.lines ?? []).flatMap((l) => [...l, ...Array(LINE_STRIDE - l.length).fill(0)])),
+    lineCount: s.lines?.length ?? 0,
   } as unknown as FrameData;
 }
 const muzzle = (emp: number, shot: number): Ev => [EventKind.Muzzle, emp, shot, 0, 0];
@@ -373,4 +377,52 @@ test("3.7: a castle well alight is a moment, told once at its height; a few stic
   const last = got[got.length - 1];
   assert.equal(last.kind, "lastBlow");
   assert.ok(last.y > 6.5 && Math.abs(last.z + 16.6) < 3, `${last.x}, ${last.y}, ${last.z}`);
+});
+
+// ---- rope and spring (5.5): emplacement 0 is yours, 8 the other side's -------------------------
+const told = (emp: number, news: LineNews, on: LineOn, x = 0, z = 0): Ev => [EventKind.Line, emp, news + on * 8, x, z];
+
+test("a gun hauled off its wall is a moment of its own, worth more than one that was hit, and begins with the bite", () => {
+  const { m, got } = rig();
+  m.frame(frame(100, { events: [told(0, LineNews.Fast, LineOn.Gun)] }));
+  m.frame(frame(250, { events: [[EventKind.GunOut, 8, OutCause.Hauled, 3, 0]] }));
+  assert.deepEqual(got.map((x) => [x.kind, x.team, x.first, x.text]), [["gunHauled", 1, 100, "Enemy long gun pulled off its wall"]]);
+  assert.ok(got[0].score > scoreOf("gunSilenced", 1, { guns: 1 }));
+  m.frame(frame(900, { events: [[EventKind.GunOut, 8, OutCause.Ball, 3, 0]] }));
+  assert.equal(got[1].kind, "gunSilenced", "any other way it is silenced, as ever");
+});
+
+test("a giant pulled off his feet is a moment, a giant who only falls is none", () => {
+  const { m, got } = rig();
+  m.frame(frame(60, { events: [told(0, LineNews.Fast, LineOn.Giant, 4, -30)] }));
+  m.frame(frame(200, { events: [told(0, LineNews.Gives, LineOn.Giant, 4, -30)] }));
+  assert.equal(got.length, 0);
+  m.frame(frame(300, { events: [told(0, LineNews.Fells, LineOn.Giant, 5, -32)] }));
+  assert.deepEqual(got.map((x) => [x.kind, x.team, x.x, x.z, x.first]), [["giantHauled", 1, 5, -32, 60]]);
+});
+
+test("a keep that goes over while a rope pulls at it was pulled over; otherwise it was felled", () => {
+  const list = structureList(layout), k = list.findIndex((s) => s.castle === 0 && s.kind === "keep"), keep = list[k];
+  for (const [strain, ago, kind] of [[0.5, 30, "pulledOver"], [0.5, 600, "keepFelled"], [0.02, 30, "keepFelled"]] as const) {
+    const { m, got } = rig();
+    m.frame(frame(1000 - 90 - ago, { events: [told(0, LineNews.Fast, LineOn.Stone, keep.cx, keep.cz)] }));
+    for (let t = 1000 - 80 - ago; t <= 1000 - ago; t += 10) m.frame(frame(t, { lines: [[0, LineState.Fast, LineOn.Stone, keep.cx, 12, keep.cz - 4, 0, 0, 1, strain]] }));
+    m.frame(frame(1000, { events: [[EventKind.Topple, k, 0, 0, -1]] }));
+    assert.deepEqual(got.map((x) => x.kind), [kind], `${strain} of its strength, ${ago} ticks ago`);
+  }
+  // Somebody else's rope, or one in the wall before it, has nothing to do with it.
+  const { m, got } = rig();
+  for (let t = 0; t < 90; t += 10) m.frame(frame(t, { events: t ? [] : [told(0, LineNews.Fast, LineOn.Stone)], lines: [[0, LineState.Fast, LineOn.Stone, keep.cx, 5, keep.cz - 17, 0, 0, 1, 0.6]] }));
+  m.frame(frame(100, { events: [[EventKind.Topple, k, 0, 0, -1]] }));
+  assert.equal(got[0].kind, "keepFelled");
+});
+
+test("two men on one bolt", () => {
+  const { m, got } = rig();
+  m.frame(frame(10, { events: [muzzle(0, 5)] }));
+  m.frame(frame(40, { events: [[EventKind.Bolt, 5, BoltNews.Sticks + 8, 3, -60]] }));
+  assert.equal(got.length, 0, "one man on a bolt is a Tuesday");
+  m.frame(frame(60, { events: [muzzle(0, 6)] }));
+  m.frame(frame(90, { events: [[EventKind.Bolt, 6, BoltNews.Sticks + 2 * 8, 3, -60]] }));
+  assert.deepEqual(got.map((x) => [x.kind, x.team, x.size, x.text]), [["nailed", 1, 2, "Two men on one bolt"]]);
 });

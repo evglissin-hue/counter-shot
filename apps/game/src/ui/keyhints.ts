@@ -30,6 +30,8 @@ export interface HintState {
   suppressed?: boolean;
   /** 3.7: the gun has another round to hand (hot shot, a fire shell). */
   hasRound?: boolean;
+  /** 5.5: what a harpoon's rope is doing: fast in something, strained past its notch, or on its way home (absent: on its drum). */
+  rope?: "fast" | "over" | "home" | null;
 }
 
 /** How many times an action must be seen before its hint goes for good. */
@@ -52,7 +54,9 @@ export function hintsFor(s: HintState, used: Uses = {}): Hint[] {
   } else if (s.weapon === null) {
     if (s.isMatch) all.push(H("build", ["B"], "Build"));
   } else {
-    all.push(s.weapon === "mortar" ? H("fire", ["Space"], "Hold, then let go") : H("fire", ["Space"], "Fire"));
+    // (While a harpoon's rope is out there is one thing to do with it, and nothing else to be told.)
+    if (s.weapon === "harpoon" && s.rope) return [s.rope === "home" ? H("home", [], "Winding in") : s.rope === "over" ? H("breathe", ["Space"], "Let go to let it breathe") : H("haul", ["Space"], "Hold to wind")];
+    all.push(s.weapon === "mortar" ? H("fire", ["Space"], "Hold, then let go") : s.weapon === "harpoon" ? H("cast", ["Space"], "Fire, and hold to wind") : H("fire", ["Space"], "Fire"));
     if (s.locked) all.push(H("zoom", ["Right mouse"], "Zoom"));
     if (s.canMark) all.push(H("mark", ["T"], "Mark the landing"));
     const build = s.isMatch ? [H("build", ["B"], "Build")] : [];

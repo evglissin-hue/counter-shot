@@ -1852,9 +1852,9 @@ export class GameRenderer implements GameRendererApi {
     return this.guns.floor(emplacement) ?? 0;
   }
 
-  setGunOut(emplacement: number, out: boolean, fell = false): void {
+  setGunOut(emplacement: number, out: boolean, fell = false, to: { x: number; z: number } | null = null): void {
     const e = this.emplacementList.find((x) => x.id === emplacement), was = this.guns.isOut(emplacement);
-    this.guns.setOut(emplacement, out, fell, e ? this.terrain.heightAt(e.x, e.z) : 0);
+    this.guns.setOut(emplacement, out, fell, e ? this.terrain.heightAt(e.x, e.z) : 0, to);
     // Phase 5: an engine is struck: its timber flies.
     if (e && out && !was && isEngine(e.weapon)) {
       const y = this.gunFloor(emplacement), top = e.weapon === "trebuchet" ? 6.5 : 1.8;

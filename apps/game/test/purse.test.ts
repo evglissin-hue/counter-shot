@@ -201,3 +201,24 @@ test("the army's people hire giants, and companies when three of those are about
   v.hire = { wait: 0, giant: false };
   assert.deepEqual(nextErrand("men", v)!.input, { kind: "hire", what: "company" });
 });
+
+test("the nation of rope: no mill, no magazine and no powder, whatever it is told comes first; its iron is said without a word of guns", () => {
+  const N = NATIONS.rope, guns = MATCH_EMPLACEMENTS.slice(0, 9).map((e, i) => ({ ...e, weapon: N.guns[i] ?? e.weapon, empty: !N.guns[i] }));
+  for (const line of PURSE_LINES) {
+    // (The store as its page has it: none. main.ts, storeOf.)
+    const v = Object.assign(castle(), { nation: N, guns, powder: null });
+    v.guns = guns.map((e) => ({ ...e, upgrade: undefined }));
+    v.plots[5] = { kind: -1, state: 0 };
+    const bought = spree(line, v);
+    assert.ok(!bought.some((x) => x === "mill" || x === "magazine"), bought.join());
+    for (const x of ["barracks", "foundry", "steelArms", "doubleRope", "spotter"]) assert.ok(bought.includes(x), `${line}: ${x} (${bought.join()})`);
+  }
+  const v = Object.assign(castle(), { nation: N, guns, powder: null, foundry: true, gold: 1000 });
+  v.plots[3] = { kind: kind("foundry"), state: 2 };
+  const e = nextErrand("guns", v)!;
+  assert.deepEqual([e.what, e.input], ["a double rope", { kind: "upgrade", emplacement: 8, upgrade: "doubleRope" }]);
+  for (const u of ["steelArms", "quickWinch", "doubleRope", "greasedDrum"] as const) {
+    const said = nextErrand("guns", { ...v, nation: { ...N, purse: { ...N.purse, guns: [{ better: u }] } } })!.said;
+    assert.ok(/springald|harpoon/.test(said) && !/(springald|harpoon).*for the (springald|harpoon)/.test(said), said);
+  }
+});

@@ -91,10 +91,17 @@ const BETTER: Record<UpgradeKind, string> = {
   heavyBalls: "heavier balls",
   canister: "canister",
   longBarrel: "a longer barrel",
-  steelArms: "steel arms for the springald",
+  steelArms: "steel arms",
   quickWinch: "a quicker winch",
   doubleRope: "a double rope",
   greasedDrum: "grease for the drum",
+};
+/** What he says of a better machine of rope and spring (5.5): nobody is told of iron for a rope. (Anything else comes "from the foundry".) */
+const BETTER_SAID: Partial<Record<UpgradeKind, string>> = {
+  steelArms: "Steel arms for the springald, from the foundry. Mind where you stand.",
+  quickWinch: "A quicker winch for the springald, from the foundry.",
+  doubleRope: "A double rope for the harpoon. That one will bear a third more.",
+  greasedDrum: "Grease for the harpoon's drum. The next dart will be along sooner.",
 };
 
 /** A wish the castle does not have yet and could have now, as an errand; "had" if it is there already, or null if nothing can be done about it. */
@@ -122,7 +129,7 @@ function errandFor(w: Wish, v: PurseView): Errand | "had" | null {
     if (v.guns.some((e) => !e.empty && e.upgrade === w.better)) return "had";
     const e = v.guns.find((g) => !g.empty && g.weapon === u.weapon && !g.upgrade);
     if (!e || !v.foundry) return null;
-    return { what: BETTER[w.better], cost: u.cost, input: { kind: "upgrade", emplacement: e.id, upgrade: w.better }, said: `${cap(BETTER[w.better])} for the ${WEAPONS[e.weapon].name.toLowerCase()}, from the foundry.` };
+    return { what: BETTER[w.better], cost: u.cost, input: { kind: "upgrade", emplacement: e.id, upgrade: w.better }, said: BETTER_SAID[w.better] ?? `${cap(BETTER[w.better])} for the ${WEAPONS[e.weapon].name.toLowerCase()}, from the foundry.` };
   }
   if ("hire" in w) {
     // (They come to a barracks: with none standing there is nobody to be had.)

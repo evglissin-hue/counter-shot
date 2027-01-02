@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { tiles, betterSide, adviceFor, FAST_WIN_TICKS, type AdviceInput } from "../src/ui/endScreen";
+import { tiles, betterSide, adviceFor, FAST_WIN_TICKS, type AdviceInput, pulledText } from "../src/ui/endScreen";
 
 test("tiles: what you did to them on the left, with your share", () => {
   const t = tiles({ masonry: [120, 40], fallen: [30, 10], shots: [50, 70], stats: [{ goldEarned: 900 }, { goldEarned: 300 }] }, 1, 0);
@@ -57,4 +57,12 @@ test("advice for a win and a draw", () => {
   assert.equal(adviceFor({ ...won, mode: "online", level: undefined, ticks: 600 }), "A win. The next one can come sooner.");
   assert.match(adviceFor({ ...won, mode: "guided", level: undefined }), /Squire is next/);
   assert.equal(adviceFor({ ...base, outcome: "draw" }), "Even to the last. Another match settles it.");
+});
+
+test("what the harpoons fetched, as it is read out", () => {
+  assert.equal(pulledText(null), "");
+  assert.equal(pulledText([0, 0, 0]), "");
+  assert.equal(pulledText([1, 0, 0]), "a stone");
+  assert.equal(pulledText([31, 2, 1]), "31 stones, 2 guns and a giant");
+  assert.equal(pulledText([12, 0, 2]), "12 stones and 2 giants");
 });

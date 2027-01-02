@@ -90,6 +90,7 @@ import {
   PROJECTILE_STRIDE,
   ProjectileKind,
   mountPieces,
+  OutCause,
   restAim,
   solveAim,
   Spin,
@@ -122,6 +123,7 @@ import {
   setImpactPaced,
   shotBurst,
   shotFired,
+  shotHeld,
   shotLanded,
   shotSeen,
   shotsGone,
@@ -162,7 +164,7 @@ import { KeyHints } from "./ui/keyhints";
 import { HelpPanel } from "./ui/helpPanel";
 import { loadRecords, saveRecords, recordResult, recordLine, outcomeOf, OnceGuard, type Level, type News } from "./ui/records";
 import { tipsFor, shuffled, TipLine } from "./ui/tips";
-import { tiles, adviceFor, fillIcons, renderTiles, renderTable, renderNews, type TableRow } from "./ui/endScreen";
+import { tiles, adviceFor, fillIcons, pulledText, renderTiles, renderTable, renderNews, type TableRow } from "./ui/endScreen";
 import { ARC_SHARE, KNOCK_NOTE, KNOCK_SECONDS, KNOCK_TOLD_KEY, knockEase, knockFor, knockScale, marksHold, parseAimHelp, type AimHelp } from "./ui/aimKnock";
 import { eyeOf, seenAt, SightMarks, sightOf, SIGHTS } from "./ui/sightMarks";
 import { brightnessToSlider, loadPicture, pictureFor, savePicture, sliderToBrightness, parseColour } from "./ui/picture";
@@ -287,8 +289,8 @@ const steward = createSteward({
   $,
   canvas,
   available: () => ready && isMatch() && (showsNow().army || showsNow().build || showsNow().works) && !player.playing && !film.active && !photo && !!matchInfo && !matchInfo.result && !ride && !!$("menu").hidden && !!$("end").hidden && !!$("gone").hidden,
-  view: () => (matchInfo && isMatch() ? buildView({ team: ME, nation: nations[ME], gold: matchInfo.gold[ME], plots: estate.ownPlots(), guns: EMP, mountDown: EMP.map((_, i) => (gunOut[gid(i) * 2] ?? 0) === 2), numbers: numbersNow(), own: EMP.map((_, i) => garrisons(i)), foundry: matchInfo.foundry[ME], barracks: matchInfo.barracks, repairs: matchInfo.repairs, order: matchInfo.order, route: matchInfo.route, riding: view === "sight" ? current : -1, standing: steward.standing(), powder: matchInfo.powder?.[ME] ?? null, buttresses: matchInfo.buttresses?.[ME], hire: hireNow(matchInfo), roads: { hill: hillHere(), pay: !!matchInfo.road?.pay } }) : null),
-  standingCtx: () => (matchInfo && isMatch() && !matchInfo.result ? { gateOpen: matchInfo.gateOpen[ME], gold: matchInfo.gold[ME], repairs: matchInfo.repairs, plots: estate.ownPlots(), powder: matchInfo.powder?.[ME] ?? null, nation: nations[ME] } : null),
+  view: () => (matchInfo && isMatch() ? buildView({ team: ME, nation: nations[ME], gold: matchInfo.gold[ME], plots: estate.ownPlots(), guns: EMP, mountDown: EMP.map((_, i) => (gunOut[gid(i) * 2] ?? 0) === 2), numbers: numbersNow(), own: EMP.map((_, i) => garrisons(i)), foundry: matchInfo.foundry[ME], barracks: matchInfo.barracks, repairs: matchInfo.repairs, order: matchInfo.order, route: matchInfo.route, riding: view === "sight" ? current : -1, standing: steward.standing(), powder: storeOf(matchInfo, ME), buttresses: matchInfo.buttresses?.[ME], hire: hireNow(matchInfo), roads: { hill: hillHere(), pay: !!matchInfo.road?.pay } }) : null),
+  standingCtx: () => (matchInfo && isMatch() && !matchInfo.result ? { gateOpen: matchInfo.gateOpen[ME], gold: matchInfo.gold[ME], repairs: matchInfo.repairs, plots: estate.ownPlots(), powder: storeOf(matchInfo, ME), nation: nations[ME] } : null),
   act: stewardAct,
   note: (text, ms) => showNote(text, ms),
   answer: (text, bad) => {
@@ -305,6 +307,8 @@ function stewardAct(i: MatchInput) {
   else if (i.kind === "man") i.emplacement < 0 ? view !== "overview" && toggleOverview() : select(Math.max(0, EMP.findIndex((e) => e.id === i.emplacement)));
   else send({ t: "input", input: i });
 }
+/** A side's store of powder (3.3), or null: this match has none, or that nation (5.5). */
+const storeOf = (info: MatchInfo | null, team: 0 | 1) => (nations[team]?.powder === false ? null : info?.powder?.[team] ?? null);
 /** The minimap: both castles and both armies at a glance (the owner's ask: less reading, more seeing). */
 const minimap = new Minimap($<HTMLCanvasElement>("minimap"));
 /** M6: the threat strip over the minimap, and the group marks in the overview. */
@@ -393,7 +397,7 @@ function purseStep(info: MatchInfo) {
     guns: EMP,
     mountDown: EMP.map((_, i) => (gunOut[gid(i) * 2] ?? 0) === 2),
     foundry: info.foundry[ME],
-    powder: info.powder?.[ME] ?? null,
+    powder: storeOf(info, ME),
     buttresses: info.buttresses?.[ME] ?? null,
     men: sendsMen(),
     repairs: info.repairs,
@@ -412,7 +416,7 @@ function choosePurse(line: PurseLine) {
   hints.use("purse");
   if (same) return;
   sound.ui("order");
-  voice.say({ men: "Men first, then.", guns: "Guns first, then.", walls: "The walls first, then." }[line], { prio: 1, tone: "info", key: "purse-line", again: 0 });
+  voice.say({ men: "Men first, then.", guns: nations[ME]?.powder === false ? "The engines first, then." : "Guns first, then.", walls: "The walls first, then." }[line], { prio: 1, tone: "info", key: "purse-line", again: 0 });
 }
 /** Sim frames are applied on a render clock a little behind the sim, and shells and stones are drawn between them. */
 const timeline = new Timeline(layout);
@@ -1156,7 +1160,7 @@ function showTally() {
   // Men (whoever they were), then masonry worth the name. A gun silenced is the sergeant's to say.
   const men = down + tally.crew + tally.masons + tally.boys;
   if (men) parts.push(`${men} ${men === 1 ? "man" : "men"} down`);
-  if (tally.stones >= 20) parts.push(`${tally.stones} stones down`);
+  if (tally.stones >= (isLine(ALL_EMP[tally.emp]?.weapon ?? "longGun") ? 4 : 20)) parts.push(`${tally.stones} stones down`);
   tally = null;
   if (!parts.length) return;
   parts[0] = parts[0][0].toUpperCase() + parts[0].slice(1);
@@ -1472,7 +1476,7 @@ function powderRefused(): boolean {
   if (canPay(b) || roundNow(current)) return false;
   sound.dryClick();
   if (b && dryNotes.take(performance.now())) {
-    const p = matchInfo?.powder?.[ME];
+    const p = storeOf(matchInfo, ME);
     showNote(dryNote(WEAPONS[EMP[current].weapon].name, b, p?.stock ?? 0, boyServing(matchInfo, ME, gid(current)), !!p && p.magazine < 0), 3000, "bad");
   }
   return true;
@@ -1767,7 +1771,7 @@ function updateDial(now: number, show: boolean, swing: ReturnType<typeof swingOf
   dial.update({ show, way, let: mine ? letGo.way : NaN, last: lastWay[current], text: !mine && swing?.on && hints.fresh("sling") ? `${touch ? "Tap" : "Press"} again as the stone comes over` : "" });
 }
 /** Which hint each gun's shot wears out. */
-const HINT_OF: Partial<Record<WeaponKind, string>> = { mortar: "charge", trebuchet: "fill", catapult: "wind", giant: "heave" };
+const HINT_OF: Partial<Record<WeaponKind, string>> = { mortar: "charge", trebuchet: "fill", catapult: "wind", giant: "heave", harpoon: "cast" };
 /** The second press: let go of the sling now, the way the stone is seen to go. */
 function letGoNow(now: number) {
   const s = swingOf(current);
@@ -1796,8 +1800,15 @@ let heldBy: { at: () => Place | null; until: number } | null = null;
 const ropeSays = { text: "", until: 0 };
 /** Where the dart was last. */
 const dartAt: Place = { x: 0, y: 0, z: 0 };
+/** This rope has been strained past its notch. */
+let overSeen = false;
 /** Your harpoon's rope as it is drawn now (null: on its drum, or you are at another gun). */
 const ropeHere = (): Rope | null => (harpoonAt(current) ? ropeOf(timeline.lines.data, timeline.lines.count, gid(current)) : null);
+/** ... in a word, for the keys that go with it. */
+function ropeKey(): "fast" | "over" | "home" | null {
+  const r = ropeHere();
+  return !r ? null : hasHold(r) ? (r.strain > NOTCH ? "over" : "fast") : r.state === LineState.Back ? "home" : null;
+}
 /** He stands at his harpoon and looks along it, or at what it has hold of. */
 const atHarpoon = (): boolean => harpoonAt(current) && view === "sight" && !ride && !follow && !isOut(current);
 
@@ -1837,6 +1848,14 @@ function ropeLook(now: number, dt: number) {
     const s = ropeSeat();
     ropeEye.step(dt, to ? wayTo(s.x, s.y, s.z, to.x, to.y, to.z) : null, s.lay, fast ? rope!.strain : 0);
   }
+  // (What the rope does is this shot's doing, however long it takes: the count is still open, and so is the small view of it.)
+  if (fast || brings(rope)) {
+    if (tally && tally.emp === gid(current)) tally.until = Math.max(tally.until, now + 1800);
+    shotHeld(gid(current), dartAt.x, dartAt.y, dartAt.z);
+  }
+  // (He has let it breathe: that is learnt.)
+  if (fast && rope!.strain > NOTCH) overSeen = true;
+  else if (overSeen && (!fast || rope!.strain < NOTCH * 0.96)) (overSeen = false), hints.use("breathe");
   strain.update({ show: fast && playing(), strain: rope?.strain ?? 0, gone: rope?.gone ?? 0, winds: rope?.winds ?? false });
 }
 
@@ -1844,6 +1863,10 @@ function ropeLook(now: number, dt: number) {
 function ropeNews(emp: number, news: LineNews, on: LineOn, x: number, z: number, now: number) {
   if (news === LineNews.Snaps || news === LineNews.Cut) parted.add(emp);
   if (emp !== gid(current) || !harpoonAt(current)) return;
+  // (Once he has seen how it ends he knows what to hold on for; and what a rope comes to over its notch.)
+  if (news === LineNews.Gives || news === LineNews.Fells) hints.use("haul");
+  if (news === LineNews.Home && parted.has(emp)) hints.use("parted");
+  if (news === LineNews.Home) overSeen = false;
   // (Whoever flew along with it has his gun back: there is work to do.)
   if (news === LineNews.Fast && follow) endRide();
   if (!atHarpoon()) return;
@@ -1874,6 +1897,8 @@ function giantAt(x: number, z: number): number {
 }
 const giantChest = (id: number): Place | null => giantPart({ giants: timeline.giants.data, giantCount: timeline.giants.count }, id, Limb.Chest);
 
+/** Where the rope goes that has this gun off its wall: the other side's harpoon. */
+const hauledTo = (emp: number): { x: number; z: number } | null => ALL_EMP.find((e) => isLine(e.weapon) && !e.empty && castleOfEmp(e) !== castleOfEmp(ALL_EMP[emp])) ?? null;
 /** A harpoon stands on the grass and not at its place's height, as it does in the match (sim sandbox.ts). */
 function standHarpoons() {
   for (const e of ALL_EMP) if (isLine(e.weapon) && !e.empty) e.y = renderer.groundAt(e.x, e.z) + LINE_GROUND.up;
@@ -2542,7 +2567,7 @@ function flashLoaded() {
 
 // ---- guns knocked out (after M5) ---------------------------------------------------
 /** What knocked a gun out (sim OutCause), in a word or two. */
-const CAUSE_SHORT = ["", "its masonry fell", "a direct hit", "chain shot", "a shell"];
+const CAUSE_SHORT = ["", "its masonry fell", "a direct hit", "chain shot", "a shell", "spiked", "a rope"];
 
 /** The repairs that put back the masonry under each emplacement (its sections' kinds), worked out once. */
 const mountKinds = new Map<number, RepairKind[]>();
@@ -2614,9 +2639,17 @@ function gunKnockedOut(emp: number, cause: number, shot: number) {
   sound.impact(e.x, e.y, e.z, cause === 1 ? 0.9 : 0.6);
   // (An engine goes over: the crash of it comes when it is on the ground.)
   if (isEngine(e.weapon)) setTimeout(() => (sound.woodHit(e.x, 1, e.z, 1), sound.thud(e.x, 1, e.z, 1)), 640 / timeScale);
-  renderer.setGunOut(emp, true, cause === 1);
+  renderer.setGunOut(emp, true, cause === 1, cause === OutCause.Hauled ? hauledTo(emp) : null);
+  if (cause === OutCause.Hauled) setTimeout(() => (sound.thud(e.x, 1, e.z, 0.9), sound.woodHit(e.x, 1, e.z, 1)), 1700 / timeScale);
   const slot = emp - BASE;
   const name = WEAPONS[e.weapon].name.toLowerCase();
+  if (cause === OutCause.Hauled) {
+    // 5.5: off its wall by a rope. (What is said of it is said where ropes are watched.)
+    const mine = slot >= 0 && slot < EMP.length;
+    if (!mine) hitMark("gun", null);
+    if (isMatch()) logMoment(mine ? `Your ${name} was pulled off its wall` : `You pulled the enemy ${name} off its wall`, mine);
+    return;
+  }
   if (slot >= 0 && slot < EMP.length) {
     // (Where nothing is ever mended, or in a siege, nobody builds it a frame: REMOUNT.timber.)
     showNote(`Your ${name} is out: ${CAUSE_SHORT[cause]}${cause === 1 && isMatch() && !siege && !duel ? ", and goes up on timber" : ""}`, 4000, "bad");
@@ -4038,7 +4071,7 @@ function onMatch(info: MatchInfo) {
   $("gold-rate").textContent = `+${info.income[ME].toFixed(1)}/s`;
   syncArms(info.arms);
   showHill(info);
-  powderBar.update(info, ME, (text) => showNote(text, 4500));
+  if (storeOf(info, ME)) powderBar.update(info, ME, (text) => showNote(text, 4500));
   markTabs(tabs, info, gid);
   // After M5: by slot, whether the masonry a gun would stand on is down (none can be bought for it until rebuilt).
   estate.onMatch(info, EMP[current] ?? null, current, EMP, EMP.map((_, i) => (gunOut[gid(i) * 2] ?? 0) === 2));
@@ -4402,6 +4435,7 @@ function showEnd() {
   const themName = mode === "online" ? friendName : "Enemy";
   renderTiles($("end-tiles"), tiles({ masonry: mas, fallen: info.fallen, shots: info.shots, stats: st }, ME, FOE), themName);
   $("end-tip").textContent = adviceFor({ outcome, reason: r.reason, mode: mode ?? "", level: matchLevel, ticks: r.tick, wavesMine: info.waves[ME], wavesTheirs: info.waves[FOE], goldLeft: info.gold[ME], purse: purseOn(), duel, gunsSilenced: st ? st[ME].gunsSilenced : null, gunsLost: st ? st[ME].gunsLost : null });
+  const pulled = (t: number) => (info.rope?.fetched[t] ?? []).reduce((s, n) => s + n, 0);
   const trickCount = (t: number[]) => t.reduce((s, n) => s + (n ?? 0), 0);
   const rows: TableRow[] = [
     ["Masonry lost", mas ? mas[a] : "", mas ? mas[b] : ""],
@@ -4424,6 +4458,9 @@ function showEnd() {
     // 5.9: how long each had the hill, and the great gun with it.
     ["Time on the hill", st && st[a].hillHeld ? clockText(st[a].hillHeld) : "none", st && st[b].hillHeld ? clockText(st[b].hillHeld) : "none", st?.[a].hillHeld ?? 0, st?.[b].hillHeld ?? 0],
     ["Giants brought down", st ? st[b].giantsLost : "", st ? st[a].giantsLost : ""],
+    // 5.5: what the harpoons fetched, and whom the bolts nailed.
+    ["Pulled down", pulledText(info.rope?.fetched[a]) || "none", pulledText(info.rope?.fetched[b]) || "none", pulled(a), pulled(b)],
+    ["Men nailed", info.rope?.nailed[a] ?? 0, info.rope?.nailed[b] ?? 0],
     ["Ladders raised", st ? st[a].laddersRaised : "", st ? st[b].laddersRaised : ""],
     ["Storms begun", st ? st[a].stormsBegun : "", st ? st[b].stormsBegun : ""],
     ["Shots fired", info.shots[a], info.shots[b]],
@@ -4803,6 +4840,7 @@ function keyHintState(blocked: boolean) {
     isMatch: isMatch(),
     hasMarks: (regInfo()?.marks.length ?? 0) > 0,
     hasRound: hasRound(current),
+    rope: ropeKey(),
     paused: userPause,
     suppressed: blocked || mode === null || mode === "watch" || player.playing || film.active || !!photo || !!endFlow,
   } as const;
@@ -4817,7 +4855,7 @@ let prevZoomHeld = false, prevWheelOpen = false;
 function countKeyUses(p: ReturnType<typeof input.read>, blocked: boolean, salvo: boolean) {
   if (blocked || mode === null) return;
   const sight = view === "sight" && !ride;
-  if (sight && p.fire && !estate.wheelOpen) keyHints.use("fire");
+  if (sight && p.fire && !estate.wheelOpen) keyHints.use(harpoonAt(current) ? "cast" : "fire");
   if (p.fire || p.weapon >= 0 || p.next || p.prev || p.overview || input.mouseX || input.mouseY) actedAt = clock();
   if (sight && p.fire && !estate.wheelOpen && rl(current) === 0) {
     hints.use(HINT_OF[EMP[current]?.weapon ?? "longGun"] ?? "fire");
@@ -4986,7 +5024,7 @@ function replaySounds(f: FrameData, speed: number, audible: boolean) {
     const o = k * EVENT_STRIDE;
     const kind = f.events[o];
     const a = f.events[o + 1], b = f.events[o + 2], c = f.events[o + 3], d = f.events[o + 4];
-    if (kind === EventKind.GunOut) renderer.setGunOut(a, true, b === 1);
+    if (kind === EventKind.GunOut) renderer.setGunOut(a, true, b === 1, b === OutCause.Hauled ? hauledTo(a) : null);
     else if (kind === EventKind.GunBack) renderer.setGunOut(a, false);
     if (!audible) continue;
     if (kind === EventKind.Muzzle) {
@@ -5973,6 +6011,10 @@ function needsOf() {
   set("has-works", sh.works && isMatch() && (byHandBox.checked || !sh.build));
   set("has-build", sh.build && isMatch());
   set("by-hand", byHandBox.checked);
+  // 5.5: and who has no powder is not asked about it, nor about the boys who would carry it.
+  const dry = nations[ME]?.powder === false;
+  set("no-powder", dry);
+  $("household-btn").title = `Who mans your ${dry ? "machines and masons" : "guns, masons and powder boys"}, and who is replaced first (J)`;
 }
 /** What a mode looks like: its light, its colours, and which parts of the page it needs. */
 function dress(m: Mode, replay?: ReplayFile) {
@@ -6323,6 +6365,8 @@ function endCard(info: MatchInfo, r: NonNullable<MatchInfo["result"]>, won: bool
     shots: info.shots[ME],
     fallen: [info.fallen[ME], info.fallen[FOE]],
     bill: goreLevel() === 2 ? billText(bloods.sum()) : "",
+    pulled: pulledText(info.rope?.fetched[ME]),
+    nailed: info.rope?.nailed[ME] ?? 0,
     feats: newFeats,
     // (Without the keys in brackets where there is no keyboard.)
     tip: siege ? (won ? "" : LOST_TIPS[siege.id] ?? "") : ($("end-tip").textContent ?? "").replace(touch ? / \([A-Z][^)]*\)/g : /$^/, ""),
@@ -6688,12 +6732,12 @@ function stageFrame(now: number, _dt: number, blocked: boolean) {
     table: !looking && (view === "overview" || (isMatch() ? sh.army || sh.works : mode === "practice")),
     gold: info && sh.build && !looking ? info.gold[ME] : null,
     income: info ? info.income[ME] : 0,
-    purse: info && purseOn() ? { lines: purse.lines(sendsMen()), line: purse.line, next: purse.next?.what ?? "", cost: purse.next?.cost ?? 0, share: purse.share(info.gold[ME]) } : null,
+    purse: info && purseOn() ? { lines: purse.lines(sendsMen()), line: purse.line, next: purse.next?.what ?? "", cost: purse.next?.cost ?? 0, share: purse.share(info.gold[ME]), engines: nations[ME]?.powder === false } : null,
     pay: view === "overview" && !looking && info?.road?.pay ? { next: info.road.next / 60, waiting: info.road.waiting[ME] } : null,
     volley: !sh.volley || !r || looking ? "none" : r.salvoReady > 0 ? r.salvoReady / 60 : canVolley || r.marks.length > 0 ? "ready" : "none",
     line,
     // (While you ride a shell or a stone the row says how to get back.)
-    hint: on && ready && atHarpoon() && ropeSays.until > clock() ? { keys: [], text: ropeSays.text } : on && ready && !ride && (atGun || view === "overview") && line?.text.includes("Tab") !== true ? hints.next({ t, view, locked: input.locked || performance.now() - Math.max(unlockedAt, askedAt) < 900 || t < 0.9, keys: performance.now() - keyAimAt < 30000, noMouse: input.clickRefused, touch, pad: input.usedPad, gun: e && !e.empty && !isOut(current) ? e.weapon : null, loaded: rl(current) === 0, shots: info?.shots[ME] ?? falls, guns: EMP.filter((g, i) => !g.empty && !garrisons(i)).length, shows: sh, round: hasRound(current) && rounds[current] === 0, canVolley, gold: info?.gold[ME] ?? 0, building: estate.wheelOpen, purse: purseOn(), tableDue: siege?.id !== "gate" || wordDue }) : null,
+    hint: on && ready && atHarpoon() && ropeSays.until > clock() ? { keys: [], text: ropeSays.text } : on && ready && !ride && (atGun || view === "overview") && line?.text.includes("Tab") !== true ? hints.next({ t, view, locked: input.locked || performance.now() - Math.max(unlockedAt, askedAt) < 900 || t < 0.9, keys: performance.now() - keyAimAt < 30000, noMouse: input.clickRefused, touch, pad: input.usedPad, gun: e && !e.empty && !isOut(current) ? e.weapon : null, loaded: rl(current) === 0, rope: harpoonAt(current) && ropeHere() ? { fast: ropeKey() === "fast", over: ropeKey() === "over", parted: ropeKey() === "home" && parted.has(gid(current)) } : null, shots: info?.shots[ME] ?? falls, guns: EMP.filter((g, i) => !g.empty && !garrisons(i)).length, shows: sh, round: hasRound(current) && rounds[current] === 0, canVolley, gold: info?.gold[ME] ?? 0, building: estate.wheelOpen, purse: purseOn(), tableDue: siege?.id !== "gate" || wordDue }) : null,
     seals: st ? st.honours : null,
     sealText: dressed?.honours ?? null,
     sealHeld: dressed?.rules.honours.map(honourHeld) ?? null,

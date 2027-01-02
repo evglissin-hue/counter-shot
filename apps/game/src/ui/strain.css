@@ -23,4 +23,6 @@
 @keyframes strain-shiver { 0% { transform: translate(0.9px, -0.7px); } 33% { transform: translate(-0.8px, 0.9px); } 66% { transform: translate(0.6px, 0.8px); } 100% { transform: translate(-0.9px, -0.5px); } }
 @media (max-height: 520px) { .f-strain { scale: 0.84; } }
 @media (prefers-reduced-motion: reduce) { .f-strain, .f-strain.over svg { animation: none; } }
+/* A nation without powder: nothing on the page asks after it. */
+body.no-powder .powder-only, body.no-powder #household [data-first="powder"] { display: none; }
 body.front-up .f-strain, body.wheel-open .f-strain, body.end-up .f-strain { display: none; }

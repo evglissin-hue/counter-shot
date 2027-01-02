@@ -113,3 +113,12 @@ test("the setting defaults on and keeps what was saved", () => {
   saveEnabled(true, st);
   assert.equal(loadEnabled(st), true);
 });
+
+test("a harpoon: fire and hold; while its rope is out there is one thing to do with it", () => {
+  const h = hintsFor({ ...base, weapon: "harpoon" }, {});
+  assert.deepEqual(h[0], { id: "cast", keys: ["Space"], text: "Fire, and hold to wind" });
+  assert.deepEqual(hintsFor({ ...base, weapon: "harpoon", rope: "fast" }, {}).map((x) => x.text), ["Hold to wind"]);
+  assert.deepEqual(hintsFor({ ...base, weapon: "harpoon", rope: "over" }, {}).map((x) => x.text), ["Let go to let it breathe"]);
+  assert.deepEqual(hintsFor({ ...base, weapon: "harpoon", rope: "home" }, {}), [{ id: "home", keys: [], text: "Winding in" }]);
+  assert.deepEqual(hintsFor({ ...base, weapon: "springald" }, {})[0].text, "Fire");
+});
