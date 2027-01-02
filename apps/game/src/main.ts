@@ -48,6 +48,7 @@ import {
   repairSections,
   ROUTE_NAMES,
   UPGRADE_KINDS,
+  UPGRADES,
   WEAPON_KINDS,
   WEAPONS,
   weaponOf,
@@ -86,11 +87,11 @@ import {
   throwAt,
   muzzle,
   Order,
+  OutCause,
   predictPath,
   PROJECTILE_STRIDE,
   ProjectileKind,
   mountPieces,
-  OutCause,
   restAim,
   solveAim,
   Spin,
@@ -520,13 +521,13 @@ const playing = () => isMatch() && mode !== "watch";
 /** A gun slot's match id, and its reload in ticks. */
 const gid = (i: number) => EMP[i]?.id ?? i;
 const rl = (i: number) => (harpoonAt(i) ? readyOf(i).left : reload[gid(i)] ?? 0);
-/** 5.5: a harpoon is not ready while its rope is out, whatever its own reload says: the next dart is laid once the rope is home. (`newest`: the rows of the last report, and the ropes that have parted and want splicing.) */
+/** 5.5: a harpoon is not ready while its rope is out, whatever its own reload says: the next dart is laid once the rope is home. (`newest`: the rows of the last report; and the ropes that want splicing: true where they were wound until they parted, false where somebody cut them.) */
 const harpoonAt = (i: number): boolean => !!EMP[i] && !EMP[i].empty && isLine(EMP[i].weapon);
 let newest: { lines: Float32Array; lineCount: number } = { lines: new Float32Array(0), lineCount: 0 };
-const parted = new Set<number>();
+const parted = new Map<number, boolean>();
 const readyOf = (i: number): Ready => {
   const e = EMP[i], r = ropeOf(newest.lines, newest.lineCount, gid(i));
-  return readyIn(r, r ? Math.hypot(r.x - e.x, r.y - e.y, r.z - e.z) : 0, reload[gid(i)] ?? 0, weaponOf(e).reload, parted.has(gid(i)));
+  return readyIn(r, r ? Math.hypot(r.x - e.x, r.y - e.y, r.z - e.z) : 0, reload[gid(i)] ?? 0, weaponOf(e).reload, parted.has(gid(i)), e.upgrade && UPGRADES[e.upgrade].runs);
 };
 const hashMode: Mode | null = location.hash.includes("siege=") ? "siege" : location.hash.includes("guided") ? "guided" : location.hash.includes("versus") || location.hash.includes("duel") ? "versus" : location.hash.includes("practice") || FIXED ? "practice" : null;
 // #versus=squire (or knight, warlord) picks the difficulty too.
@@ -1016,6 +1017,7 @@ function onFrame(f: FrameData) {
       if (cracks++ < 2) sound.woodHit(b, c, d, 0.8);
     } else if (kind >= EventKind.Strain && kind <= EventKind.Released) {
       structureEvent(kind, a, c, d, true);
+      if (kind === EventKind.Topple) ropeTopples(a, now);
     } else if (kind === EventKind.Giant) giantFelt(f, a, b, c, d, now, ear);
     else if (kind === EventKind.Line) ropeNews(a, b & 7, b >> 3, c, d, now);
     else if (kind === EventKind.Skip) skips++;
@@ -1837,7 +1839,7 @@ function leanOver(pose: Extract<CameraPose, { mode: "sight" }>) {
   const v = ropeEye.view({ yaw: pose.yaw, pitch: pose.pitch }, pose.fov, still.matches), [dx, dy, dz] = aimDir(v.yaw, v.pitch);
   Object.assign(pose, { x: pose.x - dx * v.back, y: pose.y - dy * v.back, z: pose.z - dz * v.back, yaw: v.yaw, pitch: v.pitch, fov: pose.fov + v.fov });
 }
-/** What he looks at, and the strain before his eye, once a page frame (the rope as it is drawn in this one). */
+/** What he looks at, once a page frame (the rope as it is drawn in this one). */
 function ropeLook(now: number, dt: number) {
   const at = atHarpoon(), rope = at ? ropeHere() : null;
   if (rope) Object.assign(dartAt, { x: rope.x, y: rope.y, z: rope.z });
@@ -1856,21 +1858,25 @@ function ropeLook(now: number, dt: number) {
   // (He has let it breathe: that is learnt.)
   if (fast && rope!.strain > NOTCH) overSeen = true;
   else if (overSeen && (!fast || rope!.strain < NOTCH * 0.96)) (overSeen = false), hints.use("breathe");
-  strain.update({ show: fast && playing(), strain: rope?.strain ?? 0, gone: rope?.gone ?? 0, winds: rope?.winds ?? false });
+}
+/** ... and how it stands with it, when the view is where it will be drawn from. */
+function ropeMarks() {
+  const r = atHarpoon() && playing() ? ropeHere() : null;
+  strain.update(r && hasHold(r) ? { ...r, at: renderer.project(r.x, r.y, r.z) } : null);
 }
 
 /** What a harpoon has to tell (sim lines.ts LineNews): what it is in, and where. */
 function ropeNews(emp: number, news: LineNews, on: LineOn, x: number, z: number, now: number) {
-  if (news === LineNews.Snaps || news === LineNews.Cut) parted.add(emp);
+  if (news === LineNews.Snaps || news === LineNews.Cut) parted.set(emp, news === LineNews.Snaps);
   if (emp !== gid(current) || !harpoonAt(current)) return;
   // (Once he has seen how it ends he knows what to hold on for; and what a rope comes to over its notch.)
   if (news === LineNews.Gives || news === LineNews.Fells) hints.use("haul");
-  if (news === LineNews.Home && parted.has(emp)) hints.use("parted");
+  if (news === LineNews.Home && parted.get(emp)) hints.use("parted");
   if (news === LineNews.Home) overSeen = false;
   // (Whoever flew along with it has his gun back: there is work to do.)
   if (news === LineNews.Fast && follow) endRide();
   if (!atHarpoon()) return;
-  const stays = (ms: number, at: () => Place | null) => (heldBy = { at, until: now + ms });
+  const stays = (ms: number, at: () => Place | null) => void ((heldBy?.until ?? 0) < now + ms && (heldBy = { at, until: now + ms }));
   const there = { ...dartAt };
   if (news === LineNews.Gives) {
     ropeEye.kick(1);
@@ -1885,6 +1891,13 @@ function ropeNews(emp: number, news: LineNews, on: LineOn, x: number, z: number,
     stays(700, () => there);
   }
   if (touch && (news === LineNews.Gives || news === LineNews.Snaps || news === LineNews.Fast)) navigator.vibrate?.(news === LineNews.Fast ? 14 : 40);
+}
+/** A keep or a tower goes over with your rope in it: he looks at the whole of it, and not at his stone. */
+function ropeTopples(structure: number, now: number) {
+  const s = STRUCTS[structure | 0], r = atHarpoon() ? ropeHere() : null;
+  if (!s || !r || !(hasHold(r) || brings(r)) || Math.hypot(r.x - s.cx, r.z - s.cz) > s.half * 1.5 + 2) return;
+  ropeEye.kick(0.7);
+  heldBy = { at: () => ({ x: s.cx, y: s.kind === "keep" ? 9 : 5, z: s.cz }), until: now + 4500 };
 }
 /** The giant who is nearest to a place (-1: there is none). */
 function giantAt(x: number, z: number): number {
@@ -1956,6 +1969,7 @@ function drawMap() {
     smoke: renderer.smoke.cells,
     wagons: timeline.wagons,
     giants: timeline.giants,
+    ropes: timeline.lines,
     hill: info?.road?.hill ?? null,
     ...mapPatch,
   });
@@ -2567,7 +2581,7 @@ function flashLoaded() {
 
 // ---- guns knocked out (after M5) ---------------------------------------------------
 /** What knocked a gun out (sim OutCause), in a word or two. */
-const CAUSE_SHORT = ["", "its masonry fell", "a direct hit", "chain shot", "a shell", "spiked", "a rope"];
+const CAUSE_SHORT = ["", "its masonry fell", "a direct hit", "chain shot", "a shell", "a spike", "hauled off its bed"];
 
 /** The repairs that put back the masonry under each emplacement (its sections' kinds), worked out once. */
 const mountKinds = new Map<number, RepairKind[]>();
@@ -5606,7 +5620,7 @@ function frame(wall: number) {
     keyVel.yaw = keyVel.pitch = 0;
   }
   // (Nobody winds from behind a picture of something else.)
-  if (photo || film.active || player.playing) letRopeGo();
+  if (photo || film.active || player.playing) letRopeGo(), strain.update(null);
   // S4: the end of a match shows its last blow before the end screen; X replays the last moment.
   endFlowUpdate(now);
   if (p.replay) replayKey(blocked);
@@ -5791,6 +5805,7 @@ function frame(wall: number) {
     const ic = updateImpactCam(now, dt);
     renderer.setInset(ic.pose, placeImpactFrame(ic, canvas), ic.swapped);
   }
+  ropeMarks();
   updateAimHelp();
   updateSight(shownFov);
   updateHud();
@@ -6015,6 +6030,7 @@ function needsOf() {
   const dry = nations[ME]?.powder === false;
   set("no-powder", dry);
   $("household-btn").title = `Who mans your ${dry ? "machines and masons" : "guns, masons and powder boys"}, and who is replaced first (J)`;
+  for (const [first, who] of [["guns", "Guns, then the bell, mast and spotter, then masons"], ["walls", "Masons first, then guns"]]) document.querySelector<HTMLElement>(`#household [data-first="${first}"]`)!.title = `${who}${dry ? "" : ", then powder boys"}`;
 }
 /** What a mode looks like: its light, its colours, and which parts of the page it needs. */
 function dress(m: Mode, replay?: ReplayFile) {
@@ -6737,7 +6753,7 @@ function stageFrame(now: number, _dt: number, blocked: boolean) {
     volley: !sh.volley || !r || looking ? "none" : r.salvoReady > 0 ? r.salvoReady / 60 : canVolley || r.marks.length > 0 ? "ready" : "none",
     line,
     // (While you ride a shell or a stone the row says how to get back.)
-    hint: on && ready && atHarpoon() && ropeSays.until > clock() ? { keys: [], text: ropeSays.text } : on && ready && !ride && (atGun || view === "overview") && line?.text.includes("Tab") !== true ? hints.next({ t, view, locked: input.locked || performance.now() - Math.max(unlockedAt, askedAt) < 900 || t < 0.9, keys: performance.now() - keyAimAt < 30000, noMouse: input.clickRefused, touch, pad: input.usedPad, gun: e && !e.empty && !isOut(current) ? e.weapon : null, loaded: rl(current) === 0, rope: harpoonAt(current) && ropeHere() ? { fast: ropeKey() === "fast", over: ropeKey() === "over", parted: ropeKey() === "home" && parted.has(gid(current)) } : null, shots: info?.shots[ME] ?? falls, guns: EMP.filter((g, i) => !g.empty && !garrisons(i)).length, shows: sh, round: hasRound(current) && rounds[current] === 0, canVolley, gold: info?.gold[ME] ?? 0, building: estate.wheelOpen, purse: purseOn(), tableDue: siege?.id !== "gate" || wordDue }) : null,
+    hint: on && ready && atHarpoon() && ropeSays.until > clock() ? { keys: [], text: ropeSays.text } : on && ready && !ride && (atGun || view === "overview") && line?.text.includes("Tab") !== true ? hints.next({ t, view, locked: input.locked || performance.now() - Math.max(unlockedAt, askedAt) < 900 || t < 0.9, keys: performance.now() - keyAimAt < 30000, noMouse: input.clickRefused, touch, pad: input.usedPad, gun: e && !e.empty && !isOut(current) ? e.weapon : null, loaded: rl(current) === 0, rope: harpoonAt(current) && ropeHere() ? { fast: ropeKey() === "fast", over: ropeKey() === "over", parted: ropeKey() === "home" && !!parted.get(gid(current)) } : null, shots: info?.shots[ME] ?? falls, guns: EMP.filter((g, i) => !g.empty && !garrisons(i)).length, shows: sh, round: hasRound(current) && rounds[current] === 0, canVolley, gold: info?.gold[ME] ?? 0, building: estate.wheelOpen, purse: purseOn(), tableDue: siege?.id !== "gate" || wordDue }) : null,
     seals: st ? st.honours : null,
     sealText: dressed?.honours ?? null,
     sealHeld: dressed?.rules.honours.map(honourHeld) ?? null,

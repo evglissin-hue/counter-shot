@@ -19,10 +19,16 @@
 .f-strain .went { stroke: #ff7a4a; stroke-width: 2.2; stroke-dasharray: 1.5 5; opacity: 0; }
 .f-strain.frays .went, .f-strain.frays .rope { opacity: 1; }
 .f-strain.over svg { animation: strain-shiver 0.11s linear infinite; }
+/* What it has hold of comes loose: cracks round the dart. */
+.f-loose { position: absolute; left: 0; top: 0; width: 0; height: 0; z-index: 11; pointer-events: none; }
+.f-loose svg { position: absolute; left: -40px; top: -40px; width: 80px; height: 80px; overflow: visible; }
+.f-loose path { fill: none; stroke-linejoin: round; }
+.f-loose .edge { stroke: rgba(12, 9, 6, 0.62); stroke-width: 4.4; }
+.f-loose .crack { stroke: #fff3d6; stroke-width: 1.9; }
 @keyframes strain-in { from { opacity: 0; transform: scale(1.12); } }
 @keyframes strain-shiver { 0% { transform: translate(0.9px, -0.7px); } 33% { transform: translate(-0.8px, 0.9px); } 66% { transform: translate(0.6px, 0.8px); } 100% { transform: translate(-0.9px, -0.5px); } }
 @media (max-height: 520px) { .f-strain { scale: 0.84; } }
 @media (prefers-reduced-motion: reduce) { .f-strain, .f-strain.over svg { animation: none; } }
 /* A nation without powder: nothing on the page asks after it. */
 body.no-powder .powder-only, body.no-powder #household [data-first="powder"] { display: none; }
-body.front-up .f-strain, body.wheel-open .f-strain, body.end-up .f-strain { display: none; }
+body:is(.front-up, .wheel-open, .end-up) :is(.f-strain, .f-loose) { display: none; }
