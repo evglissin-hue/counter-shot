@@ -136,6 +136,9 @@ export class Lines {
   /** Ticks each of them still has to wait before it can be fired is the sandbox's business: it is told here when the rope is home. */
   home: (emp: number, scale: number) => void = () => {};
   giants: Giants | null = null;
+  /** What they have just fetched, on its way out past what it was wedged between: until when, and what it collides with otherwise. */
+  private slips: Array<{ id: number; until: number; groups: number }> = [];
+  private now = 0;
   /** How many of each kind a side has fetched: pieces of masonry, guns, giants (for the end, and for a siege's honours). */
   readonly fetched: [V3, V3] = [[0, 0, 0], [0, 0, 0]];
 
@@ -197,6 +200,8 @@ export class Lines {
 
   /** Before the world's step: they wind, and the rope pulls. */
   before(tick: number) {
+    this.now = tick;
+    if (this.slips.length) this.slips = this.slips.filter((q) => !this.clear(q));
     if (this.statics) this.statics.hauls.length = 0;
     for (const l of this.list) {
       if (l.state !== LineState.Fast && l.state !== LineState.Drag) continue;
@@ -240,10 +245,10 @@ export class Lines {
     const L = LINE, C = this.castle, J = l.pull / 60;
     if (l.on === LineOn.Stone) {
       const s = C.layout.stones[l.id];
-      if (!C.dynamic[l.id]) {
-        const i = this.statics ? this.statics.structureOf(l.id) : -1;
+      if (l.state === LineState.Fast && C.fills(l.id)) {
+        const loose = C.dynamic[l.id] === 1, i = this.statics && !loose ? this.statics.structureOf(l.id) : -1;
         if (i >= 0) this.statics!.hauls.push(i, l.y, x * l.pull, z * l.pull);
-        this.work(l, holdOf(s));
+        this.work(l, holdOf(s) * (loose ? L.loose : 1));
         return;
       }
       const b = C.bodies[l.id];
@@ -418,8 +423,8 @@ export class Lines {
     if (l.t % 10 === 0 && this.hack(l)) return this.part(l, LineNews.Cut);
     if (l.on === LineOn.Stone) {
       if (l.state === LineState.Fast) {
-        // (It has come down by itself, or somebody else has had it down: it is fetched all the same.)
-        if (this.castle.dynamic[l.id]) {
+        // (It has come down by itself, or somebody else has had it down: it is fetched all the same. Loose in its hole, it is wall.)
+        if (!this.castle.fills(l.id)) {
           l.state = LineState.Drag;
           l.t = l.stuck = 0;
         } else if (l.worn >= 1) this.fetch(l);
@@ -474,9 +479,15 @@ export class Lines {
     const along = near.filter((k) => k !== l.id && stones[k].part !== "banner" && stones[k].part !== "storey" && !C.spared?.[k] && !C.busy[k] && far(k) <= L.tear * L.tear)
       .map((k) => [far(k), k] as const).sort((a, b) => a[0] - b[0] || a[1] - b[1]).slice(0, L.takes[kind]).map((a) => a[1]);
     const out = [l.id, ...along].filter((k) => {
-      C.looseNow(k);
+      if (C.dynamic[k]) C.shove(k, 0, 0, 0);
+      else C.looseNow(k);
       return !C.shattered[k];
     });
+    if (!C.shattered[l.id]) {
+      const c = C.bodies[l.id].collider(0);
+      if (!this.slips.some((q) => q.id === l.id)) this.slips.push({ id: l.id, until: this.now + L.slips, groups: c.collisionGroups() });
+      c.setCollisionGroups(0);
+    }
     let mass = 0;
     for (const k of out) mass += C.bodies[k].mass();
     const [hx, hy, hz] = this.head(l), x = hx - l.x, y = hy - l.y, z = hz - l.z, d = dsqrt(x * x + y * y + z * z) + 1e-9;
@@ -496,6 +507,16 @@ export class Lines {
     l.worn = 0;
     // (It has spent most of what was in it.)
     l.len = d - L.light / L.stiff;
+  }
+
+  /** Is it out of its wall, or on the ground? Then it is a stone like any other again. */
+  private clear(q: { id: number; until: number; groups: number }): boolean {
+    const C = this.castle;
+    if (C.shattered[q.id]) return true;
+    const b = C.bodies[q.id], p = b.translation();
+    if (this.now < q.until && p.y - C.layout.stones[q.id].hy > this.terrain.heightAt(p.x, p.z) + 0.05) return false;
+    b.collider(0).setCollisionGroups(q.groups);
+    return true;
   }
 
   /** Men of the other side at the rope, where they can reach it: have they got through? */
@@ -556,6 +577,7 @@ export class Lines {
   hashInto(out: number[]) {
     for (const l of this.list) out.push(l.emp, l.state, l.on, l.id, l.part, l.x, l.y, l.z, l.len, l.pull, l.worn, l.frayed, l.heave ? 1 : 0, l.idle, l.t, l.hacked, l.broken ? 1 : 0, l.stuck, l.slot, l.shot);
     for (const f of this.fetched) out.push(...f);
+    for (const q of this.slips) out.push(q.id, q.until);
   }
 
   collect(out: Float32Array): number {
