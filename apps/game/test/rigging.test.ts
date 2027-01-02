@@ -1,7 +1,7 @@
 // The Timber Hold's rigging without three.js: what is made fast where, that it is in nobody's way, and how it comes down.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { CASTLE_SHAPE, MATCH_EMPLACEMENTS, layoutFor } from "@keepfall/content";
+import { CASTLE_SHAPE, MATCH_EMPLACEMENTS, layoutFor, valleyHeight } from "@keepfall/content";
 import { ROPE_NODES, along, cutsOf, readHolds, rigUp, ropeWeb, sailWeb, type Web } from "../src/render/riggingLines";
 
 const layout = layoutFor(["rigged", "rigged"]), S = CASTLE_SHAPE, plan = rigUp(layout), T = S.half;
@@ -46,7 +46,9 @@ test("everything is made fast to a piece of its own castle, and really touches i
   plan.coils.forEach((c, i) => near(c.stone, c.castle, [layout.stones[c.stone].x + c.x, layout.stones[c.stone].y + c.y, layout.stones[c.stone].z + c.z], 0.12, `coil ${i}`));
   plan.spars.forEach((s, i) => {
     const st = layout.stones[s.stone], [x, y, z, w] = s.q, foot: V3 = [st.x + s.x - 2 * (x * y - w * z) * s.half, st.y + s.y - (1 - 2 * (x * x + z * z)) * s.half, st.z + s.z - 2 * (y * z + w * x) * s.half];
-    near(s.stone, s.castle, foot, i < 0 ? 0 : 2.7, `spar ${i}`);
+    // (On its piece, or in the turf before it.)
+    const turf = Math.abs(foot[1] - valleyHeight(foot[0], foot[2])) < 0.5;
+    near(s.stone, s.castle, turf ? [st.x, st.y, st.z] : foot, 0.5, `spar ${i}`);
   });
 });
 

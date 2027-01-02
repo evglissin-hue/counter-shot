@@ -14,7 +14,7 @@
 // Places are in a castle's own frame: x as it is, `d` how deep into the castle
 // from its middle (the front wall at -15, the keep's middle at 4).
 
-import { CASTLE_SHAPE, type CastleLayout, type Part, type Stone } from "@keepfall/content";
+import { CASTLE_SHAPE, valleyHeight, type CastleLayout, type Part, type Stone } from "@keepfall/content";
 import type { Rider } from "./riders";
 
 /** What a thing is made of: rope tarred black that always stands, rope that runs, oak, iron, sacking. */
@@ -149,6 +149,13 @@ export function rigUp(layout: CastleLayout): Rigging {
       if (mast) {
         const m: V3 = [mast.x + s * (mast.hx - 0.08), mast.y, mast.z];
         line(upon(mast, m), hold(s * (T - 2.95), head + 0.8, -T + 2.75, "merlon"), 1.002, 0.036);
+      }
+
+      // Each front tower is guyed to two pegs in the turf outside it. (A peg goes with the lowest log of its tower.)
+      for (const [fore, x, d] of [[-1, 25.2, -T - 6.4], [1, 26, -T + 1.2]] as const) {
+        const [px, , pz] = world(s * x, 0, d), y = valleyHeight(px, pz), foot = piece(world(s * (T + 3.2), 0.2, -T), ["tower"]);
+        out.spars.push({ ...on(foot, [px + s * 0.06, y + 0.12, pz]), q: [0, 0, -s * 0.2, 0.98], castle, half: 0.42, r: 0.07 });
+        line(hold(s * (T + 3.44), head - 0.55, -T + fore * 2.9, "tower"), upon(foot, [px, y + 0.3, pz]), 1.004, 0.045, TARRED, tackle(0.8, 0.09));
       }
 
       // A spar on the front tower, leaning out over the outside: its lift, a guy to the wall, and the fall with its hook, or with what came up last.
