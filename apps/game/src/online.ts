@@ -8,7 +8,7 @@
 
 import { NATIONS, type NationName } from "@keepfall/content";
 import type { NetState } from "./lockstep";
-import { asNation, nextNation, pairUp } from "./march/shields";
+import { asNation, otherNation, pairUp } from "./march/shields";
 import { matchCode, NET_VERSION, openLobby, type Friend, type Lobby, type Room } from "./net";
 import type { ToWorker } from "./protocol";
 
@@ -148,7 +148,7 @@ export class Online {
       .filter(({ kf }) => typeof kf.open === "string" && kf.open.length === 4);
     ui.list.textContent = "";
     const waits = open.find(({ kf }) => kf.v === NET_VERSION && !kf.duel && asNation(kf.nation));
-    if (waits && !this.role) ui.suggest(nextNation(asNation(waits.kf.nation)!));
+    if (waits && !this.role) ui.suggest(otherNation(asNation(waits.kf.nation)!));
     for (const { f, kf } of open) {
       const li = document.createElement("li");
       const label = document.createElement("span");

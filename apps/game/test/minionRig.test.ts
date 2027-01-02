@@ -1,9 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { A_HOIST, A_KEG, MASON, MAX_SLOTS, POWDER_BOY, Rig, SHOW_KEG, SHOW_KIT, SHOW_TOOL, THROW, stepAt, type FigureSink } from "../src/render/minionRig";
-import { XF_KEG, XF_N, XF_SCALE, XF_STRIDE } from "../src/render/figurePose";
-import { BONE, MAN } from "../src/render/figureShapes";
-import { FIRE } from "@keepfall/content";
+import { A_HOIST, A_KEG, MASON, MAX_SLOTS, POWDER_BOY, Rig, SHOW_KEG, SHOW_KIT, SHOW_TOOL, THROW, leads, stepAt, type FigureSink } from "../src/render/minionRig";
+import { XF_KEG, XF_KIT, XF_N, XF_SCALE, XF_STRIDE } from "../src/render/figurePose";
+import { BONE, HOOK, MAN } from "../src/render/figureShapes";
+import { FIRE, type NationName } from "@keepfall/content";
 
 const flat = () => 0;
 /** Where a foot turns over the ground: its heel's edge and its toes, from the ankle. */
@@ -186,8 +186,9 @@ test("a jump in a replay finds men ducking and cheering just as they were, whoev
   }
 });
 
-test("every action and unit poses without NaN, kit where it belongs, blends and a sweep", () => {
+for (const people of [null, "rope"] as const) test(`every action and unit poses without NaN, kit where it belongs, blends and a sweep (${people ?? "nobody's people"})`, () => {
   const rig = new Rig();
+  rig.people = [people, people];
   const sink = new Keep();
   let id = 0;
   for (let unit = 0; unit <= 4; unit++) {
@@ -240,6 +241,44 @@ test("a blow that misses makes the man it was aimed at parry", () => {
     if (k > 100 && k < 125 && head[2 * XF_STRIDE + 2] > base + 0.03) parried = true;
   }
   assert.ok(parried, "the defender's head went back after the blow");
+});
+
+test("the nation of rope runs bent forward, with a boat hook that is always in somebody's hands and never in the ground", () => {
+  /** A man of a people after two seconds of this, and everything he looked like in the last one. */
+  const run = (people: NationName, id: number, v: number, action: number) => {
+    const rig = new Rig(), sink = new Keep(), out: Float32Array[] = [];
+    rig.people = [people, people];
+    for (let k = 0; k < 150; k++) {
+      rig.begin(k);
+      rig.take(id, 0, 0, (k / 60) * v, 0, 0, 1, action, (k * 1) % 84, 0);
+      rig.end();
+      rig.sweep();
+      rig.animate(1 / 60, flat, 0, 2, -5, 0.577, sink);
+      if (k > 90) out.push(sink.seen.get(id)!);
+    }
+    return out;
+  };
+  /** How far his chest is tipped forward (rad). */
+  const lean = (x: Float32Array) => {
+    const a = on(x, BONE.chest, 0, 0, 0), b = on(x, BONE.chest, 0, 1, 0);
+    return Math.atan2(b[2] - a[2], b[1] - a[1]);
+  };
+  const mean = (list: number[]) => list.reduce((s, v) => s + v, 0) / list.length;
+  for (let id = 0; id < 30; id++) {
+    const ropes = run("rope", id, 2.05, 0), others = run("graniteborn", id, 2.0, 0);
+    assert.ok(mean(ropes.map(lean)) > mean(others.map(lean)) + 0.05, `man ${id} leans ${mean(ropes.map(lean)).toFixed(2)} against ${mean(others.map(lean)).toFixed(2)}`);
+    for (const action of [0, 1, 2]) for (const x of action ? run("rope", id, 0, action) : ropes) {
+      const size = x[XF_SCALE], k = XF_KIT, butt = [x[k], x[k + 1], x[k + 2]], up = [2 * (x[k + 3] * x[k + 4] - x[k + 6] * x[k + 5]), 1 - 2 * (x[k + 3] ** 2 + x[k + 5] ** 2), 2 * (x[k + 4] * x[k + 5] + x[k + 6] * x[k + 3])];
+      for (const t of [0, HOOK]) assert.ok(butt[1] + up[1] * t > -0.06, `man ${id}, action ${action}: his hook is ${(butt[1] + up[1] * t).toFixed(2)} m up`);
+      // His right hand is on it, and in a fight or with the company's colours his left as well.
+      const off = (hand: number, side: number) => {
+        const p = on(x, hand, side * -0.034 * MAN.handSize, -0.052 * MAN.handSize, 0), d = p.map((v, i) => v - butt[i]), t = d[0] * up[0] + d[1] * up[1] + d[2] * up[2];
+        return Math.hypot(...d.map((v, i) => v - up[i] * t)) / size;
+      };
+      assert.ok(off(BONE.handR, -1) < 0.09, `man ${id}, action ${action}: his hand is ${off(BONE.handR, -1).toFixed(2)} m from it`);
+      if (action === 2 || (action === 0 && leads(id, 0))) assert.ok(off(BONE.handL, 1) < 0.16, `man ${id}, action ${action}: his left hand is ${off(BONE.handL, 1).toFixed(2)} m from it`);
+    }
+  }
 });
 
 test("a powder boy: a keg on his shoulder walking or standing, none while he hoists; no tool at his belt; poses stay finite", () => {

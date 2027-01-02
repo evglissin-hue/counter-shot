@@ -82,6 +82,8 @@ export class Engineer {
     return this.m.tick < this.until || this.stations.some((s) => s.t !== null);
   }
   private until = 0;
+  /** 5.5: its hands are at a harpoon just now (AiPlayer; null: it has none): it begins on nothing. */
+  waits: (() => boolean) | null = null;
 
   constructor(
     private m: Match,
@@ -113,6 +115,7 @@ export class Engineer {
     }
     if (s.flying || tick < s.ready || w.reload[e.id] > 60 || w.engines?.stones(e.id) === 0) return;
     if (!s.t) {
+      if (this.waits?.()) return;
       const t = e.weapon === "catapult" ? this.men(e) : this.great(e);
       if (!t || !this.lay(s, t)) {
         s.ready = tick + 40;

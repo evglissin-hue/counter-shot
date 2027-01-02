@@ -11,15 +11,19 @@
 // hats with feathers, their crews black with powder; the Graniteborn are hill
 // people, short and broad, with fur on their shoulders and bare arms under it,
 // legs bound in wool, plaits, round iron caps and a shield on their backs. The
-// two are told apart by their outlines alone; the cloth is their lord's on
-// both. More than a quarter of either are women.
+// nation of rope are riggers and poachers: lean and brown, hooded, capped or
+// with a cloth tied over the hair, in a short jerkin and trousers cut close,
+// bare to the elbow at least, with a hank of rope across the chest as thick as
+// an arm. The three are told apart by their outlines alone; the cloth is their
+// lord's on all. More than a quarter of each are women, of the last a third.
 //
 // Pure (no three.js), so Node can test it.
 
 import type { NationName } from "@keepfall/content";
 import { FEATURE, SLOT, SLOTS } from "./figureShapes";
-import { CREW, HOUSEHOLD, MASON, MUSKETEER, PIKEMAN, POWDER_BOY, SAPPER, breadthOf, hash01, isWoman } from "./minionRig";
+import { CREW, HOUSEHOLD, MASON, MUSKETEER, PIKEMAN, POWDER_BOY, SAPPER, breadthOf, hash01, isWoman, leads } from "./minionRig";
 
+export { leads };
 export type Rgb = readonly [number, number, number];
 
 /** What a man's row says of how he looks. */
@@ -77,6 +81,12 @@ const WOOLS = [0x6d5a44, 0x857257, 0x594a3a, 0x9a8a6c].map(lin);
 const HIDES = [0x4d3c2a, 0x5c4a34, 0x42382e].map(lin);
 const WEATHERED = [0xb27a58, 0xbf8762, 0xa86f50, 0xc6916d, 0x8f6246].map(lin);
 const HILL_HAIRS = [0x8a4a26, 0xa35a2a, 0x5a3b22, 0x9a7440, 0x2e2019, 0x7a4326].map(lin);
+/** The riggers': trousers of tarred canvas and old sails, wraps of sailcloth, wool dyed with whatever grew there; brown by the weather, their hair bleached by it. */
+const TARRED = [0x463c30, 0x3a3e42, 0x5a5040, 0x6b6049, 0x32363a, 0x51443a].map(lin);
+const SAILCLOTH = [0xb9ab8a, 0xa69878, 0xc6ba9a, 0x8f8468].map(lin);
+const KNITTED = [0x44565c, 0x6e4d30, 0x77683c, 0x35404c, 0x8c5c38, 0x5c554a, 0x7f7a6a].map(lin);
+const TANNED = [0xa66f4c, 0xb27b56, 0x955f43, 0x895a3e, 0xba8660, 0x6e4932].map(lin);
+const SALT_HAIRS = [0x8c6a42, 0x6a4a2e, 0x3a2a1e, 0xa98451, 0x2a211b, 0x7c4c2b].map(lin);
 /** What a gun leaves on whoever serves it. */
 const POWDER = lin(0x2a2622);
 
@@ -84,11 +94,6 @@ const POWDER = lin(0x2a2622);
 const COAT = 0.7;
 
 const bit = (...names: Array<keyof typeof FEATURE>): number => names.reduce((m, n) => m | (1 << FEATURE[n]), 0);
-
-/** Whether a pikeman carries his company's colours on his pike (about one of a wave's eight: their ids follow one another). */
-export function leads(id: number, unit: number): boolean {
-  return unit === PIKEMAN && id % 9 === 4;
-}
 
 /** A gun's two men: the gunner with the match, and his mate. */
 export const GUNNER = 100, MATE = 101;
@@ -98,7 +103,7 @@ export function dressMan(id: number, trade: number, side: Rgb, out: Dress, peopl
   out.mask = out.more = 0;
   out.breadth = breadthOf(id, trade, people);
   out.woman = isWoman(id, trade, people);
-  if (people) return people === "ashwright" ? dressAshwright(id, trade, side, out) : dressGraniteborn(id, trade, side, out);
+  if (people) return DRESSERS[people](id, trade, side, out);
   const h = (k: number) => hash01(id, 100 + k);
   const of = <T>(list: readonly T[], k: number): T => list[Math.floor(h(k) * list.length) % list.length];
   const c = out.colours, set = (slot: number, v: Rgb, k = 1) => {
@@ -292,4 +297,93 @@ function dressGraniteborn(id: number, trade: number, side: Rgb, out: Dress): Dre
   // (Where there is no hair to show, there is iron; a boy has a cap.)
   if (iron || !(out.mask & bit("hair"))) wear(out, boy ? "cap" : "iron");
   return out;
+}
+
+/**
+ * One of the nation of rope. They have one trade among them, so what a man does changes little: a short jerkin of his lord's
+ * cloth, laced, trousers cut close, his forearms bare; something soft on his head, or a cloth tied round it; and rope. Whoever
+ * stands at a machine or a wall all day has hung most of his on a nail, and keeps an apron and a coil on his back.
+ */
+function dressRope(id: number, trade: number, side: Rgb, out: Dress): Dress {
+  const { h, of, set } = wardrobe(id, out), woman = out.woman, boy = trade === POWDER_BOY, gun = trade === GUNNER || trade === MATE, works = trade === MASON || trade === HOUSEHOLD;
+  const tone = COAT * (0.92 + 0.3 * h(0)), warm = (h(1) - 0.5) * 0.14, cloth: Rgb = [side[0] * tone * (1 + warm), side[1] * tone, side[2] * tone * (1 - warm)], old = !boy && h(2) < 0.15;
+  const skin = of(TANNED, 9), flesh = 0.94 + 0.14 * h(10), leader = leads(id, trade), head = h(17), sleeves = h(19);
+  set(SLOT.own, [1, 1, 1]);
+  set(SLOT.coat, cloth);
+  // (A rope covers a good part of his jerkin, so a good third of them have trousers of the same cloth: they must be told from afar.)
+  if (h(5) < 0.38) set(SLOT.breeches, cloth, 0.52);
+  else set(SLOT.breeches, of(TARRED, 6), 0.9 + 0.35 * h(7));
+  set(SLOT.hose, of(SAILCLOTH, 8), 0.56 + 0.24 * h(13));
+  set(SLOT.skin, skin, flesh);
+  set(SLOT.hair, old ? of(GREYS, 11) : of(SALT_HAIRS, 11));
+  set(SLOT.team, side);
+  set(SLOT.linen, of(SAILCLOTH, 3), 1.12);
+  set(SLOT.leather, of(LEATHERS, 13));
+  out.girth = boy ? 0 : (woman ? 0.14 : 0.3) * h(16) ** 2;
+  // Sleeves rolled above the elbow, or none at all.
+  if (sleeves < 0.52) {
+    set(SLOT.sleeve, skin, flesh);
+    wear(out, "bare");
+  } else {
+    set(SLOT.sleeve, of(SAILCLOTH, 3), 1.12);
+    wear(out, "rolled");
+  }
+  wear(out, "jerkin", "slim", h(25) < 0.16 ? "boots" : "bound");
+  // His head: a hood (in his lord's cloth, or near enough; or the grey and brown of whoever does not want to be seen), a knitted cap, a cloth. Under the last two, hair.
+  const long = woman || h(15) < 0.4;
+  if (head < 0.36 && !gun) {
+    if (leader || h(12) < 0.55) set(SLOT.felt, cloth, 0.74);
+    else set(SLOT.felt, of(KNITTED, 12), 0.92);
+    wear(out, "hood");
+  } else {
+    const inCloth = h(12) < 0.45;
+    if (head < (gun ? 0.5 : 0.68)) {
+      if (inCloth) set(SLOT.felt, side, 0.78);
+      else set(SLOT.felt, of(KNITTED, 12));
+      wear(out, "knit");
+    } else {
+      if (inCloth) set(SLOT.felt, side, 0.9);
+      else set(SLOT.felt, of(h(20) < 0.5 ? SAILCLOTH : KNITTED, 12));
+      wear(out, "kerchief");
+    }
+    if (long) wear(out, woman && h(21) < 0.6 ? "tail" : "hair");
+    if (h(18) < 0.72) wear(out, "scarf");
+  }
+  // More of them shave than the hill people, and fewer than the gentlemen.
+  const chin = h(14);
+  if (!woman && !boy) {
+    if (chin < 0.3 || (old && chin < 0.7)) wear(out, "beard");
+    if (chin < 0.46) wear(out, "moustache");
+  }
+  // And what they are known by.
+  if (works || gun) wear(out, "apron", h(22) < 0.5 ? "hank" : "gear");
+  else if (!boy) {
+    wear(out, "coil");
+    if (leader) wear(out, "gear");
+    else {
+      if (trade === CREW || h(22) < 0.42) wear(out, "hank");
+      if (h(23) < 0.66) wear(out, "gear");
+    }
+  }
+  return out;
+}
+
+/** Who dresses whom. */
+const DRESSERS: Record<NationName, (id: number, trade: number, side: Rgb, out: Dress) => Dress> = { ashwright: dressAshwright, graniteborn: dressGraniteborn, rope: dressRope };
+
+/** What there is in each people's chests (`anybody`: where a match names no nations): none of them ever has on anything else, but for what he works with (ALSO). */
+type Piece = keyof typeof FEATURE;
+export const WARDROBE: Record<NationName | "anybody", readonly Piece[]> = {
+  anybody: ["morion", "pot", "hat", "cap", "bandage", "plume", "hair", "beard", "moustache", "ruff", "collar", "coat", "doublet", "sleeved", "rolled", "apron", "breast", "sash", "strap", "flasks", "boots", "garter", "sword", "roll"],
+  ashwright: ["hat", "cap", "coif", "bandage", "plume", "hair", "tail", "beard", "moustache", "ruff", "collar", "coat", "long", "doublet", "sleeved", "rolled", "apron", "breast", "sash", "flasks", "boots", "garter", "sword"],
+  graniteborn: ["iron", "cap", "plume", "hair", "plaits", "beard", "moustache", "tunic", "fur", "bare", "bound", "apron", "sash", "strap", "sword", "shield"],
+  rope: ["hood", "knit", "kerchief", "hair", "tail", "beard", "moustache", "scarf", "jerkin", "bare", "rolled", "slim", "boots", "bound", "apron", "coil", "hank", "gear"],
+};
+const ALSO: readonly Piece[] = ["chisel"];
+
+/** The pieces that anybody on a field of these two peoples may have on, as a man's row holds them (two words of 24): what nobody there wears need not be drawn. */
+export function wornBy(people: readonly (NationName | null)[]): [number, number] {
+  const d = newDress();
+  for (const p of people) wear(d, ...WARDROBE[p ?? "anybody"], ...ALSO);
+  return [d.mask, d.more];
 }

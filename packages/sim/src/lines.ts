@@ -15,7 +15,7 @@
 // Deterministic: lines in the order of their emplacements, pieces by distance
 // and id, + - * / and core's square root.
 
-import { LINE, REMOUNT, SLOTS_PER_CASTLE, type Emplacement, type Stone } from "@keepfall/content";
+import { Limb, LINE, REMOUNT, SLOTS_PER_CASTLE, type Emplacement, type Stone } from "@keepfall/content";
 import { dsqrt } from "@keepfall/core";
 import type { CastleSim } from "./castleSim";
 import { EventKind } from "./frame";
@@ -95,7 +95,7 @@ export interface Line {
   t: number;
   hacked: number;
   broken: boolean;
-  /** For so many ticks what it brings in has hardly moved. */
+  /** For so many ticks what it brings in has hardly moved; or a giant who is nailed has been pulled at hard. */
   stuck: number;
   /** The ball that is the dart while it flies (-1), its shot, and where it was before this step. */
   slot: number;
@@ -120,6 +120,9 @@ function turned(q: Turned, x: number, y: number, z: number): V3 {
 }
 const unturned = (q: Turned, x: number, y: number, z: number): V3 => turned({ x: -q.x, y: -q.y, z: -q.z, w: q.w }, x, y, z);
 
+/** The parts of a giant a dart sits in as if in a tree. */
+const LEGS: readonly number[] = [Limb.ThighL, Limb.ThighR, Limb.ShinL, Limb.ShinR, Limb.FootL, Limb.FootR];
+
 /** What it takes to fetch this piece out of its place (N). */
 export function holdOf(s: Stone): number {
   const H = LINE.hold, base = s.part === "gate" ? H.gate : s.part === "storey" ? H.floor : s.look === "boulder" ? H.boulder : s.look === "log" || s.material === "wood" ? H.log : s.material === "stone" ? H.brick : H.other;
@@ -136,6 +139,9 @@ export class Lines {
   /** Ticks each of them still has to wait before it can be fired is the sandbox's business: it is told here when the rope is home. */
   home: (emp: number, scale: number) => void = () => {};
   giants: Giants | null = null;
+  /** What they have just fetched, on its way out past what it was wedged between: until when, and what it collides with otherwise. */
+  private slips: Array<{ id: number; until: number; groups: number }> = [];
+  private now = 0;
   /** How many of each kind a side has fetched: pieces of masonry, guns, giants (for the end, and for a siege's honours). */
   readonly fetched: [V3, V3] = [[0, 0, 0], [0, 0, 0]];
 
@@ -197,6 +203,8 @@ export class Lines {
 
   /** Before the world's step: they wind, and the rope pulls. */
   before(tick: number) {
+    this.now = tick;
+    if (this.slips.length) this.slips = this.slips.filter((q) => !this.clear(q));
     if (this.statics) this.statics.hauls.length = 0;
     for (const l of this.list) {
       if (l.state !== LineState.Fast && l.state !== LineState.Drag) continue;
@@ -240,10 +248,10 @@ export class Lines {
     const L = LINE, C = this.castle, J = l.pull / 60;
     if (l.on === LineOn.Stone) {
       const s = C.layout.stones[l.id];
-      if (!C.dynamic[l.id]) {
-        const i = this.statics ? this.statics.structureOf(l.id) : -1;
-        if (i >= 0) this.statics!.hauls.push(i, l.y, x * l.pull, z * l.pull);
-        this.work(l, holdOf(s));
+      if (l.state === LineState.Fast && C.fills(l.id)) {
+        const loose = C.dynamic[l.id] === 1, i = this.statics && !loose ? this.statics.structureOf(l.id) : -1;
+        if (i >= 0) this.statics!.hauls.push(i, l.y, x * l.pull * L.leans, z * l.pull * L.leans);
+        this.work(l, holdOf(s) * (loose ? L.loose : 1));
         return;
       }
       const b = C.bodies[l.id];
@@ -257,6 +265,8 @@ export class Lines {
     if (l.on === LineOn.Giant) {
       const t = this.giants!.list.find((g) => g.id === l.id)!, b = t.g.bodies[l.part];
       if (b.isDynamic()) b.applyImpulseAtPoint({ x: x * J, y: y * J, z: z * J }, { x: l.x, y: l.y, z: l.z }, true);
+      l.stuck = t.g.nailed >= 0 && l.pull > L.giant.trips ? l.stuck + 1 : 0;
+      if (l.stuck >= L.giant.trip) t.g.die();
       return;
     }
     if (l.on === LineOn.Man) {
@@ -418,8 +428,8 @@ export class Lines {
     if (l.t % 10 === 0 && this.hack(l)) return this.part(l, LineNews.Cut);
     if (l.on === LineOn.Stone) {
       if (l.state === LineState.Fast) {
-        // (It has come down by itself, or somebody else has had it down: it is fetched all the same.)
-        if (this.castle.dynamic[l.id]) {
+        // (It has come down by itself, or somebody else has had it down: it is fetched all the same. Loose in its hole, it is wall.)
+        if (!this.castle.fills(l.id)) {
           l.state = LineState.Drag;
           l.t = l.stuck = 0;
         } else if (l.worn >= 1) this.fetch(l);
@@ -451,7 +461,7 @@ export class Lines {
       if (l.t > 90) this.back(l);
       return;
     }
-    if (l.pull < G.holds && l.t < G.lasts) return;
+    if (l.pull < (LEGS.includes(l.part) ? G.leg : G.holds) && l.t < G.lasts) return;
     // It tears out of him, and a piece of him with it.
     const [hx, hy, hz] = this.head(l), x = hx - l.x, y = hy - l.y, z = hz - l.z, d = dsqrt(x * x + y * y + z * z) + 1e-9, k = G.tears / d;
     t.g.strike(l.part, { x: x * k, y: y * k, z: z * k }, { x: l.x, y: l.y, z: l.z });
@@ -474,9 +484,15 @@ export class Lines {
     const along = near.filter((k) => k !== l.id && stones[k].part !== "banner" && stones[k].part !== "storey" && !C.spared?.[k] && !C.busy[k] && far(k) <= L.tear * L.tear)
       .map((k) => [far(k), k] as const).sort((a, b) => a[0] - b[0] || a[1] - b[1]).slice(0, L.takes[kind]).map((a) => a[1]);
     const out = [l.id, ...along].filter((k) => {
-      C.looseNow(k);
+      if (C.dynamic[k]) C.shove(k, 0, 0, 0);
+      else C.looseNow(k);
       return !C.shattered[k];
     });
+    if (!C.shattered[l.id]) {
+      const c = C.bodies[l.id].collider(0);
+      if (!this.slips.some((q) => q.id === l.id)) this.slips.push({ id: l.id, until: this.now + L.slips, groups: c.collisionGroups() });
+      c.setCollisionGroups(0);
+    }
     let mass = 0;
     for (const k of out) mass += C.bodies[k].mass();
     const [hx, hy, hz] = this.head(l), x = hx - l.x, y = hy - l.y, z = hz - l.z, d = dsqrt(x * x + y * y + z * z) + 1e-9;
@@ -496,6 +512,16 @@ export class Lines {
     l.worn = 0;
     // (It has spent most of what was in it.)
     l.len = d - L.light / L.stiff;
+  }
+
+  /** Is it out of its wall, or on the ground? Then it is a stone like any other again. */
+  private clear(q: { id: number; until: number; groups: number }): boolean {
+    const C = this.castle;
+    if (C.shattered[q.id]) return true;
+    const b = C.bodies[q.id], p = b.translation();
+    if (this.now < q.until && p.y - C.layout.stones[q.id].hy > this.terrain.heightAt(p.x, p.z) + 0.05) return false;
+    b.collider(0).setCollisionGroups(q.groups);
+    return true;
   }
 
   /** Men of the other side at the rope, where they can reach it: have they got through? */
@@ -556,6 +582,7 @@ export class Lines {
   hashInto(out: number[]) {
     for (const l of this.list) out.push(l.emp, l.state, l.on, l.id, l.part, l.x, l.y, l.z, l.len, l.pull, l.worn, l.frayed, l.heave ? 1 : 0, l.idle, l.t, l.hacked, l.broken ? 1 : 0, l.stuck, l.slot, l.shot);
     for (const f of this.fetched) out.push(...f);
+    for (const q of this.slips) out.push(q.id, q.until);
   }
 
   collect(out: Float32Array): number {

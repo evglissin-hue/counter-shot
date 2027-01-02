@@ -1,12 +1,14 @@
 // The arms of the lords, painted once onto one sheet: what flies on a keep,
-// hangs down its walls and is carved over its gate. Twenty-five squares, five
-// a row. R is the charge (painted in a pale or a dark colour, whichever shows on
+// hangs down its walls and is carved over its gate. Room for thirty-six
+// squares, six a row. R is the charge (painted in a pale or a dark colour, whichever shows on
 // the lord's cloth), G where the cloth is dyed darker (a field in two halves,
 // or quartered). Drawn from distances, so edges are smooth; no three.js in
 // here, so Node can test it.
 
-export const ARMS_SIZE = 640;
-export const ARMS_CELLS = 5;
+import { ROPE_NAME } from "@keepfall/content";
+
+export const ARMS_SIZE = 768;
+export const ARMS_CELLS = 6;
 
 /** Which square bears what. */
 export const ARMS = {
@@ -35,6 +37,7 @@ export const ARMS = {
   stones: 22,
   hill: 23,
   hand: 24,
+  hook: 25,
 } as const;
 
 /** The lords of the roads by name; anyone else draws a device by the letters of his. */
@@ -69,6 +72,7 @@ const LORDS: Record<string, number> = {
   // The nations: what each of them believes in.
   "The Ashwright": ARMS.gun,
   "The Graniteborn": ARMS.stones,
+  [ROPE_NAME]: ARMS.hook,
 };
 const OTHERS = [ARMS.saltire, ARMS.giant, ARMS.star, ARMS.crescent, ARMS.pale, ARMS.eye, ARMS.key, ARMS.coins, ARMS.chevron, ARMS.waves];
 
@@ -93,6 +97,16 @@ const stroke = (x: number, y: number, ax: number, ay: number, bx: number, by: nu
   return Math.hypot(x - ax - ux * t, y - ay - uy * t) - (r + (r2 - r) * t);
 };
 const turned = (x: number, y: number, a: number): [number, number] => [x * Math.cos(a) + y * Math.sin(a), y * Math.cos(a) - x * Math.sin(a)];
+
+/** Part of a ring about (cx, cy), from one angle to another, as a stroke that is r0 wide where it begins and r1 where it ends. */
+const bent = (x: number, y: number, cx: number, cy: number, ring: number, from: number, to: number, r0: number, r1: number, n = 10) => {
+  let d = 9;
+  for (let k = 0; k < n; k++) {
+    const a = from + ((to - from) * k) / n, b = from + ((to - from) * (k + 1)) / n;
+    d = Math.min(d, stroke(x, y, cx + Math.cos(a) * ring, cy + Math.sin(a) * ring, cx + Math.cos(b) * ring, cy + Math.sin(b) * ring, r0 + ((r1 - r0) * k) / n, r0 + ((r1 - r0) * (k + 1)) / n));
+  }
+  return d;
+};
 
 /** The charges, in a square from -1 to 1 each way, y up: below 0 is on it. */
 const CHARGE: Shape[] = [
@@ -247,6 +261,15 @@ const CHARGE: Shape[] = [
     let d = Math.min(box(x, y, 0.02, -0.4, 0.33, 0.32), stroke(x, y, -0.26, -0.46, -0.72, 0.02, 0.15, 0.12));
     for (const [cx, top] of [[-0.3, 0.5], [-0.09, 0.74], [0.13, 0.7], [0.34, 0.46]]) d = Math.min(d, stroke(x, y, cx * 0.92, -0.16, cx, top, 0.085));
     return d;
+  },
+  // A hook on a rope's end, with a barb to it: what it has hold of comes along.
+  (x0, y) => {
+    const x = x0 - 0.05;
+    let d = Math.min(stroke(x, y, 0.13, 0.33, 0.165, -0.01, 0.095, 0.122), bent(x, y, -0.15, -0.4, 0.47, 0.9, -Math.PI / 2, 0.125, 0.195), bent(x, y, -0.15, -0.4, 0.47, -Math.PI / 2, -3.35, 0.195, 0.07));
+    d = Math.min(d, stroke(x, y, -0.62, -0.31, -0.7, 0.04, 0.085, 0.01), stroke(x, y, -0.6, -0.33, -0.4, -0.2, 0.07, 0.01), Math.abs(circle(x, y, 0.1, 0.46, 0.17)) - 0.07);
+    // (The rope goes through its eye; and the lay of it shows.)
+    const rope = Math.max(stroke(x, y, 0.1, 0.44, 0.1, 1.05, 0.085), y - 0.95), turn = (y + (x - 0.1) * 0.9) * 6.2, lay = Math.abs(turn - Math.floor(turn) - 0.5) / 6.2 - 0.014;
+    return Math.min(Math.max(d, 0.045 - rope), Math.max(rope, -lay));
   },
 ];
 /** How many of the squares are painted. */

@@ -8,7 +8,7 @@
 // cut into a stone and where in its wall it was laid.
 
 import * as THREE from "three/webgpu";
-import type { CastleLayout, Stone } from "@keepfall/content";
+import { ofLogs, type CastleLayout, type Stone } from "@keepfall/content";
 import { boxStoneGeometry, wedgeStoneGeometry } from "./geometry";
 import { GreatRiders } from "./greatRiders";
 import { boulderGeometry, boulderPaint, boulderProxy, boulderSize, isLog, logGeometry, logPaint } from "./greatStones";
@@ -257,7 +257,7 @@ export class StoneSet {
       this.root.add(t.mesh, t.proxy);
       this.ride(t.riders);
     }
-    this.great = (["rock", "log"] as const).filter((k) => layout.forts.includes(k === "rock" ? "cairn" : "hold")).map((k) => new GreatRiders(layout, k, this.dressing.home));
+    this.great = (["rock", "log"] as const).filter((k) => layout.forts.some((f) => (k === "rock" ? f === "cairn" : ofLogs(f)))).map((k) => new GreatRiders(layout, k, this.dressing.home));
     for (const t of this.great) {
       this.root.add(t.mesh);
       this.ride(t.riders);

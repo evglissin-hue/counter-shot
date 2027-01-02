@@ -43,6 +43,9 @@ export interface EndPage {
   fallen: [number, number];
   /** What came off them, read out ("" when nothing did, or the page shows no such things). */
   bill: string;
+  /** 5.5: what our harpoons have pulled down ("31 stones and a gun"), and the men our bolts have nailed. */
+  pulled?: string;
+  nailed?: number;
   /** Feats earned for the first time (their names). */
   feats: readonly string[];
   tip: string;
@@ -284,6 +287,7 @@ export class Front {
         <p class="fp-story">${e.line}</p>
         ${s ? this.seals(s, (k) => e.won && e.honours[k] === 1, { label: "Seals", cls: "stamped", item: (k) => (e.news?.fresh[k] ? " fresh" : "") }) : ""}
         <p class="fp-tally">${figure(e.time, e.best)}${figure(e.shots, e.shots === 1 ? "shot" : "shots")}${down + lost > 0 ? figure(down, `of theirs down, ${lost} of ours`) : ""}</p>
+        ${e.pulled || e.nailed ? `<p class="fp-note">${[e.pulled ? `Pulled down: ${e.pulled}.` : "", e.nailed ? `Nailed: ${e.nailed === 1 ? "one man" : `${e.nailed} men`}.` : ""].filter(Boolean).join(" ")}</p>` : ""}
         ${e.bill ? `<p class="fp-note">The butcher's bill: ${e.bill}.</p>` : ""}
         ${e.feats.length ? `<p class="fp-note fp-new"><button data-do="feats">Book of feats</button>: ${e.feats.map((f) => `<b>${f}</b>`).join(", ")}</p>` : ""}
         ${e.last ? `<p class="fp-tip fp-last">${e.last}</p>` : ""}

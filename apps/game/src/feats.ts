@@ -38,7 +38,12 @@ export const FEATS: FeatDef[] = [
   { id: "roof", name: "Roof off", hint: "Cave in a floor of the enemy keep", unit: "", rule: of("floorCaved") },
   { id: "feller", name: "Feller", hint: "Fell an enemy tower or keep by cutting its foot", unit: "", rule: of(["keepFelled", "towerFelled"]) },
   { id: "flag", name: "Flag down", hint: "Bring the enemy banner to the ground", unit: "", rule: of("bannerDown") },
-  { id: "silencer", name: "Silencer", hint: "Knock out an enemy gun", unit: "", rule: of("gunSilenced") },
+  { id: "silencer", name: "Silencer", hint: "Knock out an enemy gun", unit: "", rule: of(["gunSilenced", "gunHauled"]) },
+  // 5.5: rope and spring.
+  { id: "plucked", name: "Plucked", hint: "Pull a gun off its wall", unit: "", rule: of("gunHauled") },
+  { id: "lead", name: "On a lead", hint: "Pull a giant off his feet", unit: "", rule: of("giantHauled") },
+  { id: "heave", name: "All together", hint: "Pull a tower or a keep over", unit: "", rule: of("pulledOver") },
+  { id: "nail", name: "One nail", hint: "Nail two men with one bolt", unit: "men", rule: of("nailed", 2) },
   { id: "powder", name: "Powder train", hint: "Set off three kegs in a chain", unit: "kegs", rule: of("kegChain", 3) },
   { id: "sender", name: "Return to sender", hint: "Burst a keg among the men who set it", unit: "men", rule: of("kegBack") },
   { id: "hurled", name: "Hurled", hint: "Throw a man 20 m or more", unit: "m", rule: of("thrown", 20) },

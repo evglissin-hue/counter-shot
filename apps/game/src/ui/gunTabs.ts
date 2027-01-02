@@ -14,6 +14,8 @@ export interface TabInput {
   /** Ticks of reload left (0: loaded) and the whole reload. */
   reloadLeft: number;
   reloadTotal: number;
+  /** 5.5: what a harpoon's rope is doing, while it is not on its drum (ropeHand.ts readyIn). */
+  rope?: "Rope out" | "Winding in" | null;
   /** Loaded, but the powder box cannot pay a shot. */
   dry: boolean;
   /** Men at the gun (0 to 2); null when the game has no household (the Practice range). */
@@ -39,6 +41,7 @@ export function tabState(t: TabInput): TabState {
     if (left <= 0 || of <= 0) return { cls: "out", fill: 0, label: "knocked out" };
     return { cls: "out", fill: Math.max(0, Math.min(1, 1 - left / of)), label: `knocked out, back in ${Math.ceil(left / 60)} s` };
   }
+  if (t.rope) return { cls: "loading", fill: progress, label: t.rope === "Rope out" ? "its rope is out" : "winding its rope in" };
   if (t.crew !== null && t.crew <= 0) return { cls: "nocrew", fill: loading ? progress : 1, label: "no crew, fires only by your own hand" };
   if (t.dry && !loading) return { cls: "dry", fill: 1, label: "loaded, waiting for powder" };
   if (loading) return { cls: "loading", fill: progress, label: `reloading, ${secs} s` };

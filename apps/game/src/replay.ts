@@ -88,6 +88,10 @@ export const MOMENT_NAMES: Record<MomentKind, string> = {
   stormBegun: "Into the yard",
   stormBeaten: "Thrown out",
   blaze: "All of it alight",
+  pulledOver: "Pulled over",
+  gunHauled: "Off its wall",
+  giantHauled: "Off his feet",
+  nailed: "On one nail",
   lastBlow: "The last blow",
 };
 /** What the caption says after the name, where the moment's own words only say it again. */
@@ -96,6 +100,8 @@ const CAPTIONS: Partial<Record<MomentKind, string>> = {
   towerFelled: "Cut at the foot, and over it goes",
   bannerDown: "On the ground, and everything under it",
   gateDown: "Off its hinges",
+  gunHauled: "By a rope, and down into the field",
+  giantHauled: "By the leg, and over he goes",
 };
 /** The caption's line: "A tower down", then "212 stones, 9 men", not "Tower down" a second time. */
 export function captionOf(m: { kind: MomentKind; text: string }): string {
