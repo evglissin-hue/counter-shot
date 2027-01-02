@@ -24,6 +24,7 @@ import type RAPIER_NS from "@dimforge/rapier3d-deterministic-compat";
 import { BREACH, CASTLE_SHAPE, keepStructure, STRUCTURE as STATICS, structureList, tinder, wedgeOf, type CastleLayout, type Stone } from "@keepfall/content";
 import { aim } from "./ballistics";
 import { dsqrt, hashBytes, hex8 } from "@keepfall/core";
+import { trim } from "./trim";
 
 export type Rapier = typeof RAPIER_NS;
 type World = InstanceType<Rapier["World"]>;
@@ -376,6 +377,7 @@ export class CastleSim {
     if (!contiguous) this.castleOf.fill(0);
 
     this.world = new R.World({ x: 0, y: -9.81, z: 0 });
+    trim(this.world);
     this.world.timestep = 1 / 60;
     this.world.numSolverIterations = opts.iterations;
     this.queue = new R.EventQueue(true);
