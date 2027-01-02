@@ -19,8 +19,11 @@ export function nationsOf(mode: Mode, setup: MatchSetup, replay?: ReplayFile): r
   return n ? [NATIONS[n[0]], NATIONS[n[1]]] : [null, null];
 }
 
-/** Whose men each side's are drawn as: its nation's; where nobody says (a siege), whoever holds a Cairn is Graniteborn. */
+/** Who lives in a castle of a kind, where nobody says: the Graniteborn in a Cairn, the nation of rope in a hold that is rigged. (Anybody may have a brick one, or a palisade.) */
+const AT_HOME: Partial<Record<FortName, NationName>> = { cairn: "graniteborn", rigged: "rope" };
+
+/** Whose men each side's are drawn as: its nation's; where nobody says (a siege), whoever is at home in such a castle. */
 export function folkOf(nations: readonly [Nation | null, Nation | null], forts: readonly [FortName, FortName]): [NationName | null, NationName | null] {
-  const of = (t: 0 | 1): NationName | null => nations[t]?.name ?? (forts[t] === "cairn" ? "graniteborn" : null);
+  const of = (t: 0 | 1): NationName | null => nations[t]?.name ?? AT_HOME[forts[t]] ?? null;
   return [of(0), of(1)];
 }

@@ -197,8 +197,8 @@ export const NATIONS: Record<NationName, Nation> = {
   rope: {
     name: "rope",
     title: ROPE_NAME,
-    kind: "rope and spring",
-    blurb: "No powder at all. They nail men down and pull castles over. Quick, clever, and everything they have burns.",
+    kind: "the riggers",
+    blurb: "Quick companies, no powder, and a harpoon to pull a castle over with. Mind the fire.",
     fort: "rigged",
     guns: ["springald", NONE, "catapult", "springald", NONE, NONE, NONE, NONE, "harpoon", "bombard"],
     // (The harpoon is soon up: a frame, a drum and a rope.)

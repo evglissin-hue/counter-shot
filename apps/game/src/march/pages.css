@@ -203,11 +203,12 @@ body.unlit .fp-proof { opacity: 0.8; }
 .fp-blurb { margin-top: calc(9 * var(--u)) !important; font-style: italic; color: var(--press-dim); min-height: 2.84em; max-width: 29em; }
 
 /* The shields of a match between nations (shields.ts): two cards, or one, each with a castle cut small and coloured. The
-   corner of a card is bent up: it can be turned over, and there is another on its back. */
+   corner of a card is bent up: it can be turned over, and there is another on its back. Beside the corner, how many there
+   are, and which of them this is. */
 .shields { --fold: calc(19 * var(--u)); display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: calc(16 * var(--u)); margin: calc(20 * var(--u)) calc(-4 * var(--u)) 0; }
 .front .shields button, #online .shields button {
   position: relative; display: grid; grid-template-columns: minmax(0, 1fr); justify-items: start; align-content: start; gap: calc(4 * var(--u)); text-align: left; white-space: normal;
-  padding: calc(11 * var(--u)) calc(14 * var(--u)) calc(13 * var(--u)); border: 0; font: max(14.5px, calc(16.5 * var(--u)))/1.22 var(--fell); color: var(--press);
+  padding: calc(11 * var(--u)) calc(14 * var(--u)) calc(26 * var(--u)); border: 0; font: max(14.5px, calc(16.5 * var(--u)))/1.22 var(--fell); color: var(--press);
 }
 /* (Its edge, with the corner off; and the corner, showing the back of the card.) */
 .shields button::before { content: ""; position: absolute; inset: 0; pointer-events: none; box-shadow: inset 0 0 0 1.2px var(--ink-1); clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--fold)), calc(100% - var(--fold)) 100%, 0 100%); }
@@ -219,6 +220,9 @@ body.unlit .fp-proof { opacity: 0.8; }
 .shields b { display: flex; align-items: center; gap: 0.36em; font: 400 max(19px, calc(25 * var(--u)))/1.05 var(--display); white-space: nowrap; }
 .shields .arms { height: calc(30 * var(--u)); width: auto; mix-blend-mode: multiply; }
 .shields span { font-style: italic; color: var(--press-dim); text-wrap: pretty; }
+.shields .marks { position: absolute; right: calc(var(--fold) + 7 * var(--u)); bottom: calc(7 * var(--u)); height: max(11px, calc(13 * var(--u))); width: auto; overflow: visible; }
+.shields .marks path { fill: none; stroke: var(--press-dim); stroke-width: 1.2; stroke-linejoin: round; }
+.shields .marks .up { fill: var(--press); stroke: var(--press); }
 .shields .turned { animation: turned 0.34s ease-out; }
 @keyframes turned { from { transform: perspective(900px) rotateY(-88deg); } }
 /* A card by itself: its castle beside its words. */
@@ -329,6 +333,7 @@ body.unlit .fp-proof { opacity: 0.8; }
   .shields i { grid-column: 2; align-self: end; font-size: 14.5px; }
   .shields b { grid-column: 2; align-self: start; font-size: 16px; }
   .shields .arms, .front .shields span { display: none; }
+  .shields .marks { right: 19px; bottom: 5px; height: 9px; }
   .fp-skirmish .fp-sheet:has(.shields) .fp-blurb { display: none; }
   .fp-blurb { margin-top: 4px !important; min-height: 0; }
   .fp-map h2 { font-size: 36px; }
@@ -394,7 +399,8 @@ body.unlit .fp-proof { opacity: 0.8; }
   .fp-pick { gap: calc(3 * var(--u)) 20px; }
   .front .fp-pick.lights button { font-size: 16.5px; }
   .shields { --fold: 17px; gap: 10px; margin-top: calc(13 * var(--u)); }
-  .front .shields button, #online .shields button { padding: calc(9 * var(--u)) 10px calc(11 * var(--u)); font-size: calc(15 * var(--u)); }
+  .front .shields button, #online .shields button { padding: calc(9 * var(--u)) 10px 23px; font-size: calc(15 * var(--u)); }
+  .shields .marks { right: 24px; bottom: 7px; height: 11px; }
   .shields .vig { width: calc(132 * var(--u)); }
   .shields b { font-size: min(18.5px, 4.45vw); gap: 6px; }
   .shields .arms { height: 23px; }
