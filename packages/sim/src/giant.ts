@@ -226,6 +226,8 @@ export class Giant {
   phase = 0;
   rate = 1;
   walking = false;
+  /** 5.5: the foot a bolt has nailed to the ground (-1: neither): he stands on it until somebody lets him go, and catches himself with the other. */
+  nailed: -1 | 0 | 1 = -1;
   steps = 0;
   private from: Hold;
   private to: Hold;
@@ -571,7 +573,7 @@ export class Giant {
     to.far = 0;
     to.off = 0;
     to.see = 0;
-    if (!this.goal || (this.engaged && !this.walking)) return false;
+    if (!this.goal || (this.engaged && !this.walking) || this.nailed >= 0) return false;
     const away = (p: Point, x: number, z: number) => dsqrt((p.x - x) * (p.x - x) + (p.z - z) * (p.z - z));
     // A point on the way is done with when he is near it, or nearer the next one than it is. (Before a wall he is to take down he stops.)
     const stops = this.job?.stand ?? null, passes = this.route.length > 0 && this.goal !== stops;
@@ -791,6 +793,7 @@ export class Giant {
     const W = A.width, ahead = (1 - J) / (E - 1), inside = (W * (1 + J)) / (E + 1), mid = mix(on[0], on[1], 0.5);
     let P = vec(0, 0, 0), share: number[] = [0, 0], fright = 0;
     // (At a wall he has a hand on it, and braces himself; so he does for a throw, and down on a knee he has a fist on the ground.)
+    if (this.walking && this.nailed === sw && this.phase < A.both) this.walking = false;
     const air = this.walking && this.phase >= A.both, braced = !this.walking && (this.slim > 0 || this.mode === GiantMode.Kneel || this.hands[0].at >= Busy.Wind || this.hands[1].at >= Busy.Wind) ? GIANT_HANDS.brace : 1;
     if (this.walking) {
       const nf = this.heading + this.veer, ff = front(nf), ll = left(ff), speed = dot(cv, ff) * A.step, go = clamp(this.stride, speed - 1, speed + 1);
@@ -858,9 +861,10 @@ export class Giant {
         this.footYaw[sw] = this.to.yaw;
         this.lies[sw] = this.to.up;
         this.firm[sw] = this.rough < LOOSE;
-        this.lifted(st);
+        if (this.nailed === st) this.walking = false;
+        else this.lifted(st);
         if (this.castle) this.tread(this.castle);
-        this.choose(c);
+        if (this.nailed !== st) this.choose(c);
         this.rate = 1 + (this.rate - 1) * 0.6;
         if (!restless && len(sub(xi, mid)) < 0.45 && abs(dot(sub(on[0], on[1]), front(this.heading))) < 0.7) this.walking = false;
       }
@@ -902,8 +906,8 @@ export class Giant {
       }
       const lost = sub(xi, mid);
       // Pushed: a step to catch himself, with the foot on the side he falls to.
-      const far = this.slim > 0 ? GIANT_HANDS.stands : 1;
-      if (kneels < 0 && (abs(dot(lost, f)) > 0.75 * far || abs(dot(lost, l)) > 0.95 * far)) this.step(dot(lost, l) > 0 ? 1 : 0, null, A.both * 0.8);
+      const far = this.slim > 0 ? GIANT_HANDS.stands : 1, apart = this.nailed >= 0 ? 0.5 : 0;
+      if (kneels < 0 && (abs(dot(lost, f)) > 0.75 * far + apart * abs(dot(ab, f)) || abs(dot(lost, l)) > 0.95 * far + apart * abs(dot(ab, l)))) this.step(this.nailed >= 0 ? (this.nailed as 0 | 1) : dot(lost, l) > 0 ? 1 : 0, null, A.both * 0.8);
       if (kneels >= 0) fright = clamp(len(lost) - 0.3, 0, 1);
     }
     this.fright += (fright - this.fright) * 0.12;
@@ -1973,6 +1977,7 @@ export class Giant {
     for (const h of [this.from, this.to]) out.push(h.x, h.y, h.z, h.yaw, h.up.x, h.up.z);
     for (const s of this.planted) out.push(s ? s.t : -1);
     for (const h of this.hands) out.push(h.at, h.t, h.id, h.to.x, h.to.y, h.to.z);
+    if (this.nailed >= 0) out.push(this.nailed);
     if (this.goal) out.push(this.goal.x, this.goal.z, this.route.length);
     if (this.job) out.push(this.job.x, this.job.z, this.job.yaw);
     for (const b of this.bodies) {

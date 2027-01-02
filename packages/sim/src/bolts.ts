@@ -91,6 +91,8 @@ export class Bolts {
   /** Men a side has nailed, and giants' feet. */
   readonly nailed: [number, number] = [0, 0];
   readonly feet: [number, number] = [0, 0];
+  /** Giants who have had one through a foot, and until when they mind where they put it. */
+  private wary: Array<[giant: number, until: number]> = [];
 
   constructor(
     private R: Rapier,
@@ -155,13 +157,15 @@ export class Bolts {
     [b.x, b.y, b.z] = unturned(q, p.x - o.x, p.y - o.y, p.z - o.z);
     [b.dx, b.dy, b.dz] = unturned(q, ball.vx / v, ball.vy / v, ball.vz / v);
     this.ends(b);
-    if (foot < 0 || t.g.mode !== GiantMode.Up) return;
+    if (foot < 0 || t.g.mode !== GiantMode.Up || this.wary.some((w) => w[0] === id && w[1] > tick)) return;
     const f = t.g.bodies[foot], at = f.translation(), low = at.y - GIANT_PARTS[foot].box![1] - this.terrain.heightAt(at.x, at.z);
     // (Only through a foot that stands, or nearly.)
     if (low > 0.25 || p.y - this.terrain.heightAt(p.x, p.z) > BOLT.low) return;
     b.nail = this.world.createRigidBody(this.R.RigidBodyDesc.fixed().setTranslation(at.x, at.y, at.z));
     b.foot = this.world.createImpulseJoint(this.R.JointData.spherical({ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 0 }), f, b.nail, true);
     b.until = tick + BOLT.nails;
+    t.g.nailed = foot === Limb.FootL ? 0 : 1;
+    this.wary = [...this.wary.filter((w) => w[0] !== id), [id, b.until + BOLT.wary]];
     this.feet[b.team]++;
     this.emit(EventKind.Bolt, b.id, BoltNews.Nails, at.x, at.z);
   }
@@ -170,7 +174,7 @@ export class Bolts {
   after(tick: number) {
     const C = this.castle;
     for (const b of this.list) {
-      if (b.foot && tick >= b.until) this.free(b);
+      if (b.foot && (tick >= b.until || (this.giants?.list.find((g) => g.id === b.host)?.g.mode ?? GiantMode.Dead) >= GiantMode.Dead)) this.free(b);
       if (b.on !== BoltOn.Air) continue;
       const ball = C.balls[b.slot];
       if (!ball || !ball.alive) {
@@ -262,6 +266,7 @@ export class Bolts {
     if (b.nail) this.world.removeRigidBody(b.nail);
     b.nail = null;
     const t = this.giants?.list.find((g) => g.id === b.host), at = t?.g.middle;
+    if (t && !this.list.some((o) => o !== b && o.foot && o.host === b.host)) t.g.nailed = -1;
     if (t && at && t.g.mode < GiantMode.Dead) this.emit(EventKind.Bolt, b.id, BoltNews.Free, at.x, at.z);
   }
 
@@ -269,12 +274,13 @@ export class Bolts {
   private drop(b: Bolt) {
     this.ends(b);
     for (const m of b.men) if (m.joint?.isValid()) this.world.removeImpulseJoint(m.joint, true);
-    if (b.foot?.isValid()) this.world.removeImpulseJoint(b.foot, true);
-    if (b.nail) this.world.removeRigidBody(b.nail);
+    if (b.foot) this.free(b);
+    else if (b.nail) this.world.removeRigidBody(b.nail);
   }
 
   hashInto(out: number[]) {
     out.push(this.list.length, this.nailed[0], this.nailed[1], this.feet[0], this.feet[1]);
+    for (const w of this.wary) out.push(w[0], w[1]);
     for (const b of this.list) out.push(b.id, b.on, b.host, b.part, b.x, b.y, b.z, b.men.length, b.until);
   }
 

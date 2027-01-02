@@ -888,6 +888,11 @@ export class CastleSim {
     return dx * dx + dz * dz <= BREACH.slid * BREACH.slid && dy < 0.6 && dy > -0.6;
   }
 
+  /** 5.5: does this piece hold whatever takes hold of it: standing, or loose and lying still, in the hole it left or jammed somewhere else? */
+  fills(id: number): boolean {
+    return !this.dynamic[id] || this.laidStill(id) || this.lain(id);
+  }
+
   /**
    * What is loose and still in its place within a blow's reach: broken up at its core (and the piece it struck, wherever its
    * middle is), pushed out of the wall round it. Ordinary rubble is left to the ball itself.
