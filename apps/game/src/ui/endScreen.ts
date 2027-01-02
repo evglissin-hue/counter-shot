@@ -36,6 +36,13 @@ export function tiles(info: TileSource, me: 0 | 1, foe: 0 | 1): Tile[] {
   return out;
 }
 
+/** 5.5: "31 stones, 2 guns and a giant": what a side's harpoons have pulled down ("" for nothing at all). */
+export function pulledText(f: readonly [number, number, number] | null | undefined): string {
+  const of = ([n, one, few]: [number, string, string]) => (n === 1 ? one : `${n} ${few}`);
+  const all = (f ? ([[f[0], "a stone", "stones"], [f[1], "a gun", "guns"], [f[2], "a giant", "giants"]] as Array<[number, string, string]>) : []).filter((k) => k[0] > 0).map(of);
+  return all.length < 2 ? (all[0] ?? "") : `${all.slice(0, -1).join(", ")} and ${all[all.length - 1]}`;
+}
+
 export type Side = "you" | "them" | "even";
 
 /** Which side of a row of the table did better: for the rows of things lost the lower number, otherwise the higher. */

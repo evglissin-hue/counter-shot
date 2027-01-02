@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ASHWRIGHT_SLOTS, BUILDINGS, BUILDING_KINDS, PLOTS, allowedOn } from "@keepfall/content";
+import { ASHWRIGHT_SLOTS, BUILDINGS, BUILDING_KINDS, NATIONS, PLOTS, allowedOn } from "@keepfall/content";
 import { PLOT_STRIDE } from "@keepfall/sim";
 import { BuildWheel, plotsText, type WheelState } from "../src/buildwheel";
 
@@ -192,4 +192,22 @@ test("a gun slot's page has signs, no headers, and a way back that Esc takes", (
   assert.ok(w.isOpen && el.innerHTML.includes("A gun for the wall"));
   w.escape();
   assert.ok(!w.isOpen);
+});
+
+test("a nation without powder is offered nothing to do with it, neither in the list nor on a plot of its own", () => {
+  const rope = { nation: NATIONS.rope, powder: null, guns: ASHWRIGHT_SLOTS.map((e, i) => ({ ...e, weapon: NATIONS.rope.guns[i] ?? e.weapon, empty: !NATIONS.rope.guns[i], allowed: [] })) };
+  const { w, el } = make(900, { 0: [K.barracks, 2, 1, 1] }, { ...rope, foundry: true });
+  const labels = rows(el.innerHTML).map((r) => r.label);
+  assert.ok(!labels.some((l) => /powder|magazine|mill/i.test(l)), labels.join());
+  assert.match(row(el.innerHTML, "Barracks").d, /^Six men every 18 seconds/);
+  assert.ok(!/\bgun/i.test(row(el.innerHTML, "Foundry").d), row(el.innerHTML, "Foundry").d);
+  w.open(3);
+  const plot = rows(el.innerHTML).map((r) => r.label);
+  assert.ok(plot.includes("Foundry") && !plot.some((l) => /magazine|mill/i.test(l)), plot.join());
+  // What its two machines can be given, each in a line: the page behind "Better a gun".
+  w.open();
+  (w as unknown as { choose(i: number): void }).choose(rows(el.innerHTML).findIndex((r) => r.label === "Better an engine"));
+  assert.deepEqual(rows(el.innerHTML).map((r) => r.label.split(",")[0]), ["Springald", "Springald", "Harpoon"]);
+  w.open(18);
+  assert.deepEqual(rows(el.innerHTML).map((r) => r.label), ["Double rope", "Greased drum"]);
 });

@@ -47,6 +47,8 @@ export interface PurseShown {
   cost: number;
   /** How far the gold has come towards it (0 to 1). */
   share: number;
+  /** 5.5: ours is a nation without a gun to its name: its machines are engines. */
+  engines?: boolean;
 }
 
 export interface FieldState {
@@ -307,6 +309,7 @@ export class Field {
       if (p)
         for (const [l, b] of this.lineBtns) {
           this.show(b, p.lines.includes(l));
+          if (l === "guns") this.set(b.firstElementChild as HTMLElement, p.engines ? "Engines" : LINE_NAME.guns[0], true);
           const on = l === p.line;
           if (b.getAttribute("aria-pressed") !== String(on)) {
             b.setAttribute("aria-pressed", String(on));

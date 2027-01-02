@@ -79,6 +79,8 @@ interface Gun {
   dropV: number;
   tumble: number;
   groundY: number;
+  /** 5.5: hauled off its bed by a rope: how far from it it has got (m, along x and z) and how fast it goes that way (null: it was not). */
+  flung: [number, number, number, number] | null;
   /** The way it tips (a turn about the vertical, picked from its id). */
   tipYaw: number;
   // --- look round L1 ---
@@ -106,6 +108,9 @@ interface Gun {
   phase: number;
 }
 
+/** 5.5: a gun that a rope has off its bed leaves it so fast, out and up (m/s). */
+const HAULED = { out: 6.4, up: 3.1 } as const;
+
 /** One gun's share of a keyframe. */
 export interface GunState {
   armed: string;
@@ -115,6 +120,7 @@ export interface GunState {
   dropV: number;
   tumble: number;
   groundY: number;
+  flung?: [number, number, number, number] | null;
   yaw: number;
   pitch: number;
   /** Reload stage, the reload's length in ticks, the stage the last feed gave, the seconds since the last shot (L1). */
@@ -249,6 +255,7 @@ export class Guns {
         dropV: 0,
         tumble: 0,
         groundY: 0,
+        flung: null,
         tipYaw: (em.id * 2.399) % (Math.PI * 2),
         st: newStage(),
         kegs: BOX_KEGS,
@@ -709,16 +716,25 @@ export class Guns {
 
   /**
    * After M5: a gun knocked out (or back). `fell`: its masonry gave
-   * way, so it falls to `groundY`; otherwise it tips over on its bed. Back: it stands as
+   * way, so it falls to `groundY`; otherwise it tips over on its bed. `to` (5.5): a rope has it off its bed, and it
+   * goes over the parapet towards there, and down into the field. Back: it stands as
    * it was at once (its crew has put it back).
    */
-  setOut(i: number, out: boolean, fell: boolean, groundY: number) {
+  setOut(i: number, out: boolean, fell: boolean, groundY: number, to: { x: number; z: number } | null = null) {
     const g = this.guns.find((x) => x.em.id === i);
     if (!g || g.out === out) return;
     g.out = out;
-    g.fell = out && fell;
+    g.fell = out && (fell || !!to);
     g.dropY = 0;
     g.dropV = 0;
+    g.flung = null;
+    if (out && to) {
+      const x = to.x - g.em.x, z = to.z - g.em.z, d = Math.hypot(x, z) || 1;
+      g.flung = [0, 0, (x / d) * HAULED.out, (z / d) * HAULED.out];
+      g.dropV = HAULED.up;
+      // (Over its own wheels, the way it is pulled.)
+      g.tipYaw = Math.atan2(-x, z);
+    }
     g.tumble = 0;
     g.groundY = groundY;
     if (g.rope) g.rope.mesh.visible = !out;
@@ -741,6 +757,7 @@ export class Guns {
       dropV: g.dropV,
       tumble: g.tumble,
       groundY: g.groundY,
+      flung: g.flung ? [...g.flung] : null,
       yaw: g.curYaw,
       pitch: g.curPitch,
       stage: g.st.stage,
@@ -765,6 +782,7 @@ export class Guns {
       g.dropV = st.dropV;
       g.tumble = st.tumble;
       g.groundY = st.groundY;
+      g.flung = st.flung ? [...st.flung] : null;
       g.kegs = st.kegs ?? BOX_KEGS;
       g.st.stage = st.stage ?? 1;
       g.st.full = st.full ?? 1;
@@ -840,7 +858,18 @@ export class Guns {
     const em = g.em;
     // Tip about a horizontal axis turned by tipYaw.
     const ax = Math.cos(g.tipYaw), az = Math.sin(g.tipYaw);
-    if (g.fell) {
+    if (g.flung) {
+      const F = g.flung, x = em.x + F[0], z = em.z + F[1], floor = (this.groundAt ? this.groundAt(x, z) : g.groundY) + 0.3 - em.y;
+      if (g.dropY > floor || g.dropV > 0) {
+        g.dropV -= 9.81 * dt;
+        g.dropY = Math.max(floor, g.dropY + g.dropV * dt);
+        F[0] += F[2] * dt;
+        F[1] += F[3] * dt;
+        g.tumble = Math.min(Math.PI * 1.08, g.tumble + dt * 2.1);
+      }
+      g.root.position.set(em.x + F[0], em.y + g.dropY, em.z + F[1]);
+      g.root.rotation.set(ax * g.tumble, 0, az * g.tumble);
+    } else if (g.fell) {
       const floor = g.groundY + 0.35 - em.y;
       if (g.dropY > floor) {
         g.dropV -= 9.81 * dt;

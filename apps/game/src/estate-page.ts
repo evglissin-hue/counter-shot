@@ -55,6 +55,9 @@ const BUILT: Record<BuildingKind, string> = {
   spotter: "we can see what we are doing",
 };
 
+/** ... and where there is no powder (5.5). */
+const BUILT_DRY: Partial<Record<BuildingKind, string>> = { barracks: "another company before you have counted to twenty", foundry: "now there is iron for what we have" };
+
 export class Estate {
   readonly wheel: BuildWheel;
   /** 5.4: your nation, whose prices the wheel shows. */
@@ -233,7 +236,7 @@ export class Estate {
         if (castle === this.team) {
           if (state === RISING && (was.state === EMPTY || was.state === RUINED)) this.onBuilt?.();
           if (state === STANDING && was.state === RISING) {
-            this.note(`${name} built: ${BUILT[BUILDING_KINDS[kind]]}`, 4000);
+            this.note(`${name} built: ${(this.nation?.powder === false ? BUILT_DRY[BUILDING_KINDS[kind]] : undefined) ?? BUILT[BUILDING_KINDS[kind]]}`, 4000);
           } else if (state === RUINED) this.note(`Your ${name} is wrecked: rebuild it for half (B)`, 5000);
         } else {
           if (state === RISING && was.state === EMPTY) this.note(`The enemy is building a ${name}`, 3500);
@@ -270,7 +273,7 @@ export class Estate {
       // A number where it was earned when that is in view, else a line in the feed under the match bar: never both.
       if (!this.float(e[k + 3], e[k + 4], e[k + 5], amount, deed ?? "")) this.feedSum.set(kind, (this.feedSum.get(kind) ?? 0) + amount);
     }
-    this.wheel.update(this.lastPlots, this.lastPlotCount, { gold: this.gold, team: this.team, barracks: info.barracks, foundry: info.foundry[this.team], gun, gunSlot: slot, guns, mountDown, powder: info.powder ? info.powder[this.team] : null, buttresses: info.buttresses?.[this.team], nation: this.nation, hire: this.hireNow(info) });
+    this.wheel.update(this.lastPlots, this.lastPlotCount, { gold: this.gold, team: this.team, barracks: info.barracks, foundry: info.foundry[this.team], gun, gunSlot: slot, guns, mountDown, powder: info.powder && this.nation?.powder !== false ? info.powder[this.team] : null, buttresses: info.buttresses?.[this.team], nation: this.nation, hire: this.hireNow(info) });
   }
 
   private toast(name: string, amount: number) {
