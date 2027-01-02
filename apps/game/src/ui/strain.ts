@@ -44,13 +44,22 @@ export function strainOf(strain: number, gone: number): StrainShape {
 }
 
 /** The cracks round the dart: which way each of them runs (degrees), how far it gets (px), and how loose the thing is when it begins. */
-const CRACKS = [[24, 25, 0], [203, 27, 0.05], [118, 19, 0.16], [318, 22, 0.28], [70, 14, 0.44], [262, 16, 0.58]] as const;
+const CRACKS = [[24, 27, 0], [203, 30, 0.05], [118, 21, 0.16], [318, 24, 0.28], [70, 15, 0.44], [262, 18, 0.58]] as const;
 /** How much of each of them is open (0 to 1). */
 export const cracksOf = (loose: number): number[] => CRACKS.map(([, , from]) => unit((unit(loose) - from) / (1 - from)));
-/** One of them, from the dart's edge outwards: a crack does not run straight. */
-function crack([way, far]: (typeof CRACKS)[number], i: number): string {
-  const a = (way * Math.PI) / 180, x = Math.cos(a), y = Math.sin(a), at = (d: number, off: number) => `${(x * d - y * off).toFixed(1)} ${(y * d + x * off).toFixed(1)}`, o = i % 2 ? 1 : -1;
-  return `M${at(8, 0)}L${at(8 + far * 0.34, 2.6 * o)}L${at(8 + far * 0.62, -1.8 * o)}L${at(8 + far, 1.4 * o)}`;
+/** Where a crack is off its straight way, so far along it: a wall does not split along a ruler. */
+const STEPS = [[0, 0], [0.3, 2.8], [0.55, -1.6], [0.78, 2.1], [1, -0.8]] as const;
+/** One of them, `open` so far (0 to 1): widest at the dart, and nothing at its end. */
+function crack([way, far]: (typeof CRACKS)[number], i: number, open: number): string {
+  if (open <= 0) return "";
+  const a = (way * Math.PI) / 180, x = Math.cos(a), y = Math.sin(a), side = i % 2 ? 1 : -1, wide = 1.1 + 1.3 * open;
+  const at = (d: number, off: number) => `${(x * d - y * off).toFixed(1)} ${(y * d + x * off).toFixed(1)}`, up: string[] = [], down: string[] = [];
+  for (const [u, off] of STEPS) {
+    const d = 5 + far * open * u, w = wide * (1 - u) ** 0.8;
+    up.push(at(d, off * side + w));
+    down.unshift(at(d, off * side - w));
+  }
+  return `M${[...up, ...down].join("L")}Z`;
 }
 
 const node = (tag: string, attrs: Record<string, string | number>) => {
@@ -76,7 +85,7 @@ export class StrainMark {
   private needle = node("path", { class: "needle" });
   /** ... and the cracks, out at the dart. */
   private out = document.createElement("div");
-  private cracks = CRACKS.map((c, i) => ["edge", "crack"].map((name) => node("path", { d: crack(c, i), class: name, pathLength: 1 })));
+  private cracks = CRACKS.map(() => node("path", {}));
   private shown = "";
   private open = "";
 
@@ -100,7 +109,7 @@ export class StrainMark {
     this.root.hidden = true;
     this.root.append(svg);
     const far = node("svg", { viewBox: "-40 -40 80 80", "aria-hidden": "true" });
-    for (const k of [0, 1]) far.append(...this.cracks.map((c) => c[k]));
+    far.append(...this.cracks);
     this.out.className = "f-loose";
     this.out.hidden = true;
     this.out.append(far);
@@ -119,7 +128,7 @@ export class StrainMark {
     if (opens) {
       const key = s.loose.toFixed(2);
       this.out.style.transform = `translate(${s.at!.x.toFixed(1)}px, ${s.at!.y.toFixed(1)}px)`;
-      if (key !== this.open) cracksOf(s.loose).forEach((u, i) => this.cracks[i].forEach((e) => e.setAttribute("stroke-dasharray", `${u.toFixed(3)} 2`)));
+      if (key !== this.open) cracksOf(s.loose).forEach((u, i) => this.cracks[i].setAttribute("d", crack(CRACKS[i], i, u)));
       this.open = key;
     }
     const a = strainOf(s.strain, s.gone), key = `${a.line.toFixed(3)}|${a.strands.toFixed(3)}|${a.left.toFixed(3)}|${s.winds}`;

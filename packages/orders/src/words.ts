@@ -96,6 +96,11 @@ export const WEAPON_WORDS: Array<{ kind: WeaponKind | null; phrases: string[] }>
   { kind: "chainShot", phrases: ["chain shot", "chain"] },
   { kind: "swivel", phrases: ["swivel gun", "swivel"] },
   { kind: "mortar", phrases: ["mortar"] },
+  // 5.5: the engines go by their names as well.
+  { kind: "springald", phrases: ["springald"] },
+  { kind: "harpoon", phrases: ["harpoon"] },
+  { kind: "catapult", phrases: ["catapult"] },
+  { kind: "trebuchet", phrases: ["trebuchet"] },
   { kind: null, phrases: ["gun"] },
 ];
 
@@ -114,6 +119,11 @@ export const UPGRADE_WORDS: Array<{ upgrade: UpgradeKind; phrases: string[] }> =
   { upgrade: "heavyBalls", phrases: ["heavy balls", "heavy ball"] },
   { upgrade: "canister", phrases: ["canister"] },
   { upgrade: "longBarrel", phrases: ["long barrel"] },
+  // 5.5: what a foundry does for rope and spring.
+  { upgrade: "steelArms", phrases: ["steel arms", "steel arm"] },
+  { upgrade: "quickWinch", phrases: ["quick winch", "quicker winch"] },
+  { upgrade: "doubleRope", phrases: ["double rope", "stronger rope"] },
+  { upgrade: "greasedDrum", phrases: ["greased drum", "grease drum"] },
 ];
 
 /** Words for where a gun stands (besides every word of the page's own place names). */
@@ -160,6 +170,8 @@ export const STANDING_FILLER = new Set(["standing", "order", "orders", "always",
 
 /** Powder (3.3): "powder", "buy powder", "more powder" buy at once; with one of these words it is a standing order ("buy powder under twenty"). */
 export const POWDER_STANDING = new Set(["under", "below", "whenever", "always", "standing", "stop", "cancel", "forget", "off", "no", "none", "drop", "end", "never", "clear"]);
+/** 5.5: a part with any of these in it is about powder, and a nation that has none does not want to hear it. */
+export const POWDERY = new Set(["powder", "magazine", "mill", "keg", "kegs"]);
 /** The words a powder part may hold besides "powder". */
 export const POWDER_FILLER = new Set([...BUY_VERBS, "powder", "more", "some", "buying", "magazine", "charges", "keg", "kegs", "20", "twenty"]);
 

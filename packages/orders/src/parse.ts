@@ -69,6 +69,7 @@ import {
   PLOT_WORDS,
   POWDER_FILLER,
   POWDER_STANDING,
+  POWDERY,
   REBUILD_WORDS,
   HOUSEHOLD_FILLER,
   HOUSEHOLD_FIRST_WORDS,
@@ -377,9 +378,11 @@ function parseLine(text: string, view: OrdersView): ParseResult {
 function parsePart(p: Part, w: OrdersView): Res {
   const t = [...p.toks];
   const notUnderstood = () => fail(`Not understood: ${p.text}`);
-  const gunish = t.some((x) => x === "gun" || x === "cannon" || x === "mortar" || x === "swivel" || x === "chain" || x === "overview");
+  const gunish = t.some((x) => x === "gun" || x === "cannon" || x === "mortar" || x === "swivel" || x === "chain" || x === "springald" || x === "harpoon" || x === "overview");
   if (t.some((x) => SURRENDER_WORDS.includes(x)) || SURRENDER_PHRASES.some((ph) => phraseAt(t, ph) >= 0) || (t.includes("leave") && !gunish)) return fail(R_SURRENDER);
   if (t.some((x) => FIRE_WORDS.includes(x))) return fail(R_FIRE);
+  // 5.5: whoever has no powder has no use for a mill or a magazine, nor for the boys who would carry it.
+  if (w.nation?.powder === false && t.some((x) => POWDERY.has(x))) return fail("There is no powder here, and no use for any");
 
   // The household (3.6): who the reserve replaces first.
   const replaced = householdFirst(t);
