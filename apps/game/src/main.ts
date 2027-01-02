@@ -1016,6 +1016,7 @@ function onFrame(f: FrameData) {
       if (cracks++ < 2) sound.woodHit(b, c, d, 0.8);
     } else if (kind >= EventKind.Strain && kind <= EventKind.Released) {
       structureEvent(kind, a, c, d, true);
+      if (kind === EventKind.Topple) ropeTopples(a, now);
     } else if (kind === EventKind.Giant) giantFelt(f, a, b, c, d, now, ear);
     else if (kind === EventKind.Line) ropeNews(a, b & 7, b >> 3, c, d, now);
     else if (kind === EventKind.Skip) skips++;
@@ -1837,7 +1838,7 @@ function leanOver(pose: Extract<CameraPose, { mode: "sight" }>) {
   const v = ropeEye.view({ yaw: pose.yaw, pitch: pose.pitch }, pose.fov, still.matches), [dx, dy, dz] = aimDir(v.yaw, v.pitch);
   Object.assign(pose, { x: pose.x - dx * v.back, y: pose.y - dy * v.back, z: pose.z - dz * v.back, yaw: v.yaw, pitch: v.pitch, fov: pose.fov + v.fov });
 }
-/** What he looks at, and the strain before his eye, once a page frame (the rope as it is drawn in this one). */
+/** What he looks at, once a page frame (the rope as it is drawn in this one). */
 function ropeLook(now: number, dt: number) {
   const at = atHarpoon(), rope = at ? ropeHere() : null;
   if (rope) Object.assign(dartAt, { x: rope.x, y: rope.y, z: rope.z });
@@ -1856,7 +1857,11 @@ function ropeLook(now: number, dt: number) {
   // (He has let it breathe: that is learnt.)
   if (fast && rope!.strain > NOTCH) overSeen = true;
   else if (overSeen && (!fast || rope!.strain < NOTCH * 0.96)) (overSeen = false), hints.use("breathe");
-  strain.update({ show: fast && playing(), strain: rope?.strain ?? 0, gone: rope?.gone ?? 0, winds: rope?.winds ?? false });
+}
+/** ... and how it stands with it, when the view is where it will be drawn from. */
+function ropeMarks() {
+  const r = atHarpoon() && playing() ? ropeHere() : null;
+  strain.update(r && hasHold(r) ? { ...r, at: renderer.project(r.x, r.y, r.z) } : null);
 }
 
 /** What a harpoon has to tell (sim lines.ts LineNews): what it is in, and where. */
@@ -1870,7 +1875,7 @@ function ropeNews(emp: number, news: LineNews, on: LineOn, x: number, z: number,
   // (Whoever flew along with it has his gun back: there is work to do.)
   if (news === LineNews.Fast && follow) endRide();
   if (!atHarpoon()) return;
-  const stays = (ms: number, at: () => Place | null) => (heldBy = { at, until: now + ms });
+  const stays = (ms: number, at: () => Place | null) => void ((heldBy?.until ?? 0) < now + ms && (heldBy = { at, until: now + ms }));
   const there = { ...dartAt };
   if (news === LineNews.Gives) {
     ropeEye.kick(1);
@@ -1885,6 +1890,13 @@ function ropeNews(emp: number, news: LineNews, on: LineOn, x: number, z: number,
     stays(700, () => there);
   }
   if (touch && (news === LineNews.Gives || news === LineNews.Snaps || news === LineNews.Fast)) navigator.vibrate?.(news === LineNews.Fast ? 14 : 40);
+}
+/** A keep or a tower goes over with your rope in it: he looks at the whole of it, and not at his stone. */
+function ropeTopples(structure: number, now: number) {
+  const s = STRUCTS[structure | 0], r = atHarpoon() ? ropeHere() : null;
+  if (!s || !r || !(hasHold(r) || brings(r)) || Math.hypot(r.x - s.cx, r.z - s.cz) > s.half * 1.5 + 2) return;
+  ropeEye.kick(0.7);
+  heldBy = { at: () => ({ x: s.cx, y: s.kind === "keep" ? 9 : 5, z: s.cz }), until: now + 4500 };
 }
 /** The giant who is nearest to a place (-1: there is none). */
 function giantAt(x: number, z: number): number {
@@ -1956,6 +1968,7 @@ function drawMap() {
     smoke: renderer.smoke.cells,
     wagons: timeline.wagons,
     giants: timeline.giants,
+    ropes: timeline.lines,
     hill: info?.road?.hill ?? null,
     ...mapPatch,
   });
@@ -5606,7 +5619,7 @@ function frame(wall: number) {
     keyVel.yaw = keyVel.pitch = 0;
   }
   // (Nobody winds from behind a picture of something else.)
-  if (photo || film.active || player.playing) letRopeGo();
+  if (photo || film.active || player.playing) letRopeGo(), strain.update(null);
   // S4: the end of a match shows its last blow before the end screen; X replays the last moment.
   endFlowUpdate(now);
   if (p.replay) replayKey(blocked);
@@ -5791,6 +5804,7 @@ function frame(wall: number) {
     const ic = updateImpactCam(now, dt);
     renderer.setInset(ic.pose, placeImpactFrame(ic, canvas), ic.swapped);
   }
+  ropeMarks();
   updateAimHelp();
   updateSight(shownFov);
   updateHud();
@@ -6015,6 +6029,7 @@ function needsOf() {
   const dry = nations[ME]?.powder === false;
   set("no-powder", dry);
   $("household-btn").title = `Who mans your ${dry ? "machines and masons" : "guns, masons and powder boys"}, and who is replaced first (J)`;
+  for (const [first, who] of [["guns", "Guns, then the bell, mast and spotter, then masons"], ["walls", "Masons first, then guns"]]) document.querySelector<HTMLElement>(`#household [data-first="${first}"]`)!.title = `${who}${dry ? "" : ", then powder boys"}`;
 }
 /** What a mode looks like: its light, its colours, and which parts of the page it needs. */
 function dress(m: Mode, replay?: ReplayFile) {

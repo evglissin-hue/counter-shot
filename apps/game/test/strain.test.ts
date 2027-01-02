@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { LINE } from "@keepfall/content";
 import { NOTCH } from "../src/ropeHand";
-import { strainOf } from "../src/ui/strain";
+import { cracksOf, strainOf } from "../src/ui/strain";
 
 test("the notch is where the strands begin to part", () => {
   assert.equal(NOTCH, LINE.safe / LINE.snap);
@@ -19,4 +19,17 @@ test("under the notch it is one line, over it the line stands still and the stra
   assert.equal(o.over, true);
   assert.deepEqual(strainOf(1.4, 2), { line: NOTCH, strands: 1, left: 0, over: true });
   assert.deepEqual(strainOf(NaN, NaN), { line: 0, strands: 0, left: 1, over: false });
+});
+
+test("the cracks open one after the other as the thing comes loose, and are all open when it gives", () => {
+  assert.ok(cracksOf(0).every((u) => u === 0));
+  assert.ok(cracksOf(1).every((u) => u === 1));
+  let was = cracksOf(0);
+  for (let l = 0.05; l <= 1; l += 0.05) {
+    const now = cracksOf(l);
+    assert.ok(now.every((u, i) => u >= was[i]), "none of them closes");
+    assert.ok(now.reduce((a, b) => a + b) > was.reduce((a, b) => a + b) + 0.05, `at ${l.toFixed(2)} there is more to see than before`);
+    was = now;
+  }
+  assert.deepEqual(cracksOf(NaN), cracksOf(0));
 });
