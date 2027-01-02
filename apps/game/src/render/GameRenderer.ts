@@ -165,7 +165,7 @@ export class GameRenderer implements GameRendererApi {
   /** 3.2: your team's marks, as chalk crosses with their numbers. */
   private chalk = new Chalk();
   /** Ladders carried, raised and fallen (M4). */
-  private ladders = new Ladders();
+  private ladders: Ladders;
   /** Masons' hoists and the stones they put back (M4; built with the layout). */
   private works: Works | null = null;
   /** 3.5: the bell, the crane and the signal mast (built with the layout). */
@@ -443,6 +443,7 @@ export class GameRenderer implements GameRendererApi {
     this.scene.add(this.navOverlay.mesh);
     this.scene.add(this.markers.root);
     this.scene.add(this.chalk.root);
+    this.ladders = new Ladders(this.guns.mats.wood);
     this.scene.add(this.ladders.root, this.storm.root);
     this.registerBuiltInParts();
   }
@@ -932,9 +933,9 @@ export class GameRenderer implements GameRendererApi {
       if (pose) this.springs.aim(id, { ...pose, stage: this.guns.stage(id), age: this.guns.shotAge(id) });
     }
     this.springs.update(dt, this.now, this.views.camera);
-    const D = this.springs.dust;
-    for (let k = 0; k + 3 < D.length; k += 4) this.bursts.dust.spawn(this.now, D[k], D[k + 1], D[k + 2], D[k + 3], 0, -0.2, 0);
-    D.length = 0;
+    const C = this.springs.crashes;
+    for (let k = 0; k + 3 < C.length; k += 4) for (const [dx, dz] of [[1.2, 0.8], [1.6, -1.2], [0.2, 1.4]]) this.spawnImpact(C[k] + dx, C[k + 1] + 0.3, C[k + 2] + dz, C[k + 3]);
+    C.length = 0;
   }
 
   /** Where a part of a giant is now (null: no such giant). */
@@ -1634,6 +1635,16 @@ export class GameRenderer implements GameRendererApi {
     const p = this.tmpA, d = this.tmpB;
     if (!this.guns.muzzle(em, p, d)) return;
     const kind: WeaponKind = fired ? fired.kind : "longGun";
+    // 5.5: a spring let go: no fire and no smoke, but the whole frame jumps, and the dust out of its ropes and off its timbers with it.
+    if (isBolt(kind) || isLine(kind)) {
+      this.birds.noise(p.x, p.y, p.z, this.now);
+      const big = isLine(kind), n = big ? 7 : 3, f = this.guns.floor(em) ?? p.y - 1.7;
+      for (let k = 0; k < n; k++) {
+        const a = (k / n) * Math.PI * 2 + em, r = big ? 1.7 : 0.7;
+        this.bursts.ring.spawn(this.now, p.x - d.x * (big ? 2.2 : 1) + Math.cos(a) * r, big ? f + 0.05 : p.y - 0.75, p.z - d.z * (big ? 2.2 : 1) + Math.sin(a) * r, big ? 0.85 : 0.4, Math.cos(a), 0.25, Math.sin(a));
+      }
+      return;
+    }
     // 5.9: the great gun is drawn by itself, turned and laid as it is seen: its fire comes out of that.
     if (kind === "bombard" && this.hill.on) this.greatGun.muzzle(p);
     const blast = GameRenderer.BLAST[kind];

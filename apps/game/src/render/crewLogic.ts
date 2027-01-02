@@ -238,6 +238,7 @@ export interface HaulView {
   rate: number;
   since: number;
   jolt: number;
+  wreck: number;
 }
 
 export function newCrewGun(): CrewGun {
@@ -1061,6 +1062,22 @@ function lineCrew(g: CrewGun, out: Figure[], men: number) {
         key(1, back, side * -0.08),
       ], s, f, g.lift);
       bars = s >= 0.02 && s < off - 0.01;
+    }
+    if (H && H.wreck > 0.02) {
+      // It lies there. They stand back and look at it; and then they put their shoulders under it.
+      const up = H.wreck < 1 ? 1 : 0;
+      f.px = lerp(f.px, P.rest[i][0] * 1.06, clamp01(H.wreck * 3));
+      f.pz = lerp(f.pz, P.rest[i][1] - 0.15, clamp01(H.wreck * 3));
+      f.py = 0;
+      f.face = faceTo(f.px, f.pz, 0.5, -0.4);
+      f.lean = 0.1 + 0.4 * up;
+      f.crouch = 0.16 * up;
+      if (up) {
+        chest(f, 0.5, 0.85 + 0.35 * (1 - H.wreck), _v);
+        bothHands(f, _v[0], _v[1], _v[2], 0.24);
+        f.stride = 0.45;
+      }
+      continue;
     }
     const k = away ? H!.strain : 0.25;
     if (bars && fall < 0.05) {

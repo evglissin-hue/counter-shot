@@ -15,12 +15,12 @@ import type { N } from "./tslUtils";
 
 /** Points of the rope between the machine and the dart, inside the machine, and of the half that is left at the far end. */
 const SPAN = 64, INNER = 4, FAR = 18;
-/** Strands that come loose at the near end, and the points of each. */
-const STRANDS = 16, CURL = 5;
+/** Strands that come loose at the near end, and the points of each; drops of wet and flecks of hemp in the air at once. */
+const STRANDS = 24, CURL = 9, DROPS = 44;
 const SIDES = 6, RING = SIDES + 1;
 /** How thick it is (m), a strand of it, and the least it is drawn: half its width, as a share of the picture's height. */
 export const ROPE_R = 0.033;
-const STRAND_R = 0.0065, LEAST = 0.00082;
+const STRAND_R = 0.0068, DROP_R = 0.0055, LEAST = 0.00082;
 /** How many steps a second a loose half is moved in. */
 const STEP = 1 / 90;
 
@@ -127,6 +127,8 @@ export interface RopeLay {
   /** It is running out behind the dart (0 to 1: how much it still wavers), and how hard something has just let go of it (1, dying away). */
   runs: number;
   whip: number;
+  /** What it throws off now: so many drops and flecks a second. */
+  sheds: number;
 }
 
 export class RopeLine {
@@ -137,6 +139,11 @@ export class RopeLine {
   private thick: Float32Array;
   private line = new Float32Array((INNER + SPAN) * 3);
   private curl = new Float32Array(CURL * 3);
+  /** Each drop: where it is, how fast, and how long it has still to fall (s). */
+  private drops = new Float32Array(DROPS * 7);
+  private nextDrop = 0;
+  private owed = 0;
+  private cast = 0;
   private near = new Loose(30);
   private far = new Loose(FAR);
   private held = new THREE.Vector3();
@@ -148,7 +155,7 @@ export class RopeLine {
   private v = new THREE.Vector3();
 
   constructor(material: THREE.Material, private groundAt: (x: number, z: number) => number) {
-    const rings = INNER + SPAN + FAR, n = rings * RING + STRANDS * CURL * 4, col = new Float32Array(n * 3), lay = new Float32Array(n * 4), idx: number[] = [];
+    const rings = INNER + SPAN + FAR, n = rings * RING + STRANDS * CURL * 4 + DROPS * 8, col = new Float32Array(n * 3), lay = new Float32Array(n * 4), idx: number[] = [];
     this.pos = new Float32Array(n * 3);
     this.nor = new Float32Array(n * 3);
     this.thick = new Float32Array(n);
@@ -163,6 +170,7 @@ export class RopeLine {
     tube(0, INNER + SPAN, SIDES, 1);
     tube((INNER + SPAN) * RING, FAR, SIDES, 0.95);
     for (let s = 0; s < STRANDS; s++) tube(rings * RING + s * CURL * 4, CURL, 3, 1.25 + (s % 3) * 0.1);
+    for (let s = 0; s < DROPS; s++) tube(rings * RING + STRANDS * CURL * 4 + s * 8, 2, 3, s % 3 ? 2.4 : 1.3);
     const dyn = (name: string, a: Float32Array, size: number) => {
       const b = new THREE.BufferAttribute(a, size);
       b.setUsage(THREE.DynamicDrawUsage);
@@ -235,6 +243,7 @@ export class RopeLine {
     }
     this.skin((INNER + SPAN) * RING, this.far.p, this.far.on ? FAR : 0, FAR, 0);
     this.fray(now, s);
+    this.wet(dt, s);
     for (const name of ["position", "normal", "aThick", "aGrain"]) (this.geo.attributes[name] as THREE.BufferAttribute).needsUpdate = true;
   }
 
@@ -321,7 +330,7 @@ export class RopeLine {
       const begins = 0.06 + 0.9 * (k / STRANDS), out = shown ? Math.max(0, Math.min(1, (s.gone - begins) / 0.1)) : 0, C = this.curl;
       if (out > 0) {
         // Where on the rope it lets go, along the first five metres.
-        const at = 0.25 + 4.6 * wave(k, 3) ** 1.5;
+        const at = 0.16 + 3.9 * wave(k, 3) ** 1.5;
         let run = 0, i = INNER;
         while (i < INNER + SPAN - 2) {
           const l = Math.hypot(L[i * 3 + 3] - L[i * 3], L[i * 3 + 4] - L[i * 3 + 1], L[i * 3 + 5] - L[i * 3 + 2]);
@@ -334,12 +343,13 @@ export class RopeLine {
         t.multiplyScalar(1 / l);
         u.crossVectors(t, Y).normalize();
         v.crossVectors(t, u);
-        const a = wave(k, 7) * 6.283, ca = Math.cos(a), sa = Math.sin(a), long = (0.16 + 0.22 * wave(k, 11)) * out, shake = (0.02 + 0.5 * s.hum) * Math.sin(now * 61 + k * 2.3), way = wave(k, 13) < 0.5 ? -1 : 1;
+        const a = wave(k, 7) * 6.283, ca = Math.cos(a), sa = Math.sin(a), long = (0.26 + 0.5 * wave(k, 11)) * (0.35 + 0.65 * out), shake = (0.012 + 0.4 * s.hum) * Math.sin(now * 61 + k * 2.3), way = wave(k, 13) < 0.5 ? -1 : 1, twist = 5 + 6 * wave(k, 19), open = 0.3 + 0.5 * wave(k, 23);
         for (let j = 0; j < CURL; j++) {
-          const w = j / (CURL - 1), fwd = way * long * Math.sin(w * 1.9) * 0.9, off = long * (1 - Math.cos(w * 1.7)) * 0.95 + ROPE_R * 0.8, wig = shake * w * w;
+          // (It peels off along the rope, and the lay it had is still in it: a loose corkscrew that hangs.)
+          const w = j / (CURL - 1), fwd = way * long * w * (1 - 0.35 * w), off = long * open * w ** 1.6 + ROPE_R * 0.75, curl = 0.045 * w * out, c1 = curl * Math.cos(twist * w), c2 = curl * Math.sin(twist * w) + shake * w * w;
           for (let c = 0; c < 3; c++) {
             const T = c === 0 ? t.x : c === 1 ? t.y : t.z, U = c === 0 ? u.x : c === 1 ? u.y : u.z, W = c === 0 ? v.x : c === 1 ? v.y : v.z;
-            C[j * 3 + c] = (c === 0 ? ox : c === 1 ? oy : oz) + T * fwd + (U * ca + W * sa) * off + (U * sa - W * ca) * wig - (c === 1 ? w * w * long * 0.16 : 0);
+            C[j * 3 + c] = (c === 0 ? ox : c === 1 ? oy : oz) + T * (fwd + c1) + (U * ca + W * sa) * off + (U * sa - W * ca) * c2 - (c === 1 ? w * w * long * 0.42 : 0);
           }
         }
       }
@@ -362,6 +372,40 @@ export class RopeLine {
           this.nor[o * 3 + 2] = u.z * x + v.z * y;
           this.thick[o] = thick;
         }
+      }
+    }
+  }
+
+  /** Wound hard it sheds: drops if it has been wetted, hemp if it has not. They fall. */
+  private wet(dt: number, s: RopeLay) {
+    const D = this.drops, L = this.line, from = (INNER + SPAN + FAR) * RING + STRANDS * CURL * 4, dice = () => wave(++this.cast, 17);
+    if (dt > 0 && s.ring && !this.near.on) {
+      for (this.owed = Math.min(DROPS / 2, this.owed + s.sheds * dt); this.owed >= 1; this.owed--) {
+        // (Most of them where we can see them.)
+        const i = INNER + Math.floor((SPAN - 2) * dice() ** 1.6), f = dice(), o = this.nextDrop * 7, a = i * 3;
+        this.nextDrop = (this.nextDrop + 1) % DROPS;
+        for (let c = 0; c < 3; c++) D[o + c] = L[a + c] + (L[a + 3 + c] - L[a + c]) * f;
+        D[o + 3] = (dice() - 0.5) * 1.6;
+        D[o + 4] = (dice() - 0.25) * 1.5;
+        D[o + 5] = (dice() - 0.5) * 1.6;
+        D[o + 6] = 0.35 + 0.35 * dice();
+      }
+    }
+    for (let k = 0; k < DROPS; k++) {
+      const o = k * 7, on = D[o + 6] > 0;
+      if (on && dt > 0) {
+        D[o + 6] -= dt;
+        D[o + 4] -= 9.81 * dt;
+        for (let c = 0; c < 3; c++) D[o + c] += D[o + 3 + c] * dt;
+      }
+      const v = Math.hypot(D[o + 3], D[o + 4], D[o + 5]) || 1, long = 0.018 + 0.016 * v;
+      for (let e = 0; e < 2; e++) for (let m = 0; m < 4; m++) {
+        const q = from + k * 8 + e * 4 + m, a = (m / 3) * Math.PI * 2;
+        for (let c = 0; c < 3; c++) this.pos[q * 3 + c] = D[o + c] - (e ? (D[o + 3 + c] / v) * long : 0);
+        this.nor[q * 3] = Math.cos(a);
+        this.nor[q * 3 + 1] = 0.3;
+        this.nor[q * 3 + 2] = Math.sin(a);
+        this.thick[q] = on ? DROP_R * (e ? 0.4 : 1) : 0;
       }
     }
   }
