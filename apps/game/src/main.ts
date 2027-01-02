@@ -192,6 +192,7 @@ import { SmokeWatch } from "./march/smokeWatch";
 import { SallyWatch } from "./march/sallyWatch";
 import { Lead } from "./march/lead";
 import { RoadWatch } from "./march/roadWatch";
+import { RopeWatch } from "./march/ropeWatch";
 import { giantPart, TallWatch } from "./march/tallWatch";
 import { Purse, type PurseView } from "./march/purse";
 import { ChargeArc } from "./march/charge";
@@ -833,7 +834,7 @@ worker.onmessage = (e: MessageEvent<FromWorker>) => {
     renderer.setReloads(reload);
     soundscape.reload(EMP[current].weapon, rl(current), WEAPONS[EMP[current].weapon].reload, view === "sight" && mode !== null);
     if (was > 0 && rl(current) === 0) {
-      sound.ready(EMP[current].weapon);
+      soundscape.ready(EMP[current].weapon);
       flashLoaded();
     }
     stats = { stepMs: m.stepMs, stepPeak: m.stepPeak, down: m.down, standing: m.standing, awake: m.awake };
@@ -872,6 +873,7 @@ function fireNews(f: FrameData) {
   if (isMatch()) {
     payWatch.frame(f, ME, sergeantLeads());
     tallWatch.frame(f, ME);
+    ropeWatch.frame(f, ME);
   }
 }
 
@@ -1000,8 +1002,7 @@ function onFrame(f: FrameData) {
     } else if (kind === EventKind.Cleared) {
       if (clearSounds++ < 2) sound.scrape(b, Math.max(0.3, c), d);
     } else if (kind === EventKind.Ladder) {
-      if (b === 2) sound.ladderUp(c, 7.5, d);
-      else sound.ladderDown(c, 1, d);
+      soundscape.ladder(f, a, b, c, d);
     } else if (kind === EventKind.Raised && a >= 0 && a < everMoved.length) {
       everMoved[a] = 0; // M3: a building's piece back up: its next fall counts again
     } else if (kind === EventKind.GunOut) {
@@ -2674,7 +2675,7 @@ function gunKnockedOut(emp: number, cause: number, shot: number) {
       tally.guns++;
       hitMark("gun");
     }
-    showNote(`Enemy ${name} silenced`, 3500, "good");
+    showNote(`Enemy ${name} ${cause === OutCause.Hauled ? CAUSE_SHORT[cause] : "silenced"}`, 3500, "good");
     if (isMatch()) logMoment(`You silenced the enemy ${name}`);
   }
 }
@@ -3327,6 +3328,7 @@ function raise(next: CastleLayout) {
   player.setLayout();
   soundscape.setLayout(layout);
   fires.setLayout(layout);
+  ropeWatch.setLayout(layout);
   moments.survey();
   if (rendererReady) renderer.setLayout(layout, ALL_EMP);
 }
@@ -3425,6 +3427,7 @@ function startMode(m: Mode, net?: OnlineStart, replay?: ReplayFile, siegeId?: st
   payWatch.reset();
   lead.reset();
   tallWatch.reset();
+  ropeWatch.reset(FIXED ? 0 : Math.random() * 1000);
   purse.reset(!duel && (!siege || siege.rules.barracks[ME]) ? "men" : "guns");
   purseTick = -1;
   EMP = match ? ALL_EMP.slice(BASE, BASE + SLOTS) : ALL_EMP.slice(0, RANGE_GUNS);
@@ -4150,6 +4153,9 @@ function momentsOf(prev: MatchInfo, info: MatchInfo) {
     voice.say(n.text, { prio: n.prio, tone: n.tone, key: n.key, again: n.again });
     if (n.out !== undefined) sound.horn(n.out);
   }
+  // 5.5: rope and spring (before the giants: of one that a rope brought down, this is what there is to say).
+  for (const n of ropeWatch.look({ tick: info.tick, guns: ALL_EMP, reload, structures: info.structures, timber: nations[FOE]?.name === "rope", powder: nations[ME]?.powder !== false }))
+    if (voice.say(n.text, { prio: n.prio, tone: n.tone, key: n.key, again: n.again, ms: n.ms })) ropeWatch.said(n);
   // 5.2: the wagons, and the hills.
   for (const n of [...payWatch.look(info.road, ME, info.tick), ...tallWatch.look()]) {
     if (n.bell) sound.bell(659, 0.12);
@@ -5047,12 +5053,11 @@ function replaySounds(f: FrameData, speed: number, audible: boolean) {
     } else if (kind === EventKind.Explosion) sound.explosion(a, b, c, d, speed);
     else if (kind === EventKind.Impact) soundscape.impact(a, b, c, d, impacts++ < 3);
     else if (kind === EventKind.Landed) soundscape.landed(b, c, d, ALL_EMP[a >= 0 ? a : -a - 1]?.weapon ?? null);
-    else if (kind === EventKind.Ladder) {
-      if (b === 2) sound.ladderUp(c, 7.5, d);
-      else sound.ladderDown(c, 1, d);
-    } else if (kind === EventKind.Cracked && cracked++ < 2) sound.woodHit(b, c, d, 0.8);
+    else if (kind === EventKind.Ladder) soundscape.ladder(f, a, b, c, d);
+    else if (kind === EventKind.Cracked && cracked++ < 2) sound.woodHit(b, c, d, 0.8);
     else if (kind === EventKind.MagazineBlew || kind === EventKind.MillBlew) powderEvent(kind, a, b, c, d, false);
     else if (kind >= EventKind.Strain && kind <= EventKind.Released) structureEvent(kind, a, c, d, false);
+    else if (kind === EventKind.Line || kind === EventKind.Bolt) soundscape.spring(f, k);
   }
 }
 
@@ -5487,6 +5492,7 @@ const player = new ReplayPlayer(
       renderer.setWagons(tl.wagons.data, tl.wagons.count, tl.wagonBits.data, tl.wagonBits.count, tl.oxen.data, tl.oxen.count);
       renderer.setGiants(tl.giants.data, tl.giants.count);
       renderer.setLines(tl.lines.data, tl.lines.count);
+      soundscape.lines(tl.lines.data, tl.lines.count, ALL_EMP);
       if (tl.engineCount) renderer.setEngines(tl.engines, tl.engineCount);
     },
     setCamera: (pose) => renderer.setCamera(pose),
@@ -5776,6 +5782,7 @@ function frame(wall: number) {
   renderer.setWagons(timeline.wagons.data, timeline.wagons.count, timeline.wagonBits.data, timeline.wagonBits.count, timeline.oxen.data, timeline.oxen.count);
   renderer.setGiants(timeline.giants.data, timeline.giants.count);
   renderer.setLines(timeline.lines.data, timeline.lines.count);
+  soundscape.lines(timeline.lines.data, timeline.lines.count, ALL_EMP);
   seatGiant();
   if (timeline.engineCount) renderer.setEngines(timeline.engines, timeline.engineCount, gid(current), charging && isEngine(EMP[current].weapon) ? needle : -1);
   if (follow) {
@@ -5920,6 +5927,8 @@ const sallies = new SallyWatch();
 const payWatch = new RoadWatch();
 /** 5.4: and about giants. */
 const tallWatch = new TallWatch();
+/** 5.5: and about rope and spring. */
+const ropeWatch = new RopeWatch(layout);
 const hints = new Hints(marchStore);
 hints.on = keyHintsBox.checked;
 layPaper();
@@ -6035,7 +6044,7 @@ function needsOf() {
 /** What a mode looks like: its light, its colours, and which parts of the page it needs. */
 function dress(m: Mode, replay?: ReplayFile) {
   const s = (dressed = siege ?? (replay?.setup.siege ? marchSiege(replay.setup.siege) : null));
-  talks = talkOf(s);
+  talks = talkOf(s, nations[ME]?.powder !== false);
   // (Between nations each castle bears the arms on its shield.)
   const bears = (c: 0 | 1) => (nations[c] ? armsOf(nations[c].title) : undefined);
   renderer.setColours({ ...(s ? { stone: [s.lord.stone, undefined], cloth: [s.lord.cloth, undefined], arms: [armsOf(s.lord.name), undefined] } : { arms: [bears(0), bears(1)] }), folk: folkOf(nations, layout.forts) });
