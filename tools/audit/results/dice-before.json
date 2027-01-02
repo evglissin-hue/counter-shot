@@ -1,0 +1,305 @@
+{
+ "scatter": {
+  "longGun": {
+   "distance": 130,
+   "kind": "on a plane across the line",
+   "p50": 0.37,
+   "p90": 0.53,
+   "p90green": 0.69,
+   "p90best": 0.32,
+   "angle": 0.004,
+   "speed": 0.008
+  },
+  "mortar": {
+   "distance": 130,
+   "kind": "on the ground",
+   "p50": 0.88,
+   "p90": 1.71,
+   "p90green": 2.23,
+   "p90best": 1.03,
+   "angle": 0.006,
+   "speed": 0.008
+  },
+  "chainShot": {
+   "distance": 130,
+   "kind": "on a plane across the line",
+   "p50": 0.74,
+   "p90": 1.03,
+   "p90green": 1.34,
+   "p90best": 0.62,
+   "angle": 0.008,
+   "speed": 0.01
+  },
+  "swivel": {
+   "at130": "out of reach (still air)",
+   "distance": 60,
+   "kind": "on a plane across the line",
+   "p50": 0.17,
+   "p90": 0.24,
+   "p90green": 0.32,
+   "p90best": 0.15,
+   "angle": 0.004,
+   "speed": 0.01
+  },
+  "trebuchet": {
+   "distance": 130,
+   "kind": "on the ground",
+   "p50": 0.21,
+   "p90": 0.34,
+   "p90green": 0.44,
+   "p90best": 0.2,
+   "angle": 0.003,
+   "speed": 0.003
+  },
+  "catapult": {
+   "at130": "out of reach (still air)",
+   "distance": 60,
+   "kind": "on the ground",
+   "p50": 0.34,
+   "p90": 0.53,
+   "p90green": 0.63,
+   "p90best": 0.4,
+   "angle": 0.006,
+   "speed": 0.01
+  },
+  "bombard": {
+   "distance": 130,
+   "kind": "on a plane across the line",
+   "p50": 0.41,
+   "p90": 0.68,
+   "p90green": 0.88,
+   "p90best": 0.41,
+   "angle": 0.004,
+   "speed": 0.006
+  }
+ },
+ "crew": {
+  "scatter": [
+   1.3,
+   1,
+   0.8,
+   0.6
+  ],
+  "reload": [
+   1.1,
+   1,
+   0.95,
+   0.9
+  ]
+ },
+ "streaks": {
+  "blow: Pikeman": {
+   "p": 0.3,
+   "median": 16,
+   "worst": 33
+  },
+  "blow: Ladder crew": {
+   "p": 0.24,
+   "median": 20,
+   "worst": 43
+  },
+  "blow: Sapper": {
+   "p": 0.12,
+   "median": 39,
+   "worst": 77
+  },
+  "blow: Musketeer": {
+   "p": 0.12,
+   "median": 39,
+   "worst": 77
+  },
+  "blow: pikeman against the hill's holders": {
+   "p": 0.24,
+   "median": 20,
+   "worst": 43
+  },
+  "musket at 6 m or less": {
+   "p": 0.5,
+   "median": 9,
+   "worst": 16
+  },
+  "musket at 26 m": {
+   "p": 0.12,
+   "median": 39,
+   "worst": 77
+  },
+  "timber catches from a shell burst (per piece)": {
+   "p": 0.33,
+   "median": 15,
+   "worst": 33
+  },
+  "timber catches from a keg or magazine (per piece)": {
+   "p": 0.66,
+   "median": 6,
+   "worst": 10
+  },
+  "AI squire chooses: hill": {
+   "p": 0.12,
+   "median": 39,
+   "worst": 77
+  },
+  "AI squire chooses: focus": {
+   "p": 0.35,
+   "median": 14,
+   "worst": 33
+  },
+  "AI squire chooses: raidShare": {
+   "p": 0.3,
+   "median": 16,
+   "worst": 33
+  },
+  "AI knight chooses: counter": {
+   "p": 0.2,
+   "median": 25,
+   "worst": 45
+  },
+  "AI knight chooses: fire": {
+   "p": 0.6,
+   "median": 7,
+   "worst": 12
+  },
+  "AI knight chooses: smoke": {
+   "p": 0.35,
+   "median": 14,
+   "worst": 33
+  },
+  "AI knight chooses: cut": {
+   "p": 0.7,
+   "median": 5,
+   "worst": 10
+  },
+  "AI knight chooses: wagons": {
+   "p": 0.15,
+   "median": 34,
+   "worst": 64
+  },
+  "AI knight chooses: hill": {
+   "p": 0.35,
+   "median": 14,
+   "worst": 33
+  },
+  "AI knight chooses: focus": {
+   "p": 0.7,
+   "median": 5,
+   "worst": 10
+  },
+  "AI knight chooses: raidShare": {
+   "p": 0.3,
+   "median": 16,
+   "worst": 33
+  },
+  "AI warlord chooses: counter": {
+   "p": 0.3,
+   "median": 16,
+   "worst": 33
+  },
+  "AI warlord chooses: fire": {
+   "p": 0.85,
+   "median": 3,
+   "worst": 6
+  },
+  "AI warlord chooses: smoke": {
+   "p": 0.7,
+   "median": 5,
+   "worst": 10
+  },
+  "AI warlord chooses: cut": {
+   "p": 0.9,
+   "median": 3,
+   "worst": 5
+  },
+  "AI warlord chooses: wagons": {
+   "p": 0.35,
+   "median": 14,
+   "worst": 33
+  },
+  "AI warlord chooses: hill": {
+   "p": 0.6,
+   "median": 7,
+   "worst": 12
+  },
+  "AI warlord chooses: focus": {
+   "p": 0.92,
+   "median": 2,
+   "worst": 4
+  },
+  "AI warlord chooses: raidShare": {
+   "p": 0.3,
+   "median": 16,
+   "worst": 33
+  }
+ },
+ "clashes": {
+  "8 v 8": {
+   "runs": 20,
+   "company spawned first wins": 14,
+   "company spawned second wins": 6,
+   "level": 0,
+   "winnerLeftMedian": 5,
+   "winnerLeftMin": 1,
+   "secondsMedian": 10,
+   "secondsMax": 18
+  },
+  "12 v 8": {
+   "runs": 20,
+   "12 win": 18,
+   "8 win": 2,
+   "level": 0,
+   "winnerLeftMedian": 7,
+   "winnerLeftMin": 4,
+   "secondsMedian": 10,
+   "secondsMax": 14
+  }
+ },
+ "wind": {
+  "secondsBetweenTurns": [
+   30,
+   44.93,
+   59.98
+  ],
+  "speedP10P50P90": [
+   1.94,
+   5.92,
+   10.09
+  ],
+  "longestRunUnder4ms": {
+   "median": 5,
+   "worst": 9
+  },
+  "longGunDriftM130At11ms": 6.01
+ },
+ "aim": {
+  "squire": {
+   "longGunFirstP90": 4.05,
+   "mortarFirstP90": 15.94,
+   "noiseM": 4,
+   "learn": 0.35
+  },
+  "knight": {
+   "longGunFirstP90": 2.34,
+   "mortarFirstP90": 10.63,
+   "noiseM": 2.2,
+   "learn": 0.6
+  },
+  "warlord": {
+   "longGunFirstP90": 1.3,
+   "mortarFirstP90": 6.4,
+   "noiseM": 1.2,
+   "learn": 0.8
+  },
+  "unmanned": {
+   "longGun": {
+    "errAt130P90": 15.18,
+    "reachM": 170
+   },
+   "chainShot": {
+    "errAt130P90": 15.18,
+    "reachM": 140
+   },
+   "swivel": {
+    "errAt130P90": 11.76,
+    "reachM": 60
+   }
+  }
+ }
+}

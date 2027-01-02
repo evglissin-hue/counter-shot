@@ -1,0 +1,143 @@
+{
+ "seeds": [
+  1,
+  2
+ ],
+ "secs": 600,
+ "matches": [
+  "grani/ashwr s1: keep w1 520s",
+  "ashwr/grani s1: storm w1 522s"
+ ],
+ "seconds": {
+  "giant: at your wall to first masonry down": {
+   "n": 5,
+   "median": 1.6,
+   "shortest": 0.8,
+   "longest": 10.6
+  },
+  "giant: at your wall to through it": {
+   "n": 2,
+   "median": 110.6,
+   "shortest": 103.3,
+   "longest": 110.6
+  },
+  "giant: stands up to at your wall": {
+   "n": 5,
+   "median": 158.3,
+   "shortest": 106.4,
+   "longest": 208.9
+  },
+  "giant: stands up to through the wall": {
+   "n": 2,
+   "median": 270.3,
+   "shortest": 261.7,
+   "longest": 270.3
+  },
+  "giant: stands up to throwing at your keep": {
+   "n": 2,
+   "median": 288.3,
+   "shortest": 274.5,
+   "longest": 288.3
+  },
+  "great gun: hill taken (turned to you) to shot fired": {
+   "n": 3,
+   "median": 98.5,
+   "shortest": 20,
+   "longest": 154.4
+  },
+  "great gun: loaded to fired": {
+   "n": 8,
+   "median": 7.2,
+   "shortest": 0,
+   "longest": 134.4
+  },
+  "gun of yours knocked out: shot leaves to gun out": {
+   "n": 16,
+   "median": 1.1,
+   "shortest": 0,
+   "longest": 4.9
+  },
+  "hill: first enemy on the slope to hill lost": {
+   "n": 3,
+   "median": 75.2,
+   "shortest": 14.8,
+   "longest": 185
+  },
+  "powder: store empty to first gun that cannot fire": {
+   "n": 1,
+   "median": 0,
+   "shortest": 0,
+   "longest": 0
+  },
+  "shot into the castle: bombard": {
+   "n": 8,
+   "median": 2.2,
+   "shortest": 1.8,
+   "longest": 2.2
+  },
+  "shot into the castle: chainShot": {
+   "n": 15,
+   "median": 1.8,
+   "shortest": 1.7,
+   "longest": 2.5
+  },
+  "shot into the castle: giant": {
+   "n": 3,
+   "median": 0.3,
+   "shortest": 0.3,
+   "longest": 0.6
+  },
+  "shot into the castle: longGun": {
+   "n": 148,
+   "median": 1.2,
+   "shortest": 1.1,
+   "longest": 67.1
+  },
+  "shot into the castle: mortar": {
+   "n": 11,
+   "median": 3.8,
+   "shortest": 3.4,
+   "longest": 4.3
+  },
+  "shot into the castle: trebuchet": {
+   "n": 17,
+   "median": 5.3,
+   "shortest": 4.6,
+   "longest": 5.8
+  },
+  "statics: groan to tower giving way": {
+   "n": 4,
+   "median": 0.5,
+   "shortest": 0.5,
+   "longest": 0.5
+  },
+  "storm: four of theirs in your yard to yard taken": {
+   "n": 1,
+   "median": 38.8,
+   "shortest": 38.8,
+   "longest": 38.8
+  },
+  "wagon: seized (held) to driven off": {
+   "n": 8,
+   "median": 4.2,
+   "shortest": 1.5,
+   "longest": 23.4
+  }
+ },
+ "counts": {
+  "shots landed: longGun": 201,
+  "gun out without an enemy shot, cause 1": 8,
+  "strain: tower": 4,
+  "shots landed: mortar": 35,
+  "shots landed: chainShot": 58,
+  "giants stood up": 14,
+  "shots landed: swivel": 62,
+  "gun out without an enemy shot, cause 4": 2,
+  "shots landed: trebuchet": 31,
+  "shots landed: bombard": 8,
+  "shots landed: giant": 3,
+  "shots landed: catapult": 8,
+  "gun out without an enemy shot, cause 2": 1,
+  "magazine blew without an enemy shot": 2
+ }
+}

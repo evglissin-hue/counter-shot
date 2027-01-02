@@ -1,0 +1,84 @@
+{
+ "label": "before",
+ "version": null,
+ "inventory": {
+  "roads": [
+   8,
+   5,
+   5,
+   5
+  ],
+  "sieges": 23,
+  "seals": 69,
+  "siegeBestTimes": 23,
+  "siegeFewestShots": 23,
+  "feats": 26,
+  "featsWithASize": 17,
+  "levels": 3,
+  "skirmishRecordSlots": 3,
+  "duelRecordSlots": 3,
+  "nations": 2,
+  "lights": 8,
+  "castles": 3,
+  "dailyKinds": 4
+ },
+ "model": "odd battles are sieges (won, won, lost), even ones Squire skirmishes (won, lost)",
+ "after": {
+  "1": {
+   "siegeAttempts": 1,
+   "sieges": 1,
+   "skirmishes": 0,
+   "siegesLeft": 22,
+   "sealsLeft": 67,
+   "siegesWithAThirdSealMissing": 1,
+   "roadsWalked": 0,
+   "roadsOpen": 1,
+   "next": "ford"
+  },
+  "5": {
+   "siegeAttempts": 3,
+   "sieges": 2,
+   "skirmishes": 2,
+   "siegesLeft": 21,
+   "sealsLeft": 65,
+   "siegesWithAThirdSealMissing": 2,
+   "roadsWalked": 0,
+   "roadsOpen": 1,
+   "next": "powder"
+  },
+  "20": {
+   "siegeAttempts": 10,
+   "sieges": 7,
+   "skirmishes": 10,
+   "siegesLeft": 16,
+   "sealsLeft": 55,
+   "siegesWithAThirdSealMissing": 7,
+   "roadsWalked": 0,
+   "roadsOpen": 1,
+   "next": "keepfall"
+  }
+ },
+ "title": {
+  "0": {
+   "words": 74,
+   "text": "Keepfal | l | Twenty-three castles, four roads, and a great deal of powder | Begin the march | A campaign in twenty-three short sieges | Today's siege | A magazine, in the fewest shots | A duel | Five minutes, and nothing but the guns | Skirmish | A full match, any castle you like | Against a friend | Either one, on two screens | The range | Every gun, nobody shooting back | Settings | and keys | Book of feats | Watch a replay | Sound on",
+   "controls": 10
+  },
+  "1": {
+   "words": 69,
+   "text": "Keepfal | l | Twenty-three castles, four roads, and a great deal of powder | The march | Next: The Ford | Today's siege | A magazine, in the fewest shots | A duel | Five minutes, and nothing but the guns | Skirmish | A full match, any castle you like | Against a friend | Either one, on two screens | The range | Every gun, nobody shooting back | Settings | and keys | Book of feats | Watch a replay | Sound on",
+   "controls": 10
+  },
+  "5": {
+   "words": 70,
+   "text": "Keepfal | l | Twenty-three castles, four roads, and a great deal of powder | The march | Next: The Powder House | Today's siege | A magazine, in the fewest shots | A duel | Five minutes, and nothing but the guns | Skirmish | A full match, any castle you like | Against a friend | Either one, on two screens | The range | Every gun, nobody shooting back | Settings | and keys | Book of feats | Watch a replay | Sound on",
+   "controls": 10
+  },
+  "20": {
+   "words": 68,
+   "text": "Keepfal | l | Twenty-three castles, four roads, and a great deal of powder | The march | Next: Keepfall | Today's siege | A magazine, in the fewest shots | A duel | Five minutes, and nothing but the guns | Skirmish | A full match, any castle you like | Against a friend | Either one, on two screens | The range | Every gun, nobody shooting back | Settings | and keys | Book of feats | Watch a replay | Sound on",
+   "controls": 10
+  }
+ },
+ "errors": []
+}

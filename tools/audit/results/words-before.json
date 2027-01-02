@@ -1,0 +1,930 @@
+{
+ "label": "before",
+ "strings": 2102,
+ "shown": 1708,
+ "neverShown": 394,
+ "by": {
+  "sergeant": {
+   "strings": 425,
+   "words": 4353,
+   "median": 10,
+   "longest": 22
+  },
+  "sergeant answers": {
+   "strings": 80,
+   "words": 413,
+   "median": 5,
+   "longest": 11
+  },
+  "sergeant on the page": {
+   "strings": 311,
+   "words": 3088,
+   "median": 5,
+   "longest": 53
+  },
+  "page": {
+   "strings": 128,
+   "words": 607,
+   "median": 3,
+   "longest": 22
+  },
+  "label": {
+   "strings": 325,
+   "words": 1150,
+   "median": 2,
+   "longest": 20
+  },
+  "keys and settings": {
+   "strings": 118,
+   "words": 607,
+   "median": 3,
+   "longest": 46
+  },
+  "tooltip": {
+   "strings": 61,
+   "words": 426,
+   "median": 6,
+   "longest": 54
+  },
+  "log and numbers": {
+   "strings": 56,
+   "words": 228,
+   "median": 3,
+   "longest": 9
+  },
+  "caption": {
+   "strings": 80,
+   "words": 279,
+   "median": 3,
+   "longest": 8
+  },
+  "feat": {
+   "strings": 62,
+   "words": 260,
+   "median": 3,
+   "longest": 11
+  },
+  "lobby and errors": {
+   "strings": 64,
+   "words": 556,
+   "median": 7,
+   "longest": 39
+  },
+  "old HUD": {
+   "strings": 392,
+   "words": 2698,
+   "median": 4,
+   "longest": 49
+  }
+ },
+ "words": {
+  "shown": 11962,
+  "never": 2703
+ },
+ "longest": {
+  "battle": [
+   "22 march/beats.ts:160 And that is her pay, down on",
+   "21 march/beats.ts:176 What a ball strikes comes out, and",
+   "21 march/beats.ts:192 Hold on until he has it over",
+   "21 march/beats.ts:272 All that brown along the top of",
+   "21 march/roadWatch.ts:52 There is a great gun on the",
+   "20 march/beats.ts:304 That was a whole company. Sooner, and",
+   "20 march/roadWatch.ts:49 They have the hill, and the great",
+   "20 march/tallWatch.ts:15 He is at the wall, and he",
+   "20 march/purse.ts:141 There is nothing left to build, so",
+   "19 march/beats.ts:74 The wind had that one, captain. The"
+  ],
+  "page": [
+   "54 apps/game/index.html:1121 A plan of the valley: walls pale",
+   "53 content/tall.ts:58 Nobody built the Cairn, says Mother Skerry:",
+   "53 content/tall.ts:91 Mother Skerry has sent somebody round about",
+   "50 content/tall.ts:161 All of them at once, this time.",
+   "49 content/tall.ts:125 One of the tall ones has come",
+   "46 content/lean.ts:131 Five wagons of silver are coming down",
+   "46 apps/game/index.html:1228 Half way between the castles, across the",
+   "42 content/tall.ts:24 Reeve Twigg had no patience with masons,",
+   "40 content/lean.ts:57 Master Rung has sold a ladder to",
+   "39 content/march.ts:496 This is the last one. The Baron"
+  ]
+ },
+ "reading": {
+  "lines": 425,
+  "medianUpMs": 4100,
+  "medianNeedMs": 2727,
+  "medianRatio": 1.52,
+  "under1": 0,
+  "under1_25": 43,
+  "under1_5": 194,
+  "atCap": 0,
+  "tightest": [
+   "1.07 up 5556 need 5182 ms, 19 words, march/beats.ts:284 Six with one ball. I",
+   "1.07 up 6440 need 6000 ms, 22 words, march/beats.ts:160 And that is her pay,",
+   "1.09 up 5660 need 5182 ms, 19 words, march/beats.ts:142 They have dug one up",
+   "1.10 up 5712 need 5182 ms, 19 words, march/beats.ts:150 Behind it. It has gone",
+   "1.10 up 6024 need 5455 ms, 20 words, march/tallWatch.ts:15 He is at the wall,",
+   "1.13 up 6500 need 5727 ms, 21 words, march/beats.ts:176 What a ball strikes comes",
+   "1.13 up 6500 need 5727 ms, 21 words, march/beats.ts:192 Hold on until he has",
+   "1.14 up 6544 need 5727 ms, 21 words, march/beats.ts:272 All that brown along the"
+  ],
+  "secondsToReadAll": 1187
+ },
+ "speaker": {
+  "captain": 58,
+  "self": 20,
+  "family": 2,
+  "we": 82,
+  "lads": 7,
+  "noneOfThem": 280,
+  "ownVoice": 21,
+  "of": 425
+ },
+ "openings": {
+  "twoWords": [
+   "that is 19",
+   "they are 13",
+   "they have 12",
+   "the xname 10",
+   "there is 9",
+   "there goes 9",
+   "that was 8",
+   "he is 8",
+   "that one 7",
+   "she is 7",
+   "we have 6",
+   "the hill 6",
+   "the gate 5",
+   "the mill 5",
+   "good distance 4",
+   "the masons 4"
+  ],
+  "oneWord": [
+   "the 53",
+   "that 36",
+   "they 29",
+   "there 21",
+   "a 13",
+   "their 13",
+   "he 12",
+   "one 10",
+   "we 10",
+   "she 9",
+   "two 8",
+   "another 7"
+  ],
+  "sharedByFourOrMore": 132
+ },
+ "duplicates": {
+  "lines": 59,
+  "hisOwn": 2,
+  "list": [
+   "7x not enough gold 7 short",
+   "4x keep them out of your courtyard",
+   "3x half a minute to the bell",
+   "3x book of feats",
+   "3x its masonry is down masons first",
+   "3x no slot 7",
+   "3x done in two minutes",
+   "3x leave her keep whole",
+   "3x six shots or fewer",
+   "3x done in two and a half minutes",
+   "2x a second mortar",
+   "2x the great gun",
+   "2x still loading 7 seconds",
+   "2x riding the shell"
+  ]
+ },
+ "over14": {
+  "his": 90,
+  "hisPct": 21.2,
+  "told": 83,
+  "toldOf": 311,
+  "sentencesHis": 9,
+  "sentencesOf": 750
+ },
+ "modern": {
+  "metres, tonnes, tons": {
+   "his": 3,
+   "answers": 0,
+   "told": 1,
+   "ex": [
+    "march/beats.ts:100 Short. Another ton of stones.",
+    "march/beats.ts:213 The cross is a hundred metres, the mark under it a hundred and twenty-five. His towers lie"
+   ]
+  },
+  "counts in figures": {
+   "his": 3,
+   "answers": 22,
+   "told": 16,
+   "ex": [
+    "march/purse.ts:133 Stone against the 7 of the keep.",
+    "march/voice.ts:176 Still loading. 7 seconds."
+   ]
+  },
+  "seconds and minutes": {
+   "his": 20,
+   "answers": 0,
+   "told": 19,
+   "ex": [
+    "march/beats.ts:109 Four guns each, five minutes, and nobody to mend anything. First banner down has lost.",
+    "march/beats.ts:109 Five minutes to the bell, captain. Whatever comes down stays down."
+   ]
+  },
+  "keys and buttons": {
+   "his": 9,
+   "answers": 0,
+   "told": 1,
+   "ex": [
+    "march/beats.ts:97 Nobody let go of the sling. Press again while the arm is coming over.",
+    "march/beats.ts:97 It slipped off by itself. The second press is yours, captain."
+   ]
+  },
+  "game words (reload, slot, plot, upgrade, wave, match, level, income)": {
+   "his": 1,
+   "answers": 25,
+   "told": 7,
+   "ex": [
+    "main.ts:3919 Down it comes! That is the match, captain."
+   ]
+  }
+ },
+ "hand": {
+  "three in a row (a, b and c)": {
+   "his": 14,
+   "told": 18,
+   "rest": 23,
+   "ex": [
+    "march/beats.ts:109 Four guns each, five minutes, and nobody to mend anything. First banner down has lost.",
+    "march/beats.ts:168 Every stick of it is timber, captain, keep and all. She is loaded hot."
+   ]
+  },
+  "three short sentences": {
+   "his": 12,
+   "told": 1,
+   "rest": 0,
+   "ex": [
+    "march/beats.ts:131 One of Master Rung's best, coming up the middle. Never mind the ladder. Mind who is carryi",
+    "march/beats.ts:151 Or lay on a stretch of road and wait. It will come to you. They always do."
+   ]
+  },
+  "not x but y": {
+   "his": 1,
+   "told": 1,
+   "rest": 0,
+   "ex": [
+    "march/beats.ts:142 They have dug one up out of the field. It is not her best work, but it will fly.",
+    "content/tall.ts:125 One of the tall ones has come over to us. Rolf Underhill says he does not care for being t"
+   ]
+  },
+  "x, not y": {
+   "his": 2,
+   "told": 4,
+   "rest": 3,
+   "ex": [
+    "march/beats.ts:98 Too soon. That went up, not out.",
+    "march/beats.ts:223 Shoot where they will be, not where they are."
+   ]
+  },
+  "paired adjectives": {
+   "his": 3,
+   "told": 0,
+   "rest": 1,
+   "ex": [
+    "march/beats.ts:99 Late. That went in flat and short.",
+    "march/beats.ts:324 That is a warlord's banner. Quick, sharp and rude."
+   ]
+  },
+  "more than just": {
+   "his": 1,
+   "told": 0,
+   "rest": 0,
+   "ex": [
+    "march/voice.ts:225 Not just now."
+   ]
+  },
+  "a thing that acts like somebody": {
+   "his": 0,
+   "told": 0,
+   "rest": 0,
+   "ex": []
+  },
+  "ends on a short last sentence (six words or fewer)": {
+   "his": 174,
+   "told": 26,
+   "rest": 17,
+   "ex": [
+    "march/beats.ts:74 The wind had that one, captain. The streamer over your sight says which way it blows. Lay ",
+    "march/beats.ts:81 Left of it. Come right."
+   ]
+  },
+  "like a, as ... as": {
+   "his": 3,
+   "told": 6,
+   "rest": 0,
+   "ex": [
+    "march/beats.ts:124 They are winding her down again. It takes as long as it takes.",
+    "march/beats.ts:283 There she goes, like a stone across a pond. The whole file will do for one ball."
+   ]
+  },
+  "there goes, there is, that is": {
+   "his": 45,
+   "told": 1,
+   "rest": 3,
+   "ex": [
+    "march/beats.ts:140 That was the last of them. Now we wait for the post.",
+    "march/beats.ts:148 There is the first of them, captain, with a lantern on it. That is thoughtful."
+   ]
+  }
+ },
+ "spelling": {
+  "colour / color": [
+   2,
+   0
+  ],
+  "honour / honor": [
+   0,
+   1
+  ],
+  "centre / center": [
+   4,
+   0
+  ],
+  "metre / meter": [
+   4,
+   0
+  ],
+  "travelling / traveling": [
+   1,
+   0
+  ],
+  "tonne / ton": [
+   2,
+   1
+  ],
+  "burnt / burned": [
+   1,
+   1
+  ],
+  "civilly / civily": [
+   2,
+   0
+  ],
+  "learnt / learned": [
+   0,
+   1
+  ]
+ },
+ "ise": {
+  "ise": 0,
+  "ize": 0
+ },
+ "dashes": {
+  "shown": 0,
+  "anywhere": 0
+ },
+ "numbers": {
+  "seconds": {
+   "figures": 17,
+   "words": 3,
+   "exF": "march/voice.ts:176 Still loading. 7 seconds.",
+   "exW": "march/beats.ts:116 Ten seconds. Anything that is loaded!"
+  },
+  "minutes": {
+   "figures": 1,
+   "words": 22,
+   "exF": "content/daily.ts:138 Done in 4:10 minutes",
+   "exW": "march/beats.ts:109 Four guns each, five minutes, and nobody to mend anything. First banner down has lost."
+  },
+  "metres": {
+   "figures": 3,
+   "words": 4,
+   "exF": "moments.ts:500 A man thrown 7 m",
+   "exW": "march/beats.ts:213 The cross is a hundred metres, the mark under it a hundred and twenty-five. His towers lie"
+  },
+  "men": {
+   "figures": 6,
+   "words": 12,
+   "exF": "main.ts:1134 7 men down",
+   "exW": "march/beats.ts:224 Three men with one ball, one off the bounce, a wall on their heads. I call those tricks."
+  },
+  "shots": {
+   "figures": 2,
+   "words": 12,
+   "exF": "march/today.ts:85 7 shot",
+   "exW": "ui/endScreen.ts:81 At the bell the floors count first. One great stone on a roof is worth ten shots at a wall"
+  },
+  "gold": {
+   "figures": 13,
+   "words": 0,
+   "exF": "march/voice.ts:224 That is 7 gold, captain, and we have not got it."
+  },
+  "stones": {
+   "figures": 4,
+   "words": 10,
+   "exF": "main.ts:1135 7 stones down",
+   "exW": "march/beats.ts:111 The engine is loaded, captain. One good stone of hers is a whole floor."
+  },
+  "floors": {
+   "figures": 0,
+   "words": 3,
+   "exW": "march/voice.ts:165 Their roof is in. Two floors to go."
+  },
+  "guns": {
+   "figures": 4,
+   "words": 9,
+   "exF": "march/today.ts:91 7 guns",
+   "exW": "march/beats.ts:109 Four guns each, five minutes, and nobody to mend anything. First banner down has lost."
+  },
+  "timbers": {
+   "figures": 1,
+   "words": 4,
+   "exF": "moments.ts:661 A blaze: 7 timbers alight",
+   "exW": "feats.ts:48 Have thirty enemy timbers alight at once"
+  },
+  "seals": {
+   "figures": 5,
+   "words": 0,
+   "exF": "main.ts:6152 7 of 7 seals, and 7 castles down. There is nobody left to fight, captain. I will put the k"
+  }
+ },
+ "names": {
+  "gun / cannon": [
+   [
+    126,
+    33,
+    24,
+    5
+   ],
+   [
+    0,
+    0,
+    0,
+    0
+   ]
+  ],
+  "company / wave": [
+   [
+    30,
+    16,
+    7,
+    0
+   ],
+   [
+    19,
+    0,
+    4,
+    4
+   ]
+  ],
+  "great gun / hill gun / bombard": [
+   [
+    16,
+    10,
+    1,
+    1
+   ],
+   [
+    3,
+    2,
+    1,
+    0
+   ],
+   [
+    0,
+    0,
+    0,
+    0
+   ]
+  ],
+  "keep / hold (the castle) / tower house": [
+   [
+    69,
+    12,
+    19,
+    1
+   ],
+   [
+    0,
+    0,
+    0,
+    0
+   ]
+  ],
+  "war table / overview / the plan": [
+   [
+    11,
+    3,
+    1,
+    0
+   ],
+   [
+    1,
+    0,
+    0,
+    1
+   ],
+   [
+    2,
+    0,
+    0,
+    0
+   ]
+  ],
+  "volley / salvo / fire for effect": [
+   [
+    6,
+    0,
+    2,
+    0
+   ],
+   [
+    0,
+    0,
+    0,
+    0
+   ],
+   [
+    0,
+    0,
+    0,
+    0
+   ]
+  ],
+  "sergeant / steward": [
+   [
+    6,
+    0,
+    0,
+    0
+   ],
+   [
+    0,
+    0,
+    0,
+    0
+   ]
+  ],
+  "courtyard / yard": [
+   [
+    15,
+    1,
+    6,
+    0
+   ],
+   [
+    26,
+    15,
+    5,
+    0
+   ]
+  ],
+  "magazine / powder store / powder house": [
+   [
+    23,
+    5,
+    2,
+    3
+   ],
+   [
+    2,
+    2,
+    0,
+    0
+   ],
+   [
+    1,
+    0,
+    1,
+    0
+   ]
+  ],
+  "buttress / pier": [
+   [
+    3,
+    0,
+    0,
+    2
+   ],
+   [
+    3,
+    0,
+    0,
+    0
+   ]
+  ],
+  "swivel gun / swivel": [
+   [
+    2,
+    0,
+    1,
+    0
+   ],
+   [
+    5,
+    2,
+    0,
+    1
+   ]
+  ],
+  "charge / push (the order)": [
+   [
+    8,
+    3,
+    0,
+    0
+   ],
+   [
+    2,
+    0,
+    0,
+    1
+   ]
+  ],
+  "foundry / furnace": [
+   [
+    11,
+    3,
+    1,
+    1
+   ],
+   [
+    4,
+    2,
+    2,
+    0
+   ]
+  ],
+  "enemy / theirs / the other castle": [
+   [
+    34,
+    0,
+    0,
+    0
+   ],
+   [
+    73,
+    47,
+    10,
+    0
+   ],
+   [
+    7,
+    4,
+    0,
+    0
+   ]
+  ],
+  "seal / honour": [
+   [
+    10,
+    0,
+    7,
+    0
+   ],
+   [
+    0,
+    0,
+    0,
+    0
+   ]
+  ],
+  "range / practice range": [
+   [
+    4,
+    0,
+    0,
+    0
+   ],
+   [
+    0,
+    0,
+    0,
+    0
+   ]
+  ],
+  "match / battle / fight": [
+   [
+    28,
+    1,
+    2,
+    1
+   ],
+   [
+    0,
+    0,
+    0,
+    0
+   ],
+   [
+    8,
+    0,
+    6,
+    0
+   ]
+  ],
+  "centre road / middle": [
+   [
+    4,
+    1,
+    0,
+    0
+   ],
+   [
+    5,
+    4,
+    1,
+    0
+   ]
+  ],
+  "round shot / ball / iron": [
+   [
+    0,
+    0,
+    0,
+    0
+   ],
+   [
+    23,
+    7,
+    9,
+    0
+   ],
+   [
+    4,
+    3,
+    1,
+    0
+   ]
+  ],
+  "pikeman / man": [
+   [
+    3,
+    0,
+    0,
+    0
+   ],
+   [
+    75,
+    14,
+    16,
+    3
+   ]
+  ],
+  "ledger / build menu": [
+   [
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    2,
+    0,
+    1,
+    1
+   ],
+   [
+    0,
+    0,
+    0,
+    0
+   ]
+  ],
+  "ball / shell / stone fired: throw / shot / shell": [
+   [
+    58,
+    11,
+    13,
+    1
+   ],
+   [
+    20,
+    7,
+    7,
+    0
+   ],
+   [
+    23,
+    10,
+    6,
+    0
+   ]
+  ],
+  "sight / cross / marks": [
+   [
+    3,
+    2,
+    0,
+    0
+   ],
+   [
+    3,
+    1,
+    1,
+    0
+   ],
+   [
+    13,
+    6,
+    2,
+    0
+   ]
+  ],
+  "trebuchet / engine": [
+   [
+    3,
+    0,
+    1,
+    0
+   ],
+   [
+    14,
+    4,
+    7,
+    0
+   ]
+  ],
+  "spotter's tower / spotter": [
+   [
+    4,
+    0,
+    0,
+    0
+   ],
+   [
+    2,
+    0,
+    0,
+    0
+   ]
+  ],
+  "banner / flag / colours": [
+   [
+    21,
+    7,
+    1,
+    0
+   ],
+   [
+    1,
+    0,
+    0,
+    0
+   ]
+  ]
+ },
+ "habits": [
+  "captain 58",
+  "left 29",
+  "ours 28",
+  "hill 27",
+  "gun 23",
+  "gate 20",
+  "wall 19",
+  "keep 17",
+  "fire 16",
+  "good 15",
+  "masons 15",
+  "yard 15",
+  "right 14",
+  "another 14",
+  "road 14",
+  "company 14",
+  "powder 13",
+  "hold 12",
+  "half 12",
+  "back 12",
+  "mind 12",
+  "nothing 12",
+  "wind 11",
+  "stone 11"
+ ],
+ "turns": {
+  "mind the, your, who": 11,
+  "somebody": 9,
+  "would like ... back": 4,
+  "the oxen are all right": 3,
+  "if you please": 2,
+  "very civilly": 2,
+  "does not care, mind, like": 5,
+  "I have told her, I am told": 4
+ },
+ "nearlyTwice": {
+  "pairs": 28,
+  "ex": [
+   "We are in their yard. Hold it Xname seconds and it is ours. / We are in their yard. Hold it some seconds and it is ours.",
+   "A minute to the bell. / Half a minute to the bell.",
+   "Every castle on the road is down. Fight any of them again fo / Every castle on this road is ash, or damp. Fight any of them",
+   "Done in two and a half minutes / Done in three and a half minutes",
+   "Done in two and a half minutes / Done in 4:10 and a half minutes",
+   "Bring down two of his towers / Bring down two of his towers as well",
+   "Done in three and a half minutes / Done in 4:10 and a half minutes",
+   "Fire up at the works. Masons, buckets! / Fire up at the works."
+  ]
+ },
+ "notes": {
+  "all": 74,
+  "same": 2,
+  "silent": 12,
+  "reworded": 60
+ }
+}

@@ -1,0 +1,1610 @@
+{
+ "label": "before",
+ "sheets": {
+  "rules": 1735,
+  "radii": 19,
+  "radiiList": [
+   "0 32",
+   "2px 19",
+   "50% 15",
+   "8px 13",
+   "4px 11",
+   "3px 6",
+   "6px 6",
+   "10px 4",
+   "7px 4",
+   "1px 4",
+   "1.5px 4",
+   "999px 3",
+   "5px 3",
+   "10px 10px 0 0 2",
+   "16px 2",
+   "3px / 4px 1",
+   "6px 6px 0 0 1",
+   "0 6px 6px 0 1",
+   "46% 54% 50% 50% / 52% 48% 54% 46% 1"
+  ],
+  "sizes": 111,
+  "sizesTop": [
+   "12px 42",
+   "14px 30",
+   "13px 29",
+   "17px 23",
+   "15px 22",
+   "19px 19",
+   "16px 18",
+   "11px 17",
+   "22px 14",
+   "18px 11",
+   "20px 11",
+   "12.5px 11",
+   "21px 11",
+   "10.5px 10",
+   "10px 9",
+   "24px 6",
+   "var(--note) 6",
+   "26px 5",
+   "11.5px 5",
+   "23px 5",
+   "16.5px 5",
+   "34px 4",
+   "9px 4",
+   "40px 4",
+   "var(--mid) 4",
+   "inherit 4",
+   "max(14.5px, calc(16.5 * var(--u))) 4",
+   "44px 3",
+   "13.5px 3",
+   "var(--big) 3"
+  ],
+  "families": [
+   "--ui 106",
+   "--fell 77",
+   "--display 70",
+   "--mono 42",
+   "inherit 4",
+   " Fell English\", Georgia, serif 1"
+  ],
+  "moves": 80,
+  "keyframes": 38
+ },
+ "moves": [
+  {
+   "kind": "transition",
+   "selector": "#wind-arrow",
+   "value": "transform 0.3s",
+   "at": "index.html:58",
+   "media": "",
+   "ms": 300,
+   "ease": "ease",
+   "name": "transform",
+   "on": [
+    "at the gun, first siege",
+    "a slip in the corner"
+   ]
+  },
+  {
+   "kind": "animation",
+   "selector": ".hint.tally.show",
+   "value": "tally 3.2s ease-out forwards",
+   "at": "index.html:75",
+   "media": "",
+   "ms": 3200,
+   "ease": "ease-out",
+   "name": "tally"
+  },
+  {
+   "kind": "transition",
+   "selector": ".storm .meter > i",
+   "value": "transform 0.25s linear",
+   "at": "index.html:131",
+   "media": "",
+   "ms": 250,
+   "ease": "linear",
+   "name": "transform"
+  },
+  {
+   "kind": "animation",
+   "selector": ".feed span",
+   "value": "feed 2.4s ease-out forwards",
+   "at": "index.html:176",
+   "media": "",
+   "ms": 2400,
+   "ease": "ease-out",
+   "name": "feed"
+  },
+  {
+   "kind": "animation",
+   "selector": ".hint.trick.show",
+   "value": "tally 2.8s ease-out forwards",
+   "at": "index.html:180",
+   "media": "",
+   "ms": 2800,
+   "ease": "ease-out",
+   "name": "tally"
+  },
+  {
+   "kind": "transition",
+   "selector": "button",
+   "value": "background-color 120ms ease, color 120ms ease, box-shadow 120ms ease",
+   "at": "index.html:216",
+   "media": "",
+   "ms": 120,
+   "ease": "ease",
+   "name": "background-color",
+   "on": [
+    "title",
+    "road",
+    "skirmish",
+    "duel",
+    "book of feats",
+    "keys",
+    "settings",
+    "lobby",
+    "today's siege",
+    "a siege's order",
+    "at the gun, first siege",
+    "pause",
+    "photo mode",
+    "a slip in the corner",
+    "a clip (the last blow)",
+    "end of a siege, won",
+    "the numbers",
+    "film"
+   ]
+  },
+  {
+   "kind": "transition",
+   "selector": ".weapon .bar > i",
+   "value": "transform 90ms linear",
+   "at": "index.html:227",
+   "media": "",
+   "ms": 90,
+   "ease": "linear",
+   "name": "transform"
+  },
+  {
+   "kind": "animation",
+   "selector": ".weapon.loaded.fresh .bar",
+   "value": "loaded 700ms ease-out",
+   "at": "index.html:230",
+   "media": "",
+   "ms": 700,
+   "ease": "ease-out",
+   "name": "loaded"
+  },
+  {
+   "kind": "animation",
+   "selector": ".feat-toast.show",
+   "value": "note-in 260ms ease-out",
+   "at": "index.html:243",
+   "media": "",
+   "ms": 260,
+   "ease": "ease-out",
+   "name": "note-in"
+  },
+  {
+   "kind": "animation",
+   "selector": "#note",
+   "value": "note-in 260ms ease-out",
+   "at": "index.html:251",
+   "media": "",
+   "ms": 260,
+   "ease": "ease-out",
+   "name": "note-in",
+   "on": [
+    "a slip in the corner"
+   ]
+  },
+  {
+   "kind": "transition",
+   "selector": ".choice",
+   "value": "background-color 140ms ease, border-color 140ms ease, transform 140ms ease",
+   "at": "index.html:262",
+   "media": "",
+   "ms": 140,
+   "ease": "ease",
+   "name": "background-color"
+  },
+  {
+   "kind": "transition",
+   "selector": ".choice b::after",
+   "value": "opacity 140ms ease",
+   "at": "index.html:264",
+   "media": "",
+   "ms": 140,
+   "ease": "ease",
+   "name": "opacity"
+  },
+  {
+   "kind": "animation",
+   "selector": "#loading > div::after",
+   "value": "raise 1.6s ease-in-out infinite",
+   "at": "index.html:273",
+   "media": "",
+   "ms": 1600,
+   "ease": "ease-in-out",
+   "name": "raise"
+  },
+  {
+   "kind": "transition",
+   "selector": ".keepmeter .holds u",
+   "value": "transform 300ms ease-out",
+   "at": "index.html:287",
+   "media": "",
+   "ms": 300,
+   "ease": "ease-out",
+   "name": "transform"
+  },
+  {
+   "kind": "animation",
+   "selector": ".keepmeter.hit i:not(.lost)",
+   "value": "keephit 900ms ease-out",
+   "at": "index.html:293",
+   "media": "",
+   "ms": 900,
+   "ease": "ease-out",
+   "name": "keephit"
+  },
+  {
+   "kind": "animation",
+   "selector": ".guide",
+   "value": "note-in 260ms ease-out",
+   "at": "index.html:297",
+   "media": "",
+   "ms": 260,
+   "ease": "ease-out",
+   "name": "note-in"
+  },
+  {
+   "kind": "animation",
+   "selector": ".buildbtn.nudge",
+   "value": "nudge 1.6s ease-in-out infinite",
+   "at": "index.html:321",
+   "media": "",
+   "ms": 1600,
+   "ease": "ease-in-out",
+   "name": "nudge"
+  },
+  {
+   "kind": "transition",
+   "selector": ".tc-bar u",
+   "value": "transform 0.5s linear",
+   "at": "index.html:488",
+   "media": "",
+   "ms": 500,
+   "ease": "linear",
+   "name": "transform"
+  },
+  {
+   "kind": "animation",
+   "selector": ".tc.pulse",
+   "value": "tc-pulse 1.1s ease-out 1",
+   "at": "index.html:496",
+   "media": "",
+   "ms": 1100,
+   "ease": "ease-out",
+   "name": "tc-pulse"
+  },
+  {
+   "kind": "transition",
+   "selector": ".map-name",
+   "value": "opacity 0.6s",
+   "at": "index.html:502",
+   "media": "",
+   "ms": 600,
+   "ease": "ease",
+   "name": "opacity"
+  },
+  {
+   "kind": "animation",
+   "selector": ".coach",
+   "value": "note-in 260ms ease-out",
+   "at": "index.html:543",
+   "media": "",
+   "ms": 260,
+   "ease": "ease-out",
+   "name": "note-in"
+  },
+  {
+   "kind": "animation",
+   "selector": ".coach-hl",
+   "value": "coach-pulse 1.6s ease-in-out infinite",
+   "at": "index.html:555",
+   "media": "",
+   "ms": 1600,
+   "ease": "ease-in-out",
+   "name": "coach-pulse"
+  },
+  {
+   "kind": "animation",
+   "selector": ".cmark .ring",
+   "value": "coach-ring 1.6s ease-in-out infinite",
+   "at": "index.html:559",
+   "media": "",
+   "ms": 1600,
+   "ease": "ease-in-out",
+   "name": "coach-ring"
+  },
+  {
+   "kind": "animation",
+   "selector": "#weapons button.firing",
+   "value": "tabfire 520ms ease-out",
+   "at": "index.html:585",
+   "media": "",
+   "ms": 520,
+   "ease": "ease-out",
+   "name": "tabfire"
+  },
+  {
+   "kind": "transition",
+   "selector": ".tip",
+   "value": "opacity 120ms ease-out",
+   "at": "index.html:622",
+   "media": "",
+   "ms": 120,
+   "ease": "ease-out",
+   "name": "opacity"
+  },
+  {
+   "kind": "animation",
+   "selector": ".underfire.pulse",
+   "value": "underfire 700ms ease-out forwards",
+   "at": "index.html:697",
+   "media": "",
+   "ms": 700,
+   "ease": "ease-out",
+   "name": "underfire"
+  },
+  {
+   "kind": "animation-duration",
+   "selector": ".underfire.pulse.strong",
+   "value": "1100ms",
+   "at": "index.html:698",
+   "media": "",
+   "ms": 1100,
+   "ease": "ease",
+   "name": null
+  },
+  {
+   "kind": "animation",
+   "selector": ".hitmark.on svg",
+   "value": "hit-pop 320ms ease-out forwards",
+   "at": "index.html:713",
+   "media": "",
+   "ms": 320,
+   "ease": "ease-out",
+   "name": "hit-pop",
+   "on": [
+    "lobby",
+    "at the gun, first siege",
+    "a slip in the corner",
+    "the numbers"
+   ]
+  },
+  {
+   "kind": "animation",
+   "selector": ".yard .plot.can",
+   "value": "q-breathe 2.4s ease-in-out infinite",
+   "at": "index.html:758",
+   "media": "",
+   "ms": 2400,
+   "ease": "ease-in-out",
+   "name": "q-breathe"
+  },
+  {
+   "kind": "animation",
+   "selector": "#help.drawer:not([hidden])",
+   "value": "q-drawer-in 140ms ease-out",
+   "at": "index.html:793",
+   "media": "",
+   "ms": 140,
+   "ease": "ease-out",
+   "name": "q-drawer-in",
+   "on": [
+    "keys",
+    "settings"
+   ]
+  },
+  {
+   "kind": "transition",
+   "selector": ".drawer input[type=\"checkbox\"]",
+   "value": "background-color 140ms ease, border-color 140ms ease",
+   "at": "index.html:837",
+   "media": "",
+   "ms": 140,
+   "ease": "ease",
+   "name": "background-color",
+   "on": [
+    "settings"
+   ]
+  },
+  {
+   "kind": "transition",
+   "selector": ".drawer input[type=\"checkbox\"]::before",
+   "value": "transform 140ms ease, background-color 140ms ease",
+   "at": "index.html:838",
+   "media": "",
+   "ms": 140,
+   "ease": "ease",
+   "name": "transform",
+   "on": [
+    "settings"
+   ]
+  },
+  {
+   "kind": "animation",
+   "selector": "#paused.pausecard:not([hidden])",
+   "value": "q-pause-in 140ms ease-out",
+   "at": "index.html:843",
+   "media": "",
+   "ms": 140,
+   "ease": "ease-out",
+   "name": "q-pause-in"
+  },
+  {
+   "kind": "animation",
+   "selector": "#menu-tip-text.tip-in, #loading-tip.tip-in",
+   "value": "tip-in 0.5s ease-out",
+   "at": "index.html:887",
+   "media": "",
+   "ms": 500,
+   "ease": "ease-out",
+   "name": "tip-in"
+  },
+  {
+   "kind": "animation",
+   "selector": ".load-bar::after",
+   "value": "load-sweep 1.6s ease-in-out infinite",
+   "at": "index.html:927",
+   "media": "",
+   "ms": 1600,
+   "ease": "ease-in-out",
+   "name": "load-sweep"
+  },
+  {
+   "kind": "transition",
+   "selector": ".end-more summary::before",
+   "value": "transform 0.15s",
+   "at": "index.html:955",
+   "media": "",
+   "ms": 150,
+   "ease": "ease",
+   "name": "transform",
+   "on": [
+    "the numbers"
+   ]
+  },
+  {
+   "kind": "transition",
+   "selector": "#intro.intro",
+   "value": "opacity 600ms ease-out",
+   "at": "index.html:1022",
+   "media": "",
+   "ms": 600,
+   "ease": "ease-out",
+   "name": "opacity"
+  },
+  {
+   "kind": "animation",
+   "selector": "#intro.intro",
+   "value": "intro-in 300ms ease-out",
+   "at": "index.html:1022",
+   "media": "",
+   "ms": 300,
+   "ease": "ease-out",
+   "name": "intro-in"
+  },
+  {
+   "kind": "transition",
+   "selector": "#world-labels .wlabel",
+   "value": "opacity 300ms ease-out",
+   "at": "index.html:1034",
+   "media": "",
+   "ms": 300,
+   "ease": "ease-out",
+   "name": "opacity"
+  },
+  {
+   "kind": "transition",
+   "selector": ".f-top, .field .f-purse, .field .f-table, .f-right",
+   "value": "opacity 1.4s ease",
+   "at": "march.css:61",
+   "media": "",
+   "ms": 1400,
+   "ease": "ease",
+   "name": "opacity",
+   "on": [
+    "at the gun, first siege",
+    "a slip in the corner"
+   ]
+  },
+  {
+   "kind": "transition-duration",
+   "selector": ".f-top.stirred, .field .f-purse.stirred, .field .f-table.stirred, .field .f-purse:hover, .field .f-table:hover, .field.at-table .f-top, .field.at-table .f-purse, .field.at-table .f-table",
+   "value": "0.15s",
+   "at": "march.css:62",
+   "media": "",
+   "ms": 150,
+   "ease": "ease",
+   "name": "0.15s",
+   "on": [
+    "at the gun, first siege"
+   ]
+  },
+  {
+   "kind": "animation",
+   "selector": ".f-goal.pips i.new::after",
+   "value": "strike 0.3s 0.15s ease-in-out backwards",
+   "at": "march.css:72",
+   "media": "",
+   "ms": 300,
+   "ease": "ease-in-out",
+   "name": "strike"
+  },
+  {
+   "kind": "transition",
+   "selector": ".f-goal.hill i",
+   "value": "opacity 0.2s",
+   "at": "march.css:82",
+   "media": "",
+   "ms": 200,
+   "ease": "ease",
+   "name": "opacity"
+  },
+  {
+   "kind": "transition",
+   "selector": ".f-tower i",
+   "value": "background 0.3s",
+   "at": "march.css:99",
+   "media": "",
+   "ms": 300,
+   "ease": "ease",
+   "name": "background"
+  },
+  {
+   "kind": "animation",
+   "selector": ".f-voice.in",
+   "value": "say 0.28s ease both",
+   "at": "march.css:114",
+   "media": "",
+   "ms": 280,
+   "ease": "ease",
+   "name": "say",
+   "on": [
+    "at the gun, first siege"
+   ]
+  },
+  {
+   "kind": "animation",
+   "selector": ".f-hint",
+   "value": "say 0.4s ease both",
+   "at": "march.css:119",
+   "media": "",
+   "ms": 400,
+   "ease": "ease",
+   "name": "say",
+   "on": [
+    "a slip in the corner"
+   ]
+  },
+  {
+   "kind": "transition",
+   "selector": ".field .gt",
+   "value": "width 0.18s ease, height 0.18s ease, opacity 0.2s",
+   "at": "march.css:122",
+   "media": "",
+   "ms": 180,
+   "ease": "ease",
+   "name": "width",
+   "on": [
+    "at the gun, first siege",
+    "a slip in the corner"
+   ]
+  },
+  {
+   "kind": "animation",
+   "selector": ".gt.fought .gt-load",
+   "value": "fought 0.5s ease-in-out infinite alternate",
+   "at": "march.css:137",
+   "media": "",
+   "ms": 500,
+   "ease": "ease-in-out",
+   "name": "fought"
+  },
+  {
+   "kind": "animation",
+   "selector": ".gt-blind",
+   "value": "drift 2.6s ease-in-out infinite alternate",
+   "at": "march.css:168",
+   "media": "",
+   "ms": 2600,
+   "ease": "ease-in-out",
+   "name": "drift"
+  },
+  {
+   "kind": "transition",
+   "selector": ".field .f-line",
+   "value": "opacity 0.18s ease",
+   "at": "march.css:179",
+   "media": "",
+   "ms": 180,
+   "ease": "ease",
+   "name": "opacity"
+  },
+  {
+   "kind": "transition",
+   "selector": ".f-line i::after",
+   "value": "transform 0.35s linear",
+   "at": "march.css:188",
+   "media": "",
+   "ms": 350,
+   "ease": "linear",
+   "name": "transform"
+  },
+  {
+   "kind": "animation",
+   "selector": ".f-purse.spent .coin",
+   "value": "spent 0.55s ease",
+   "at": "march.css:190",
+   "media": "",
+   "ms": 550,
+   "ease": "ease",
+   "name": "spent"
+  },
+  {
+   "kind": "animation",
+   "selector": ".field .f-volley",
+   "value": "say 0.25s ease both",
+   "at": "march.css:192",
+   "media": "",
+   "ms": 250,
+   "ease": "ease",
+   "name": "say"
+  },
+  {
+   "kind": "animation",
+   "selector": "#note.slip:not([hidden])",
+   "value": "say 0.28s ease both",
+   "at": "march.css:277",
+   "media": "",
+   "ms": 280,
+   "ease": "ease",
+   "name": "say",
+   "on": [
+    "a slip in the corner"
+   ]
+  },
+  {
+   "kind": "animation",
+   "selector": "body.word-due #command [data-order=\"2\"]",
+   "value": "due 1.3s ease-in-out infinite",
+   "at": "march.css:336",
+   "media": "",
+   "ms": 1300,
+   "ease": "ease-in-out",
+   "name": "due"
+  },
+  {
+   "kind": "animation",
+   "selector": "body.word-due .field:not(.at-table) .f-table",
+   "value": "due-pale 1.3s ease-in-out infinite",
+   "at": "march.css:337",
+   "media": "",
+   "ms": 1300,
+   "ease": "ease-in-out",
+   "name": "due-pale"
+  },
+  {
+   "kind": "animation-name",
+   "selector": "#loading .load-bar::after",
+   "value": "load-ink",
+   "at": "march.css:469",
+   "media": "",
+   "ms": null,
+   "ease": "ease",
+   "name": "load-ink"
+  },
+  {
+   "kind": "animation-duration",
+   "selector": "#loading .load-bar::after",
+   "value": "2.2s",
+   "at": "march.css:469",
+   "media": "",
+   "ms": 2200,
+   "ease": "ease",
+   "name": null
+  },
+  {
+   "kind": "animation-direction",
+   "selector": "#loading .load-bar::after",
+   "value": "alternate",
+   "at": "march.css:469",
+   "media": "",
+   "ms": null,
+   "ease": "ease",
+   "name": null
+  },
+  {
+   "kind": "transition",
+   "selector": ".f-trigger .art",
+   "value": "opacity 0.15s",
+   "at": "march.css:561",
+   "media": "",
+   "ms": 150,
+   "ease": "ease",
+   "name": "opacity"
+  },
+  {
+   "kind": "transition",
+   "selector": "#scene",
+   "value": "opacity 1.1s ease",
+   "at": "pages.css:8",
+   "media": "",
+   "ms": 1100,
+   "ease": "ease",
+   "name": "opacity",
+   "on": [
+    "title",
+    "road",
+    "skirmish",
+    "duel",
+    "book of feats",
+    "keys",
+    "settings",
+    "lobby",
+    "today's siege",
+    "a siege's order",
+    "at the gun, first siege",
+    "pause",
+    "photo mode",
+    "a slip in the corner",
+    "a clip (the last blow)",
+    "end of a siege, won",
+    "the numbers",
+    "film"
+   ]
+  },
+  {
+   "kind": "animation",
+   "selector": ".fp-sheet > *",
+   "value": "dry 0.55s ease-out backwards",
+   "at": "pages.css:33",
+   "media": "",
+   "ms": 550,
+   "ease": "ease-out",
+   "name": "dry",
+   "on": [
+    "title",
+    "skirmish",
+    "duel",
+    "book of feats",
+    "keys",
+    "settings",
+    "today's siege",
+    "a siege's order",
+    "end of a siege, won"
+   ]
+  },
+  {
+   "kind": "animation-delay",
+   "selector": ".fp-sheet > *",
+   "value": "calc(var(--n, 0) * 0.045s)",
+   "at": "pages.css:33",
+   "media": "",
+   "ms": 45,
+   "ease": "ease",
+   "name": null,
+   "on": [
+    "title",
+    "skirmish",
+    "duel",
+    "book of feats",
+    "keys",
+    "settings",
+    "today's siege",
+    "a siege's order",
+    "end of a siege, won"
+   ]
+  },
+  {
+   "kind": "animation",
+   "selector": ".front.soaked",
+   "value": "soak 0.5s ease-in both",
+   "at": "pages.css:45",
+   "media": "",
+   "ms": 500,
+   "ease": "ease-in",
+   "name": "soak"
+  },
+  {
+   "kind": "animation",
+   "selector": ".front.turned .fp-map",
+   "value": "turn 0.42s cubic-bezier(0.5, 0, 0.8, 0.6) reverse both",
+   "at": "pages.css:51",
+   "media": "",
+   "ms": 420,
+   "ease": "cubic-bezier(0.5, 0, 0.8, 0.6)",
+   "name": "turn"
+  },
+  {
+   "kind": "animation",
+   "selector": ".front.turned .fp-map::after",
+   "value": "turn-shade 0.42s ease-in reverse both",
+   "at": "pages.css:52",
+   "media": "",
+   "ms": 420,
+   "ease": "ease-in",
+   "name": "turn-shade"
+  },
+  {
+   "kind": "animation",
+   "selector": ".fp-mark.falls i",
+   "value": "topple 0.95s 1.1s both",
+   "at": "pages.css:63",
+   "media": "",
+   "ms": 950,
+   "ease": "ease",
+   "name": "topple",
+   "on": [
+    "title"
+   ]
+  },
+  {
+   "kind": "transition",
+   "selector": ".fp-nav button + button b, .fp-list button",
+   "value": "background-size 0.25s ease",
+   "at": "pages.css:80",
+   "media": "",
+   "ms": 250,
+   "ease": "ease",
+   "name": "background-size",
+   "on": [
+    "title",
+    "book of feats",
+    "keys",
+    "settings",
+    "pause"
+   ]
+  },
+  {
+   "kind": "transition",
+   "selector": ".front .big",
+   "value": "background-color 0.18s ease, opacity 0.3s, transform 0.08s ease",
+   "at": "pages.css:90",
+   "media": "",
+   "ms": 180,
+   "ease": "ease",
+   "name": "background-color",
+   "on": [
+    "title",
+    "skirmish",
+    "duel",
+    "book of feats",
+    "keys",
+    "settings",
+    "today's siege",
+    "a siege's order",
+    "end of a siege, won"
+   ]
+  },
+  {
+   "kind": "transition",
+   "selector": ".vig .w",
+   "value": "opacity 0.3s ease",
+   "at": "pages.css:109",
+   "media": "",
+   "ms": 300,
+   "ease": "ease",
+   "name": "opacity",
+   "on": [
+    "title",
+    "road",
+    "skirmish",
+    "book of feats",
+    "keys",
+    "settings",
+    "lobby",
+    "today's siege",
+    "a siege's order"
+   ]
+  },
+  {
+   "kind": "transition",
+   "selector": ".fp-proof",
+   "value": "opacity 0.9s ease",
+   "at": "pages.css:124",
+   "media": "",
+   "ms": 900,
+   "ease": "ease",
+   "name": "opacity",
+   "on": [
+    "title",
+    "book of feats",
+    "keys",
+    "settings"
+   ]
+  },
+  {
+   "kind": "animation",
+   "selector": ".fp-seals.stamped li.got .art",
+   "value": "stamp 0.42s cubic-bezier(0.2, 1.5, 0.4, 1) both",
+   "at": "pages.css:166",
+   "media": "",
+   "ms": 420,
+   "ease": "cubic-bezier(0.2, 1.5, 0.4, 1)",
+   "name": "stamp",
+   "on": [
+    "end of a siege, won"
+   ]
+  },
+  {
+   "kind": "animation-delay",
+   "selector": ".fp-seals.stamped li.got .art",
+   "value": "calc(0.5s + var(--k) * 0.34s)",
+   "at": "pages.css:166",
+   "media": "",
+   "ms": 500,
+   "ease": "ease",
+   "name": null,
+   "on": [
+    "end of a siege, won"
+   ]
+  },
+  {
+   "kind": "transition",
+   "selector": ".shields button::after",
+   "value": "transform 0.18s ease",
+   "at": "pages.css:214",
+   "media": "",
+   "ms": 180,
+   "ease": "ease",
+   "name": "transform",
+   "on": [
+    "skirmish",
+    "lobby"
+   ]
+  },
+  {
+   "kind": "animation",
+   "selector": ".shields .turned",
+   "value": "turned 0.34s ease-out",
+   "at": "pages.css:222",
+   "media": "",
+   "ms": 340,
+   "ease": "ease-out",
+   "name": "turned"
+  },
+  {
+   "kind": "animation",
+   "selector": ".fp-map",
+   "value": "turn 0.55s cubic-bezier(0.25, 0.1, 0.25, 1) backwards",
+   "at": "pages.css:230",
+   "media": "",
+   "ms": 550,
+   "ease": "cubic-bezier(0.25, 0.1, 0.25, 1)",
+   "name": "turn",
+   "on": [
+    "road"
+   ]
+  },
+  {
+   "kind": "animation",
+   "selector": ".fp-map::after",
+   "value": "turn-shade 0.55s ease-out backwards",
+   "at": "pages.css:231",
+   "media": "",
+   "ms": 550,
+   "ease": "ease-out",
+   "name": "turn-shade",
+   "on": [
+    "road"
+   ]
+  },
+  {
+   "kind": "transition",
+   "selector": ".stop-art",
+   "value": "transform 0.2s ease",
+   "at": "pages.css:262",
+   "media": "",
+   "ms": 200,
+   "ease": "ease",
+   "name": "transform",
+   "on": [
+    "road"
+   ]
+  },
+  {
+   "kind": "animation",
+   "selector": ".castle.fresh .w",
+   "value": "tint 1.4s 0.5s ease-out both",
+   "at": "pages.css:277",
+   "media": "",
+   "ms": 1400,
+   "ease": "ease-out",
+   "name": "tint"
+  },
+  {
+   "kind": "animation",
+   "selector": ".fp-card",
+   "value": "rise 0.18s ease backwards",
+   "at": "pages.css:284",
+   "media": "",
+   "ms": 180,
+   "ease": "ease",
+   "name": "rise",
+   "on": [
+    "pause"
+   ]
+  }
+ ],
+ "durations": [
+  "300 ms 7",
+  "140 ms 6",
+  "1600 ms 5",
+  "500 ms 5",
+  "180 ms 5",
+  "260 ms 4",
+  "550 ms 4",
+  "250 ms 3",
+  "1100 ms 3",
+  "150 ms 3",
+  "420 ms 3",
+  "2400 ms 2",
+  "120 ms 2",
+  "700 ms 2",
+  "900 ms 2",
+  "600 ms 2",
+  "1400 ms 2",
+  "200 ms 2",
+  "280 ms 2",
+  "1300 ms 2",
+  "3200 ms 1",
+  "2800 ms 1",
+  "90 ms 1",
+  "520 ms 1",
+  "320 ms 1",
+  "400 ms 1",
+  "2600 ms 1",
+  "350 ms 1",
+  "2200 ms 1",
+  "45 ms 1",
+  "950 ms 1",
+  "340 ms 1"
+ ],
+ "easings": [
+  "ease 33",
+  "ease-out 25",
+  "ease-in-out 11",
+  "linear 4",
+  "ease-in 2",
+  "cubic-bezier(0.5, 0, 0.8, 0.6) 1",
+  "cubic-bezier(0.2, 1.5, 0.4, 1) 1",
+  "cubic-bezier(0.25, 0.1, 0.25, 1) 1"
+ ],
+ "failed": [],
+ "during": [
+  {
+   "name": "title to the road (a leaf is turned)",
+   "clickable": 625,
+   "runsUntil": 1146,
+   "runs": [
+    "turn (fp-map) 322 to 1146",
+    "turn-shade (fp-map) 322 to 1146"
+   ]
+  },
+  {
+   "name": "another sheet of the road",
+   "clickable": null,
+   "runsUntil": 1203,
+   "runs": [
+    "turn (fp-map) 291 to 1203",
+    "turn-shade (fp-map) 291 to 1203"
+   ]
+  },
+  {
+   "name": "the road back to the title",
+   "clickable": 1003,
+   "runsUntil": 1449,
+   "runs": [
+    "dry (fp-mark) 1003 to 1449",
+    "dry (fp-sub) 1003 to 1449",
+    "dry (fp-nav) 1003 to 1449",
+    "dry (fp-foot) 1003 to 1449",
+    "transition background-color (big) 1003 to 1243"
+   ]
+  },
+  {
+   "name": "a shield's card pressed again as it turns",
+   "after": 60,
+   "took": true
+  },
+  {
+   "name": "settings open",
+   "clickable": 223,
+   "runsUntil": 459,
+   "runs": [
+    "q-drawer-in (#help) 223 to 459"
+   ]
+  },
+  {
+   "name": "Space as the paint floods in (the gun is loaded)",
+   "after": 80,
+   "took": true
+  },
+  {
+   "name": "P as the pause card rises",
+   "after": 60,
+   "took": true
+  },
+  {
+   "name": "Esc in the film",
+   "after": 0,
+   "took": true
+  },
+  {
+   "name": "Enter as the next order is turned to",
+   "after": 60,
+   "took": false
+  }
+ ],
+ "fpsAtStart": 3,
+ "pages": {
+  "title": {
+   "elements": 31,
+   "texts": 20,
+   "radii": 2,
+   "sizes": 6,
+   "cuts": 3,
+   "buttons": 4,
+   "small": 0,
+   "long": 0,
+   "radiiAre": "0px | 1.5px",
+   "sizesAre": "17 18 21.5 28 29 142"
+  },
+  "road": {
+   "elements": 65,
+   "texts": 23,
+   "radii": 1,
+   "sizes": 4,
+   "cuts": 2,
+   "buttons": 5,
+   "small": 0,
+   "long": 0,
+   "radiiAre": "0px",
+   "sizesAre": "20 21.5 22 70"
+  },
+  "skirmish": {
+   "elements": 37,
+   "texts": 24,
+   "radii": 2,
+   "sizes": 9,
+   "cuts": 2,
+   "buttons": 7,
+   "small": 0,
+   "long": 0,
+   "radiiAre": "0px | 1.5px",
+   "sizesAre": "16.5 17 18 20 21 25 27 29 60"
+  },
+  "duel": {
+   "elements": 25,
+   "texts": 19,
+   "radii": 2,
+   "sizes": 7,
+   "cuts": 3,
+   "buttons": 6,
+   "small": 0,
+   "long": 0,
+   "radiiAre": "0px | 1.5px",
+   "sizesAre": "18 20 21 21.5 27 29 60"
+  },
+  "book of feats": {
+   "elements": 144,
+   "texts": 75,
+   "radii": 3,
+   "sizes": 10,
+   "cuts": 4,
+   "buttons": 5,
+   "small": 0,
+   "long": 0,
+   "radiiAre": "0px | 2px | 1.5px",
+   "sizesAre": "15.5 17 18 21 21.5 25 28 29 44 142"
+  },
+  "keys": {
+   "elements": 122,
+   "texts": 94,
+   "radii": 2,
+   "sizes": 9,
+   "cuts": 4,
+   "buttons": 7,
+   "small": 0,
+   "long": 0,
+   "radiiAre": "0px | 1.5px",
+   "sizesAre": "14 17 18 21 21.5 28 29 34 142"
+  },
+  "settings": {
+   "elements": 103,
+   "texts": 50,
+   "radii": 3,
+   "sizes": 11,
+   "cuts": 4,
+   "buttons": 11,
+   "small": 0,
+   "long": 2,
+   "radiiAre": "0px | 10px | 1.5px",
+   "sizesAre": "13 15 17 18 19 21 21.5 28 29 34 142"
+  },
+  "lobby": {
+   "elements": 18,
+   "texts": 8,
+   "radii": 2,
+   "sizes": 4,
+   "cuts": 2,
+   "buttons": 3,
+   "small": 0,
+   "long": 2,
+   "radiiAre": "0px | 1.5px",
+   "sizesAre": "16.5 17 21 25"
+  },
+  "today's siege": {
+   "elements": 50,
+   "texts": 20,
+   "radii": 2,
+   "sizes": 9,
+   "cuts": 3,
+   "buttons": 2,
+   "small": 0,
+   "long": 0,
+   "radiiAre": "0px | 1.5px",
+   "sizesAre": "14 16.5 17 20 21.5 27 29 42 60"
+  },
+  "a siege's order": {
+   "elements": 28,
+   "texts": 13,
+   "radii": 2,
+   "sizes": 8,
+   "cuts": 3,
+   "buttons": 2,
+   "small": 0,
+   "long": 0,
+   "radiiAre": "0px | 1.5px",
+   "sizesAre": "16.5 17 20 21.5 27 29 60 104"
+  },
+  "at the gun, first siege": {
+   "elements": 38,
+   "texts": 10,
+   "radii": 4,
+   "sizes": 5,
+   "cuts": 4,
+   "buttons": 2,
+   "small": 0,
+   "long": 0,
+   "radiiAre": "0px | 46% 54% 50% 50% / 52% 48% 54% 46% | 2px | 1px",
+   "sizesAre": "12 15.5 16 25 30"
+  },
+  "pause": {
+   "elements": 14,
+   "texts": 10,
+   "radii": 2,
+   "sizes": 4,
+   "cuts": 3,
+   "buttons": 2,
+   "small": 0,
+   "long": 0,
+   "radiiAre": "0px | 2px",
+   "sizesAre": "20 21.5 26 50"
+  },
+  "photo mode": {
+   "elements": 11,
+   "texts": 6,
+   "radii": 2,
+   "sizes": 2,
+   "cuts": 2,
+   "buttons": 3,
+   "small": 0,
+   "long": 0,
+   "radiiAre": "0px | 1.5px",
+   "sizesAre": "16 20"
+  },
+  "a slip in the corner": {
+   "elements": 42,
+   "texts": 13,
+   "radii": 5,
+   "sizes": 6,
+   "cuts": 4,
+   "buttons": 2,
+   "small": 0,
+   "long": 0,
+   "radiiAre": "0px | 46% 54% 50% 50% / 52% 48% 54% 46% | 4px | 2px | 1px",
+   "sizesAre": "12 15.5 16 17 18 25"
+  },
+  "a clip (the last blow)": {
+   "elements": 9,
+   "texts": 3,
+   "radii": 1,
+   "sizes": 3,
+   "cuts": 2,
+   "buttons": 1,
+   "small": 0,
+   "long": 0,
+   "radiiAre": "0px",
+   "sizesAre": "19 20.2 30.2"
+  },
+  "end of a siege, won": {
+   "elements": 45,
+   "texts": 26,
+   "radii": 2,
+   "sizes": 10,
+   "cuts": 3,
+   "buttons": 4,
+   "small": 0,
+   "long": 0,
+   "radiiAre": "0px | 1.5px",
+   "sizesAre": "16.5 17 18.1 20 21.5 24 29 42 46 136"
+  },
+  "the numbers": {
+   "elements": 47,
+   "texts": 29,
+   "radii": 2,
+   "sizes": 6,
+   "cuts": 3,
+   "buttons": 3,
+   "small": 0,
+   "long": 0,
+   "radiiAre": "0px | 1.5px",
+   "sizesAre": "16 16.5 18 19 20 25"
+  },
+  "film": {
+   "elements": 3,
+   "texts": 1,
+   "radii": 1,
+   "sizes": 1,
+   "cuts": 1,
+   "buttons": 1,
+   "small": 0,
+   "long": 0,
+   "radiiAre": "0px",
+   "sizesAre": "19"
+  }
+ },
+ "overall": {
+  "radii": [
+   "0px (193, on 18: #app)",
+   "1.5px (13, on 12: .big)",
+   "46% 54% 50% 50% / 52% 48% 54% 46% (6, on 2: .held)",
+   "1px (6, on 2: i)",
+   "2px (4, on 4: .book-bar)",
+   "10px (4, on 1: #keyhints-box)",
+   "4px (2, on 1: kbd)"
+  ],
+  "sizes": [
+   "12 (10, on 2)",
+   "13 (2, on 1)",
+   "14 (40, on 2)",
+   "15 (2, on 1)",
+   "15.5 (30, on 3)",
+   "16 (11, on 4)",
+   "16.5 (23, on 6)",
+   "17 (78, on 10)",
+   "18 (34, on 8)",
+   "18.1 (6, on 1)",
+   "19 (28, on 4)",
+   "20 (21, on 9)",
+   "20.2 (1, on 1)",
+   "21 (50, on 6)",
+   "21.5 (25, on 10)",
+   "22 (4, on 1)",
+   "24 (1, on 1)",
+   "25 (8, on 6)",
+   "26 (7, on 1)",
+   "27 (8, on 4)",
+   "28 (20, on 4)",
+   "29 (9, on 9)",
+   "30 (1, on 1)",
+   "30.2 (1, on 1)",
+   "34 (2, on 2)",
+   "42 (4, on 2)",
+   "44 (1, on 1)",
+   "46 (1, on 1)",
+   "50 (1, on 1)",
+   "60 (4, on 4)",
+   "70 (1, on 1)",
+   "104 (1, on 1)",
+   "136 (1, on 1)",
+   "142 (8, on 4)"
+  ],
+  "cuts": [
+   "IM Fell English SC 400 (134, on 17: .fp-mark.falls)",
+   "IM Fell English italic 400 (125, on 18: .fp-sub)",
+   "IM Fell English 400 (112, on 12: button[settings])",
+   "Barlow Semi Condensed 600 (45, on 3: dt)",
+   "IM Fell English SC 500 (26, on 1: b)",
+   "Barlow Semi Condensed 400 (2, on 1: #backend)"
+  ],
+  "buttons": [
+   "31 high, pad 0px, radius 0px, border none, bare words (20, on 4: button[today] Today's siegeA magaz)",
+   "24 high, pad 0px, radius 0px, border none, bare words (19, on 5: button[settings] Settings and keys)",
+   "28 high, pad 0px 0px 2px, radius 0px, border bottom 2px clear, bare words (16, on 2: button[light] Golden evening)",
+   "62 high, pad 14.9985px 29.997px 17.9982px, radius 1.5px, border none, filled (9, on 9: .big The march)",
+   "178 high, pad 0px, radius 0px, border none, bare words (7, on 1: .stop.castle[siege] I The Toll Tower)",
+   "28 high, pad 0px, radius 0px, border none, bare words (7, on 6: .quiet[title] Back)",
+   "32 high, pad 0px 0px 3px, radius 0px, border none, underlined (5, on 1: button[again] Start again)",
+   "35 high, pad 0px 0px 2px, radius 0px, border bottom 2px clear, bare words (4, on 2: button[level] Knight)",
+   "32 high, pad 4px 6px, radius 0px, border bottom 1px, select (4, on 1: #aimhelp By eyeWhere the shot)",
+   "16 high, pad 0px, radius 0px, border none, range (4, on 1: #mousespeed 1)",
+   "20 high, pad 0px, radius 10px, border all 1px, checkbox (4, on 1: #keyhints-box on)",
+   "29 high, pad 3px 0px, radius 0px, border bottom 2px clear, bare words (4, on 1: #end-save Save the replay)",
+   "36 high, pad 6px 2px, radius 0px, border bottom 2px clear, bare words (3, on 1: button[sheet] Dry year)",
+   "57 high, pad 13px 26px 16px, radius 1.5px, border none, filled (3, on 3: #book-close Close)",
+   "93 high, pad 0px, radius 0px, border none, bare words (3, on 3: button[road] The marchNext: The F)",
+   "32 high, pad 4px 0px 3px, radius 0px, border bottom 2px clear, bare words (3, on 1: button Engraved)",
+   "257 high, pad 10.9989px 13.9986px 12.9987px, radius 0px, border none, bare words (2, on 1: button YoursThe AshwrightGo)",
+   "35 high, pad 0px 0px 2px, radius 0px, border bottom 2px, underlined (2, on 2: button[level] Squire)",
+   "28 high, pad 0px 0px 2px, radius 0px, border bottom 2px, underlined (2, on 2: button[light] As the day turns)",
+   "32 high, pad 0px, radius 7px, border none, bare words (2, on 2: #help-close )",
+   "28 high, pad 0px 0px 3px, radius 0px, border bottom 2px, underlined (2, on 2: #help-tab-controls Keys)",
+   "28 high, pad 0px 0px 3px, radius 0px, border bottom 2px clear, bare words (2, on 2: #help-tab-settings Settings)",
+   "33 high, pad 4px 0px, radius 0px, border bottom 2px clear, bare words (2, on 1: #online-host Host a full match)",
+   "60 high, pad 0px, radius 0px, border none, bare words (2, on 2: .gt.loading 1Long gun)",
+   "36 high, pad 0px, radius 0px, border none, bare words (2, on 2: .f-menu )",
+   "99 high, pad 0px, radius 0px, border none, bare words (2, on 2: #replay-skip Go on)",
+   "93 high, pad 0px, radius 2px, border none, bare words (1, on 1: button[road] The marchNext: The F)",
+   "36 high, pad 6px 2px, radius 0px, border bottom 2px, underlined (1, on 1: button[sheet] March)",
+   "178 high, pad 0px, radius 2px, border none, bare words (1, on 1: .stop.castle[siege] II The Ford)",
+   "29 high, pad 3px 0px, radius 0px, border bottom 2px, underlined (1, on 1: #march-over Start over)",
+   "119 high, pad 10.9989px 13.9986px 12.9987px, radius 0px, border none, bare words (1, on 1: button Yours, in a full mat)",
+   "32 high, pad 0px 0px 3px, radius 2px, border none, underlined (1, on 1: button[resume] Back to it)",
+   "32 high, pad 4px 0px 3px, radius 0px, border bottom 2px, underlined (1, on 1: button Painted)",
+   "45 high, pad 10px 20px 12px, radius 1.5px, border none, filled (1, on 1: #photo-save Save the picture)",
+   "21 high, pad 0px, radius 0px, border none, underlined (1, on 1: button[feats] Book of feats)",
+   "24 high, pad 0px, radius 4px, border none, bare words (1, on 1: summary The match, minute by)"
+  ]
+ },
+ "counts": {
+  "radii": 7,
+  "sizes": 34,
+  "cuts": 6,
+  "buttons": 36,
+  "buttonKinds": [
+   "bare words 21",
+   "underlined 9",
+   "filled 3",
+   "select 1",
+   "range 1",
+   "checkbox 1"
+  ],
+  "buttonRadii": 6,
+  "buttonPads": 12
+ },
+ "small": [],
+ "long": [
+  "88 characters, 3 lines, .small \"A duel is four guns each and five minutes; the ful\": lobby",
+  "87 characters, 2 lines, .shint \"B opens the whole ledger, and the masons and the h\": settings",
+  "87 characters, 1 lines, .mono.dfoot \"WebGL2, step 44.9 ms (peak 147.8), 42 moving, tick\": settings",
+  "85 characters, 2 lines, #online-status \"Nobody else has the game open right now. Host a ma\": lobby"
+ ],
+ "phones": {
+  "title 844x390": {
+   "sizes": 5,
+   "least": 15,
+   "small": []
+  },
+  "title 390x844": {
+   "sizes": 6,
+   "least": 15.4,
+   "small": []
+  },
+  "road 844x390": {
+   "sizes": 5,
+   "least": 15,
+   "small": []
+  },
+  "road 390x844": {
+   "sizes": 4,
+   "least": 17,
+   "small": []
+  },
+  "skirmish 844x390": {
+   "sizes": 7,
+   "least": 14.5,
+   "small": []
+  },
+  "skirmish 390x844": {
+   "sizes": 9,
+   "least": 15,
+   "small": []
+  },
+  "book of feats 844x390": {
+   "sizes": 8,
+   "least": 15,
+   "small": []
+  },
+  "book of feats 390x844": {
+   "sizes": 10,
+   "least": 15.4,
+   "small": []
+  },
+  "keys 844x390": {
+   "sizes": 8,
+   "least": 14,
+   "small": []
+  },
+  "keys 390x844": {
+   "sizes": 10,
+   "least": 14,
+   "small": []
+  },
+  "settings 844x390": {
+   "sizes": 9,
+   "least": 13,
+   "small": []
+  },
+  "settings 390x844": {
+   "sizes": 12,
+   "least": 13,
+   "small": []
+  },
+  "lobby 844x390": {
+   "sizes": 5,
+   "least": 14.5,
+   "small": []
+  },
+  "lobby 390x844": {
+   "sizes": 7,
+   "least": 15,
+   "small": []
+  },
+  "a siege's order 844x390": {
+   "sizes": 8,
+   "least": 14,
+   "small": []
+  },
+  "a siege's order 390x844": {
+   "sizes": 8,
+   "least": 16.5,
+   "small": []
+  },
+  "at the gun, first siege 844x390": {
+   "sizes": 5,
+   "least": 12,
+   "small": []
+  },
+  "at the gun, first siege 390x844": {
+   "sizes": 7,
+   "least": 12,
+   "small": []
+  },
+  "pause 844x390": {
+   "sizes": 3,
+   "least": 16,
+   "small": []
+  },
+  "pause 390x844": {
+   "sizes": 4,
+   "least": 18.5,
+   "small": []
+  },
+  "photo mode 844x390": {
+   "sizes": 2,
+   "least": 16,
+   "small": []
+  },
+  "photo mode 390x844": {
+   "sizes": 2,
+   "least": 16,
+   "small": []
+  },
+  "end of a siege, won 844x390": {
+   "sizes": 10,
+   "least": 14,
+   "small": []
+  },
+  "end of a siege, won 390x844": {
+   "sizes": 10,
+   "least": 15.5,
+   "small": []
+  }
+ },
+ "orderReadyMs": 1787,
+ "clipLeftMs": 549
+}
