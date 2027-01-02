@@ -293,11 +293,11 @@ export class Sound {
     } else if (kind === "springald") {
       // 5.5: two arms fetch up against the frame together, and the string between them has the last word. No powder, and no echo to speak of.
       const c = this.out(at(30), 0.3, 2.5);
-      this.burstNoise(c.input, c.t0, this.white, "bandpass", 1450, 1.1, 0.001, 0.04, 0.54);
-      this.burstNoise(c.input, c.t0 + 0.008, this.white, "bandpass", 2800, 2, 0.001, 0.022, 0.26);
-      this.tone(c.input, c.t0, 310, 175, 0.03, 0.001, 0.07, 0.38, 1.6);
-      this.tone(c.input, c.t0, 142, 74, 0.08, 0.002, 0.18, 0.54, 2.2);
-      this.twang(c.input, c.t0 + 0.005, 87, 1700, 0.38, 0.46);
+      this.burstNoise(c.input, c.t0, this.white, "bandpass", 1450, 1.1, 0.001, 0.04, 0.46);
+      this.burstNoise(c.input, c.t0 + 0.008, this.white, "bandpass", 2800, 2, 0.001, 0.022, 0.22);
+      this.tone(c.input, c.t0, 310, 175, 0.03, 0.001, 0.07, 0.33, 1.6);
+      this.tone(c.input, c.t0, 142, 74, 0.08, 0.002, 0.18, 0.48, 2.2);
+      this.twang(c.input, c.t0 + 0.005, 87, 1700, 0.38, 0.42);
       this.sweptNoise(c.input, c.t0 + 0.012, this.white, 4200, 900, 0.13, 0.01, 0.14, 0.14);
       for (let i = 0; i < 3; i++) this.burstNoise(c.input, c.t0 + 0.055 + i * 0.045 + Math.random() * 0.02, this.white, "bandpass", 1000 + Math.random() * 900, 5, 0.001, 0.025, 0.24 - 0.06 * i);
     } else if (kind === "harpoon") {
@@ -2367,14 +2367,14 @@ export class Sound {
     const n = Math.max(0, Math.min(1, near)), p = this.place(x, y, z, 14);
     p.delay = 0;
     const c = this.out(p, 0.08, 0.7);
-    this.sweptNoise(c.input, c.t0, this.white, 8500, 1500, 0.17, 0.03, 0.16, 0.1 + 0.2 * n);
-    this.burstNoise(c.input, c.t0 + 0.01, this.white, "bandpass", 4200, 1.4, 0.03, 0.08, 0.12 + 0.24 * n);
+    this.sweptNoise(c.input, c.t0, this.white, 8500, 1500, 0.17, 0.03, 0.16, 0.07 + 0.14 * n);
+    this.burstNoise(c.input, c.t0 + 0.01, this.white, "bandpass", 4200, 1.4, 0.03, 0.08, 0.08 + 0.17 * n);
   }
 
   /** A bolt goes home; or a harpoon's dart (`big`), which weighs four times as much. */
   boltHome(into: Stuff, x: number, y: number, z: number, big = false) {
     if (!this.ctx) return;
-    const l = big ? 0.95 : 0.62, f = big ? 0.7 : 1, d = big ? 1.5 : 1;
+    const l = big ? 0.78 : 0.5, f = big ? 0.7 : 1, d = big ? 1.5 : 1;
     const c = this.out(this.place(x, y, z, big ? 38 : 28), 0.3, 2.6), to = c.input, t0 = c.t0;
     if (into === "turf") {
       // A thud, and it stands there shivering.
@@ -2394,7 +2394,7 @@ export class Sound {
       for (let i = 0; i < 4; i++) this.burstNoise(to, t0 + 0.02 + Math.random() * 0.16, this.white, "highpass", 2300 + Math.random() * 2000, 0.8, 0.001, 0.014, 0.1 * l);
     } else if (into === "iron") {
       // Iron on iron, and not a clean note in it.
-      for (const [p, a, t] of [[512, 0.28, 0.42], [797, 0.2, 0.34], [1283, 0.13, 0.26], [2310, 0.07, 0.18]] as const) this.tone(to, t0, p * f, p * f * 0.985, 0.2, 0.001, t * d, a * l);
+      for (const [p, a, t] of [[512, 0.23, 0.42], [797, 0.16, 0.34], [1283, 0.1, 0.26], [2310, 0.05, 0.18]] as const) this.tone(to, t0, p * f, p * f * 0.985, 0.2, 0.001, t * d, a * l);
       this.burstNoise(to, t0, this.white, "bandpass", 1900, 1.2, 0.001, 0.06, 0.6 * l);
       this.burstNoise(to, t0, this.brown, "lowpass", 620, 0.8, 0.002, 0.14, 0.5 * l);
     } else {
@@ -2434,6 +2434,21 @@ export class Sound {
     this.tone(c.input, c.t0 + 0.24, 230, 120, 0.05, 0.001, 0.12, 0.6, 1.5);
     this.burstNoise(c.input, c.t0 + 0.25, this.brown, "lowpass", 420, 0.8, 0.004, 0.3, 0.6);
     for (let i = 0; i < 6; i++) this.burstNoise(c.input, c.t0 + 0.26 + Math.random() * 0.4, this.white, "highpass", 2200 + Math.random() * 2200, 0.8, 0.001, 0.016, 0.12);
+  }
+
+  /** A hook with a rope to it, thrown over a parapet: iron on the edge, and somebody's weight on the hemp. Or it is thrown off again. */
+  hook(x: number, y: number, z: number, up: boolean) {
+    if (!this.ctx) return;
+    const c = this.out(this.place(x, y, z, 24), 0.35, 1.6), iron = up ? 1 : 0.5;
+    for (const [p, a, d] of [[1460, 0.07, 0.2], [2270, 0.05, 0.15], [3390, 0.025, 0.1]] as const) this.tone(c.input, c.t0, p, p * 0.99, 0.1, 0.001, d, a * iron);
+    this.burstNoise(c.input, c.t0, this.white, "bandpass", 2100, 1.6, 0.001, 0.03, 0.2 * iron);
+    if (up) {
+      // It drags along the edge until it has hold.
+      this.sweptNoise(c.input, c.t0 + 0.05, this.white, 3200, 900, 0.16, 0.02, 0.15, 0.1);
+      this.burstNoise(c.input, c.t0 + 0.21, this.white, "bandpass", 1500, 2.5, 0.001, 0.03, 0.2);
+      this.hemp(c.input, c.t0 + 0.34, 46, 72, 600, 0.2, 0.26);
+    }
+    this.burstNoise(c.input, c.t0 + (up ? 0.26 : 0.3), this.brown, "lowpass", 560, 0.8, 0.004, 0.13, 0.42);
   }
 
   /** Where a rope passes nearest to the ear: it is heard from there. */
@@ -2524,7 +2539,7 @@ export class Sound {
       // How fast it changes: a rope that is held speaks low, one that is wound or let go speaks up.
       if (dt > 0) r.moves += (Math.min(1, Math.abs(s - (was.does === n.does ? was.strain : s)) / dt / 0.12) - r.moves) * Math.min(1, dt * 5);
       const lively = 0.35 + 0.65 * r.moves;
-      r.hum.gain.setTargetAtTime(0.62 * Math.pow(heard, 0.9) * lively, now, s > 0 ? 0.09 : 0.05);
+      r.hum.gain.setTargetAtTime(0.45 * Math.pow(heard, 0.9) * lively, now, s > 0 ? 0.09 : 0.05);
       if (heard > 0) {
         // (With strands gone it is not quite in tune with itself.)
         for (const b of r.bands) {
@@ -2535,7 +2550,7 @@ export class Sound {
       }
       // Near what it bears, and over it: the thin note on top, which shakes the more the less of it is left.
       const edge = Math.max(0, Math.min(1, (s - (ROPE_EDGE - 0.05)) / 0.22));
-      r.sing.gain.setTargetAtTime(0.06 * edge * (0.5 + 0.5 * lively), now, 0.1);
+      r.sing.gain.setTargetAtTime(0.045 * edge * (0.5 + 0.5 * lively), now, 0.1);
       r.tremble.gain.setTargetAtTime(1 - (0.25 + 0.5 * n.gone) * edge * Math.random(), now, 0.025);
 
       // Running out, or coming home. The more rope there is off the drum the thinner it is, and the faster it turns: out, the whirr rises, and back again it slows.
@@ -2576,9 +2591,9 @@ export class Sound {
       const p = this.place(ax, ay, az, 18);
       if (p.dist < 120) {
         const c = this.out(p, 0.14, 0.9), at = c.t0 + Math.random() * 0.006;
-        this.burstNoise(c.input, at, this.white, "bandpass", 1750 - 520 * s, 4, 0.001, 0.02, 0.22 + 0.16 * s);
-        this.tone(c.input, at, 236 - 70 * s, 142, 0.02, 0.001, 0.045, 0.17 + 0.2 * s, 1.4);
-        if (heard > 0) this.twang(c.input, at + 0.006, f, 620 + 1500 * s, 0.46 - 0.14 * s, 0.1 + 0.3 * heard);
+        this.burstNoise(c.input, at, this.white, "bandpass", 1750 - 520 * s, 4, 0.001, 0.02, 0.17 + 0.12 * s);
+        this.tone(c.input, at, 236 - 70 * s, 142, 0.02, 0.001, 0.045, 0.13 + 0.15 * s, 1.4);
+        if (heard > 0) this.twang(c.input, at + 0.006, f, 620 + 1500 * s, 0.46 - 0.14 * s, 0.09 + 0.22 * heard);
       }
     }
     // The hemp: the harder it is pulled the closer together, and livelier while it is stretched than while it is held. Now and then the engine's own timber.
@@ -2586,7 +2601,7 @@ export class Sound {
       r.creakIn -= dt * (0.9 + 13 * Math.pow(heard, 1.7)) * (0.35 + 0.65 * r.moves);
       for (let k = 0; r.creakIn <= 0 && k < 3; k++) {
         r.creakIn += 0.6 + 0.8 * Math.random();
-        const eases = s < was.strain, a = (34 + 46 * heard) * (0.9 + 0.25 * Math.random()), b = a * (eases ? 0.66 : 1.3), at = now + 0.008 + 0.03 * k + Math.random() * 0.02, loud = (0.3 + 0.34 * heard) * (0.6 + 0.5 * Math.random());
+        const eases = s < was.strain, a = (34 + 46 * heard) * (0.9 + 0.25 * Math.random()), b = a * (eases ? 0.66 : 1.3), at = now + 0.008 + 0.03 * k + Math.random() * 0.02, loud = (0.22 + 0.24 * heard) * (0.6 + 0.5 * Math.random());
         if (s > 0.45 && Math.random() < 0.2) this.hemp(to, at, 20, eases ? 15 : 27, 240 + 60 * Math.random(), 0.3, 1.1 * loud);
         else this.hemp(to, at, a, b, 430 + 640 * heard + 130 * Math.random(), (0.2 - 0.11 * heard) * (0.75 + 0.5 * Math.random()), loud);
       }
@@ -2594,8 +2609,8 @@ export class Sound {
     // Its strands.
     if (Math.floor(n.gone * STRANDS) > Math.floor(was.gone * STRANDS) && n.gone < 1) {
       const p = this.place(ax, ay, az, n.ours ? 34 : 24), c = this.out(p, 0.4, 1.4);
-      this.burstNoise(c.input, c.t0, this.white, "highpass", 2100, 0.8, 0.0005, 0.013, 0.8);
-      this.burstNoise(c.input, c.t0, this.white, "bandpass", 1250, 1.8, 0.0008, 0.034, 0.55);
+      this.burstNoise(c.input, c.t0, this.white, "highpass", 2100, 0.8, 0.0005, 0.013, 0.68);
+      this.burstNoise(c.input, c.t0, this.white, "bandpass", 1250, 1.8, 0.0008, 0.034, 0.47);
       this.tone(c.input, c.t0, 1900, 640, 0.014, 0.0006, 0.03, 0.28);
       this.twang(c.input, c.t0 + 0.003, f * 3.1, 2600, 0.26, 0.2);
     }
@@ -2653,10 +2668,10 @@ export class Sound {
     if (into === "gate" || into === "iron") {
       // Iron and oak: the nails squeal, the straps go, the timber splits along them, and something heavy is on its way down.
       const gun = into === "iron";
-      this.hemp(to, t0, 150, 330, 1250, 0.3, 1.05);
-      this.hemp(to, t0 + 0.13, 120, 260, 1700, 0.32, 0.78);
-      for (const [p, a, d] of [[743, 0.26, 0.2], [1187, 0.19, 0.16], [1930, 0.11, 0.12]] as const) this.tone(to, t0 + 0.26, p, p * 0.72, 0.12, 0.001, d, a);
-      for (let i = 0; i < 9; i++) this.burstNoise(to, t0 + 0.05 + 0.42 * Math.random(), this.white, "bandpass", 600 + 1500 * Math.random(), 1.6, 0.001, 0.02 + 0.03 * Math.random(), 0.3 + 0.3 * Math.random());
+      this.hemp(to, t0, 150, 330, 1250, 0.3, 0.84);
+      this.hemp(to, t0 + 0.13, 120, 260, 1700, 0.32, 0.62);
+      for (const [p, a, d] of [[743, 0.21, 0.2], [1187, 0.15, 0.16], [1930, 0.09, 0.12]] as const) this.tone(to, t0 + 0.26, p, p * 0.72, 0.12, 0.001, d, a);
+      for (let i = 0; i < 9; i++) this.burstNoise(to, t0 + 0.05 + 0.42 * Math.random(), this.white, "bandpass", 600 + 1500 * Math.random(), 1.6, 0.001, 0.02 + 0.03 * Math.random(), 0.24 + 0.24 * Math.random());
       this.tone(to, t0 + 0.3, 168, 84, 0.1, 0.002, 0.2, 0.7, 2);
       // The leaf goes over in its gateway; a gun has further to fall, and is not made of oak.
       const down = t0 + (gun ? 1.05 : 0.72);
@@ -2699,8 +2714,8 @@ export class Sound {
     // (Ours comes back over whoever stands at the engine. Anywhere else it is a crack where it happens.)
     const near = ours && home.dist < 14, side = Math.random() < 0.5 ? -1 : 1;
     const a = this.out(near ? { delay: 0, gain: 1, pan: 0.72 * side, cutoff: 19000, dist: 2 } : home, 0.45, 2.5);
-    this.burstNoise(a.input, a.t0, this.white, "highpass", 2300, 0.7, 0.0004, 0.018, 1.35);
-    this.burstNoise(a.input, a.t0, this.white, "bandpass", 1400, 1.1, 0.0008, 0.055, 0.95);
+    this.burstNoise(a.input, a.t0, this.white, "highpass", 2300, 0.7, 0.0004, 0.018, 1.1);
+    this.burstNoise(a.input, a.t0, this.white, "bandpass", 1400, 1.1, 0.0008, 0.055, 0.8);
     this.tone(a.input, a.t0, 700, 140, 0.05, 0.0006, 0.08, 0.55);
     this.sweptNoise(a.input, a.t0 + 0.004, this.white, 9000, 900, 0.13, 0.002, 0.16, 0.5);
     const b = this.out(near ? { delay: 0.05, gain: 0.9, pan: -0.72 * side, cutoff: 15000, dist: 3 } : home, 0.25, 1.5);
@@ -2725,8 +2740,8 @@ export class Sound {
   ropeCut(from: V3, to: V3, hard: number) {
     if (!this.ctx) return;
     const c = this.out(this.place(...this.beside(from, to), 34), 0.3, 1.5);
-    this.burstNoise(c.input, c.t0, this.white, "bandpass", 1850, 1.3, 0.0008, 0.03, 0.9);
-    this.burstNoise(c.input, c.t0, this.white, "highpass", 2800, 0.8, 0.0006, 0.012, 0.6);
+    this.burstNoise(c.input, c.t0, this.white, "bandpass", 1850, 1.3, 0.0008, 0.03, 0.7);
+    this.burstNoise(c.input, c.t0, this.white, "highpass", 2800, 0.8, 0.0006, 0.012, 0.45);
     this.tone(c.input, c.t0, 360, 150, 0.04, 0.001, 0.08, 0.45);
     this.slack(from, Math.max(0.25, hard));
   }
@@ -2737,8 +2752,8 @@ export class Sound {
     if (!ctx) return;
     const c = this.out(this.place(from[0], from[1], from[2], 36), 0.5, 4), f = ropeNote(Math.max(0.5, hard)), g = ctx.createGain();
     g.gain.setValueAtTime(0, c.t0);
-    g.gain.linearRampToValueAtTime(0.11, c.t0 + 0.12);
-    g.gain.setValueAtTime(0.11, c.t0 + 0.5);
+    g.gain.linearRampToValueAtTime(0.07, c.t0 + 0.12);
+    g.gain.setValueAtTime(0.07, c.t0 + 0.5);
     g.gain.setTargetAtTime(0, c.t0 + 0.5, 0.42);
     g.connect(c.input);
     for (const [k, w] of [[2, 1], [2.02, 0.7], [5, 0.34], [5.04, 0.3]] as const) {

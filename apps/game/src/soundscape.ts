@@ -10,7 +10,7 @@
 // ropes from the cast until they are on the drum again.
 
 import { BRIDGES, CRANE, hillAt, isBolt, isLine, MID_Z, ORGAN_KINDS, SLOTS_PER_CASTLE, STREAM, plotCentre, streamOffset, streamWidth, valleyHeight, type CastleLayout, type WeaponKind } from "@keepfall/content";
-import { BOLT_STRIDE, BoltNews, BoltOn, CartNews, CartState, EVENT_STRIDE, EventKind, FIRE_STRIDE, GiantNews, HillNews, KEG_STRIDE, LINE_STRIDE, LineNews, LineOn, LineState, MINION_STRIDE, PART_STRIDE, PLOT_STRIDE, PROJECTILE_STRIDE, ProjectileKind, WAGON_STRIDE, WORKS_STRIDE, type FrameData } from "@keepfall/sim";
+import { BOLT_STRIDE, BoltNews, BoltOn, CartNews, CartState, EVENT_STRIDE, EventKind, FIRE_STRIDE, GiantNews, HillNews, KEG_STRIDE, LADDER_STRIDE, LINE_STRIDE, LineNews, LineOn, LineState, MINION_STRIDE, PART_STRIDE, PLOT_STRIDE, PROJECTILE_STRIDE, ProjectileKind, WAGON_STRIDE, WORKS_STRIDE, type FrameData } from "@keepfall/sim";
 import type { Listener } from "./render/api";
 import { organWatch } from "./organWatch";
 import type { RopeNow, Sound, Stuff } from "./sound";
@@ -273,6 +273,20 @@ export class Soundscape {
         length: pulls ? rows[o + 12] : Math.hypot(to[0] - g.x, to[1] - g.y, to[2] - g.z),
       });
     }
+  }
+
+  /** Is a harpoon's rope of ours off its drum? (Then it is neither wound nor loaded, whatever its clock says.) */
+  private roped(): boolean {
+    return [...this.ropes.keys()].some((e) => (e < SLOTS_PER_CASTLE ? 1 : 0) === this.me);
+  }
+
+  /** A ladder goes up against a wall (state 2), or comes down; or what this nation brings instead: an iron hook with a rope to it. */
+  ladder(f: FrameData, id: number, state: number, x: number, z: number) {
+    let hook = false;
+    for (let i = 0; i < f.ladderCount; i++) if (f.ladders[i * LADDER_STRIDE] === id) hook = f.ladders[i * LADDER_STRIDE + 10] === 1;
+    if (hook) this.sound.hook(x, state === 2 ? 7.5 : 2, z, state === 2);
+    else if (state === 2) this.sound.ladderUp(x, 7.5, z);
+    else this.sound.ladderDown(x, 1, z);
   }
 
   /** What is at this point of a castle, for the ear. */
@@ -703,8 +717,7 @@ export class Soundscape {
       this.reloadHeard = true;
       return;
     }
-    // (A harpoon is not wound while its rope is out, whatever its clock says.)
-    const winds = isBolt(weapon) || isLine(weapon), out = isLine(weapon) && [...this.ropes.keys()].some((e) => (e < SLOTS_PER_CASTLE ? 1 : 0) === this.me);
+    const winds = isBolt(weapon) || isLine(weapon), out = isLine(weapon) && this.roped();
     if (left <= 0) {
       this.reloadHeard = true;
       return;
@@ -714,6 +727,11 @@ export class Soundscape {
       this.reloadHeard = true;
       if (riding) this.sound.reloadWork(weapon);
     }
+  }
+
+  /** ... and it can be fired again. */
+  ready(weapon: WeaponKind) {
+    if (!isLine(weapon) || !this.roped()) this.sound.ready(weapon);
   }
 
   /** The marching drums' beats and the saws' strokes. */

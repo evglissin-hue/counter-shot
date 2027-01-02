@@ -311,6 +311,8 @@ const CASES: Case[] = [
   { name: "rope: theirs, in our wall", seconds: 7, run: wound("stone", LINE.hold.boulder, false) },
   { name: "rope: somebody cuts it", seconds: 2, run: (s) => s.ropeCut(HARPOON, DART, 0.5) },
   { name: "rope: a giant goes over on it", seconds: 3.5, run: (s) => s.ropeSings(HARPOON, 0.7) },
+  { name: "rope: a hook over the wall", seconds: 1.5, run: (s) => s.hook(4, 14, -30, true) },
+  { name: "rope: a hook thrown off", seconds: 1.5, run: (s) => s.hook(4, 10, -30, false) },
   { name: "rope: logs coming down", seconds: 3, run: (s) => ((s.rubble = { x: 0, y: 6, z: -10, timber: true }), () => (s.update(ear, 0.05, { wind: 0, awake: 300, slow: 1 }), true)) },
   { name: "sudden death tolls", seconds: 8, run: (s) => s.suddenDeath() },
   { name: "the end: a win", seconds: 7, run: (s) => s.matchEnd(true) },

@@ -138,6 +138,20 @@ test("the crank is heard from the start of a reload; the harpoon's not while its
   assert.ok(winds("harpoon", 360) > 0.8);
 });
 
+test("loaded is heard when it is so: not of a harpoon whose clock has run out while its rope is in somebody's wall", () => {
+  const { s, take } = scape(), said = (w: "harpoon" | "springald") => (s.ready(w), take("ready").length);
+  assert.deepEqual([said("harpoon"), said("springald")], [1, 1]);
+  s.lines(Float32Array.from(row(OURS, LineState.Fast, LineOn.Turf, [0, 0, -60])), 1, MATCH_EMPLACEMENTS);
+  assert.deepEqual([said("harpoon"), said("springald")], [0, 1]);
+});
+
+test("a rope with a hook is not a ladder", () => {
+  const { s, take } = scape(), L = (id: number, hook: number) => [id, 0, 2, 0, 0, 0, 0, 7, 0, 1, hook];
+  const f = { ladders: Float32Array.from([...L(3, 0), ...L(4, 1)]), ladderCount: 2 } as unknown as FrameData;
+  for (const [id, state] of [[3, 2], [3, 3], [4, 2], [4, 3]]) s.ladder(f, id, state, 2, -20);
+  assert.deepEqual(take().map((c) => c[0]), ["ladderUp", "ladderDown", "hook", "hook"]);
+});
+
 test("the note of a rope climbs all the way, with the strain and with every strand that goes", () => {
   let was = 0;
   for (let s = 0.1; s <= 1; s += 0.05) {

@@ -808,7 +808,7 @@ worker.onmessage = (e: MessageEvent<FromWorker>) => {
     renderer.setReloads(reload);
     soundscape.reload(EMP[current].weapon, rl(current), WEAPONS[EMP[current].weapon].reload, view === "sight" && mode !== null);
     if (was > 0 && rl(current) === 0) {
-      sound.ready(EMP[current].weapon);
+      soundscape.ready(EMP[current].weapon);
       flashLoaded();
     }
     stats = { stepMs: m.stepMs, stepPeak: m.stepPeak, down: m.down, standing: m.standing, awake: m.awake };
@@ -975,8 +975,7 @@ function onFrame(f: FrameData) {
     } else if (kind === EventKind.Cleared) {
       if (clearSounds++ < 2) sound.scrape(b, Math.max(0.3, c), d);
     } else if (kind === EventKind.Ladder) {
-      if (b === 2) sound.ladderUp(c, 7.5, d);
-      else sound.ladderDown(c, 1, d);
+      soundscape.ladder(f, a, b, c, d);
     } else if (kind === EventKind.Raised && a >= 0 && a < everMoved.length) {
       everMoved[a] = 0; // M3: a building's piece back up: its next fall counts again
     } else if (kind === EventKind.GunOut) {
@@ -4866,10 +4865,8 @@ function replaySounds(f: FrameData, speed: number, audible: boolean) {
     } else if (kind === EventKind.Explosion) sound.explosion(a, b, c, d, speed);
     else if (kind === EventKind.Impact) soundscape.impact(a, b, c, d, impacts++ < 3);
     else if (kind === EventKind.Landed) soundscape.landed(b, c, d, ALL_EMP[a >= 0 ? a : -a - 1]?.weapon ?? null);
-    else if (kind === EventKind.Ladder) {
-      if (b === 2) sound.ladderUp(c, 7.5, d);
-      else sound.ladderDown(c, 1, d);
-    } else if (kind === EventKind.Cracked && cracked++ < 2) sound.woodHit(b, c, d, 0.8);
+    else if (kind === EventKind.Ladder) soundscape.ladder(f, a, b, c, d);
+    else if (kind === EventKind.Cracked && cracked++ < 2) sound.woodHit(b, c, d, 0.8);
     else if (kind === EventKind.MagazineBlew || kind === EventKind.MillBlew) powderEvent(kind, a, b, c, d, false);
     else if (kind >= EventKind.Strain && kind <= EventKind.Released) structureEvent(kind, a, c, d, false);
     else if (kind === EventKind.Line || kind === EventKind.Bolt) soundscape.spring(f, k);

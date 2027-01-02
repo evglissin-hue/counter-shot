@@ -13,12 +13,12 @@ import type { RoadNews } from "./roadWatch";
 /** {gun}: which one. {what}: what of ours, or of theirs, the dart is in. {two}: how many. */
 export const LINES = {
   // Ours.
-  bite: ["It has bitten. Hold fire and they wind. Let go, and she breathes.", "That has hold. Wind, captain, and listen to the rope.", "In. Now it is only fishing.", "We have a rope in their castle. Let us see what comes home with it."],
+  bite: ["It has bitten. Hold it down and they wind. Let go, and she breathes.", "That has hold. Wind, captain, and listen to the rope.", "In. Now it is only fishing.", "We have a rope in their castle. Let us see what comes home with it."],
   caught: ["We have caught a man. They are bringing him in all the same.", "That is only a man, captain. Throw him back."],
   edge: ["Let her breathe, captain. That is hemp, not iron.", "Those are strands going. Ease off.", "There were eight strands in that rope. I hear fewer.", "I am standing next to that rope, captain. A little less.", "Any harder, and we keep one half of it."],
-  stone: ["Out it comes, like a tooth.", "That was holding something up.", "No powder, no noise, and no wall.", "One stone, and all its friends.", "They have a window there now."],
-  gun: ["Their gunner is still up there, captain. His {gun} is not.", "Their {gun} came down the quick way. The way back up is stairs.", "Off the wall. They will be the better part of a minute putting that back.", "One {gun}, off its bed and into the daisies."],
-  leaf: ["There is half their gate, captain. It opens outward now.", "That leaf is off. Whoever is going in had better go now.", "They will feel the draught in there.", "That was their front door."],
+  stone: ["Out it comes, like a tooth.", "That was holding something up.", "No powder, no noise, and no wall.", "That one, and all its friends.", "They have a window there now."],
+  gun: ["Their gunner is still there, captain. His {gun} is not.", "One {gun}, off its bed and into the daisies.", "Their {gun} has left without its crew.", "It will take them the better part of a minute to put that back."],
+  leaf: ["There is half their gate, captain. It opens outward now.", "That leaf is off. Whoever is going in had better go now.", "They will feel the draught in there."],
   tall: ["We have a giant on the line. Wind, captain, before he thinks about it.", "He is leaning on it. So lean harder.", "Got him! Do not stop winding for anything.", "That is the biggest thing I ever had on a line."],
   felled: ["He was ready for guns. Nobody told him about rope.", "Eight metres of him, full length on the grass.", "All that hill, and one rope."],
   leans: ["She is leaning our way, captain. Keep winding.", "That whole {what} is on our rope now. Do not let go.", "Look at the top of that {what}. A few more turns.", "It is coming to us. Wind, and then stand back."],
@@ -33,10 +33,10 @@ export const LINES = {
   // Theirs.
   sight: ["They fish for castles, this lot. The rod is out on their meadow. Break it.", "That is a harpoon on their meadow. It pulls walls down. Knock it over.", "See that bow on their meadow? It has a rope on it, and we are the fish."],
   tinder: ["Everything they own is timber and string, captain. I should light it.", "There is not a stone in that castle. Hot shot, captain, when we have it.", "That castle is one long woodpile. Somebody ought to drop something."],
-  rope: ["They have a rope in our {what}! Men to it, or a shell beside it.", "They are pulling at our {what}. A ball through that rope would stop it.", "That is a rope in our {what}. It hangs low in the middle. Cut it there.", "Our {what} is on their line. Cut it, or burn them, but quickly."],
-  gunOff: ["There goes our {gun}, over the edge like a bucket down a well.", "Our {gun} has gone to lie in the grass. I envy it.", "They have had our {gun} off the wall. The better part of a minute, now."],
+  rope: ["They have a rope in our {what}! Men to it, or a shell beside it.", "They are pulling at our {what}. A ball through that rope would stop it.", "That is a rope in our {what}. It is low at their end. Cut it there.", "Our {what} is on their line. Cut it, or burn them, but quickly."],
+  gunOff: ["There goes our {gun}, and half its bed with it.", "Our {gun} has gone to lie in the grass. I envy it.", "They have had our {gun} off its bed. The better part of a minute, now."],
   ourTall: ["There is a rope on our tall one. He does not like it, and nor do I.", "That rope goes to their harpoon, captain. So should the next shot.", "They have our giant on a line. Somebody get to that rope."],
-  freed: ["That is their rope in two. Good.", "It has let go. They will be ten seconds splicing it.", "Cut. They may keep their end of it."],
+  freed: ["That is their rope in two. Good.", "It has let go. They will be ten seconds splicing it.", "There it goes. They may keep their end of it."],
   burning: ["That is what comes of building in firewood.", "They will smell of that until spring.", "You could read by that from here."],
 } as const;
 export type RopeCase = keyof typeof LINES;
