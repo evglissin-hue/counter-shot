@@ -415,7 +415,7 @@ export class LineHand {
    * Where to pull at the keep: beside where it has been pulled at before, at the same height, where there is enough standing to come
    * along; so the hole grows into a slot, and what stands over a slot leans. Worth more the less the keep still holds.
    */
-  private keep(): readonly [number, Mark] | null {
+  private keep(from: Emplacement = this.e): readonly [number, Mark] | null {
     const m = this.m, C = m.world.castle, stones = C.layout.stones, all = this.facing(), st = m.world.statics, i = keepStructure(this.foe);
     const status = st?.status(i);
     if (!all.length || status?.state === StaticState.Toppling || status?.state === StaticState.Fallen) return null;
@@ -439,12 +439,17 @@ export class LineHand {
       }
       const up = s.y - level, worth = (open > 6 ? 6 : open) * 1.1 + (fast > 7 ? 7 : fast) * 0.7 - (up < 0 ? -up : up) * 1.5 + this.rng.next();
       if (worth <= most) continue;
-      const [x, z] = V.faceOf(C.layout, id, this.e.x, this.e.z);
-      if (!this.sees(x, s.y, z)) continue;
+      const [x, z] = V.faceOf(C.layout, id, from.x, from.z);
+      if (!this.sees(x, s.y, z, from)) continue;
       most = worth;
       best = { prey: Prey.Keep, id, x, y: s.y, z };
     }
     return best ? [38 + 40 * (1 - (status?.holds ?? 1)), best] : null;
+  }
+
+  /** Where the keep wants a bolt, from a gun of its own: beside the hole. */
+  slot(from: Emplacement): { x: number; y: number; z: number } | null {
+    return this.keep(from)?.[1] ?? null;
   }
 
   /** Nothing else in sight: the front wall, beside the gate. */
@@ -460,11 +465,11 @@ export class LineHand {
     return null;
   }
 
-  /** Can a dart get there: in its reach, with nothing of their castle in the way, and nobody of its own. */
-  private sees(x: number, y: number, z: number): boolean {
-    const s: AimSolution | null = solveAim(this.e, x, y, z);
+  /** Can a dart (or a shot of another gun's) get there: in its reach, with nothing of their castle in the way, and nobody of its own. */
+  private sees(x: number, y: number, z: number, from: Emplacement = this.e): boolean {
+    const s: AimSolution | null = solveAim(from, x, y, z);
     if (!s) return false;
-    const f = V.flightTo(this.e, s.yaw, s.pitch, 1, x, z, 200);
+    const f = V.flightTo(from, s.yaw, s.pitch, 1, x, z, 200);
     return !!f && V.lineClear(this.m, this.foe, f.path, x, y, z) && !V.ownBelow(this.m, this.team, f.path);
   }
 }

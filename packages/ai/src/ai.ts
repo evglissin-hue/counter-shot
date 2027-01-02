@@ -11,7 +11,7 @@ import { hashString, Rng } from "@keepfall/core";
 import type { Match, MatchInput } from "@keepfall/rules";
 import { Engineer } from "./engineer";
 import { Gunner } from "./gunner";
-import { LineHand } from "./linehand";
+import { LineHand, Prey } from "./linehand";
 import { Steward } from "./steward";
 import { Tutor } from "./tutor";
 
@@ -48,6 +48,11 @@ export class AiPlayer {
     const hauls = this.line ? () => this.line!.at : null;
     this.gunner.busy = () => this.engineer.at || hauls?.() === true;
     this.gunner.hauls = this.engineer.waits = hauls;
+    if (this.line) {
+      const line = this.line;
+      this.gunner.slot = (e) => line.slot(e);
+      this.gunner.atGate = () => line.mark?.prey === Prey.Gate;
+    }
     this.steward = new Steward(m, team, difficulty, this.level, rng, send, stage, opts?.plan);
     // Its first look comes a moment into the match, staggered by team.
     this.nextLook = 30 + team * 7;
