@@ -131,14 +131,14 @@ export interface Ready {
 
 /**
  * A harpoon's rope (`far`: metres from its drum to the dart), what its own reload has left, and how long that is (ticks).
- * `broken`: the rope has parted this time, and wants splicing first. While the dart is in something nobody knows how long it
- * will be: all of it is still to come.
+ * `broken`: the rope has parted this time, and wants splicing first; `runs`: how many times as fast as another it runs home (a
+ * greased drum). While the dart is in something nobody knows how long it will be: all of it is still to come.
  */
-export function readyIn(r: Rope | null, far: number, left: number, reload: number, broken = false): Ready {
-  const lay = reload * (broken ? LINE.spliced : 1), of = (LINE.rope / LINE.back) * 60 + lay;
+export function readyIn(r: Rope | null, far: number, left: number, reload: number, broken = false, runs = 1): Ready {
+  const back = LINE.back * runs, lay = reload * (broken ? LINE.spliced : 1), of = (LINE.rope / back) * 60 + lay;
   if (!r) return { word: null, left, of };
   if (r.state !== LineState.Back) return { word: "Rope out", left: of, of };
-  return { word: "Winding in", left: Math.min(of, Math.max(1, (far / LINE.back) * 60) + lay), of };
+  return { word: "Winding in", left: Math.min(of, Math.max(1, (far / back) * 60) + lay), of };
 }
 
 // ---- the view ---------------------------------------------------------------------------------------

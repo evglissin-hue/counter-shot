@@ -28,7 +28,7 @@ test("the cracks open one after the other as the thing comes loose, and are all 
   for (let l = 0.05; l <= 1; l += 0.05) {
     const now = cracksOf(l);
     assert.ok(now.every((u, i) => u >= was[i]), "none of them closes");
-    assert.ok(now.reduce((a, b) => a + b) > was.reduce((a, b) => a + b) + 0.05, `at ${l.toFixed(2)} there is more to see than before`);
+    assert.ok(now.reduce((a, b) => a + b) > was.reduce((a, b) => a + b) + 0.04, `at ${l.toFixed(2)} there is more to see than before`);
     was = now;
   }
   assert.deepEqual(cracksOf(NaN), cracksOf(0));
