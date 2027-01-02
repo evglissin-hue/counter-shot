@@ -144,6 +144,10 @@ function down(seed: number): string {
       if (events[seen] === EventKind.Line && events[seen + 2] % 8 === LineNews.Fast) {
         const o = events[seen + 2] >> 3, what = o === 1 ? layout.stones[m.world.lines!.list[0].id]?.part : ON[o];
         into[what] = (into[what] ?? 0) + 1;
+        if (DEBUG && o === 1) {
+          const id = m.world.lines!.list[0].id, q = layout.stones[id], b = C.bodies[id].translation();
+          console.log(`rope ${ropes} at ${(k / 60).toFixed(0)} s in ${q.part} ${id}, course ${q.course}, ${C.dynamic[id] ? "loose" : "standing"}, moved ${Math.hypot(b.x - q.x, b.y - q.y, b.z - q.z).toFixed(2)} m, fills ${C.fills(id)}, gave so far ${gave}`);
+        }
       }
       if (events[seen] === EventKind.Line && events[seen + 2] % 8 === LineNews.Snaps) snapped++;
     }

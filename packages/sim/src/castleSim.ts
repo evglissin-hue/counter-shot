@@ -888,9 +888,9 @@ export class CastleSim {
     return dx * dx + dz * dz <= BREACH.slid * BREACH.slid && dy < 0.6 && dy > -0.6;
   }
 
-  /** 5.5: is this piece wall to whatever takes hold of it: standing, or loose and lying in the hole it left all the same? */
+  /** 5.5: does this piece hold whatever takes hold of it: standing, or loose and lying still, in the hole it left or jammed somewhere else? */
   fills(id: number): boolean {
-    return !this.dynamic[id] || this.laidStill(id) || this.wedged(id);
+    return !this.dynamic[id] || this.laidStill(id) || this.lain(id);
   }
 
   /**

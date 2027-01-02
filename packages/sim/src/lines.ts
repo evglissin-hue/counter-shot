@@ -250,7 +250,7 @@ export class Lines {
       const s = C.layout.stones[l.id];
       if (l.state === LineState.Fast && C.fills(l.id)) {
         const loose = C.dynamic[l.id] === 1, i = this.statics && !loose ? this.statics.structureOf(l.id) : -1;
-        if (i >= 0) this.statics!.hauls.push(i, l.y, x * l.pull, z * l.pull);
+        if (i >= 0) this.statics!.hauls.push(i, l.y, x * l.pull * L.leans, z * l.pull * L.leans);
         this.work(l, holdOf(s) * (loose ? L.loose : 1));
         return;
       }

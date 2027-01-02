@@ -71,7 +71,7 @@ export const LINE = {
   hold: { brick: 170000, boulder: 250000, log: 120000, gate: 110000, floor: 150000, other: 140000 },
   hard: 0.42,
   /**
-   * A piece that is loose already and still lies in its hole is held there by what lies on it: so much of its hold. And what
+   * A piece that is loose already and lies still, in its hole or jammed somewhere, is held by what lies on it: so much of its hold. And what
    * they fetch comes out past whatever wedges it: for so many ticks nothing has hold of it but the rope.
    */
   loose: 0.6,
@@ -97,6 +97,8 @@ export const LINE = {
   /** What holds a gun on its bed (N), and how much longer than any other way its crew need to have it up again (ticks): it is down on the field. */
   gun: 130000,
   remount: 45 * 60,
+  /** What the rope does to a keep or a tower that has been cut: as if they swayed it, so many times the plain pull. */
+  leans: 2,
   /** A man is brought in at so much (m/s). */
   man: 11,
   /**
