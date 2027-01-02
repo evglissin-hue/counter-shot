@@ -79,6 +79,7 @@ import {
   throwAt,
   muzzle,
   Order,
+  OutCause,
   predictPath,
   PROJECTILE_STRIDE,
   ProjectileKind,
@@ -179,6 +180,7 @@ import { SmokeWatch } from "./march/smokeWatch";
 import { SallyWatch } from "./march/sallyWatch";
 import { Lead } from "./march/lead";
 import { RoadWatch } from "./march/roadWatch";
+import { RopeWatch } from "./march/ropeWatch";
 import { giantPart, TallWatch } from "./march/tallWatch";
 import { Purse, type PurseView } from "./march/purse";
 import { ChargeArc } from "./march/charge";
@@ -845,6 +847,7 @@ function fireNews(f: FrameData) {
   if (isMatch()) {
     payWatch.frame(f, ME, sergeantLeads());
     tallWatch.frame(f, ME);
+    ropeWatch.frame(f, ME);
   }
 }
 
@@ -2411,7 +2414,7 @@ function flashLoaded() {
 
 // ---- guns knocked out (after M5) ---------------------------------------------------
 /** What knocked a gun out (sim OutCause), in a word or two. */
-const CAUSE_SHORT = ["", "its masonry fell", "a direct hit", "chain shot", "a shell"];
+const CAUSE_SHORT = ["", "its masonry fell", "a direct hit", "chain shot", "a shell", "a spike", "hauled off its bed"];
 
 /** The repairs that put back the masonry under each emplacement (its sections' kinds), worked out once. */
 const mountKinds = new Map<number, RepairKind[]>();
@@ -2496,7 +2499,7 @@ function gunKnockedOut(emp: number, cause: number, shot: number) {
       tally.guns++;
       hitMark("gun");
     }
-    showNote(`Enemy ${name} silenced`, 3500, "good");
+    showNote(`Enemy ${name} ${cause === OutCause.Hauled ? CAUSE_SHORT[cause] : "silenced"}`, 3500, "good");
     if (isMatch()) logMoment(`You silenced the enemy ${name}`);
   }
 }
@@ -3148,6 +3151,7 @@ function raise(next: CastleLayout) {
   player.setLayout();
   soundscape.setLayout(layout);
   fires.setLayout(layout);
+  ropeWatch.setLayout(layout);
   moments.survey();
   if (rendererReady) renderer.setLayout(layout, ALL_EMP);
 }
@@ -3246,6 +3250,7 @@ function startMode(m: Mode, net?: OnlineStart, replay?: ReplayFile, siegeId?: st
   payWatch.reset();
   lead.reset();
   tallWatch.reset();
+  ropeWatch.reset(FIXED ? 0 : Math.random() * 1000);
   purse.reset(!duel && (!siege || siege.rules.barracks[ME]) ? "men" : "guns");
   purseTick = -1;
   EMP = match ? ALL_EMP.slice(BASE, BASE + SLOTS) : ALL_EMP.slice(0, RANGE_GUNS);
@@ -3966,6 +3971,9 @@ function momentsOf(prev: MatchInfo, info: MatchInfo) {
     voice.say(n.text, { prio: n.prio, tone: n.tone, key: n.key, again: n.again });
     if (n.out !== undefined) sound.horn(n.out);
   }
+  // 5.5: rope and spring (before the giants: of one that a rope brought down, this is what there is to say).
+  for (const n of ropeWatch.look({ tick: info.tick, guns: ALL_EMP, reload, structures: info.structures, timber: nations[FOE]?.name === "rope", powder: nations[ME]?.powder !== false }))
+    if (voice.say(n.text, { prio: n.prio, tone: n.tone, key: n.key, again: n.again, ms: n.ms })) ropeWatch.said(n);
   // 5.2: the wagons, and the hills.
   for (const n of [...payWatch.look(info.road, ME, info.tick), ...tallWatch.look()]) {
     if (n.bell) sound.bell(659, 0.12);
@@ -5725,6 +5733,8 @@ const sallies = new SallyWatch();
 const payWatch = new RoadWatch();
 /** 5.4: and about giants. */
 const tallWatch = new TallWatch();
+/** 5.5: and about rope and spring. */
+const ropeWatch = new RopeWatch(layout);
 const hints = new Hints(marchStore);
 hints.on = keyHintsBox.checked;
 layPaper();
@@ -5835,7 +5845,7 @@ function needsOf() {
 /** What a mode looks like: its light, its colours, and which parts of the page it needs. */
 function dress(m: Mode, replay?: ReplayFile) {
   const s = (dressed = siege ?? (replay?.setup.siege ? marchSiege(replay.setup.siege) : null));
-  talks = talkOf(s);
+  talks = talkOf(s, nations[ME]?.powder !== false);
   // (Between nations each castle bears the arms on its shield.)
   const bears = (c: 0 | 1) => (nations[c] ? armsOf(nations[c].title) : undefined);
   renderer.setColours({ ...(s ? { stone: [s.lord.stone, undefined], cloth: [s.lord.cloth, undefined], arms: [armsOf(s.lord.name), undefined] } : { arms: [bears(0), bears(1)] }), folk: folkOf(nations, layout.forts) });

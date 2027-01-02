@@ -122,13 +122,13 @@ export class Voice {
 
 /**
  * What a line is about, where a siege may have none of it: gold to spend, companies of yours to order, the castle's works,
- * men of theirs on their way, a gate worth breaking. He does not bring up what is not there.
+ * men of theirs on their way, a gate worth breaking, powder of your own. He does not bring up what is not there.
  */
-export type About = "gold" | "army" | "works" | "foes" | "gate";
+export type About = "gold" | "army" | "works" | "foes" | "gate" | "powder";
 
-/** What there is to talk about: everything in a match, and in a siege only what it has. */
-export function talkOf(s: Pick<MarchSiege, "rules" | "shows"> | null): (about: About) => boolean {
-  if (!s) return () => true;
+/** What there is to talk about: everything in a match, and in a siege only what it has. (5.5: `powder`: does your nation have any?) */
+export function talkOf(s: Pick<MarchSiege, "rules" | "shows"> | null, powder = true): (about: About) => boolean {
+  if (!s) return (about) => about !== "powder" || powder;
   const goal = s.rules.goal.kind;
   const has: Record<About, boolean> = {
     gold: s.shows.build,
@@ -136,6 +136,7 @@ export function talkOf(s: Pick<MarchSiege, "rules" | "shows"> | null): (about: A
     works: s.shows.works,
     foes: s.rules.barracks[0] || s.rules.waves.some((w) => w.team === 0),
     gate: s.shows.army || goal === "keep" || goal === "match" || goal === "storm" || s.rules.honours.some((h) => h.kind === "gateOpen"),
+    powder,
   };
   return (about) => has[about];
 }
@@ -156,6 +157,8 @@ const WORDS: Array<[RegExp, string | ((m: RegExpExecArray) => string) | null, (0
   [/^Enemy masons repairing/, null],
   [/^Your masons are waiting for gold/, "The masons would like paying.", 1, "gold"],
   [/^Sudden death/, "Both sides are throwing in all they have.", 2],
+  // (5.5: what a rope has to do with, and a harpoon, he has his own words for: ropeWatch.ts.)
+  [/^Your harpoon is out: |^Your .+ is out: hauled off|^Enemy .+ hauled off/, null],
   [/^Your (.+) is out: its masonry fell, and goes up on timber/, "The wall went from under the $1. A minute, and they have it up on timber.", 2],
   [/^Your (.+) is out: its masonry fell/, "We have lost the $1, and the wall it stood on.", 2],
   [/^Your (.+) is out: /, "We have lost the $1. They will have it back up in half a minute.", 2],
@@ -202,16 +205,16 @@ const WORDS: Array<[RegExp, string | ((m: RegExpExecArray) => string) | null, (0
   [/^Your signaller is down/, "Our signaller is down. The field cannot hear us.", 1, "army"],
   [/ waits for (?:its tower|the keep's roof)$|high work waits$|^Works repairs are off/, null],
   // Powder.
-  [/^No powder at the (.+): (?:the (?:magazine|cellar) is empty)/, "The $1 is dry, and so is the store.", 2],
-  [/^No powder at the (.+): a boy is/, "The $1 is dry. A boy is running with a keg. Use another gun.", 2],
-  [/^No powder at the (.+): /, "The $1 is dry. The boys have their hands full.", 2],
-  [/^Magazine full/, "The magazine is full to the door.", 1],
-  [/^Our magazine blew up/, "That was our own magazine!", 3],
+  [/^No powder at the (.+): (?:the (?:magazine|cellar) is empty)/, "The $1 is dry, and so is the store.", 2, "powder"],
+  [/^No powder at the (.+): a boy is/, "The $1 is dry. A boy is running with a keg. Use another gun.", 2, "powder"],
+  [/^No powder at the (.+): /, "The $1 is dry. The boys have their hands full.", 2, "powder"],
+  [/^Magazine full/, "The magazine is full to the door.", 1, "powder"],
+  [/^Our magazine blew up/, "That was our own magazine!", 3, "powder"],
   [/^Their magazine went up/, "There goes their powder!", 3],
   // (That it is wrecked, and what it costs to put back, is said in the same breath.)
   [/^Our Powder Mill blew up/, null],
   [/^Their Powder Mill went up/, "That was their powder mill.", 1],
-  [/^A powder boy's keg went off/, "We have lost a boy, and his keg with him.", 1],
+  [/^A powder boy's keg went off/, "We have lost a boy, and his keg with him.", 1, "powder"],
   // What is about to fall, and what has.
   [/^Your (.+) groans/, "Our $1 is groaning. Masons to it!", 3],
   [/^Their (.+) groans/, "Hear that? Their $1 is going.", 2],
