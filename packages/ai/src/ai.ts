@@ -40,7 +40,7 @@ export class AiPlayer {
     this.tutor = difficulty === "tutor" ? new Tutor(m, team) : null;
     const stage = this.tutor ? () => this.tutor!.stage : null;
     const stream = (name: string) => new Rng((hashString(`${name}:${team}`) ^ seed) >>> 0);
-    this.gunner = new Gunner(m, team, this.level, rng, send, stage, stream("cut"), stream("organ"), stream("fire"), stream("veil"), stream("cart"), stream("hill"));
+    this.gunner = new Gunner(m, team, this.level, rng, send, stage, stream("cut"), stream("organ"), stream("fire"), stream("veil"), stream("cart"), stream("hill"), stream("rope"));
     this.engineer = new Engineer(m, team, this.level, stream("engine"), send, () => this.gunner.riding >= 0);
     const harpoon = LineHand.engineOf(m, team);
     this.line = harpoon ? new LineHand(m, team, harpoon, this.level, stream("line"), send, () => this.engineer.at, (emp) => this.gunner.hurtBy.get(emp)) : null;
@@ -52,6 +52,9 @@ export class AiPlayer {
       const line = this.line;
       this.gunner.slot = (e) => line.slot(e);
       this.gunner.atGate = () => line.mark?.prey === Prey.Gate;
+      this.gunner.roped = (giant) => line.has(giant);
+      this.gunner.rope = () => m.world.mounts.up(line.e.id);
+      line.nails = (giant) => this.gunner.nails(giant);
     }
     this.steward = new Steward(m, team, difficulty, this.level, rng, send, stage, opts?.plan);
     // Its first look comes a moment into the match, staggered by team.

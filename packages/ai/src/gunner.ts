@@ -8,9 +8,9 @@
 // marker). The barrel turns at the gun's own rates, it waits for the reload,
 // and it waits to see where a shot came down before it fires again.
 
-import { BOLT, BRIDGES, BUILDING_KINDS, crewPostXZ, GIANT_GAIT, HILL, HILL_MEN, isBolt, Limb, Load, roundDef, SMOKE, keepStructure, MID_Z, ORGAN_KINDS, MUSTER, PLOTS, REGISTER, SLOTS_PER_CASTLE, shotCost, structureList, tinder, WAGON, weaponOf, type AiLevel, type Emplacement, type Round, type WeaponDef, type WeaponKind, GIANT_AIM } from "@keepfall/content";
+import { BOLT, BRIDGES, BUILDING_KINDS, CASTLE_SHAPE, crewPostXZ, GIANT_GAIT, HILL, HILL_MEN, isBolt, isLine, Limb, Load, ofLogs, roundDef, SMOKE, keepStructure, MID_Z, ORGAN_KINDS, MUSTER, PLOTS, REGISTER, SLOTS_PER_CASTLE, shotCost, structureList, tinder, WAGON, weaponOf, type AiLevel, type Emplacement, type Round, type WeaponDef, type WeaponKind, GIANT_AIM } from "@keepfall/content";
 import { DPI, dcos, dsin, dsqrt, Rng } from "@keepfall/core";
-import { BoltOn, CartState, GiantMode, clampAim, clearOfCastle, DEFAULT_SIM, holdOff, MinionState, Role, solveAim, Spin, StaticState, stepAim, type AimSolution, type AimState, type Air } from "@keepfall/sim";
+import { BoltOn, CartState, GiantMode, clampAim, clearOfCastle, DEFAULT_SIM, holdOff, LineOn, LineState, MinionState, Role, solveAim, Spin, StaticState, stepAim, type AimSolution, type AimState, type Air, type Line } from "@keepfall/sim";
 import { firstSlot, type Match, type MatchInput } from "@keepfall/rules";
 import * as V from "./view";
 
@@ -34,6 +34,8 @@ export const enum Aim {
   /** A shell on an enemy building: + its plot. */
   Raid = 10,
   Masons = 20,
+  /** 5.5: a castle of logs, with something that burns: its keep's front, its front towers (on -x and on +x). */
+  Timber = 21,
   /** After M5: an enemy gun, its crew swept off its wall or its pit shelled: + its emplacement. */
   Gun = 30,
   /** 5.2: a wagon on the enemy's pay road (or one of its own in the enemy's hands). */
@@ -42,12 +44,14 @@ export const enum Aim {
   Giant = 61,
   /** 5.9: the other side's men on the hill, or on their way up it. */
   Hill = 95,
+  /** 5.5: a rope that is fast in something of its own. */
+  Rope = 96,
   /** 3.2: ranging a spot of ground to mark: + the spot's number (see spots()). */
   Range = 100,
 }
 
 /** The kinds of target shots are counted by (for tools): Aim.Raid + plot counts as "raid", Aim.Gun + emplacement as "gun". */
-export const AIM_GROUPS = ["keep", "crowd", "breach", "raid", "masons", "gun", "range", "open", "cut", "bell", "crane", "mast", "veil", "wagon", "giant", "hill"] as const;
+export const AIM_GROUPS = ["keep", "crowd", "breach", "raid", "masons", "gun", "range", "open", "cut", "bell", "crane", "mast", "veil", "wagon", "giant", "hill", "timber", "rope"] as const;
 
 /** The index in AIM_GROUPS of a target's key. */
 function aimGroup(key: number): number {
@@ -55,6 +59,8 @@ function aimGroup(key: number): number {
   if (key === Aim.Cut) return 8;
   if (key === Aim.Open) return 7;
   if (key >= Aim.Range) return 6;
+  if (key === Aim.Rope) return 17;
+  if (key >= Aim.Timber && key < Aim.Timber + 3) return 16;
   if (key === Aim.Wagon) return 13;
   if (key === Aim.Hill) return 15;
   if (key >= Aim.Giant) return 14;
@@ -171,10 +177,12 @@ const VEIL = { men: 6, plan: 60, far: 50, near: 9, wait: 8 * 60, guns: 2, up: 2.
 const ARRIVE_MEN = 3;
 /**
  * 5.5: a springald in the hand. A company is worth a bolt from `men` m on (half of them tell there), `least` of them in a knot of
- * `spread` m; a giant from `tall` m. A leaf of the gate with so many of its own (`own`) this near it (`near`, m). Of the time it
+ * `spread` m; a giant from `tall` m (or, with a harpoon still to come, from `close` m before its gate). A leaf of the gate with so many of its own (`own`) this near it (`near`, m). Of the time it
  * takes to look where a shot came down it wants this share (`look`): a bolt is soon there, and can be seen all the way.
  */
-const BOLTS = { men: 85, spread: 5, least: 3, tall: 88, own: 3, near: 45, look: 0.5 };
+const BOLTS = { men: 85, spread: 5, least: 3, tall: 88, close: 48, own: 3, near: 45, look: 0.5 };
+/** 5.5: a rope is cut where it passes a gun of its own no nearer than this (m), and not where the shot would come too late (ticks from now). */
+const CUTS = { near: 9, late: 6.5 * 60 };
 /** ... and it lets fly at a foot within this of its lay (rad), with so many ticks to spare before he lifts it. */
 const ON_FOOT = 0.004, FOOT_SPARE = 4;
 
@@ -187,6 +195,9 @@ export class Gunner {
   hauls: (() => boolean) | null = null;
   slot: ((e: Emplacement) => { x: number; y: number; z: number } | null) | null = null;
   atGate: (() => boolean) | null = null;
+  /** ... and is this giant on its rope? Has it an engine that could have him on one? */
+  roped: ((giant: number) => boolean) | null = null;
+  rope: (() => boolean) | null = null;
   shotsFired = 0;
   /** Shots fired by what they were laid for, indexed as AIM_GROUPS (for tools; sums to shotsFired). */
   readonly byAim = AIM_GROUPS.map(() => 0);
@@ -243,10 +254,14 @@ export class Gunner {
     /** 5.2: and one for choosing to go for a wagon. */
     private cartRng: Rng = new Rng(0x63617274 + team),
     private hillRng: Rng = new Rng(0x68696c6c + team),
+    /** 5.5: and one for what it does about ropes, the engine they come from, and timber. */
+    private ropeRng: Rng = new Rng(0x726f7065 + team),
   ) {
     // No shot by hand before its warm-up is over (it takes and lays its gun meanwhile).
     this.readyAt = L.warmup;
-    const first = firstSlot(team), theirs = m.nations[team]?.garrison;
+    const first = firstSlot(team), theirs = m.nations[team]?.garrison, other = m.nations[1 - team];
+    this.logs = L.timber.burns > 0 && !!other && ofLogs(other.fort);
+    this.ropes = m.emplacements.some((e) => !e.empty && isLine(e.weapon) && (e.id < first || e.id >= first + SLOTS_PER_CASTLE));
     this.springs = m.emplacements.some((e) => e.id >= first && e.id < first + SLOTS_PER_CASTLE && !e.empty && isBolt(e.weapon) && !theirs?.includes(e.id - first));
   }
 
@@ -319,6 +334,7 @@ export class Gunner {
   /** After M5: note the enemy's shots that came down on its castle (by hand), and its own knock-outs. */
   private watch(tick: number) {
     const m = this.m, cz = m.world.castle.layout.castleZ[this.team];
+    if (this.springs) for (const G of m.world.giants?.list ?? []) if (G.g.nailed >= 0) this.bitten.set(G.id, tick);
     for (const l of m.world.landings) {
       if (l.auto || l.emplacement < 0) continue;
       const e = m.emplacements[l.emplacement];
@@ -397,7 +413,9 @@ export class Gunner {
       this.lay = null;
       this.nextThink = tick;
     }
-    if (tick >= this.nextThink) {
+    if (this.ropes && tick % 6 === 0) this.atRope(tick);
+    // (5.5: nor does it look for anything else to do while it is at a harpoon.)
+    if (tick >= this.nextThink && !this.hauls?.()) {
       this.salvo(tick);
       this.think(tick);
       this.nextThink = tick + this.L.think;
@@ -716,6 +734,7 @@ export class Gunner {
         }
       }
     }
+    if (!pick && this.ropes && L.timber.engine > 0 && tick >= this.counterUntil) pick = this.linePick(tick);
     if (!pick && L.wagons > 0 && this.m.world.wagons) pick = this.wagonPick(tick);
     if (!pick && L.organs && tick >= this.organUntil) pick = this.organPick();
     if (!pick && L.marks >= 1 && this.quiet(tick, crowd !== null)) {
@@ -730,6 +749,7 @@ export class Gunner {
       // Loaded or nearly: its reload, not the time to settle in on it (which would rule out every level but the Warlord).
       if (e && this.m.world.reload[e.id] < 90) pick = { e, t };
     }
+    if (!pick && this.logs) pick = this.burnPick();
     if (!pick) {
       // 3. The long gun: a way in for its waves, or the keep (3.4: its foot, or the way to it).
       const t = this.longTarget();
@@ -758,6 +778,9 @@ export class Gunner {
     if (t.key === Aim.Veil) return w.roundFor(e, 2);
     if (!def || this.L.fire <= 0 || !w.roundFor(e, 1)) return 0;
     if (w.carriers && !w.carriers.canPay(e.id, def.powder)) return 0;
+    // 5.5: whole logs do burn.
+    if (t.key >= Aim.Timber && t.key < Aim.Timber + 3) return 1;
+    if (this.logs && e.weapon === "mortar" && t.key === Aim.Keep) return this.ropeRng.next() < this.L.timber.burns ? 1 : 0;
     if (e.weapon === "mortar") {
       if (t.key < Aim.Raid || t.key > Aim.Masons) return 0;
     } else {
@@ -892,6 +915,113 @@ export class Gunner {
     return best;
   }
 
+  // ---- 5.5: against logs and ropes ----
+
+  /** Is the other castle built of logs, and does it mind that? Has the other side a harpoon? */
+  private readonly logs: boolean;
+  private readonly ropes: boolean;
+  /** The last dart of theirs it has thought about (its shot), and whether it does something about the rope on it. */
+  private dart = -1;
+  private cuts = false;
+
+  /**
+   * Hot shot, from the moment it can be had, for a share of the long gun's shots (AiLevel.timber): one in a wall or a keep is soon put
+   * out if their masons have nothing else to do, so it lights them somewhere else each time, a front tower before the keep: a tower burns
+   * from the inside, and there is a gun on it.
+   */
+  private burnPick(): { e: Emplacement; t: Target } | null {
+    const m = this.m, w = m.world, foe = this.foe, def = roundDef("longGun", 1)!;
+    if (!this.guns("longGun").some((e) => w.roundFor(e, 1) === 1 && (!w.carriers || w.carriers.canPay(e.id, def.powder))) || this.ropeRng.next() >= this.L.timber.burns) return null;
+    const turn = (this.ropeRng.next() * 3) | 0, C = w.castle, z = V.frontFaceZ(foe), on = CASTLE_SHAPE.half, near: number[] = [];
+    for (let k = 0; k < 3; k++) {
+      const i = (turn + k) % 3, b = V.banner(m, foe);
+      const t: Target = i === 0 ? { key: Aim.Timber, x: this.ropeRng.range(-3, 3), y: b.floor - 2 > 10.5 ? b.floor - 2 : 10.5, z: V.keepFaceZ(foe), vx: 0, vz: 0 }
+        : { key: Aim.Timber + i, x: i === 1 ? -on : on, y: 7.5 + this.ropeRng.next() * 3, z: z + (foe === 0 ? -1 : 1) * (CASTLE_SHAPE.towerOut - CASTLE_SHAPE.wallThick / 2), vx: 0, vz: 0 };
+      // (Nothing left there to burn, or it burns already.)
+      near.length = 0;
+      C.standingNear(t.x, t.y, t.z, 2, near);
+      if (near.filter((id) => C.layout.stones[id].castle === foe && tinder(C.layout.stones[id]) && !w.fire?.burning(id)).length < 5) continue;
+      const e = this.soonest("longGun", t.x, t.y, t.z);
+      if (e && w.roundFor(e, 1) === 1) return { e, t };
+    }
+    return null;
+  }
+
+  /** The harpoon itself, out on its meadow: now and then, and oftener while it is doing harm. A ball is soon there; else a shell beside it. */
+  private linePick(tick: number): { e: Emplacement; t: Target } | null {
+    const m = this.m, first = firstSlot(this.foe);
+    for (let id = first; id < first + SLOTS_PER_CASTLE; id++) {
+      const g = m.emplacements[id];
+      if (!g || g.empty || !isLine(g.weapon) || !m.world.mounts.up(id)) continue;
+      const was = this.hurtBy.get(id), share = this.L.timber.engine * (was !== undefined && tick - was < HURT_TICKS ? 2 : 1);
+      if (this.ropeRng.next() >= share) return null;
+      const [x, y, z] = m.world.mounts.centre(id);
+      for (const kind of ["longGun", "mortar"] as const) {
+        const e = this.soonest(kind, x, y, z);
+        if (!e || m.world.reload[e.id] > (kind === "mortar" ? 90 : 3 * 60)) continue;
+        this.counterGun = id;
+        this.counterAt = tick;
+        return { e, t: { key: Aim.Gun + id, x, y: kind === "mortar" ? y - 1 : y, z, vx: 0, vz: 0 } };
+      }
+    }
+    return null;
+  }
+
+  /**
+   * A rope of theirs is fast in something that matters (its gate, its keep, a tower, a gun, a giant of its own), and it is one it does
+   * something about (AiLevel.timber.cuts, drawn once for each): whatever it was doing, it takes the flat gun that can be through that rope
+   * soonest, and lays it on where the rope passes nearest. While it is at that it looks at nothing else.
+   */
+  private atRope(tick: number) {
+    const m = this.m, l = m.world.lines!.list.find((r) => r.team !== this.team && r.state === LineState.Fast && this.minds(r));
+    if (!l || l.shot !== this.dart) {
+      if (this.target?.key === Aim.Rope) {
+        this.target = null;
+        this.lay = null;
+        this.nextThink = tick + 1;
+      }
+      if (!l) return;
+      this.dart = l.shot;
+      this.cuts = this.ropeRng.next() < this.L.timber.cuts;
+    }
+    if (!this.cuts || this.target?.key === Aim.Rope || l.t < this.L.react) return;
+    let best: { e: Emplacement; t: Target } | null = null, soon = CUTS.late;
+    const H = m.emplacements[l.emp];
+    for (const kind of ["chainShot", "longGun"] as const) for (const e of this.guns(kind)) {
+      const yaw = e.id === this.riding ? this.aim.yaw : m.guns[e.id].yaw, seat = e.id === this.riding ? Math.max(0, this.readyAt - tick) : this.L.react + this.L.settle;
+      for (let k = 2; k < 10; k++) {
+        const a = k / 10, x = H.x + (l.x - H.x) * a, y = H.y + (l.y - H.y) * a, z = H.z + (l.z - H.z) * a;
+        if (V.flat(x, z, e.x, e.z) < CUTS.near) continue;
+        const s = solveAim(e, x, y, z);
+        if (!s || !clearOfCastle(e, s.yaw, s.pitch, 1, this.team, x, z)) continue;
+        const turn = ((s.yaw < yaw ? yaw - s.yaw : s.yaw - yaw) / weaponOf(e).yawRate) * 60, wait = Math.max(m.world.reload[e.id], seat + turn) + s.time * 60;
+        if (wait >= soon) continue;
+        soon = wait;
+        best = { e, t: { key: Aim.Rope, x, y, z, vx: 0, vz: 0 } };
+      }
+    }
+    if (!best) {
+      this.cuts = false;
+      return;
+    }
+    this.flight = null;
+    if (best.e.id !== this.riding) this.take(best.e, tick);
+    else this.readyAt = Math.min(this.readyAt, tick + this.L.react);
+    this.target = best.t;
+    this.lay = null;
+    this.nextThink = tick + Math.round(CUTS.late);
+  }
+
+  /** Is what this rope is fast in worth a shot to it? */
+  private minds(l: Line): boolean {
+    const m = this.m;
+    if (l.on === LineOn.Gun) return true;
+    if (l.on === LineOn.Giant) return m.world.giants?.list.some((g) => g.id === l.id && g.team === this.team) === true;
+    if (l.on !== LineOn.Stone) return false;
+    const s = m.world.castle.layout.stones[l.id];
+    return s.castle === this.team && (s.part === "gate" || s.part === "keep" || s.part === "tower");
+  }
+
   // ---- 5.5: bolts ----
 
   /** Has its castle a springald for its captain? */
@@ -957,7 +1087,8 @@ export class Gunner {
         best = mi;
       }
     }
-    return best && this.sees(e, best.x, best.y + 1.1, best.z) ? best : null;
+    // (Not on a bridge: a bolt takes a plank out of it, and its own men want to go that way too.)
+    return best && !V.nearBridge(best.x, best.z, 1) && this.sees(e, best.x, best.y + 1.1, best.z) ? best : null;
   }
 
   /** One of the men at a gun of theirs, or null: they are all down. */
@@ -974,14 +1105,32 @@ export class Gunner {
     return best;
   }
 
-  /** The giant of theirs nearest its gate, if a bolt can get at his feet and there is none in one of them already. */
+  /** The giants that had a bolt through the foot, and when they last had it there: for a good while after that they mind their feet (BOLT.wary). */
+  private bitten = new Map<number, number>();
+
+  /** 5.5: can it nail this giant by the foot now: its springald loaded, or nearly, his feet in reach, and he not on his guard? */
+  nails(giant: number): boolean {
+    const e = this.guns("springald")[0];
+    return !!e && this.m.world.reload[e.id] < 50 && this.onFoot(e, { key: 0, x: 0, y: 0, z: 0, vx: 0, vz: 0, foot: giant }, false) !== null && !this.wary(giant);
+  }
+
+  private wary(giant: number): boolean {
+    const at = this.bitten.get(giant);
+    return at !== undefined && this.m.tick - at < BOLT.wary;
+  }
+
+  /**
+   * The giant of theirs nearest its gate, if a bolt can get at his feet. He is nailed once in a good while, and nailed and on a rope he
+   * goes over: so whoever has a harpoon keeps that bolt for when he is on it, unless he comes too near.
+   */
   private footPick(e: Emplacement): { e: Emplacement; t: Target } | null {
     const m = this.m, home = MUSTER[this.team];
     let best: { e: Emplacement; t: Target } | null = null, near = Infinity;
     for (const G of m.world.giants?.list ?? []) {
-      if (G.team === this.team || G.g.mode >= GiantMode.Dead || m.world.bolts!.list.some((b) => b.host === G.id && b.on === BoltOn.Giant && b.foot)) continue;
+      if (G.team === this.team || G.g.mode >= GiantMode.Dead || this.wary(G.id)) continue;
       const p = G.g.middle, d = V.flat(p.x, p.z, home.x, home.z);
       if (d >= near || V.flat(p.x, p.z, e.x, e.z) > BOLTS.tall || V.ownNear(m, this.team, p.x, p.z, 1.6)) continue;
+      if (d > BOLTS.close && this.rope?.() && !this.roped?.(G.id)) continue;
       const t: Target = { key: Aim.Giant + (G.id % 30), x: p.x, y: 0.4, z: p.z, vx: 0, vz: 0, foot: G.id };
       if (!this.onFoot(e, t, false)) continue;
       best = { e, t };
@@ -1000,7 +1149,7 @@ export class Gunner {
    */
   private onFoot(e: Emplacement, t: Target, lays = true): { ticks: number } | null {
     const G = this.m.world.giants?.list.find((g) => g.id === t.foot), A = GIANT_GAIT;
-    if (!G || G.g.mode >= GiantMode.Dead) return null;
+    if (!G || G.g.mode >= GiantMode.Dead || G.g.nailed >= 0) return null;
     const g = G.g, L = g.bodies[Limb.FootL].translation(), R = g.bodies[Limb.FootR].translation(), p = g.walking ? (g.stance ? R : L) : V.flat(L.x, L.z, e.x, e.z) < V.flat(R.x, R.z, e.x, e.z) ? L : R;
     const y = p.y + BOLT.low * 0.25, s = solveAim(e, p.x, y, p.z);
     if (!s || !clearOfCastle(e, s.yaw, s.pitch, 1, this.team, p.x, p.z)) return null;
