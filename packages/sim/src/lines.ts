@@ -138,6 +138,8 @@ export class Lines {
   readonly list: Line[] = [];
   /** Ticks each of them still has to wait before it can be fired is the sandbox's business: it is told here when the rope is home. */
   home: (emp: number, scale: number) => void = () => {};
+  /** ... and so are the masons, who have nothing to put back where a stone has been fetched away, until then. */
+  taken: (id: number, until: number) => void = () => {};
   giants: Giants | null = null;
   /** What they have just fetched, on its way out past what it was wedged between: until when, and what it collides with otherwise. */
   private slips: Array<{ id: number; until: number; groups: number }> = [];
@@ -504,6 +506,7 @@ export class Lines {
     }
     C.supportNow();
     C.impacts.push({ x: l.x, y: l.y, z: l.z, strength: 0.6 });
+    for (const k of out) this.taken(k, this.now + L.taken);
     this.fetched[l.team][0] += 1 + along.length;
     this.emit(EventKind.Line, l.emp, LineNews.Gives + LineOn.Stone * 8, l.x, l.z);
     if (C.shattered[l.id]) return this.back(l);
