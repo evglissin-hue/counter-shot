@@ -54,6 +54,38 @@ export function palisade(b: Burin, x0: number, x1: number, y: number, h: number,
   for (const [a, c] of gate[1] > gate[0] ? [[x0, gate[0]], [gate[1], x1]] : [[x0, x1]]) b.line("b", [[a, y - h * 0.62], [c, y - h * 0.62]]);
 }
 
+/** A rope under strain: two edges and the lay of the strands between them, as straight as it will go. */
+export function hawser(b: Burin, p: Pt, q: Pt, w = 1.5): void {
+  const l = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1, ux = (q[0] - p[0]) / l, uy = (q[1] - p[1]) / l, at = (d: number, o: number): Pt => [p[0] + ux * d - uy * o * w, p[1] + uy * d + ux * o * w];
+  b.fill("p", [at(0, -0.5), at(l, -0.5), at(l, 0.5), at(0, 0.5)]).line("b", [at(0, -0.5), at(l, -0.5)], false, 0).line("b", [at(0, 0.5), at(l, 0.5)], false, 0);
+  for (let d = 0.8; d < l - 1.4; d += 1.9) b.line("a", [at(d, 0.5), at(d + 1.3, -0.5)], false, 0);
+}
+
+/**
+ * A round tower on its way over to the left, standing on the corner of its foot at (x, y): w wide, h high, leaning by `a` (radians),
+ * with the bite out of its foot that began it. Gives back where a place on it is: so far along its width, so far up it.
+ */
+export function leaning(b: Burin, x: number, y: number, w: number, h: number, a: number): (u: number, v: number) => Pt {
+  const c = Math.cos(a), s = Math.sin(a), at = (u: number, v: number): Pt => [x + u * c - v * s, y - u * s - v * c], out = w * 0.1, neck = h - w * 0.62, rim = h - w * 0.5, deck = h - w * 0.3;
+  const teeth: Pt[] = [], m = 4, step = (w + out * 2) / (m * 2 - 1);
+  for (let k = 0; k < m; k++) teeth.push(at(-out + k * 2 * step, deck), at(-out + k * 2 * step, h), at(-out + (k * 2 + 1) * step, h), at(-out + (k * 2 + 1) * step, deck));
+  const body: Pt[] = [...teeth, at(w + out, rim), at(w, neck), at(w, 0), at(0, 0), at(0, neck), at(-out, rim)];
+  b.fill("p", body).fill("w stone", body);
+  for (let v = 1.4; v < neck - 0.6; v += 1.7 * b.r(0.9, 1.1)) b.line("b", [at(w * b.r(0.44, 0.58), v - 0.5), at(w * 0.8, v - 0.7), at(w, v)], false, 0.1);
+  b.hatch("a", [at(w * 0.52, deck), at(w + out, deck), at(w + out, rim), at(w * 0.52, rim)], 90 - (a * 180) / Math.PI, 1.1);
+  for (let k = 0; k < 7; k++) {
+    const u = w * b.r(0.06, 0.34), v = h * b.r(0.34, 0.74);
+    b.line("a", [at(u, v), at(u + w * 0.13, v), at(u + w * 0.13, v - 1.5)], false, 0);
+  }
+  b.line("b", [at(-out, rim), at(w + out, rim)], false, 0.15).line("a", [at(0, neck), at(w, neck)], false, 0.15);
+  b.fill("k", [at(w * 0.2, neck - 4.6), at(w * 0.2, neck - 8.6), at(w * 0.33, neck - 8.6), at(w * 0.33, neck - 4.6), at(w * 0.265, neck - 3.5)]);
+  // The bite, and the crack that runs up from it.
+  b.fill("k", [at(0, 0), at(0, h * 0.13), at(w * 0.1, h * 0.17), at(w * 0.18, h * 0.24), at(w * 0.34, h * 0.21), at(w * 0.44, h * 0.27), at(w * 0.58, h * 0.19), at(w * 0.7, h * 0.16), at(w * 0.74, h * 0.07), at(w * 0.82, 0)]);
+  b.line("b", [at(w * 0.44, h * 0.27), at(w * 0.4, h * 0.36), at(w * 0.52, h * 0.43), at(w * 0.48, h * 0.52)], false, 0.2);
+  b.line("c", [at(0, h * 0.13), at(0, neck), at(-out, rim), ...teeth, at(w + out, rim), at(w, neck), at(w, 0), at(w * 0.82, 0)], false, 0.15);
+  return at;
+}
+
 /** A cow, all of a piece, looking to the right (`s`: units to the metre; she is two and a half of those long). */
 export function cow(b: Burin, x: number, y: number, s: number): void {
   const p: Pt[] = [[0, 1.36], [0.7, 1.3], [1.7, 1.42], [1.98, 1.56], [2.02, 1.8], [2.12, 1.58], [2.5, 1.22], [2.4, 1.06], [2.08, 1.12], [1.88, 0.8], [1.8, 0], [1.62, 0], [1.56, 0.62], [0.52, 0.58], [0.44, 0], [0.26, 0], [0.2, 0.7], [0.03, 0.9], [-0.06, 0.42], [-0.13, 0.44], [-0.1, 1.2]];

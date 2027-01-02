@@ -67,9 +67,15 @@ export function saveMarch(store: Store | null, m: March) {
   }
 }
 
-/** A road is open once the one before it is walked, or once somebody has ridden ahead and fought on it. */
+/** Somebody has fought on this road. */
+export const begun = (m: March, road: number): boolean => ROADS[road].some((s) => m[s.id]?.won || (m[s.id]?.tries ?? 0) > 0);
+
+/** A road he has come to: the one before it is walked, or he has ridden ahead and fought on it. */
+const reached = (m: March, road: number): boolean => road === 0 || walked(m, road - 1) || begun(m, road);
+
+/** A road is open once he has come to it; and one anybody may begin on (MarchSiege.free) from the start. */
 export function roadOpen(m: March, road: number): boolean {
-  return road === 0 || walked(m, road - 1) || ROADS[road].some((s) => m[s.id]?.won || (m[s.id]?.tries ?? 0) > 0);
+  return ROADS[road][0].free === true || reached(m, road);
 }
 
 /** An open road is open as far as its first siege not yet won. */
@@ -83,10 +89,13 @@ export function unlocked(m: March, id: string): boolean {
   return false;
 }
 
-/** The siege to fight next: the first not won on the furthest road open to you, then on the others; the last of all once every one is won. */
+/**
+ * The siege to fight next: the first not won on the furthest road you have come to, then on the others; the last of all once
+ * every one is won. (A road that is open to anybody waits until it is asked for, or until it is its turn.)
+ */
 export function nextSiege(m: March): string {
   for (let k = ROADS.length - 1; k >= 0; k--) {
-    const s = roadOpen(m, k) ? ROADS[k].find((q) => !m[q.id]?.won) : undefined;
+    const s = reached(m, k) ? ROADS[k].find((q) => !m[q.id]?.won) : undefined;
     if (s) return s.id;
   }
   return EVERY_SIEGE[EVERY_SIEGE.length - 1].id;
