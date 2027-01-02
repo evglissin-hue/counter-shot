@@ -6,7 +6,7 @@
 // stone and comes down with it. Pure: the layout in, a list out (ivy.ts draws
 // it). For the eye only.
 
-import { CASTLE_SHAPE, wedgeOf, type CastleLayout, type Stone } from "@keepfall/content";
+import { ofLogs, CASTLE_SHAPE, wedgeOf, type CastleLayout, type Stone } from "@keepfall/content";
 import { Rng } from "@keepfall/core";
 import { cellUv, readLeaf, type CellName } from "./leafAtlas";
 import type { Rider } from "./riders";
@@ -91,7 +91,7 @@ export function growIvy(layout: CastleLayout): IvyPiece[] {
   };
   for (const castle of [0, 1] as const) {
     // (It finds no hold on peeled logs.)
-    if (layout.forts[castle] === "hold") continue;
+    if (ofLogs(layout.forts[castle])) continue;
     const cz = layout.castleZ[castle], f = castle === 0 ? -1 : 1, kz = cz - f * S.keepZ, great = layout.forts[castle] === "cairn";
     const rng = new Rng(907 + castle * 31);
     const mine = layout.stones.filter((s) => s.castle === castle && (s.part === "wall" || s.part === "tower" || s.part === "keep"));

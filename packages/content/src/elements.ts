@@ -77,8 +77,9 @@ export const FIRE = {
    * Water. A mason throws a bucket every `every` ticks from within `from` m along the ground; it takes `water` off a piece's
    * blaze, less by `perM` for every metre over `low` it has to climb, and never less than `least`. To a keep's floors the
    * buckets go up by hand, inside, from its door: `keep` a bucket. A piece just thrown at burns no harder for `damp` steps.
+   * 5.5: where the timber hangs full of hides and lines (Stone.slow) a bucket is hoisted to any height, and brings `lines`.
    */
-  bucket: { every: 140, from: 4.6, near: 2.4, water: 46, low: 3, perM: 4.5, least: 18, keep: 20, damp: 4 },
+  bucket: { every: 140, from: 4.6, near: 2.4, water: 46, low: 3, perM: 4.5, least: 18, keep: 20, damp: 4, lines: 44 },
   /** A doused piece is wet: it takes this much more heat before it lights again. */
   wet: 900,
 } as const;
