@@ -377,7 +377,8 @@ export const WEAPONS: Record<WeaponKind, WeaponDef> = {
     minSpeed: 62,
     minPitch: -0.06,
     maxPitch: 0.5,
-    restPitch: 0.1,
+    // (As it stands its dart goes into the tower before it: whoever only fires has hold of something.)
+    restPitch: 0.18,
     // Two men and a lever.
     yawRate: 0.32,
     pitchRate: 0.24,

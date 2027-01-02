@@ -5,9 +5,13 @@
 // and glowing. Inside it runs a thin line, which is the rope: what is gone of
 // it goes from the top, and when there is none left it parts.
 //
+// Round the dart itself, out there, cracks open as the thing it is in works
+// loose: they are what a strain is for, and they do not close again while he
+// gives the rope its breath.
+//
 // No numbers and no words. It is there while the rope is fast and not a moment
-// longer. What it draws is worked out in `strainOf` (pure, and tested); the
-// class puts that on the page.
+// longer. What it draws is worked out in `strainOf` and `cracksOf` (pure, and
+// tested); the class puts that on the page.
 
 import { onArc } from "../march/charge";
 import { NOTCH } from "../ropeHand";
@@ -16,12 +20,14 @@ const R = 122, INNER = 15;
 const NS = "http://www.w3.org/2000/svg";
 
 export interface StrainState {
-  show: boolean;
   /** What is on the rope, of what parts it at once (0 to 1); how much of it is gone. */
   strain: number;
   gone: number;
   /** They are winding. */
   winds: boolean;
+  /** How far what it has hold of has worked loose (0 to 1), and where on the page that is (null: out of sight). */
+  loose: number;
+  at: { x: number; y: number } | null;
 }
 
 /** The arc as it is drawn: how far the line goes (to the notch at most), how far the strands go from there (0 to 1 of what is over it), and how much of the rope is left. */
@@ -35,6 +41,16 @@ const unit = (v: number): number => (v > 0 ? (v < 1 ? v : 1) : 0);
 export function strainOf(strain: number, gone: number): StrainShape {
   const s = unit(strain);
   return { line: s < NOTCH ? s : NOTCH, strands: unit((s - NOTCH) / (1 - NOTCH)), left: 1 - unit(gone), over: s > NOTCH };
+}
+
+/** The cracks round the dart: which way each of them runs (degrees), how far it gets (px), and how loose the thing is when it begins. */
+const CRACKS = [[24, 25, 0], [203, 27, 0.05], [118, 19, 0.16], [318, 22, 0.28], [70, 14, 0.44], [262, 16, 0.58]] as const;
+/** How much of each of them is open (0 to 1). */
+export const cracksOf = (loose: number): number[] => CRACKS.map(([, , from]) => unit((unit(loose) - from) / (1 - from)));
+/** One of them, from the dart's edge outwards: a crack does not run straight. */
+function crack([way, far]: (typeof CRACKS)[number], i: number): string {
+  const a = (way * Math.PI) / 180, x = Math.cos(a), y = Math.sin(a), at = (d: number, off: number) => `${(x * d - y * off).toFixed(1)} ${(y * d + x * off).toFixed(1)}`, o = i % 2 ? 1 : -1;
+  return `M${at(8, 0)}L${at(8 + far * 0.34, 2.6 * o)}L${at(8 + far * 0.62, -1.8 * o)}L${at(8 + far, 1.4 * o)}`;
 }
 
 const node = (tag: string, attrs: Record<string, string | number>) => {
@@ -58,7 +74,11 @@ export class StrainMark {
   private strands = [-4.2, 0, 4.2].map((r) => node("path", { d: piece(NOTCH, 1, R + r), class: "strand", pathLength: 1 }));
   private rope = node("path", { d: piece(0, 1, R - INNER), class: "rope", pathLength: 1 });
   private needle = node("path", { class: "needle" });
+  /** ... and the cracks, out at the dart. */
+  private out = document.createElement("div");
+  private cracks = CRACKS.map((c, i) => ["edge", "crack"].map((name) => node("path", { d: crack(c, i), class: name, pathLength: 1 })));
   private shown = "";
+  private open = "";
 
   constructor(host: HTMLElement) {
     const svg = node("svg", { viewBox: "-190 -130 380 260", "aria-hidden": "true" });
@@ -79,14 +99,28 @@ export class StrainMark {
     this.root.className = "f-strain";
     this.root.hidden = true;
     this.root.append(svg);
-    host.append(this.root);
+    const far = node("svg", { viewBox: "-40 -40 80 80", "aria-hidden": "true" });
+    for (const k of [0, 1]) far.append(...this.cracks.map((c) => c[k]));
+    this.out.className = "f-loose";
+    this.out.hidden = true;
+    this.out.append(far);
+    host.append(this.root, this.out);
   }
 
-  update(s: StrainState) {
-    if (this.root.hidden === s.show) this.root.hidden = !s.show;
-    if (!s.show) {
-      this.shown = "";
+  /** Null: the rope has hold of nothing, or something else is before his eyes. */
+  update(s: StrainState | null) {
+    const opens = !!s?.at && s.loose > 0.01;
+    if (this.root.hidden === !!s) this.root.hidden = !s;
+    if (this.out.hidden === opens) this.out.hidden = !opens;
+    if (!s) {
+      this.shown = this.open = "";
       return;
+    }
+    if (opens) {
+      const key = s.loose.toFixed(2);
+      this.out.style.transform = `translate(${s.at!.x.toFixed(1)}px, ${s.at!.y.toFixed(1)}px)`;
+      if (key !== this.open) cracksOf(s.loose).forEach((u, i) => this.cracks[i].forEach((e) => e.setAttribute("stroke-dasharray", `${u.toFixed(3)} 2`)));
+      this.open = key;
     }
     const a = strainOf(s.strain, s.gone), key = `${a.line.toFixed(3)}|${a.strands.toFixed(3)}|${a.left.toFixed(3)}|${s.winds}`;
     if (key === this.shown) return;

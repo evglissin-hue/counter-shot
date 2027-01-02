@@ -284,6 +284,12 @@ export function faceOf(layout: CastleLayout, id: number, fromX: number, fromZ: n
   return [s.x + dx * t, s.z + dz * t];
 }
 
+/** ... and the middle of its side that looks over to fromX (a wall seen from along it). */
+export function sideOf(layout: CastleLayout, id: number, fromX: number): [number, number] {
+  const b = boundsOf(layout), s = layout.stones[id], k = id * 6;
+  return [fromX < s.x ? b[k] : b[k + 3], s.z];
+}
+
 /** Does a flight (x, y, z triples) pass so low over one of a team's own men that he would have it in the back? */
 export function ownBelow(m: Match, team: number, path: ArrayLike<number>): boolean {
   const list = m.world.minions.list, T = m.world.terrain;

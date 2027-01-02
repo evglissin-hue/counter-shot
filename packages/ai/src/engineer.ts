@@ -7,7 +7,7 @@
 //
 // Deterministic: it reads the match and draws from a stream of its own.
 
-import { CASTLE_SHAPE, castleOfEmp, isEngine, MID_Z, MUSTER, SLOTS_PER_CASTLE, TREBUCHET, CATAPULT, weaponOf, type AiLevel, type Emplacement, type EngineKind } from "@keepfall/content";
+import { CASTLE_SHAPE, castleOfEmp, isEngine, isLine, MID_Z, MUSTER, SLOTS_PER_CASTLE, TREBUCHET, CATAPULT, weaponOf, type AiLevel, type Emplacement, type EngineKind } from "@keepfall/content";
 import { DPI, dcos, dsin, dsqrt, type Rng } from "@keepfall/core";
 import { chargeOver, Spin, stepAim, throwAt, type AimState } from "@keepfall/sim";
 import { firstSlot, type Match, type MatchInput } from "@keepfall/rules";
@@ -162,7 +162,8 @@ export class Engineer {
   private great(e: Emplacement): Throw | null {
     const m = this.m, foe = 1 - this.team;
     if (this.rng.next() < AT_ENGINE + this.L.counter) {
-      for (const g of m.emplacements) if (!g.empty && isEngine(g.weapon) && castleOfEmp(g) === foe && m.world.mounts.up(g.id)) return { mark: Mark.Engine, x: g.x, y: m.world.engines!.floor(g.id) + 2, z: g.z, vx: 0, vz: 0 };
+      // (5.5: a harpoon is one.)
+      for (const g of m.emplacements) if (!g.empty && (isEngine(g.weapon) || isLine(g.weapon)) && castleOfEmp(g) === foe && m.world.mounts.up(g.id)) return { mark: Mark.Engine, x: g.x, y: isLine(g.weapon) ? g.y - 0.5 : m.world.engines!.floor(g.id) + 2, z: g.z, vx: 0, vz: 0 };
     }
     // 5.4: a nation with an army behind its engine breaks the front first, towers and wall, and lets its men in; then the keep.
     const opens = m.nations[this.team] !== null && this.thrown < OPENS;

@@ -38,14 +38,16 @@ const GUNS: Partial<Record<WeaponKind, readonly [number, number]>> = {
 /** How long a hit is remembered (ticks); and how long guns are left alone after a dart for one of them (after one that was fetched: AiLevel.counterRest). */
 const LATELY = 25 * 60, GUNS_REST = 30 * 60;
 /**
- * The keep. It pulls at one narrow band of it from `low` up (m), as low as a dart comes over the curtain wall, and widens that until it
- * goes right across (AiLevel.winch.band): spread over the whole front the same ropes never bring it down. With nothing of that band in
- * sight any more it looks so much higher (`more`). And once the keep holds no more than `over`, it pulls as high up as it can reach
- * (from `top`): there the rope has the longest lever, and over it goes.
+ * The keep. It pulls at one narrow band of it from `low` up (m), as low as a dart comes over the curtain wall, until that is cut through
+ * (AiLevel.winch.band): spread over the whole front the same ropes never bring it down. With nothing of that band in sight any more it
+ * looks so much higher (`more`). The near side is what lies so much nearer than the middle (`near`, a share of half its width). And once
+ * the keep holds no more than `over`, it pulls as high up as it can reach (from `top`): there the rope has the longest lever, and over it goes.
  */
-const KEEP = { low: 9, more: 3, over: 0.16, top: 14.5 };
-/** It looks at so many pieces of the keep at a time, and a dart takes along what stands so near (m). */
-const LOOKS = 26;
+const KEEP = { low: 9, more: 3, near: 0.25, over: 0.16, top: 14.5 };
+/** ... and the ways it may fall: straight at the engine, and over the corner on either hand of that (the cosine and sine of how far to the side). */
+const WAYS = [[1, 0], [0.82, 0.57], [0.82, -0.57]] as const;
+/** It looks at so many pieces of the keep before it makes up its mind; and a dart that passes as near as this to the middle of a loose one (m) is in it. */
+const LOOKS = 44, LOOSE = 0.75;
 /** The engine is on its lay within this (rad); on somebody who walks, within this. */
 const ON_MARK = 0.0015, ON_MOVING = 0.006;
 /** Ticks between aim inputs while it turns (so the other side sees it move); between two looks at somebody who walks. */
@@ -109,7 +111,8 @@ export class LineHand {
   /** Guns are left alone until then (ticks). */
   private gunsAt = 0;
   private leaves: number[][] | null = null;
-  private face: Array<readonly [number, number]> | null = null;
+  private face: number[] | null = null;
+  private over = new Map<number, number[]>();
 
   /** Its castle's harpoon (null: it has none, and needs no line hand). */
   static engineOf(m: Match, team: number): Emplacement | null {
@@ -159,6 +162,12 @@ export class LineHand {
     else if (l.state === LineState.Fast) this.wind(tick, l);
     // (What has come loose comes in by itself, and so does an empty rope.)
     else if (l.state !== LineState.Out) this.leave(tick);
+  }
+
+  /** Is this giant on its rope? */
+  has(giant: number): boolean {
+    const l = this.m.world.lines?.of(this.e.id);
+    return !!l && l.state === LineState.Fast && l.on === LineOn.Giant && l.id === giant;
   }
 
   /** Nothing to do for its hands here. */
@@ -292,11 +301,15 @@ export class LineHand {
 
   // ---- Winding ----
 
+  /** Can its springald have the foot of this giant now (Gunner.nails)? */
+  nails: (giant: number) => boolean = () => false;
+
   /** The dart has hold of something. (What came of it, if it was only the turf, they see to themselves.) */
   private wind(tick: number, l: Line) {
-    this.at = true;
     if (l.on === LineOn.Gun) this.gunsAt = tick + (this.L.counterRest || GUNS_REST);
-    if (l.on === LineOn.Turf || l.on === LineOn.Man) return this.leave(tick);
+    // (A giant on a rope, and a bolt for his foot: then they wind by themselves while he sees to that. Nailed he has nothing to catch himself with.)
+    if (l.on === LineOn.Turf || l.on === LineOn.Man || (l.on === LineOn.Giant && this.L.winch.brisk && this.nails(l.id))) return this.leave(tick);
+    this.at = true;
     if (l.t < this.L.react) return;
     const want = this.pulls(l);
     if (want !== this.winds) this.haul(tick, want);
@@ -409,57 +422,65 @@ export class LineHand {
     return out;
   }
 
-  /** The pieces of their keep it may pull at, and how far over on its own side each is (1: on the face that looks this way): that face, and the sides as far back as the middle. */
-  private facing(): Array<readonly [number, number]> {
+  /**
+   * The pieces of their keep it may pull at, and how far over each is along the three ways the keep may fall for it: straight at the
+   * engine, and over the corner on either hand of that (WAYS; in half widths of the keep from its middle).
+   */
+  private facing(): number[] {
     if (this.face) return this.face;
-    const layout = this.m.world.castle.layout, k = structureList(layout)[keepStructure(this.foe)], dx = this.e.x - k.cx, dz = this.e.z - k.cz, d = dsqrt(dx * dx + dz * dz), out: Array<readonly [number, number]> = [];
+    const layout = this.m.world.castle.layout, k = structureList(layout)[keepStructure(this.foe)], x = this.e.x - k.cx, z = this.e.z - k.cz, d = dsqrt(x * x + z * z) * k.half, out: number[] = [];
     for (const id of k.stones) {
-      const s = layout.stones[id], on = ((s.x - k.cx) * dx + (s.z - k.cz) * dz) / (d * k.half);
-      if (s.part === "keep" && s.y > KEEP.low && on > -0.1) out.push([id, on]);
+      const s = layout.stones[id], ahead = ((s.x - k.cx) * x + (s.z - k.cz) * z) / d, aside = ((s.x - k.cx) * -z + (s.z - k.cz) * x) / d;
+      if (s.part !== "keep" || s.y <= KEEP.low) continue;
+      const over = WAYS.map(([c, n]) => ahead * c + aside * n);
+      this.over.set(id, over);
+      if (over.some((v) => v > KEEP.near)) out.push(id);
     }
     return (this.face = out);
   }
 
   /**
-   * Where to pull at the keep: in its band, beside where it has been pulled at before, where there is enough standing to come along, the
-   * near side first; so the hole grows into a slot and the slot goes on round the corners, and what stands over it leans this way. Whoever
-   * has a spotter's tower sees what each of a few such holes would leave (3.5), and takes the worst of them. Worth more the less the keep holds.
+   * Where to pull at the keep. A keep goes over when one whole course of it is gone on the side it is to fall to: as long as one stone
+   * of that course stands out there, the rest stands on it. So a good captain takes, of all the places he can see, the one that leaves
+   * least to do of some course for one of the ways it may fall, and so finishes the row he has begun, and goes round the corner with it.
+   * Whoever has a spotter's tower sees what each of a few such places would leave the keep with (3.5), and takes the worst. A poor one
+   * pulls wherever he likes. Worth more the less it holds.
    */
   private keep(from: Emplacement = this.e): readonly [number, Mark] | null {
-    const m = this.m, st = m.world.statics, status = st?.status(keepStructure(this.foe));
+    const st = this.m.world.statics, status = st?.status(keepStructure(this.foe)), band = this.L.winch.band;
     if (status?.state === StaticState.Toppling || status?.state === StaticState.Fallen) return null;
-    const holds = status?.holds ?? 1, band = this.L.winch.band, last = holds <= KEEP.over && band < 4;
-    const k = (last ? this.pulled(from, KEEP.top, Infinity, true) : null) ?? this.pulled(from, KEEP.low, KEEP.low + band, false) ?? this.pulled(from, KEEP.low + band, KEEP.low + band + KEEP.more, false);
+    const holds = status?.holds ?? 1, k = (holds <= KEEP.over && band < 4 ? this.mouthful(from, KEEP.top, Infinity, true) : null) ?? this.mouthful(from, KEEP.low, KEEP.low + band) ?? this.mouthful(from, KEEP.low + band, KEEP.low + band + KEEP.more);
     return k ? [38 + 40 * (1 - holds), k] : null;
   }
 
-  private pulled(from: Emplacement, low: number, high: number, last: boolean): Mark | null {
-    const m = this.m, C = m.world.castle, stones = C.layout.stones, all = this.facing().filter(([id]) => stones[id].y > low && stones[id].y < high), st = m.world.statics;
-    const eye = !last && st !== null && this.L.cutTries > 0 && m.spotter(this.team), ki = keepStructure(this.foe);
+  private mouthful(from: Emplacement, low: number, high: number, last = false): Mark | null {
+    const m = this.m, C = m.world.castle, stones = C.layout.stones, all = this.facing().filter((id) => stones[id].y > low && stones[id].y < high && !C.dynamic[id]), st = m.world.statics;
+    if (!all.length) return null;
+    const keen = this.L.winch.band < 4, eye = keen && !last && st !== null && m.spotter(this.team), ki = keepStructure(this.foe), rubble = keen ? this.rubble() : [];
+    // What still stands of each course for each way it may fall.
+    const left = new Map<number, number>();
+    for (const id of this.facing()) if (!C.dynamic[id]) this.over.get(id)!.forEach((v, w) => v > KEEP.near && left.set(stones[id].course * 8 + w, (left.get(stones[id].course * 8 + w) ?? 0) + 1));
     let best: Mark | null = null, most = -Infinity, seen = 0;
-    for (let n = 0; n < LOOKS && all.length; n++) {
-      const [id, on] = all[(this.rng.next() * all.length) | 0], s = stones[id];
-      if (C.dynamic[id]) continue;
-      let worth = this.rng.next();
-      const along: Array<readonly [number, number]> = [];
+    for (let k = 0; k < LOOKS; k++) {
+      const id = all[(this.rng.next() * all.length) | 0], s = stones[id];
+      // (From in front, or from the side: a wall that runs away from it still shows it its face.)
+      const aside = k % 2 === 1 && s.shape === "box";
+      const [x, z] = aside ? V.sideOf(C.layout, id, from.x) : V.faceOf(C.layout, id, from.x, from.z), comes = last || !keen ? [] : this.comes(id, x, s.y, z);
+      let worth = this.rng.next() * 0.05;
       if (last) worth += s.y;
-      else {
-        let open = 0;
-        for (const [o] of all) {
-          const q = stones[o], dx = q.x - s.x, dy = q.y - s.y, dz = q.z - s.z, d2 = dx * dx + dy * dy + dz * dz;
-          if (d2 > 9) continue;
-          if (C.dynamic[o]) open++;
-          else if (d2 <= LINE.tear * LINE.tear) along.push([d2, o]);
-        }
-        worth += on * 4 + (open > 6 ? 6 : open) * 1.1 + (along.length > 7 ? 7 : along.length) * 0.7;
-      }
-      if (!eye && worth <= most) continue;
-      const [x, z] = V.faceOf(C.layout, id, from.x, from.z);
-      if (!this.sees(x, s.y, z, from)) continue;
+      // (Of the course it would leave least of: how much of what is left of that comes now.)
+      const takes = new Map<number, number>();
+      let does = 0;
+      for (const o of comes) this.over.get(o)?.forEach((v, w) => {
+        if (v <= KEEP.near) return;
+        const c = stones[o].course * 8 + w, n = (takes.get(c) ?? 0) + 1;
+        takes.set(c, n);
+        does = Math.max(does, n / left.get(c)!);
+      });
+      worth += does;
+      if ((!eye && worth <= most) || !this.sees(x, s.y, z, from, rubble)) continue;
       if (eye) {
-        // (What would be left without this one and what comes along with it.)
-        along.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
-        worth = -st.whatIf(ki, along.slice(0, LINE.takes.brick + 1).map((a) => a[1])).holds + worth * 0.002;
+        worth = worth * 0.01 - st.whatIf(ki, comes).holds;
         if (++seen > this.L.cutTries) break;
         if (worth <= most) continue;
       }
@@ -467,6 +488,25 @@ export class LineHand {
       best = { prey: Prey.Keep, id, x, y: s.y, z };
     }
     return best;
+  }
+
+  /** What lies loose in and about the holes of their keep, over the curtain wall: where each piece is (x, y, z). A dart that goes into one of those fetches it, and the keep is none the worse. */
+  private rubble(): number[] {
+    const C = this.m.world.castle, out: number[] = [];
+    for (const id of structureList(C.layout)[keepStructure(this.foe)].stones) {
+      if (!C.dynamic[id] || C.shattered[id]) continue;
+      const p = C.bodies[id].translation();
+      if (p.y > KEEP.low - 1) out.push(p.x, p.y, p.z);
+    }
+    return out;
+  }
+
+  /** What a dart that sits here in this piece would fetch out with it (Lines.fetch). */
+  private comes(id: number, x: number, y: number, z: number): number[] {
+    const C = this.m.world.castle, stones = C.layout.stones, s = stones[id], near: number[] = [], T = LINE.takes, takes = s.look === "boulder" ? T.boulder : s.look === "log" ? T.log : s.material === "stone" ? T.brick : T.other;
+    C.standingNear(x, y, z, LINE.tear, near);
+    const along = near.filter((o) => o !== id && stones[o].part !== "storey" && stones[o].part !== "banner").map((o) => [(stones[o].x - x) * (stones[o].x - x) + (stones[o].y - y) * (stones[o].y - y) + (stones[o].z - z) * (stones[o].z - z), o] as const);
+    return [id, ...along.filter((o) => o[0] <= LINE.tear * LINE.tear).sort((a, b) => a[0] - b[0] || a[1] - b[1]).slice(0, takes).map((o) => o[1])];
   }
 
   /** Where the keep wants a bolt, from a gun of its own: beside the hole. */
@@ -487,11 +527,18 @@ export class LineHand {
     return null;
   }
 
-  /** Can a dart (or a shot of another gun's) get there: in its reach, with nothing of their castle in the way, and nobody of its own. */
-  private sees(x: number, y: number, z: number, from: Emplacement = this.e): boolean {
+  /** Can a dart (or a shot of another gun's) get there: in its reach, with nothing of their castle in the way, nothing that lies loose before it (`rubble`), and nobody of its own. */
+  private sees(x: number, y: number, z: number, from: Emplacement = this.e, rubble: readonly number[] = []): boolean {
     const s: AimSolution | null = solveAim(from, x, y, z);
     if (!s) return false;
     const f = V.flightTo(from, s.yaw, s.pitch, 1, x, z, 200);
-    return !!f && V.lineClear(this.m, this.foe, f.path, x, y, z) && !V.ownBelow(this.m, this.team, f.path);
+    if (!f || !V.lineClear(this.m, this.foe, f.path, x, y, z) || V.ownBelow(this.m, this.team, f.path)) return false;
+    const P = f.path;
+    for (let i = Math.max(0, P.length - 15); i < P.length; i += 3)
+      for (let k = 0; k < rubble.length; k += 3) {
+        const dx = P[i] - rubble[k], dy = P[i + 1] - rubble[k + 1], dz = P[i + 2] - rubble[k + 2];
+        if (dx * dx + dy * dy + dz * dz < LOOSE * LOOSE) return false;
+      }
+    return true;
   }
 }

@@ -350,7 +350,8 @@ export class Fire {
   burst(x: number, y: number, z: number, radius: number, chance: number, shot: number) {
     for (const [i] of this.within(x, y, z, radius * FIRE.burstReach)) {
       if (this.high(this.T.ids[i]) || this.stones[this.T.ids[i]].castle === 2 || this.blaze[i] > 0) continue;
-      if (this.rng.next() * 100 < chance) this.light(this.T.ids[i], FIRE.spark, shot);
+      // (5.5: a spark finds it harder to get under wet hides.)
+      if (this.rng.next() * 100 < chance / (this.stones[this.T.ids[i]].slow ?? 1)) this.light(this.T.ids[i], FIRE.spark, shot);
     }
   }
 
