@@ -82,6 +82,15 @@ export const FEATURE = {
   long: 32,
   coif: 33,
   tail: 34,
+  hood: 35,
+  knit: 36,
+  kerchief: 37,
+  coil: 38,
+  hank: 39,
+  jerkin: 40,
+  slim: 41,
+  scarf: 42,
+  gear: 43,
 } as const;
 
 /** What only a man without `feature` shows, as `more` holds it. */
@@ -152,6 +161,9 @@ function lin(hex: number, k = 1): Paint {
 /** A shade of one of the figure's colours. */
 const of = (slot: number, k = 1): Paint => [k, k, k, slot];
 
+/** A colour of its own, darker or lighter. */
+const shaded = (p: Paint, k: number): Paint => [p[0] * k, p[1] * k, p[2] * k, p[3]];
+
 const EYE = lin(0x17100c);
 const WHITE = lin(0xcfc3a8);
 const LIP = lin(0x8a4a3c);
@@ -168,6 +180,11 @@ const SOLE = lin(0x1b1511);
 const OAK = lin(0x6a4a2e);
 const IRON = lin(0x26272a);
 const BRONZE = lin(0x8d6a38);
+/** Rope as it is when it has been out in all weathers, in the light and in its lay; and the end of one, whipped and tarred. */
+const HEMP = lin(0xc4ad7c);
+const HEMP_LAY = lin(0xa88f5e);
+const HEMP_DARK = lin(0x7f683f);
+const TAR = lin(0x3a2f24);
 
 type V3 = [number, number, number];
 type Face = { a: V3; b: V3; c: V3; p: Paint };
@@ -363,6 +380,51 @@ function ribbon(pts: V3[], w: V3[], p: Paint, both = true): Shape {
   }
   const front = build(faces);
   return both ? join(front, build(faces.map((f) => ({ a: f.a, b: f.c, c: f.b, p: f.p })))) : front;
+}
+
+/** A place on the way of a rope: where its middle is, which way is out from what it lies on, and its half width across and its half thickness. */
+interface Bight {
+  at: V3;
+  out: V3;
+  wide: number;
+  thick: number;
+}
+
+/** A rope, or whatever else is long and round, swept along its way; `closed`: it comes back to where it began (else its ends are left open: draw them in to nothing). `paint`: by the place along it and the side. */
+function sweep(way: Bight[], sides: number, paint: (along: number, side: number) => Paint, closed = false): Shape {
+  const n = way.length, faces: Face[] = [], rings: V3[][] = [];
+  const unit = (v: V3): V3 => {
+    const l = Math.hypot(v[0], v[1], v[2]) || 1;
+    return [v[0] / l, v[1] / l, v[2] / l];
+  };
+  const cross = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  way.forEach((w, i) => {
+    const a = way[closed ? (i + n - 1) % n : Math.max(0, i - 1)].at, b = way[closed ? (i + 1) % n : Math.min(n - 1, i + 1)].at;
+    const along = unit([b[0] - a[0], b[1] - a[1], b[2] - a[2]]), across = unit(cross(along, w.out)), up = cross(across, along);
+    rings.push(Array.from({ length: sides }, (_v, k) => {
+      const t = ((k + 0.5) / sides) * Math.PI * 2, x = Math.cos(t) * w.wide, y = Math.sin(t) * w.thick;
+      return [w.at[0] + across[0] * x + up[0] * y, w.at[1] + across[1] * x + up[1] * y, w.at[2] + across[2] * x + up[2] * y] as V3;
+    }));
+  });
+  for (let i = 0; i < (closed ? n : n - 1); i++) {
+    const a = rings[i], b = rings[(i + 1) % n];
+    for (let k = 0; k < sides; k++) {
+      const q = (k + 1) % sides, p = paint(i, k);
+      faces.push({ a: a[k], b: b[k], c: a[q], p }, { a: a[q], b: b[k], c: b[q], p });
+    }
+  }
+  return build(faces);
+}
+
+/** A smooth way through these places (and the directions that go with them), in `n` steps. */
+function bend(pts: ReadonlyArray<readonly [V3, V3]>, n: number, closed: boolean): Array<[V3, V3]> {
+  const m = pts.length, get = (i: number) => pts[closed ? ((i % m) + m) % m : clamp(i, 0, m - 1)];
+  return Array.from({ length: n }, (_v, k) => {
+    const u = (k / (closed ? n : n - 1)) * (closed ? m : m - 1), i = Math.min(Math.floor(u), closed ? m - 1 : m - 2), t = u - i;
+    const [a, b, c, d] = [get(i - 1), get(i), get(i + 1), get(i + 2)];
+    const at = (w: 0 | 1): V3 => [0, 1, 2].map((q) => 0.5 * (2 * b[w][q] + (c[w][q] - a[w][q]) * t + (2 * a[w][q] - 5 * b[w][q] + 4 * c[w][q] - d[w][q]) * t * t + (3 * b[w][q] - a[w][q] - 3 * c[w][q] + d[w][q]) * t * t * t)) as V3;
+    return [at(0), at(1)];
+  });
 }
 
 function box(x: number, y: number, z: number, p: Paint): Shape {
@@ -622,7 +684,26 @@ export function figureShape(b: Build, d: Detail): FigureShape {
         n,
       ),
       (x, y) => (y > H - 0.07 ? [thigh, BONE.pelvis, 0.4 * ease((y - H + 0.07) / 0.09), hipJ] : upper(thigh, shin, kneeJ, K, 0.05)(x, y, 0)),
-      { fold: 1, shade: inward },
+      { feature: without(FEATURE.slim), fold: 1, shade: inward },
+    );
+    // Or trousers cut close, for whoever climbs for his living: a long leg and nothing to catch on.
+    m.add(
+      loft(
+        on([
+          [H + 0.03, 0.045, 0.055, 0.0, 0, br(1)],
+          [H - 0.01, 0.077, 0.092, 0.003, 0, br(1)],
+          ...(some ? [[mix(K, H, 0.66), 0.079, 0.095, 0.006, 0.003, br(1.06)] as [number, number, number, number, number, Paint]] : []),
+          [mix(K, H, 0.3), 0.067, 0.081, 0.004, 0.005, br(1)],
+          ...(some ? [[K + 0.045, 0.061, 0.07, 0.002, 0.006, br(0.8)] as [number, number, number, number, number, Paint]] : []),
+          [K - 0.004, 0.061, 0.069, 0.001, 0.005, br(1.1)],
+          [K - 0.075, 0.059, 0.065, 0, -0.004, br(0.74)],
+        ]),
+        n,
+        undefined,
+        { low: true },
+      ),
+      (x, y) => (y > H - 0.07 ? [thigh, BONE.pelvis, 0.4 * ease((y - H + 0.07) / 0.09), hipJ] : upper(thigh, shin, kneeJ, K, 0.05)(x, y, 0)),
+      { feature: FEATURE.slim, fold: 1, shade: inward },
     );
     // Stockings, or what boots leave of them.
     const ho = (k: number) => of(SLOT.hose, k);
@@ -819,6 +900,7 @@ export function figureShape(b: Build, d: Detail): FigureShape {
   headAndHat(m, b, d);
   worn(m, b, d, rows, trunk, waist, hung, stout);
   hillWear(m, b, d);
+  ropeWear(m, b, d, rows, trunk, hung, stout);
   return m;
 }
 
@@ -1181,6 +1263,182 @@ function hillWear(m: Maker, b: Build, d: Detail) {
   }
 }
 
+/**
+ * What the riggers and poachers wear: hoods with a point to them, knitted caps, a cloth tied over the hair; a short jerkin laced
+ * with cord and cut in dags; and rope, which is how one knows them: a hank of it over the left shoulder and across the chest, as
+ * thick as an arm, and with some a great coil more on the back.
+ */
+function ropeWear(m: Maker, b: Build, d: Detail, rows: Array<[number, number, number, number]>, trunk: Tie, hung: (full: number, hem: number, mid?: number) => Tie, stout: (x: number, y: number, z: number) => number) {
+  const close = d === 2, some = d >= 1;
+  const pick = (far: number, field: number, near: number) => (d === 0 ? far : d === 1 ? field : near);
+  const W = b.waist, R = b.ribs, S = b.shoulder, N = b.neck, H = b.hip, G = b.girth, k = b.headSize, y0 = b.head;
+  const head = (s: Shape, bone: number, o: Made = {}) => m.add(shift(s, 0, y0, 0, k), rigid(bone), o);
+  /** The front (or the back) of his chest at (x, y), `off` in front of it. */
+  const chestAt = (x: number, y: number, off: number, back = false): V3 => {
+    const [sx, sz, oz] = coatAt(rows, y), z = sz * Math.sqrt(Math.max(0.05, 1 - (x / sx) ** 2)) + off;
+    return [x, y, back ? oz - z : oz + z];
+  };
+  const fe = (v: number) => of(SLOT.felt, v);
+
+  // --- the rope
+  /** Which way a hank goes round him: over the left shoulder by the neck, down across the chest, loose round the right hip, and up his back. */
+  const round: Array<readonly [V3, V3]> = [
+    [[0.137 * G, N + 0.04, -0.012], [0.25, 1, 0]],
+    [[0.132 * G, S + 0.028, 0.116 * G], [0.25, 0.75, 0.8]],
+    [[0.072 * G, R + 0.085, 0.178 * G], [0.15, 0.2, 1]],
+    [[-0.035 * G, R - 0.035, 0.196 * G], [-0.1, 0.05, 1]],
+    [[-0.146 * G, W + 0.02, 0.168 * G], [-0.55, 0, 0.85]],
+    [[-0.226 * G, W - 0.088, 0.028], [-1, -0.1, 0.08]],
+    [[-0.165 * G, W + 0.02, -0.142 * G], [-0.6, 0, -0.8]],
+    [[-0.05 * G, R - 0.02, -0.176 * G], [-0.1, 0.05, -1]],
+    [[0.065 * G, R + 0.095, -0.176 * G], [0.15, 0.25, -1]],
+    [[0.13 * G, S + 0.03, -0.132 * G], [0.25, 0.75, -0.8]],
+  ];
+  /** The strands of it, side by side: each a little nearer or farther out than the next, never quite straight, and heaped on one another where they begin (on the shoulder). */
+  const strands = (way: ReadonlyArray<readonly [V3, V3]>, n: number, steps: number, gap: number, thick: number, seed: number, heaped = 0): Shape => {
+    const line = bend(way, steps, true), out: Shape[] = [], sides = pick(4, 4, 5);
+    for (let i = 0; i < n; i++) {
+      const u = i - (n - 1) / 2;
+      const turns = line.map(([at, up], q): Bight => {
+        const a = line[(q + steps - 1) % steps][0], c = line[(q + 1) % steps][0], t: V3 = [c[0] - a[0], c[1] - a[1], c[2] - a[2]], l = (Math.hypot(...t) || 1) * (Math.hypot(...up) || 1), ul = Math.hypot(...up) || 1;
+        const x: V3 = [(t[1] * up[2] - t[2] * up[1]) / l, (t[2] * up[0] - t[0] * up[2]) / l, (t[0] * up[1] - t[1] * up[0]) / l];
+        const w = (q / steps) * Math.PI * 2, heap = heaped * Math.max(0, Math.cos(w)) ** 2;
+        const side = u * gap * (1 - 0.5 * heap) + (some ? 0.008 * Math.sin(w * 3 + i * 2.1 + seed) : 0), lift = some ? 0.01 * ((i * 2 + seed) % 3) + 0.005 * Math.sin(w * 2 + i * 1.7) + heap * 0.028 * ((i + seed) % 2) : 0;
+        return { at: [at[0] + x[0] * side + (up[0] / ul) * lift, at[1] + x[1] * side + (up[1] / ul) * lift, at[2] + x[2] * side + (up[2] / ul) * lift], out: up, wide: thick * (n === 1 ? 3.1 : 1), thick: thick * (n === 1 ? 1.35 : 1) };
+      });
+      // (Its lay, in two shades; and what is turned to his coat or to the next strand is in the dark.)
+      const lit = (side: number) => (Math.sin(((side + 1) / sides) * Math.PI * 2) > -0.2 ? 1 : 0.55);
+      out.push(sweep(turns, sides, (q, side) => shaded(n === 1 || (q + side + i) % 2 ? HEMP : HEMP_LAY, lit(side) * (0.9 + 0.14 * ((i * 3 + seed) % 2))), true));
+    }
+    return join(...out);
+  };
+  m.add(strands(round, pick(1, 3, 4), pick(10, 14, 24), pick(0, 0.05, 0.041), pick(0.027, 0.026, 0.022), 0, 1), trunk, { feature: FEATURE.coil, swell: stout, fold: 0.5 });
+  if (some) {
+    // It is whipped round with its own end, low on the chest, so that it stays a hank.
+    const at = bend(round, 60, true), lash: Bight[] = [];
+    for (let q = 0; q < (close ? 5 : 2); q++) {
+      const [p, out] = at[22 + q * (close ? 1 : 4)];
+      lash.push({ at: [p[0], p[1], p[2]], out, wide: 0.096, thick: 0.037 + (q % 2 ? 0.004 : 0) });
+    }
+    m.add(sweep(lash, pick(4, 6, 7), (q) => (q % 2 ? HEMP_LAY : HEMP_DARK)), trunk, { feature: FEATURE.coil, swell: stout, fold: 0.5 });
+  }
+  // A great coil of it on his back, hung from the same shoulder.
+  {
+    const ring: Array<readonly [V3, V3]> = Array.from({ length: 8 }, (_v, q) => {
+      const a = (q / 8) * Math.PI * 2, x = Math.sin(a) * 0.185, y = Math.cos(a) * 0.235;
+      return [[x * G - 0.015, R - 0.045 + y, -(0.212 + 0.02 * Math.cos(a)) * G], [0.25 * Math.sin(a), 0.25 * Math.cos(a), -1]] as const;
+    });
+    m.add(strands(ring, pick(1, 2, 3), pick(8, 12, 20), pick(0, 0.055, 0.041), pick(0.026, 0.028, 0.0225), 1), trunk, { feature: FEATURE.hank, fold: 0.5 });
+    if (some) for (const s of [1, -1]) m.add(sweep([0, 2].map((q): Bight => ({ at: [s * 0.185 * G - 0.015, R - 0.045 + (q - 1) * 0.034, -0.214 * G], out: [0.3 * s, 0, -1], wide: pick(0, 0.082, 0.078), thick: 0.035 })), pick(4, 5, 7), () => HEMP_DARK), trunk, { feature: FEATURE.hank, fold: 0.5 });
+  }
+
+  // --- the jerkin: short, its hem cut in dags; open at the throat over a shirt, and laced
+  {
+    const n = pick(6, 10, 20), list: Array<[number, number, number]> = [[W - 0.005, 0.156, 0.121], [W - 0.06, 0.178, 0.15], [H + 0.0, 0.196, 0.176]];
+    const rings = list.map(([y, x, z], i) => ({ y, x: x * G, z: z * G, sq: 0.94, p: of(SLOT.coat, [1, 0.94, 0.8][i]) })), gap = [0, 0.05, 0.14];
+    const s = drape(rings, n, (i) => gap[i], (i) => Math.PI * 2 - gap[i], of(SLOT.coat, 0.34), some ? (band, q) => of(SLOT.coat, (q % 2 ? 0.84 : 1.05) * (band ? 0.88 : 1)) : undefined);
+    if (some) {
+      // (Its hem was cut by eye.)
+      for (let i = 0; i < s.pos.length; i += 3) {
+        if (s.pos[i + 1] > H + 0.03) continue;
+        const a = Math.atan2(s.pos[i], s.pos[i + 2]), q = Math.round(((a < 0 ? a + Math.PI * 2 : a) - 0.14) / ((Math.PI * 2 - 0.28) / n));
+        s.pos[i + 1] += [0.006, -0.026, -0.012, -0.034, 0.012, -0.018, -0.03][(q * 3) % 7];
+      }
+    }
+    m.add(s, hung(0.85, H - 0.05), { feature: FEATURE.jerkin, swell: stout, fold: 1 });
+  }
+  if (some) {
+    // The shirt in the opening, its edges, and the cord that closes it.
+    const foot = R - 0.02, top = N - 0.012, half = (y: number) => 0.006 + 0.062 * clamp((y - foot) / (top - foot)) ** 0.9, ys = close ? [foot, R + 0.05, R + 0.11, S - 0.005, top] : [foot, R + 0.09, top];
+    m.add(ribbon(ys.map((y) => chestAt(0, y, 0.006)), ys.map((y) => [half(y), 0, 0]), of(SLOT.linen, 0.94), false), trunk, { feature: FEATURE.jerkin, swell: stout, fold: 0.8 });
+    if (close) {
+      for (const s of [1, -1]) m.add(ribbon(ys.map((y) => chestAt(half(y) * s, y, 0.0095)), ys.map(() => [0.008, 0, 0]), of(SLOT.leather, 1), false), trunk, { feature: FEATURE.jerkin, swell: stout, shine: 0.2 });
+      for (let q = 0; q < 4; q++) {
+        const a = foot + 0.006 + q * 0.041, c = a + 0.034;
+        for (const s of [1, -1]) m.add(ribbon([chestAt(-half(a) * s * 1.05, a, 0.0125), chestAt(half(c) * s * 1.05, c, 0.0125)], [[0, 0.0045, 0], [0, 0.0045, 0]], HEMP, false), trunk, { feature: FEATURE.jerkin, swell: stout });
+      }
+      // (And where it was torn once, a piece of sailcloth, sewn on by somebody who mends sails.)
+      const px = 0.118, py = R - 0.075, patch: V3[] = [], wide: V3[] = [];
+      for (const y of [py - 0.04, py, py + 0.036]) {
+        patch.push(chestAt(px, y, 0.007, true));
+        wide.push([0.036, 0.004, 0.011]);
+      }
+      m.add(ribbon(patch, wide, of(SLOT.linen, 0.72)), trunk, { feature: FEATURE.jerkin, swell: stout, fold: 0.8 });
+    }
+  }
+
+  // --- a cloth about his neck, in his side's colour, knotted before
+  {
+    const n = pick(5, 7, 12);
+    m.add(
+      loft([{ y: N - 0.018, x: 0.112 * G, z: 0.108 * G, oz: 0.002, p: of(SLOT.team, 0.8) }, ...(some ? [{ y: N + 0.018, x: 0.103, z: 0.103, oz: 0.004, p: of(SLOT.team, 1.05) }] : []), { y: N + 0.062, x: 0.07, z: 0.075, oz: 0.004, p: of(SLOT.team, 0.7) }], n, close ? (band, t) => of(SLOT.team, (band ? 1 : 0.9) * (Math.round(t * 5) % 2 ? 0.82 : 1.08)) : undefined, { low: true, high: true }),
+      rigid(BONE.chest),
+      { feature: FEATURE.scarf, fold: 0.8 },
+    );
+    for (const s of some ? [1, -1] : []) m.add(ribbon([[0.006 * s, N + 0.004, 0.112 * G], [0.034 * s, N - 0.05, 0.142 * G], [0.05 * s, N - 0.118 - 0.02 * s, 0.158 * G]], [[0.016, 0.008, 0], [0.024, 0.008 * s, 0], [0.006, 0, 0]], of(SLOT.team, s > 0 ? 1.1 : 0.92)), rigid(BONE.chest), { feature: FEATURE.scarf, fold: 0.8 });
+  }
+
+  // --- on his head
+  /** A hood, drawn up: close round the face, deep enough to shade it, its point hanging behind. */
+  {
+    const n = pick(4, 8, 12);
+    const all: Array<[number, number, number, number, number, number]> = [[-0.178, 0.086, 0.092, -0.006, 0.5, 0.86], [-0.095, 0.108, 0.118, -0.004, 0.74, 0.92], [-0.01, 0.114, 0.13, -0.002, 0.84, 1], [0.058, 0.113, 0.132, -0.004, 0.76, 1.06], [0.108, 0.094, 0.116, -0.012, 0.52, 1.1], [0.142, 0.056, 0.078, -0.026, 0.2, 1.06], [0.155, 0.014, 0.022, -0.034, 0.1, 1]];
+    const rings = d === 0 ? [all[0], all[2], all[4], all[6]] : d === 1 ? [all[0], all[1], all[2], all[3], all[5], all[6]] : all;
+    const ring: Ring[] = rings.map(([y, x, z, oz, , v]) => ({ y, x, z, oz, p: fe(v) }));
+    const hood = drape(ring, n, (i) => rings[i][4], (i) => Math.PI * 2 - rings[i][4], fe(0.26), close ? (band, q) => fe(rings[band][5] * (q % 3 === 1 ? 0.88 : 1.04)) : undefined);
+    const tail = sweep(
+      (d === 0 ? [[0, 0.1, -0.07, 0.05], [0.005, 0.03, -0.2, 0.03], [0.01, -0.11, -0.235, 0.004]] : [[0, 0.108, -0.06, 0.056], [0.002, 0.094, -0.13, 0.05], [0.006, 0.045, -0.186, 0.037], [0.012, -0.035, -0.212, 0.027], [0.016, -0.12, -0.214, 0.018], [0.014, -0.18, -0.206, 0.003]]).map(([x, y, z, r]): Bight => ({ at: [x, y, z], out: [0, 0.3, -1], wide: r, thick: r * 0.8 })),
+      pick(3, 5, 7),
+      (q, side) => fe((side % 2 ? 0.9 : 1.05) * (1 - 0.03 * q)),
+    );
+    head(join(hood, tail), BONE.head, { feature: FEATURE.hood, fold: 1 });
+    if (close) {
+      // Its edge is turned back.
+      const rim = (s: number): Bight[] => rings.map(([y, x, z, oz, gap]) => ({ at: onRing({ y, x: x * 1.012, z: z * 1.012, oz, p: fe(1) }, gap * s), out: [0.4 * s, 0, 1], wide: 0.0105, thick: 0.0085 }));
+      for (const s of [1, -1]) head(sweep(rim(s), 5, () => fe(1.22)), BONE.head, { feature: FEATURE.hood, fold: 0.6 });
+    }
+    // The cape of it, over his shoulders, its hem in dags.
+    const capes: Array<[number, number, number, number, number]> = [[N + 0.062, 0.082, 0.086, 0.02, 0.84], [N + 0.018, 0.136, 0.114, 0.05, 1], [S + 0.05, 0.214, 0.134, 0.08, 1.04], [S - 0.006, 0.262, 0.152, 0.12, 0.98], [S - 0.064, 0.276, 0.16, 0.2, 0.84]];
+    const C = some ? capes : [capes[0], capes[2], capes[4]], c = pick(6, 12, 22), end = C.length - 1;
+    const cape = drape(C.map(([y, x, z, , v]) => ({ y, x: x * G, z: z * G, oz: -0.008, p: fe(v) })), c, (i) => C[i][3], (i) => Math.PI * 2 - C[i][3], some ? fe(0.34) : null, some ? (band, q) => fe(C[band][4] * (q % 2 ? 0.88 : 1.05)) : undefined);
+    if (some)
+      for (let i = 0; i < cape.pos.length; i += 3) {
+        if (cape.pos[i + 1] > S - 0.05) continue;
+        const a = Math.atan2(cape.pos[i], cape.pos[i + 2] + 0.008), q = Math.round(((a < 0 ? a + Math.PI * 2 : a) - C[end][3]) / ((Math.PI * 2 - 2 * C[end][3]) / c));
+        cape.pos[i + 1] += [-0.02, 0.008, -0.034, -0.006, -0.026, 0.012, -0.012][(q * 2) % 7];
+      }
+    m.add(cape, (x, y) => [BONE.chest, x >= 0 ? BONE.upperArmL : BONE.upperArmR, 0.7 * ease((Math.abs(x) / G - 0.15) / 0.13) * ease((S + 0.06 - y) / 0.1), x >= 0 ? J.shoulderL : J.shoulderR], { feature: FEATURE.hood, fold: 1 });
+  }
+  // A knitted cap, its edge rolled up, its top fallen over to one side.
+  {
+    const n = pick(6, 8, 14), rib = (v: number) => (close ? (_b: number, t: number) => fe(v * (Math.round((t / Math.PI) * 14) % 2 ? 0.86 : 1.06)) : undefined);
+    const roll = loft([{ y: -0.034, x: 0.1, z: 0.114, p: fe(0.74) }, { y: -0.016, x: 0.113, z: 0.127, p: fe(0.95) }, ...(some ? [{ y: 0.016, x: 0.115, z: 0.129, p: fe(1.05) }] : []), { y: 0.032, x: 0.102, z: 0.115, p: fe(0.8) }], n, rib(0.9), { low: true, high: true });
+    const bag = (d === 0 ? [[0, 0.02, 0, 0.103, 0.116], [0.01, 0.1, -0.02, 0.088, 0.09], [0.04, 0.12, -0.11, 0.045, 0.045], [0.06, 0.03, -0.15, 0.006, 0.006]] : [[0, 0.018, 0, 0.103, 0.116], [0.002, 0.068, -0.004, 0.102, 0.112], [0.01, 0.116, -0.022, 0.088, 0.09], [0.026, 0.138, -0.068, 0.064, 0.064], [0.044, 0.118, -0.118, 0.047, 0.047], [0.058, 0.066, -0.148, 0.036, 0.036], [0.066, 0.012, -0.152, 0.028, 0.028], [0.068, -0.022, -0.148, 0.004, 0.004]]) as Array<[number, number, number, number, number]>;
+    const crown = sweep(bag.map(([x, y, z, wide, thick]): Bight => ({ at: [x, y, z], out: [0.2, 0.25, -1], wide, thick })), pick(5, 7, 10), (q, side) => fe((side % 2 ? 0.88 : 1.06) * (q < 2 ? 1.04 : 0.98)));
+    head(shift(join(roll, crown), 0, 0.05, 0), BONE.hat, { feature: FEATURE.knit, fold: 0.9 });
+  }
+  // A cloth tied over the hair, its knot and its ends behind.
+  {
+    const n = pick(6, 8, 14);
+    const cloth = loft([{ y: 0.034, x: 0.0975, z: 0.112, oz: 0.002, p: fe(0.84) }, { y: 0.06, x: 0.1, z: 0.1155, oz: 0, p: fe(1.0) }, ...(some ? [{ y: 0.106, x: 0.092, z: 0.108, oz: -0.005, p: fe(1.04) }, { y: 0.138, x: 0.055, z: 0.067, oz: -0.01, p: fe(1.08) }] : []), { y: 0.152, x: 0.016, z: 0.02, oz: -0.012, p: fe(1.1) }], n, close ? (band, t) => (band === 0 ? null : fe(Math.round(t * 3.5) % 2 ? 0.9 : 1.08)) : undefined, { low: true });
+    for (let i = 0; i < cloth.pos.length; i += 3) {
+      // (Lower behind than over the brow.)
+      if (cloth.pos[i + 1] < 0.07) cloth.pos[i + 1] -= 0.042 * clamp(-cloth.pos[i + 2] / 0.1);
+    }
+    const ends = some ? [shift(box(0.02, 0.016, 0.014, fe(1.12)), 0.004, 0.008, -0.117), ...[1, -1].map((s) => ribbon([[0.006 * s, 0.006, -0.124], [0.03 * s, -0.045, -0.154], [0.036 * s + 0.01, -0.105 - 0.018 * s, -0.16]], [[0.012, 0.003, 0], [0.02, 0.004 * s, 0], [0.008, 0, 0]], fe(s > 0 ? 1.06 : 0.9)))] : [];
+    head(join(cloth, ...ends), BONE.head, { feature: FEATURE.kerchief, fold: 0.8 });
+  }
+
+  // --- at his belt: a knife in its sheath behind the right hip, and a block with a fathom of line on the left
+  if (some) {
+    const o = { feature: FEATURE.gear, shine: 0.25 }, at = hung(0.5, H - 0.12);
+    m.add(shift(turn(join(shift(box(0.017, 0.085, 0.011, DARK_LEATHER), 0, -0.07, 0), shift(box(0.011, 0.042, 0.011, WALNUT), 0, 0.056, 0), ...(close ? [shift(box(0.019, 0.008, 0.013, BRASS), 0, 0.014, 0)] : [])), "z", -0.2), -0.168 * G, W - 0.035, -0.126 * G), at, o);
+    const block = join(shift(box(0.019, 0.05, 0.036, OAK), 0, 0, 0), ...(close ? [shift(box(0.0215, 0.056, 0.0085, IRON), 0, 0.002, 0), shift(box(0.0225, 0.014, 0.014, TAR), 0, 0.004, 0)] : []));
+    m.add(shift(turn(block, "x", 0.25), 0.212 * G, W - 0.125, 0.035), at, o);
+    if (close) m.add(sweep([[0.19, W - 0.03, 0.03], [0.214, W - 0.075, 0.034], [0.222, W - 0.17, 0.05], [0.226, W - 0.27, 0.03], [0.214, W - 0.31, 0.0]].map(([x, y, z]): Bight => ({ at: [x * G, y, z], out: [1, 0, 0], wide: 0.0085, thick: 0.0085 })), 4, (q, side) => ((q + side) % 2 ? HEMP : HEMP_DARK)), at, o);
+  }
+}
+
 // --- on their heads: the origin is 5 cm above the head's middle ---------------------------------
 
 /** A feather in the side's colour, rising from (x, y, z) and curling back; `n` steps of it. It has a body, so it is seen from every side. */
@@ -1350,6 +1608,21 @@ const rod = (y0: number, y1: number, r0: number, r1: number, seg: number, p: Pai
 export function pike(): Shape {
   const leaf = loft([{ y: 4.14, x: 0.02, z: 0.02, p: DARK_STEEL }, { y: 4.22, x: 0.024, z: 0.02, p: STEEL }, { y: 4.31, x: 0.052, z: 0.014, p: STEEL }, { y: 4.52, x: 0.004, z: 0.004, p: STEEL }], 6);
   return join(rod(0, 4.18, 0.027, 0.02, 5, ASH), leaf);
+}
+
+/** How long a boat hook is (m), and where its iron begins. */
+export const HOOK = 2.9, HOOK_IRON = 2.5;
+
+/** A boat hook, from its butt (local +y up): an ash pole as thick as a wrist, and on it a point to push off with and a hook to fetch things in with, its bite towards +z. */
+export function boatHook(): Shape {
+  const pole = loft([{ y: 0, x: 0.029, z: 0.029, p: DARK_STEEL }, { y: 0.07, x: 0.028, z: 0.028, p: ASH }, { y: 1.02, x: 0.027, z: 0.027, p: HEMP_DARK }, { y: 1.3, x: 0.027, z: 0.027, p: ASH }, { y: HOOK_IRON - 0.16, x: 0.026, z: 0.026, p: TAR }, { y: HOOK_IRON - 0.08, x: 0.032, z: 0.032, p: IRON }, { y: HOOK_IRON + 0.06, x: 0.027, z: 0.027, p: DARK_STEEL }], 6);
+  const point = loft([{ y: HOOK_IRON + 0.04, x: 0.022, z: 0.022, p: DARK_STEEL }, { y: HOOK_IRON + 0.13, x: 0.027, z: 0.019, p: STEEL }, { y: HOOK, x: 0.003, z: 0.003, p: STEEL }], 6);
+  const hook = sweep(
+    ([[0.01, 0.02, 0.024], [0.075, 0.064, 0.022], [0.145, 0.05, 0.021], [0.186, -0.022, 0.02], [0.176, -0.104, 0.017], [0.138, -0.166, 0.011], [0.108, -0.19, 0.002]] as const).map(([z, y, r]): Bight => ({ at: [0, HOOK_IRON + y, z], out: [1, 0, 0], wide: r, thick: r * 0.85 })),
+    5,
+    (q) => (q > 3 ? STEEL : DARK_STEEL),
+  );
+  return join(pole, point, hook);
 }
 
 export function mallet(): Shape {

@@ -3,7 +3,7 @@
 
 import type { FortName } from "@keepfall/content";
 import type { Burin } from "./engrave";
-import { boarded, boulders, palisade, rock } from "./props";
+import { boarded, boulders, crib, palisade, rock, slung } from "./props";
 import { cut } from "./vignettes";
 
 const FORTS: Record<FortName, (b: Burin) => void> = {
@@ -30,15 +30,25 @@ const FORTS: Record<FortName, (b: Burin) => void> = {
     rock(b, [46, 88.6], 7, 5.4);
     rock(b, [84, 89.4], 8, 6, 0.3);
   },
-  // A palisade, and an oak tower.
+  // A palisade between towers of logs, an oak keep, and all of it rigged like a ship: stays, and a spar with a hook to hoist by.
   hold: (b) => {
     b.blot("w sky", 66, 46, 54, 30);
-    b.hill(26, 72, 48, 9).hill(108, 72, 46, 9).fir(112, 75, 19).fir(120, 77, 15).fir(12, 75, 17);
+    b.hill(26, 72, 48, 9).hill(108, 72, 46, 9).fir(120, 77, 15).fir(11, 76, 15);
     boarded(b, 53, 72, 24, 31);
     b.flag(65, 26, 13, 12);
-    palisade(b, 22, 108, 82, 17.6, [60.4, 71.8]);
-    b.arch(60.5, 82, 11.4, 13);
-    b.ground(14, 118, 85, 3).tuft(24, 88).tuft(104, 87);
+    slung(b, [47, 41], [29, 49], 1.6);
+    slung(b, [83, 41], [101, 49], 1.6);
+    // (Made fast to pegs outside.)
+    slung(b, [22, 50], [7, 83], -1.2);
+    slung(b, [108, 50], [125, 83], -1.2);
+    palisade(b, 35, 97, 81, 15.6, [60.4, 71.8]);
+    b.arch(60.5, 81, 11.4, 13);
+    crib(b, 20, 82, 15, 29);
+    crib(b, 95, 82, 15, 29);
+    b.line("c", [[97, 54], [119, 33]], false, 0.2);
+    slung(b, [119, 33], [83, 38], 1.4);
+    b.line("b", [[118.6, 33.6], [118.6, 50]], false, 0.1).mark("k", "M117 49.4h3.2v3.6h-3.2z").mark("b", "M118.6 53v2.2c3.4 .6 3.2 5 0 5c-2.2 0-3-1.5-2.8-2.9");
+    b.ground(14, 118, 85, 3).tuft(18, 88).tuft(112, 87);
   },
 };
 

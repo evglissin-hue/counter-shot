@@ -340,6 +340,8 @@ export class Rig {
   private readonly past: Pastime = { kind: 0, e: 0, t: 0 };
   /** How broad the figure being posed is (1: as a man is built): what is beside him stands off by it. */
   private broad = 1;
+  /** Whether he is of the nation of rope: quick, bent forward, and a boat hook in his hands where others have a pike. */
+  private rigger = false;
 
   constructor() {
     for (let i = 0; i < MAX_SLOTS; i++) this.freeList[i] = MAX_SLOTS - 1 - i;
@@ -604,6 +606,7 @@ export class Rig {
     this.cVar = s * VAR_N;
     const V = this.vars, vo = this.cVar;
     this.broad = this.skeleton.broad = V[vo + V_BROAD];
+    this.rigger = this.people[this.team[s] & 1] === "rope";
     // Speed, in the figure's own frame.
     const vx = this.svx[s], vz = this.svz[s];
     const sy = Math.sin(yaw), cy = Math.cos(yaw);
@@ -644,7 +647,8 @@ export class Rig {
     switch (fam) {
       case F_FIGHT:
       case F_JAB:
-        this.fight();
+        if (this.rigger && fam === F_FIGHT) this.grapple();
+        else this.fight();
         break;
       case F_BATTER:
         this.hew();
@@ -887,7 +891,8 @@ export class Rig {
     const beta = mix(0.62, 0.4, run), dirx = v > 0.05 ? this.cVs / v : 0, dirz = v > 0.05 ? this.cVf / v : 1, away = this.cVf < -0.1;
     const wide = (mix(0.085, 0.06, run) + V[vo + V_WIDTH] * 0.4) * this.broad;
     const c = Math.cos(TAU * ph), n = Math.sin(TAU * ph);
-    const heavy = this.loaded() ? 1 : 0, pike = u === PIKEMAN ? 1 : 0;
+    // (A boat hook is no weight: whoever runs with one runs as if he had nothing, and well forward.)
+    const heavy = this.loaded() ? 1 : 0, pike = u === PIKEMAN && !this.rigger ? 1 : 0, keen = this.rigger ? 1 : 0;
     P[P_PEL] = 0.024 * n * (1 - run * 0.5);
     let y = EASY - 0.002 - 0.045 * run - 0.02 * heavy - 0.019 * Math.cos(2 * TAU * (ph - 0.07)) * (1 - run) - 0.034 * Math.cos(2 * TAU * (ph - beta * 0.5)) * run;
     for (let side = 1; side >= -1; side -= 2) {
@@ -903,7 +908,7 @@ export class Rig {
       if (uu < 0.16) y -= 0.013 * (1 + run) * Math.sin((uu / 0.16) * Math.PI);
     }
     const free = 1 - 0.45 * pike * (1 - run) - 0.5 * heavy, slouch = V[vo + V_SLOUCH];
-    const lean = 0.06 + V[vo + V_LEAN] + 0.02 * v + 0.055 * pike + 0.1 * heavy + 0.2 * run + clamp(this.cAcc * 0.05, -0.1, 0.14) + 0.02 * Math.cos(2 * TAU * (ph - 0.02));
+    const lean = 0.06 + V[vo + V_LEAN] + 0.02 * v + 0.055 * pike + 0.1 * heavy + (0.2 + 0.17 * keen) * run + clamp(this.cAcc * 0.05, -0.1, 0.14) + 0.02 * Math.cos(2 * TAU * (ph - 0.02));
     const turn = clamp(this.cW * 0.06, -0.25, 0.25);
     const hips = -0.12 * (1 + run * 0.4) * c - turn * 0.3, list = 0.055 * n * (1 - run * 0.4);
     // (Running with a levelled pike, his left shoulder leads.)
@@ -924,8 +929,10 @@ export class Rig {
     if (heavy) this.shoulderKeg(P, 0.012 * c);
     else if (u === PIKEMAN && !run && V[vo + V_STYLE] === 1) this.onHilt(P);
     else this.arm(P, 1, left + 0.04 + 0.1 * run, bend + 0.28 * Math.max(0, left / (A || 1)), 0.13);
-    if (u === PIKEMAN) this.pikeMoving(P, run, c);
-    else if (u === MUSKETEER) this.musketMoving(P, c);
+    if (u === PIKEMAN) {
+      if (this.rigger) this.hookMoving(P, run, c);
+      else this.pikeMoving(P, run, c);
+    } else if (u === MUSKETEER) this.musketMoving(P, c);
     else if (u === MASON || u === CREW) this.toolMoving(P, right, bend, run);
     else {
       this.arm(P, -1, right + 0.04 + 0.1 * run, bend + 0.28 * Math.max(0, right / (A || 1)), 0.13);
@@ -1064,6 +1071,35 @@ export class Rig {
     this.hand(P, 1, rx + ax * 0.4, ry + ay * 0.4, rz + az * 0.4, 0.7, -1, -0.2);
     this.grip(P, -1, ax, ay, az);
     this.grip(P, 1, ax, ay, az);
+  }
+
+  /** A boat hook on the move: at the trail in his right hand, its iron low and ahead of him, going with his arm; or back over his shoulder, the hook in the air behind him. Whoever has the company's colours on his carries it upright before him. */
+  private hookMoving(P: Float32Array, run: number, c: number) {
+    const V = this.vars, vo = this.cVar, bob = 0.02 * Math.cos(2 * TAU * this.phase[this.s]);
+    if (leads(this.id[this.s], this.u)) {
+      const S = this.shoulder(P, -1), dx = 0.1, dy = 0.95, dz = 0.3 - 0.1 * run, l = Math.sqrt(dx * dx + dy * dy + dz * dz), x = S.rx + 0.1, y = S.ry - 0.3 + bob, z = S.rz + 0.27;
+      this.kit(P, KM_FREE, x - (dx / l) * 0.62, y - (dy / l) * 0.62, z - (dz / l) * 0.62, dx, dy, dz);
+      const ax = P[P_KIT_D], ay = P[P_KIT_D + 1], az = P[P_KIT_D + 2];
+      this.hand(P, -1, x, y, z, -0.8, -0.7, -0.5);
+      this.grip(P, -1, ax, ay, az);
+      if (!run) return;
+      this.hand(P, 1, x + ax * 0.34, y + ay * 0.34, z + az * 0.34, 0.9, -0.6, -0.1);
+      this.grip(P, 1, ax, ay, az);
+      return;
+    }
+    if (V[vo + V_STYLE] < 2) {
+      const S = this.shoulder(P, -1), up = 0.13 + V[vo + V_LEAN] * 1.6 + 0.03 * c, x = S.rx - 0.045, y = S.ry - 0.475 + bob, z = S.rz + mix(0.03, 0.12, run) + (0.05 + 0.06 * run) * c;
+      this.kit(P, KM_FREE, x - 0.06 * 1.32, y - up * 1.32, z - 0.99 * 1.32, 0.06, up, 0.99);
+      this.hand(P, -1, x, y, z, -0.55, -0.1, -1);
+      this.grip(P, -1, P[P_KIT_D], P[P_KIT_D + 1], P[P_KIT_D + 2]);
+      return;
+    }
+    P[P_SHRUG_R] = 0.016;
+    const S = this.shoulder(P, -1), e = mix(0.78, 0.62, run) + V[vo + V_LEAN] * 1.8 + 0.03 * Math.cos(2 * TAU * (this.phase[this.s] - 0.1));
+    const x = S.rx + 0.045, y = S.ry + 0.08, z = S.rz - 0.01, dx = -0.1 + (V[vo + V_SLOUCH] - 0.5) * 0.14, dy = Math.sin(e), dz = -Math.cos(e), k = 0.42;
+    this.kit(P, KM_FREE, x - dx * 0.86, y - dy * 0.86, z - dz * 0.86, dx, dy, dz);
+    this.hand(P, -1, x - P[P_KIT_D] * k, y - P[P_KIT_D + 1] * k, z - P[P_KIT_D + 2] * k, -0.7, -1, -0.25);
+    this.grip(P, -1, P[P_KIT_D], P[P_KIT_D + 1], P[P_KIT_D + 2]);
   }
 
   /** A pike at rest, its butt on the ground: upright at his side, leaned on with both hands, or in the crook of his arm. */
@@ -1321,6 +1357,35 @@ export class Rig {
     const kx = P[P_KIT_D], ky = P[P_KIT_D + 1], kz = P[P_KIT_D + 2], far = l * 0.98;
     this.hand(P, -1, rx, ry, rz, -0.7, -0.55, -0.75);
     this.hand(P, 1, rx + kx * far, ry + ky * far, rz + kz * far, 0.75, -1, 0.0);
+    this.grip(P, -1, kx, ky, kz);
+    this.grip(P, 1, kx, ky, kz);
+  }
+
+  /**
+   * A boat hook in a fight, in both hands and never still. Half of them thrust with the point, from farther out than it looks
+   * as if they could; the other half swing the iron over and down behind whoever it is, and haul him off his feet with it.
+   */
+  private grapple() {
+    const P = this.P, V = this.vars, vo = this.cVar, { out, wind } = this.blow(BLOW_MIN[0], BLOW_MAX[0], READY_MIN[0], 4, 10, 30);
+    const t = this.time, act = this.cAct, live = this.cLod < 2 ? 1 : 0, swings = V[vo + V_STYLE] >= 2 ? 1 : 0;
+    // He is on his toes, and gives ground and takes it.
+    const weave = live * noise(t * 2.3, V[vo + V_SA]) * (1 - wind * 0.6) * (1 - out), haul = swings * smooth(5, 17, act) * (1 - smooth(20, 40, act));
+    this.feet(P, 0.13, 0.3 + 0.2 * out - 0.16 * haul + 0.05 * weave, -0.15, -0.28 - 0.05 * weave, 0.1, -0.9);
+    if (out > 0.02) this.onToes(P, -1, 0.7 * out * (1 - haul));
+    const z = -0.05 + 0.27 * out - 0.1 * wind - 0.3 * haul + 0.04 * weave, drop = 0.1 + 0.07 * out + 0.02 * wind + 0.05 * haul + 0.015 * weave;
+    const lean = 0.2 + 0.32 * out - 0.1 * wind - 0.42 * haul + V[vo + V_LEAN], chest = -0.55 + 0.66 * out - 0.2 * wind - 0.35 * haul;
+    P[P_PEL] = -0.02;
+    this.trunk(P, -0.02, EASY - drop, z, -0.36 + 0.3 * out - 0.1 * haul, 0.02, 0.07 + 0.12 * out - 0.1 * haul, chest, 0.03, lean, 0.12 + 0.12 * weave, 0.03, 0.08 - lean * 0.35);
+    P[P_SHRUG_L] = P[P_SHRUG_R] = 0.014 + 0.03 * wind;
+    P[P_SKIRT] = 0.06 * out - 0.05 * haul;
+    // The back hand at the butt end, the front one two feet up the pole. Thrusting it lies level; swinging, its iron goes up over his head and comes down.
+    const rise = swings ? mix(mix(0.5, 1.28, wind), -0.06, out) : mix(mix(0.3, 0.16, wind), 0.06, out), push = swings ? 0.24 * out - 0.34 * haul - 0.06 * wind : 0.56 * out - 0.3 * wind;
+    const rx = (-0.21 + 0.1 * out) * this.broad, ry = 1.02 - drop * 0.5 + 0.1 * out + swings * 0.12 * wind + 0.02 * weave, rz = z - 0.08 + push;
+    const dx = mix(0.1, 0.03, out) + 0.03 * weave, dy = Math.sin(rise), dz = Math.cos(rise), back = 0.62;
+    this.kit(P, KM_FREE, rx - dx * back, ry - dy * back, rz - dz * back, dx, dy, dz);
+    const kx = P[P_KIT_D], ky = P[P_KIT_D + 1], kz = P[P_KIT_D + 2], far = mix(0.6, 0.5, out);
+    this.hand(P, -1, rx, ry, rz, -0.8, -0.45, -0.7);
+    this.hand(P, 1, rx + kx * far, ry + ky * far, rz + kz * far, 0.8, -1, 0.0);
     this.grip(P, -1, kx, ky, kz);
     this.grip(P, 1, kx, ky, kz);
   }
@@ -1765,8 +1830,9 @@ export class Rig {
       const musket = u === MUSKETEER;
       euler(P[o + P_CHE_A], P[o + P_CHE_A + 1], P[o + P_CHE_A + 2], K);
       const cx = P[o + P_PEL], cy = P[o + P_PEL + 1] + 0.3, cz = P[o + P_PEL + 2] + Math.sin(P[o + P_TOR_A + 2]) * 0.3;
-      // (Behind his shield, if his people carry one there.)
-      K.rot(musket ? -0.27 : -0.42, musket ? -0.45 : -0.95, this.people[this.team[s] & 1] === "graniteborn" ? -0.34 : -0.215);
+      // (Behind his shield, if his people carry one there, or his rope.)
+      const people = this.people[this.team[s] & 1];
+      K.rot(musket ? -0.27 : -0.42, musket ? -0.45 : -0.95, people === "graniteborn" ? -0.34 : people === "rope" ? -0.29 : -0.215);
       const bx = cx + K.rx, by = cy + K.ry, bz = cz + K.rz;
       K.rot(0.32, 0.94, -0.06);
       this.along(musket, K.rx, K.ry, K.rz);
@@ -1800,22 +1866,33 @@ export class Rig {
   }
 }
 
-/** Whether it is a woman: some of both nations' people are (and nobody was before there were nations; a powder boy is a boy). */
-export function isWoman(id: number, unit: number, people: NationName | null): boolean {
-  return people !== null && unit !== POWDER_BOY && hash01(id, 41) < 0.28;
+/** Whether a pikeman carries his company's colours on his pike (about one of a wave's eight: their ids follow one another). */
+export function leads(id: number, unit: number): boolean {
+  return unit === PIKEMAN && id % 9 === 4;
 }
 
-/** How tall a man is against the others, by his id (a powder boy is a boy): the Ashwright are tall, the hill people short. */
+/** Whether it is a woman: some of every nation's people are, of the nation of rope one in three (and nobody was before there were nations; a powder boy is a boy). */
+export function isWoman(id: number, unit: number, people: NationName | null): boolean {
+  return people !== null && unit !== POWDER_BOY && hash01(id, 41) < (people === "rope" ? 0.35 : 0.28);
+}
+
+/** A nation's people against a man as he is built: how tall they are and how much that varies, how broad a man and a woman are for their height and how much that does. */
+const BUILT: Record<NationName, { tall: number; taller: number; man: number; woman: number; broader: number }> = {
+  ashwright: { tall: 0.985, taller: 0.7, man: 0.94, woman: 0.9, broader: 0.07 },
+  graniteborn: { tall: 0.865, taller: 0.65, man: 1.24, woman: 1.13, broader: 0.11 },
+  rope: { tall: 0.945, taller: 0.8, man: 0.845, woman: 0.81, broader: 0.06 },
+};
+
+/** How tall a man is against the others, by his id (a powder boy is a boy): the Ashwright are tall, the hill people short, the nation of rope anything in between. */
 export function sizeOf(id: number, unit: number, people: NationName | null = null): number {
   const h = hash01(id, 1) * 0.075 + hash01(id, 19) * 0.065, boy = unit === POWDER_BOY ? 0.86 : 1;
   if (!people) return (0.93 + h) * boy;
-  return (people === "ashwright" ? 0.985 + h * 0.7 : 0.865 + h * 0.65) * boy * (isWoman(id, unit, people) ? 0.955 : 1);
+  return (BUILT[people].tall + h * BUILT[people].taller) * boy * (isWoman(id, unit, people) ? 0.955 : 1);
 }
 
-/** How broad he is for his height (1: as a man is built; the shader and the skeleton draw him out sideways and front to back by it): the Ashwright are lean, the hill people as broad as their doors. */
+/** How broad he is for his height (1: as a man is built; the shader and the skeleton draw him out sideways and front to back by it): the Ashwright are lean, the hill people as broad as their doors, the nation of rope all sinew. */
 export function breadthOf(id: number, unit: number, people: NationName | null): number {
   if (!people) return 1;
-  const h = hash01(id, 42), woman = isWoman(id, unit, people);
-  if (people === "ashwright") return (woman ? 0.9 : 0.94) + 0.07 * h;
-  return (woman ? 1.13 : 1.24) + 0.11 * h;
+  const B = BUILT[people];
+  return (isWoman(id, unit, people) ? B.woman : B.man) + B.broader * hash01(id, 42);
 }
